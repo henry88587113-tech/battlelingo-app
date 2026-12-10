@@ -284,8 +284,8 @@ export const UI_DICT = {
   "확인 필요": ["Needs review", "Perlu dicek", "يلزم التحقق", "確認が必要", "需确认", "စစ်ဆေးရန်လို", "Cần kiểm tra"],
   "토스(국내)": ["Toss (Korea)", "Toss (Korea)", "توس (كوريا)", "Toss（韓国）", "Toss（韩国）", "Toss (ကိုရီးယား)", "Toss (Hàn Quốc)"],
   "Stripe(해외)": ["Stripe (Global)", "Stripe (Global)", "Stripe (عالمي)", "Stripe（海外）", "Stripe（海外）", "Stripe (ကမ္ဘာ့)", "Stripe (Quốc tế)"],
-  "/ 회": ["/ run", "/ kali", "/ مرة", "/回", "/ 次", "/ ကြိမ်", "/ lần"],
-  "/ 월": ["/ mo", "/ bln", "/ شهر", "/月", "/ 月", "/ လ", "/ tháng"],
+  "/ 회": [" / run", " / kali", " / مرة", "/回", "/ 次", "/ ကြိမ်", "/ lần"],
+  "/ 월": [" / mo", " / bln", " / شهر", "/月", "/ 月", "/ လ", "/ tháng"],
   "회": ["times", "kali", "مرة", "回", "次", "ကြိမ်", "lần"],
   "월": ["month", "bulan", "شهر", "月", "月", "လ", "tháng"],
   "가결과 상태입니다. 관리자 검토 후 확정됩니다.": [
@@ -600,8 +600,8 @@ Object.assign(UI_EN_ONLY, {
   "29,000원": "₩29,000",
   "49,000원": "₩49,000",
   "199,000원": "₩199,000",
-  "월 49,000원": "₩49,000 / mo",
-  "월 199,000원": "₩199,000 / mo",
+  "월 49,000원": "₩49,000",
+  "월 199,000원": "₩199,000",
   "0원": "Free",
   "우리 기관의 대여 대회만 만들고 운영합니다. 공식 배틀링고 대회·랭킹과 섞이지 않습니다.":
     "Run tournaments for your own organization only. They never mix with official BATTLE LINGO tournaments or rankings.",
