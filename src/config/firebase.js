@@ -30,6 +30,9 @@ export const FIREBASE_CONFIG = {
   measurementId: env.VITE_FB_MEASUREMENT_ID || FALLBACK.measurementId,
 };
 
+export const FCM_VAPID_KEY =
+  env.VITE_FB_VAPID_KEY || "BIKjNYmNCtVTueoGYYsb-qR11YSj_3UjSjt8bYiEejgcL300_71E9WV7OUSSM5QLjDvxv6-Hh47Y0LtsEFUlrXM";
+
 export const FIREBASE_ENABLED = Boolean(FIREBASE_CONFIG.projectId && FIREBASE_CONFIG.apiKey);
 
 // 운영진(관리자) 계정 이메일. 소유자 계정은 항상 관리자 권한을 받는다.

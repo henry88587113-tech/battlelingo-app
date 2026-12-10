@@ -29,6 +29,7 @@ import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { useAuth } from "@/lib/AuthContext";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
+import PushToggle from "@/components/layout/PushToggle";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { cn, LANGS, setLang, useLang } from "@/lib/utils";
 
@@ -379,6 +380,7 @@ export default function AppShell({ children }) {
                         ))
                       )}
                     </div>
+                    <PushToggle />
                     <Link
                       to="/announcements"
                       onClick={() => setBellOpen(false)}
