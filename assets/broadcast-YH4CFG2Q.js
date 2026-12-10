@@ -1,0 +1,1 @@
+import{t as e}from"./AuthGate-DU8IoZOW.js";var t=e;export{t as errorComponent};
