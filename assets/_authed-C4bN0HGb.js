@@ -1,0 +1,1 @@
+import{t as e}from"./AuthGate-WuKA-py-.js";var t=e;export{t as errorComponent};
