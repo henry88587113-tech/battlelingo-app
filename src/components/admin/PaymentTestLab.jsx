@@ -220,7 +220,8 @@ function PaymentLabBody() {
     try {
       await saveTestLog({
         channel: "toss",
-        status: "failed",
+        // 사용자가 결제창에서 취소한 것은 실패가 아니라 취소로 남긴다.
+        status: /CANCEL/i.test(code) ? "canceled" : "failed",
         code,
         message,
         detail,
