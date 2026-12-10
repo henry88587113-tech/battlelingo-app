@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -23,12 +23,14 @@ import {
   TOSS_TEST_CLIENT_KEY,
   captureTestPayment,
   createTestOrder,
+  createTossWidgets,
   isTestOnlyKey,
   keyKindLabel,
   listTestLogs,
   loadTossSdk,
   maskKey,
-  openTossTestWindow,
+  renderTossWidgets,
+  requestTossWidgetPayment,
   runStripeSimulation,
   saveTestLog,
   stripeState,
@@ -97,6 +99,9 @@ function PaymentLabBody() {
   const [sdkReady, setSdkReady] = useState(false);
   const [sdkError, setSdkError] = useState("");
   const [lastError, setLastError] = useState(null);
+  const [widgetState, setWidgetState] = useState("idle");
+  const [widgetError, setWidgetError] = useState("");
+  const widgetsRef = useRef(null);
   const stripe = stripeState();
   const plan = plans.find((row) => row.id === planId) || plans[0];
 
@@ -142,16 +147,61 @@ function PaymentLabBody() {
     return created;
   };
 
+  // 주문이 생기면 그 금액으로 공식 결제위젯(결제수단·약관)을 우리 화면에 그린다.
+  useEffect(() => {
+    if (!order) {
+      widgetsRef.current = null;
+      setWidgetState("idle");
+      const box = document.querySelector("#paylab-payment-methods");
+      if (box) box.innerHTML = "";
+      const agree = document.querySelector("#paylab-agreement");
+      if (agree) agree.innerHTML = "";
+      return undefined;
+    }
+    if (!sdkReady) return undefined;
+    let cancelled = false;
+    setWidgetState("rendering");
+    setWidgetError("");
+    const methodBox = document.querySelector("#paylab-payment-methods");
+    if (methodBox) methodBox.innerHTML = "";
+    const agreeBox = document.querySelector("#paylab-agreement");
+    if (agreeBox) agreeBox.innerHTML = "";
+    (async () => {
+      try {
+        const widgets = createTossWidgets(order);
+        widgetsRef.current = widgets;
+        await renderTossWidgets(widgets, {
+          amount: order.amount,
+          methodSelector: "#paylab-payment-methods",
+          agreementSelector: "#paylab-agreement",
+        });
+        if (!cancelled) setWidgetState("ready");
+      } catch (error) {
+        if (cancelled) return;
+        widgetsRef.current = null;
+        setWidgetState("error");
+        setWidgetError(`${error?.code || "WIDGET_ERROR"} · ${error?.message || "결제위젯을 그리지 못했습니다."}`);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [order, sdkReady]);
+
   const openToss = () => {
     if (!order) {
       toast.error("먼저 ① 테스트 주문을 만들어 주세요.");
       return;
     }
+    if (!widgetsRef.current) {
+      toast.error("결제위젯이 아직 준비되지 않았습니다. 잠시 뒤 다시 눌러 주세요.");
+      return;
+    }
     setLastError(null);
     setBusy("toss");
     try {
-      // 여기서 await 를 하지 않아야 브라우저가 결제창(팝업)을 연다.
-      const pending = openTossTestWindow({ order });
+      // 여기서 await 를 하지 않아야 결제창이 열린다.
+      const pending = requestTossWidgetPayment(widgetsRef.current, order);
       Promise.resolve(pending)
         .catch((error) => handleTossError(error))
         .finally(() => setBusy(""));
@@ -370,10 +420,24 @@ function PaymentLabBody() {
         </div>
 
         <ol className="grid gap-2 text-[11px] text-slate-400 sm:grid-cols-3">
-          <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">① 주문 생성 — 금액을 서버 기록에 고정</li>
-          <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">② 결제창 — 공식 테스트 결제창(카드)</li>
-          <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">③ 결과 — 리다이렉트 금액 대조 후 기록</li>
+          <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">① 주문 생성 — 금액을 주문 기록에 고정</li>
+          <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">② 결제위젯 — 공식 테스트 결제수단·약관 UI</li>
+          <li className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2">③ 결제 요청 — 인증 후 결과 화면으로 복귀</li>
         </ol>
+
+        <div className="rounded-xl border border-white/10 bg-white px-3 py-3">
+          <div id="paylab-payment-methods" className="min-h-[64px]" />
+          <div id="paylab-agreement" className="mt-2" />
+          {widgetState !== "ready" && (
+            <p className="text-[11px] leading-relaxed text-slate-500">
+              {widgetState === "rendering"
+                ? "토스페이먼츠 결제위젯을 불러오는 중…"
+                : widgetState === "error"
+                  ? `결제위젯 오류: ${widgetError}`
+                  : "① 주문을 만들면 여기에 토스페이먼츠 결제수단(테스트)이 나타납니다."}
+            </p>
+          )}
+        </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -398,7 +462,7 @@ function PaymentLabBody() {
           <button
             type="button"
             onClick={openToss}
-            disabled={Boolean(busy) || !order || !sdkReady || Boolean(sdkError)}
+            disabled={Boolean(busy) || !order || widgetState !== "ready"}
             className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-60"
           >
             {busy === "toss" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CreditCard className="h-3.5 w-3.5" />}
@@ -429,9 +493,9 @@ function PaymentLabBody() {
           <span className="text-[10.5px] text-slate-500">
             {sdkError
               ? `SDK 오류: ${sdkError}`
-              : sdkReady
-                ? "결제창은 ① 주문을 만든 뒤 ② 로 열면 됩니다(테스트 키 · 승인·청구 없음)."
-                : "토스페이먼츠 테스트 SDK 준비 중…"}
+              : widgetState === "ready"
+                ? "결제수단을 고르고 ② 를 누르면 테스트 결제창이 열립니다(승인·청구 없음)."
+                : "토스페이먼츠 테스트 결제위젯 준비 중…"}
           </span>
         </div>
 

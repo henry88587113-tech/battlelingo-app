@@ -23,9 +23,9 @@ export function testPlans() {
 
 /* ── 토스페이먼츠 테스트(샌드박스) 설정 ───────────────────── */
 
-// 토스페이먼츠 개발자센터 문서에 공개된 '개발 연동 체험 상점' API 개별 연동 테스트 키.
-// test_ck_ 로 시작하는 샌드박스 키이며 결제 금액이 실제로 차감되지 않는다.
-export const TOSS_TEST_CLIENT_KEY = "test_ck_D5GePWvyJnrK0W0k6q8gLzN97Eoq";
+// 토스페이먼츠 개발자센터에 공개된 '결제위젯(주문서형) 연동 체험 상점' 테스트 키.
+// test_gck_ 로 시작하는 샌드박스 키이며, 결제수단이 실제로 청구되지 않는다(공개 문서용 키).
+export const TOSS_TEST_CLIENT_KEY = "test_gck_docs_Ovk5rk1EwkEbP0W43n07xlzm";
 export const TOSS_SDK_URL = "https://js.tosspayments.com/v2/standard";
 export const TOSS_CONFIRM_ENDPOINT = "https://api.tosspayments.com/v1/payments/confirm";
 
@@ -242,30 +242,41 @@ export function loadTossSdk() {
   return tossSdkPromise;
 }
 
-// 공식 결제창(테스트 모드)을 띄운다. 성공·실패 모두 결제 테스트실 결과 화면으로 돌아온다.
-// 주의: 브라우저는 클릭 직후의 window.open 만 허용한다. 그래서 SDK 는 미리 불러 두고,
-// 이 함수는 앞에 await 를 두지 않고 곧바로 requestPayment 를 호출한다(팝업 차단 방지).
-export function openTossTestWindow({ order }) {
+// 공식 결제위젯(테스트 모드)을 우리 화면 안에 렌더링한다. 결제수단 UI·약관 UI 가 그려진다.
+export function createTossWidgets(order) {
   if (!order?.order_id) throw new Error("먼저 테스트 주문을 만들어 주세요.");
   if (!isTestOnlyKey(TOSS_TEST_CLIENT_KEY)) {
-    throw new Error("테스트 키가 아닙니다. 결제창을 열지 않았습니다.");
+    throw new Error("테스트 키가 아닙니다. 결제위젯을 그리지 않았습니다.");
   }
   if (typeof window === "undefined" || !window.TossPayments) {
     throw new Error("토스페이먼츠 SDK 가 아직 준비되지 않았습니다. 잠시 뒤 다시 눌러 주세요.");
   }
   const toss = window.TossPayments(TOSS_TEST_CLIENT_KEY);
-  const payment = toss.payment({ customerKey: order.customer_key || makeCustomerKey() });
+  return toss.widgets({ customerKey: order.customer_key || makeCustomerKey() });
+}
+
+export async function renderTossWidgets(widgets, { amount, methodSelector, agreementSelector }) {
+  await widgets.setAmount({ currency: "KRW", value: Number(amount) });
+  const tasks = [widgets.renderPaymentMethods({ selector: methodSelector, variantKey: "DEFAULT" })];
+  if (typeof widgets.renderAgreement === "function") {
+    tasks.push(widgets.renderAgreement({ selector: agreementSelector, variantKey: "AGREEMENT" }));
+  }
+  await Promise.all(tasks);
+}
+
+// 결제 요청. 토스 결제창이 열리고, 인증이 끝나면 successUrl(결제 테스트실 결과 화면)로 돌아온다.
+// 앞에 await 를 두지 않고 클릭 핸바에서 바로 호출해야 결제창이 정상적으로 열린다.
+export function requestTossWidgetPayment(widgets, order) {
+  if (!widgets) throw new Error("결제위젯이 아직 준비되지 않았습니다.");
+  if (!order?.order_id) throw new Error("먼저 테스트 주문을 만들어 주세요.");
   const resultUrl = paymentLabResultUrl();
-  return payment.requestPayment({
-    method: "CARD",
-    amount: { currency: "KRW", value: Number(order.amount) },
+  return widgets.requestPayment({
     orderId: order.order_id,
     orderName: `[테스트] 배틀링고 ${order.plan_name}`,
     customerName: "배틀링고 테스트",
     customerEmail: "paylab@battlelingo.app",
     successUrl: resultUrl,
     failUrl: resultUrl,
-    card: { useEscrow: false, flowMode: "DEFAULT", useCardPoint: false, useAppCardOnly: false },
   });
 }
 
