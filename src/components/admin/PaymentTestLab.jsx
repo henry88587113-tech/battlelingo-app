@@ -26,6 +26,7 @@ import {
   isTestOnlyKey,
   keyKindLabel,
   listTestLogs,
+  loadTossSdk,
   maskKey,
   openTossTestWindow,
   runStripeSimulation,
@@ -93,8 +94,22 @@ function PaymentLabBody() {
   const [idemResult, setIdemResult] = useState(null);
   const [tamperResult, setTamperResult] = useState(null);
   const [stripeResult, setStripeResult] = useState(null);
+  const [sdkReady, setSdkReady] = useState(false);
+  const [sdkError, setSdkError] = useState("");
+  const [lastError, setLastError] = useState(null);
   const stripe = stripeState();
   const plan = plans.find((row) => row.id === planId) || plans[0];
+
+  // 결제창은 클릭 직후에만 열리므로 SDK 를 미리 받아 둔다(팝업 차단 방지).
+  useEffect(() => {
+    let cancelled = false;
+    loadTossSdk()
+      .then(() => !cancelled && setSdkReady(true))
+      .catch((error) => !cancelled && setSdkError(error?.message || "토스페이먼츠 SDK 를 불러오지 못했습니다."));
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadLogs = useCallback(async () => {
     try {
@@ -127,29 +142,47 @@ function PaymentLabBody() {
     return created;
   };
 
-  const openToss = async () => {
+  const openToss = () => {
+    if (!order) {
+      toast.error("먼저 ① 테스트 주문을 만들어 주세요.");
+      return;
+    }
+    setLastError(null);
     setBusy("toss");
     try {
-      const ready = order || (await prepareOrder());
-      await openTossTestWindow({ order: ready });
-      // 결제창이 열리면 이 페이지는 리다이렉트될 때까지 그대로 둔다.
+      // 여기서 await 를 하지 않아야 브라우저가 결제창(팝업)을 연다.
+      const pending = openTossTestWindow({ order });
+      Promise.resolve(pending)
+        .catch((error) => handleTossError(error))
+        .finally(() => setBusy(""));
     } catch (error) {
-      const message = error?.message || "토스페이먼츠 테스트 결제창을 열지 못했습니다.";
-      toast.error(message);
+      handleTossError(error);
+    }
+  };
+
+  const handleTossError = async (error) => {
+    const code = error?.code || "TOSS_WINDOW_FAILED";
+    const message = error?.message || "토스페이먼츠 테스트 결제창을 열지 못했습니다.";
+    const detail = [error?.name, error?.errorType, error?.instanceId].filter(Boolean).join(" · ");
+    setBusy("");
+    setLastError({ code, message, detail });
+    toast.error(message);
+    try {
       await saveTestLog({
         channel: "toss",
         status: "failed",
-        code: error?.code || "TOSS_WINDOW_FAILED",
+        code,
         message,
+        detail,
         amount: order?.amount || plan?.price || 0,
-        plan_id: plan?.id || "",
-        plan_name: plan?.name || "",
+        plan_id: order?.plan_id || plan?.id || "",
+        plan_name: order?.plan_name || plan?.name || "",
         order_id: order?.order_id || "",
         actor_email: user?.email || "",
       });
       await loadLogs();
-    } finally {
-      setBusy("");
+    } catch {
+      /* 로그 저장 실패는 화면 오류로만 남긴다 */
     }
   };
 
@@ -356,25 +389,63 @@ function PaymentLabBody() {
                 setBusy("");
               }
             }}
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || Boolean(order)}
             className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 px-3 py-2 text-[11px] text-slate-300 hover:border-cyan-400/40 hover:text-cyan-200 disabled:opacity-50"
           >
             {busy === "order" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Terminal className="h-3.5 w-3.5" />}
-            주문만 만들기
+            {order ? "① 주문 만들었음" : "① 테스트 주문 만들기"}
           </button>
           <button
             type="button"
             onClick={openToss}
-            disabled={Boolean(busy)}
+            disabled={Boolean(busy) || !order || !sdkReady || Boolean(sdkError)}
             className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-60"
           >
             {busy === "toss" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CreditCard className="h-3.5 w-3.5" />}
-            테스트 결제창 열기
+            ② 테스트 결제창 열기
           </button>
+          {order && (
+            <button
+              type="button"
+              onClick={async () => {
+                setOrder(null);
+                setLastError(null);
+                setBusy("order");
+                try {
+                  await prepareOrder();
+                  toast.success("새 테스트 주문을 만들었습니다.");
+                } catch (error) {
+                  toast.error(error?.message || "주문을 만들지 못했습니다.");
+                } finally {
+                  setBusy("");
+                }
+              }}
+              disabled={Boolean(busy)}
+              className="rounded-xl border border-white/10 px-2.5 py-2 text-[10.5px] text-slate-400 hover:border-white/25 hover:text-slate-200 disabled:opacity-50"
+            >
+              주문 다시 만들기
+            </button>
+          )}
           <span className="text-[10.5px] text-slate-500">
-            결제창에서 카드 정보를 넣어도 테스트 모드라 승인·청구되지 않습니다.
+            {sdkError
+              ? `SDK 오류: ${sdkError}`
+              : sdkReady
+                ? "결제창은 ① 주문을 만든 뒤 ② 로 열면 됩니다(테스트 키 · 승인·청구 없음)."
+                : "토스페이먼츠 테스트 SDK 준비 중…"}
           </span>
         </div>
+
+        {lastError && (
+          <div className="space-y-1 rounded-xl border border-rose-400/30 bg-rose-500/[0.07] px-3 py-2.5">
+            <p className="text-[11.5px] font-semibold text-rose-200">마지막 결제창 오류</p>
+            <p className="font-mono text-[10.5px] text-rose-200/80">{lastError.code}</p>
+            <p className="text-[11px] leading-relaxed text-rose-100/80">{lastError.message}</p>
+            {lastError.detail && <p className="font-mono text-[10px] text-rose-200/60">{lastError.detail}</p>}
+            <p className="text-[10.5px] leading-relaxed text-slate-400">
+              팝업이 차단되었다면 주소창 오른쪽의 팝업 허용을 켜고 다시 눌러 주세요.
+            </p>
+          </div>
+        )}
 
         <p className="rounded-lg border border-white/5 bg-white/[0.02] px-3 py-2 text-[10.5px] leading-relaxed text-slate-500">
           결제 <strong className="text-slate-300">승인(confirm)</strong>은 시크릿 키가 필요한 서버 단계입니다.

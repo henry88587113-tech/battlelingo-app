@@ -243,16 +243,20 @@ export function loadTossSdk() {
 }
 
 // 공식 결제창(테스트 모드)을 띄운다. 성공·실패 모두 결제 테스트실 결과 화면으로 돌아온다.
-export async function openTossTestWindow({ order }) {
+// 주의: 브라우저는 클릭 직후의 window.open 만 허용한다. 그래서 SDK 는 미리 불러 두고,
+// 이 함수는 앞에 await 를 두지 않고 곧바로 requestPayment 를 호출한다(팝업 차단 방지).
+export function openTossTestWindow({ order }) {
   if (!order?.order_id) throw new Error("먼저 테스트 주문을 만들어 주세요.");
   if (!isTestOnlyKey(TOSS_TEST_CLIENT_KEY)) {
     throw new Error("테스트 키가 아닙니다. 결제창을 열지 않았습니다.");
   }
-  const TossPayments = await loadTossSdk();
-  const toss = TossPayments(TOSS_TEST_CLIENT_KEY);
+  if (typeof window === "undefined" || !window.TossPayments) {
+    throw new Error("토스페이먼츠 SDK 가 아직 준비되지 않았습니다. 잠시 뒤 다시 눌러 주세요.");
+  }
+  const toss = window.TossPayments(TOSS_TEST_CLIENT_KEY);
   const payment = toss.payment({ customerKey: order.customer_key || makeCustomerKey() });
   const resultUrl = paymentLabResultUrl();
-  await payment.requestPayment({
+  return payment.requestPayment({
     method: "CARD",
     amount: { currency: "KRW", value: Number(order.amount) },
     orderId: order.order_id,
@@ -354,7 +358,7 @@ export async function runStripeSimulation({ plan, actor }) {
       : { ok: false, code: "SIGNATURE_INVALID", message: "서명이 맞지 않아 웹훅을 버립니다." },
   );
 
-  run("④ 같은 웹훅 재수신(한 번만 반영)", () => {
+  run("④ 웹훅 수신(이벤트 기록)", () => {
     if (seenEvents.has(eventId)) {
       return { ok: false, code: "DUPLICATE_EVENT", message: "이미 처리한 이벤트라 무시했습니다." };
     }
@@ -362,8 +366,15 @@ export async function runStripeSimulation({ plan, actor }) {
     return { ok: true, code: "EVENT_ACCEPTED", message: `주문 ${orderId} 를 결제 완료로 표시.` };
   });
 
+  run("⑤ 같은 웹훅 재수신(한 번만 반영)", () => {
+    if (seenEvents.has(eventId)) {
+      return { ok: false, code: "DUPLICATE_EVENT", message: "이미 처리한 이벤트라 두 번째는 무시했습니다. 이중 지급 없음." };
+    }
+    return { ok: true, code: "UNEXPECTED_DOUBLE_CREDIT", message: "같은 이벤트가 두 번 반영됐습니다." };
+  });
+
   const tamperedAmount = Math.max(100, Math.floor(Number(chosen.price) / 100));
-  run("⑤ 금액 변조 웹훅 차단", () =>
+  run("⑥ 금액 변조 웹훅 차단", () =>
     tamperedAmount !== Number(chosen.price)
       ? {
           ok: false,
@@ -373,7 +384,15 @@ export async function runStripeSimulation({ plan, actor }) {
       : { ok: true, code: "AMOUNT_OK", message: "금액 일치." },
   );
 
-  const passed = steps.filter((step) => step.ok).length === 2 && steps.filter((step) => !step.ok).length === 3;
+  const expected = [
+    "INTENT_CREATED",
+    "DUPLICATE_IDEMPOTENCY_KEY",
+    "SIGNATURE_VERIFIED",
+    "EVENT_ACCEPTED",
+    "DUPLICATE_EVENT",
+    "AMOUNT_MISMATCH",
+  ];
+  const passed = steps.every((step, index) => step.code === expected[index]);
   await saveTestLog({
     channel: "stripe",
     status: passed ? "passed" : "check",
