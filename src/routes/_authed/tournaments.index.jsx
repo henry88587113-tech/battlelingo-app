@@ -125,8 +125,8 @@ function TournamentsPage() {
           <p className="eyebrow">Tournament</p>
           <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">대회 파이프라인</h1>
           <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            참가 신청 → 예선 → 16강 → 8강 → 4강 → 결승. 대회 카드를 누르면 <strong className="text-slate-200">대진표·예선 순위·일정</strong>을
-            로그인 없이 볼 수 있습니다.
+            참가 신청 → 예선 → 16강 → 8강 → 4강 → 결승. 대회 카드를 누르면 아래 항목을 로그인 없이 볼 수 있습니다:{" "}
+            <strong className="text-slate-200">대진표 · 예선 순위 · 일정</strong>
           </p>
         </div>
         {user?.role === "admin" && <CreatePipelineDialog />}

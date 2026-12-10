@@ -153,8 +153,7 @@ export default function HonorBadges() {
           </p>
           <h2 className="mt-1 text-lg font-bold text-white">명예 등록증</h2>
           <p className="mt-0.5 text-[11px] text-slate-400">
-            에픽 세종대왕 등록증을 PNG로 저장할 수 있어요. 랭킹 1·2·3위는 {holdDays}일 이상 유지하면 금·은·동 메달
-            등록증이 열립니다.
+            {`에픽 세종대왕 등록증을 PNG로 저장할 수 있어요. 랭킹 1·2·3위는 ${holdDays}일 이상 유지하면 금·은·동 메달 등록증이 열립니다.`}
           </p>
         </div>
         <button
@@ -289,7 +288,7 @@ export default function HonorBadges() {
                           </>
                         ) : (
                           <p className="mt-0.5 text-center text-[9.5px] leading-tight text-slate-500">
-                            {medal.place}위 {holdDays}일 유지
+                            {`${medal.place}위 ${holdDays}일 유지`}
                             <br />
                             {rank?.current ? `현재 ${rank.current}위` : "랭킹 기록 없음"}
                           </p>

@@ -16,7 +16,6 @@ const CONTENT_FILES = new Set([
   "lib/faq.js",
   "lib/games.js",
   "lib/categories.js",
-  "lib/countries.js",
   "lib/ui/accordion.jsx",
   "components/faq/faqStyles.js",
 ]);

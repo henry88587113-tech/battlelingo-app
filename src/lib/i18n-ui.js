@@ -364,8 +364,8 @@ export const UI_EN_ONLY = {
     "Run BATTLE LINGO tournaments for your school, academy or class. Private invite link, your logo on the broadcast, your own questions from CSV, and a score report.",
   "기관 로고가 걸린 대회 화면, 전용 초대 링크와 QR, 우리가 만든 문제 CSV 출제, 끝나면 성적 리포트까지. 공식 배틀링고 대회와 100% 분리된 대여 대회로 진행됩니다.":
     "A tournament screen with your logo, a private invite link and QR, your own questions from CSV, and a score report at the end. It runs completely separately from official BATTLE LINGO tournaments.",
-  "우리 학교·우리 학원만의": "A tournament just for your school",
-  "를 하루 만에": "or academy, in a single day",
+  "우리 학교·우리 학원만의": "For your school",
+  "를 하루 만에": "in one day",
   "무료로 1회 체험": "Try it free once",
   "🏫 대회 스튜디오 열기": "🏫 Open Tournament Studio",
   "공식 대회·랭킹과 완전 분리": "Separate from official tournaments & rankings",
