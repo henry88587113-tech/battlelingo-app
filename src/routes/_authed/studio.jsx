@@ -501,7 +501,7 @@ function StudioPage() {
             <div className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.06] px-3 py-2 text-[11px] text-cyan-100">
               <span className="font-semibold">{planOf(profile.plan).name}</span>
               <span className="ml-2 text-slate-400">
-                남은 대회 {typeof profile.tournaments_left === "number" ? `${profile.tournaments_left}회` : "무제한"} · 최대 {maxTeams}팀
+                {`남은 대회 ${typeof profile.tournaments_left === "number" ? `${profile.tournaments_left}회` : "무제한"} · 최대 ${maxTeams}팀`}
               </span>
             </div>
           )}

@@ -376,6 +376,15 @@ export const UI_PATTERNS = [
     "အဆင့် {n} · ထိပ်တန်း ၃ ဦးရောက်မှ စတင်မည်",
     "Hạng {n} · bắt đầu tính khi vào top 3",
   ]],
+  [/^남은 대회 (.+?) · 최대 ([\d,.]+)팀$/, [
+    "{n} runs left · up to {n2} teams",
+    "{n} sisa · maks {n2} tim",
+    "{n} متبقية · حتى {n2} فريق",
+    "残り{n} · 最大{n2}チーム",
+    "剩余 {n} · 最多 {n2} 队",
+    "{n} ကျန် · အသင်း {n2} အထိ",
+    "còn {n} lượt · tối đa {n2} đội",
+  ]],
   [/^에픽 세종대왕 등록증을 PNG로 저장할 수 있어요\. 랭킹 1·2·3위는 ([\d,.]+)일 이상 유지하면 금·은·동 메달 등록증이 열립니다\.$/, [
     "You can save the Epic King Sejong certificate as PNG. Hold a top-3 rank for {n} days to unlock the gold, silver and bronze medals.",
     "Sertifikat Epik Raja Sejong bisa disimpan sebagai PNG. Pertahankan peringkat 3 besar selama {n} hari untuk membuka medali emas, perak, dan perunggu.",
@@ -433,7 +442,7 @@ export const UI_EN_ONLY = {
   "기관 로고가 걸린 대회 화면, 전용 초대 링크와 QR, 우리가 만든 문제 CSV 출제, 끝나면 성적 리포트까지. 공식 배틀링고 대회와 100% 분리된 대여 대회로 진행됩니다.":
     "A tournament screen with your logo, a private invite link and QR, your own questions from CSV, and a score report at the end. It runs completely separately from official BATTLE LINGO tournaments.",
   "우리 학교·우리 학원만의": "For your school",
-  "를 하루 만에": "in one day",
+  "를 하루 만에": " in one day",
   "무료로 1회 체험": "Try it free once",
   "🏫 대회 스튜디오 열기": "🏫 Open Tournament Studio",
   "공식 대회·랭킹과 완전 분리": "Separate from official tournaments & rankings",
@@ -572,4 +581,28 @@ Object.assign(UI_EN_ONLY, {
   "지금+": "Now+",
   "정원": "Capacity",
   "…외": "…more",
+});
+
+// 대여·스튜디오·가격 표기 마무리
+Object.assign(UI_EN_ONLY, {
+  "이메일 *": "Email *",
+  "계좌이체": "Bank transfer",
+  "29,000원": "₩29,000",
+  "49,000원": "₩49,000",
+  "199,000원": "₩199,000",
+  "월 49,000원": "₩49,000 / mo",
+  "월 199,000원": "₩199,000 / mo",
+  "0원": "Free",
+  "우리 기관의 대여 대회만 만들고 운영합니다. 공식 배틀링고 대회·랭킹과 섞이지 않습니다.":
+    "Run tournaments for your own organization only. They never mix with official BATTLE LINGO tournaments or rankings.",
+  "관리자 모드 · 모든 기관 대회 관리": "Admin · every organization tournament",
+  "요금제·신청": "Plans & application",
+  "새 대회": "New tournament",
+  "새 대회 만들기": "Create tournament",
+  "첫 대회 만들기": "Create your first tournament",
+  "대회 스튜디오는 승인된 개최자 전용입니다": "The Tournament Studio is for approved hosts",
+  "학교·학원·강사 기관이 대회 대여를 신청하면 본사 확인 후 스튜디오가 열립니다.":
+    "Schools, academies and instructors apply for tournament rental, and the studio opens once we confirm it.",
+  "대회 스튜디오": "Tournament Studio",
+  "스튜디오를 여는 중…": "Opening the studio…",
 });
