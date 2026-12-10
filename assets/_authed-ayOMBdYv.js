@@ -1,0 +1,1 @@
+import{t as e}from"./AuthGate-ColQE_RO.js";var t=e;export{t as errorComponent};

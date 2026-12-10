@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-BiX_BIZ9.js";import{t}from"./useNavigate-BEeJkp9R.js";import{d as n}from"./index-DD7qvi8_.js";import{t as r}from"./PreliminaryRunner-DSpetpY0.js";var i=e();function a(){let{questions:e}=n.useLoaderData(),a=t();return(0,i.jsx)(r,{questions:e,backTo:`/english-battle/preliminary`,onExit:()=>a({to:`/english-battle`})})}export{a as component};
