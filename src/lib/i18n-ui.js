@@ -680,3 +680,10 @@ Object.assign(UI_EN_ONLY, {
   "소속팀 미설정": "No team set",
   "선호": "preferred",
 });
+
+Object.assign(UI_EN_ONLY, {
+  "학교·학원 전용 대회 개설": "Run a tournament just for your school or academy",
+  "학교·학원 전용": "For schools & academies",
+  "3:3 팀전 · 5판 릴레이": "3v3 team · best-of-5 relay",
+  "학습 언어를 고르면 바로 아레나로": "Pick your language and the arena opens",
+});
