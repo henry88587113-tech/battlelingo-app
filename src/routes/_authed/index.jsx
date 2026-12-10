@@ -1,0 +1,35 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { AdBannerSlot } from "@/components/layout/AppShell";
+import HeroBanner from "@/components/home/HeroBanner";
+import QuickActions from "@/components/home/QuickActions";
+import LiveNow from "@/components/home/LiveNow";
+import StageStrip from "@/components/home/StageStrip";
+import GameShowcase from "@/components/home/GameShowcase";
+import ArenaPulse from "@/components/home/ArenaPulse";
+
+export const Route = createFileRoute("/_authed/")({
+  head: () => ({
+    meta: [
+      { title: "BATTLE LINGO · 배틀링고 아레나" },
+      {
+        name: "description",
+        content: "한국어 이스포츠 언어 아레나. 타자 배틀, 문장 배열, 듣기, 자동 토너먼트, 라이브 방송.",
+      },
+    ],
+  }),
+  component: LobbyPage,
+});
+
+function LobbyPage() {
+  return (
+    <div className="space-y-12 pb-16 sm:space-y-16">
+      <HeroBanner />
+      <AdBannerSlot placement="home" />
+      <QuickActions />
+      <LiveNow />
+      <StageStrip />
+      <GameShowcase />
+      <ArenaPulse />
+    </div>
+  );
+}

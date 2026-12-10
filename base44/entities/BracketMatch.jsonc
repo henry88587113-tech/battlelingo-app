@@ -1,0 +1,214 @@
+{
+  "name": "BracketMatch",
+  "type": "object",
+  "properties": {
+    "tournament_id": {
+      "type": "string"
+    },
+    "stage_key": {
+      "type": "string",
+      "enum": [
+        "R64",
+        "R32",
+        "R16",
+        "QF",
+        "SF",
+        "FINAL"
+      ],
+      "enumColors": [
+        "orange",
+        "red",
+        "green",
+        "yellow",
+        "orange",
+        "gold"
+      ]
+    },
+    "round": {
+      "type": "number",
+      "default": 1
+    },
+    "round_label": {
+      "type": "string"
+    },
+    "match_key": {
+      "type": "string",
+      "description": "Unique within the tournament, e.g. SF-1."
+    },
+    "next_match_key": {
+      "type": "string"
+    },
+    "next_slot": {
+      "type": "string",
+      "enum": [
+        "a",
+        "b"
+      ],
+      "enumColors": [
+        "red",
+        "blue"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "1v1",
+        "2v2",
+        "3v3"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink"
+      ],
+      "default": "1v1"
+    },
+    "team_a": {
+      "type": "string"
+    },
+    "team_b": {
+      "type": "string"
+    },
+    "players_a": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "players_b": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "scores_a": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "description": "Per-player scores for team A."
+    },
+    "scores_b": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      }
+    },
+    "team_score_a": {
+      "type": "number",
+      "default": 0
+    },
+    "team_score_b": {
+      "type": "number",
+      "default": 0
+    },
+    "winner": {
+      "type": "string"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "pending",
+        "scheduled",
+        "ready",
+        "live",
+        "finished",
+        "void"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "cyan",
+        "yellow",
+        "green",
+        "red"
+      ],
+      "default": "pending",
+      "description": "scheduled: times assigned, room not open yet."
+    },
+    "scheduled_at": {
+      "type": "string",
+      "description": "ISO scheduled start time (shown as KST)."
+    },
+    "result": {
+      "type": "string",
+      "description": "NO_SHOW | BYE_WIN | VOID | empty for a normal played result."
+    },
+    "absent_side": {
+      "type": "string",
+      "description": "a | b | both | empty."
+    },
+    "decided_by": {
+      "type": "string",
+      "description": "auto | admin | play | empty."
+    },
+    "auto_open_minutes": {
+      "type": "number",
+      "default": 10,
+      "description": "Minutes before scheduled_at that the room opens."
+    },
+    "grace_minutes": {
+      "type": "number",
+      "default": 2,
+      "description": "Grace minutes after scheduled_at before an automatic no-show ruling."
+    },
+    "room_code": {
+      "type": "string"
+    },
+    "room_id": {
+      "type": "string"
+    },
+    "note": {
+      "type": "string"
+    },
+    "walkover_full_since": {
+      "type": "string",
+      "description": "\ud55c\ucabd\uc774 \uc815\uc6d0\uc744 \ucc44\uc6b4 \uc2dc\uac01(ISO). \uc815\uc6d0 \ubbf8\ub2ec \uc720\uc608 5\ubd84\uc758 \uae30\uc900\uc810."
+    },
+    "walkover_verdict": {
+      "type": "string",
+      "description": "\uc5f0\uc18d 2\ud68c \ud2f1 \ud655\uc778\uc6a9 \uc9c1\uc804 \ud310\uc815(A_WIN/B_WIN/BOTH_OUT)."
+    },
+    "walkover_seen": {
+      "type": "number",
+      "default": 0,
+      "description": "\uac19\uc740 \ud310\uc815\uc774 \uad00\ucc30\ub41c \uc5f0\uc18d \ud2f1 \uc218."
+    }
+  },
+  "required": [
+    "tournament_id",
+    "match_key",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

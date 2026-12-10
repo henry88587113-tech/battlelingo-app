@@ -1,0 +1,294 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { CheckCircle2, Headphones, Volume2, XCircle } from "lucide-react";
+import TypingBattle from "./TypingBattle";
+import SentenceOrder from "./SentenceOrder";
+import VerbTyping from "./VerbTyping";
+import FillBlank from "./FillBlank";
+import ListeningMcq from "./ListeningMcq";
+import ListeningDictation from "./ListeningDictation";
+import ImageClick from "./ImageClick";
+import TikitakaGame from "./TikitakaGame";
+import GameHud from "./GameHud";
+import GameResult from "./GameResult";
+import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
+import { accuracyOf, shuffle } from "@/lib/gameUtils";
+import { liveViewOf } from "@/lib/liveView";
+import { TOPIK_ROUND_SIZE, topikBandOf } from "@/lib/questionBank";
+
+const REGISTRY = {
+  typing: TypingBattle,
+  "sentence-order": SentenceOrder,
+  "verb-typing": VerbTyping,
+  "fill-blank": FillBlank,
+  listening: ListeningMcq,
+  "listening-dictation": ListeningDictation,
+  "image-click": ImageClick,
+  tikkitaka: TikitakaGame,
+  topik: TopikBattle,
+};
+
+const OPTION_MARKS = ["①", "②", "③", "④"];
+const TOPIK_SECONDS = 30;
+
+// 📝 TOPIK 실전 모드 — 실제 시험지처럼 [유형 배지] + 지문/대화문 + 4지선다(①②③④).
+// 8종 미니게임과 달리 한 문제당 10점, 10문제 100점 만점이며 소요 시간까지 기록한다.
+function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
+  const signature = useMemo(() => (questions || []).map((item) => item.id).join("|"), [questions]);
+  const pool = useMemo(
+    () => shuffle((questions || []).filter((item) => item.game_type === "topik")).slice(0, TOPIK_ROUND_SIZE),
+    [signature],
+  );
+
+  const [index, setIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [combo, setCombo] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(TOPIK_SECONDS);
+  const [picked, setPicked] = useState(null);
+  const [done, setDone] = useState(false);
+  const [elapsedMs, setElapsedMs] = useState(0);
+  const stats = useRef({ score: 0, correct: 0, total: 0, maxCombo: 0 });
+  const locked = useRef(false);
+  const timers = useRef([]);
+  const startedAt = useRef(Date.now());
+  const current = pool[index];
+  const band = topikBandOf(current?.difficulty);
+  const { supported, speaking, speak } = useKoreanSpeech("ko-KR");
+
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  // 중계 화면(폰 카드)에는 지금 풀고 있는 시험지 문제와 보기가 그대로 미러링된다.
+  useEffect(() => {
+    if (!current) return;
+    onProgress?.({
+      score,
+      combo,
+      accuracy: accuracyOf(stats.current.correct, stats.current.total),
+      prompt: `[${current.type}] ${current.prompt}`,
+      liveView: liveViewOf({
+        gameId: "topik",
+        questionIndex: index,
+        totalQuestions: pool.length,
+        prompt: `[${current.type}] ${current.prompt}`,
+        options: current.choices,
+        currentInput: "",
+        selectedOption: picked && picked !== "__timeout__" ? picked : "",
+        lastResult: picked ? (picked === current.answer ? "correct" : "wrong") : null,
+        score,
+        combo,
+        accuracy: accuracyOf(stats.current.correct, stats.current.total),
+        elapsedMs: Date.now() - startedAt.current,
+      }),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, score, combo, picked]);
+
+  // 듣기 문제는 문제가 바뀔 때 대본을 한 번 들려준다(다시 듣기 버튼으로 반복).
+  useEffect(() => {
+    if (!current || done || current.section !== "듣기") return;
+    speak(current.audio);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current?.id, done]);
+
+  function finish() {
+    const elapsed = Date.now() - startedAt.current;
+    setElapsedMs(elapsed);
+    setDone(true);
+    onComplete({
+      score: stats.current.score,
+      accuracy: accuracyOf(stats.current.correct, stats.current.total),
+      combo: stats.current.maxCombo,
+      elapsedMs: elapsed,
+    });
+  }
+
+  function answer(choice) {
+    if (locked.current || !current) return;
+    locked.current = true;
+    setPicked(choice || "__timeout__");
+    stats.current.total += 1;
+    if (choice && choice === current.answer) {
+      stats.current.score += 10;
+      stats.current.correct += 1;
+      stats.current.maxCombo = Math.max(stats.current.maxCombo, combo + 1);
+      setScore(stats.current.score);
+      setCombo((value) => value + 1);
+    } else {
+      setCombo(0);
+    }
+    const isLast = index + 1 >= pool.length;
+    timers.current.push(
+      setTimeout(() => {
+        locked.current = false;
+        setPicked(null);
+        if (isLast) finish();
+        else setIndex((value) => value + 1);
+      }, current.section === "듣기" ? 1200 : 1400),
+    );
+  }
+
+  useEffect(() => {
+    if (done || !current) return undefined;
+    setTimeLeft(TOPIK_SECONDS);
+    const started = Date.now();
+    const tick = setInterval(() => {
+      const left = TOPIK_SECONDS - Math.floor((Date.now() - started) / 1000);
+      setTimeLeft(Math.max(0, left));
+      if (left <= 0) {
+        clearInterval(tick);
+        answer(null);
+      }
+    }, 200);
+    return () => clearInterval(tick);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, done]);
+
+  if (!current) {
+    return <div className="panel p-8 text-center text-sm text-slate-400">TOPIK 문제를 불러오지 못했습니다.</div>;
+  }
+
+  if (done) {
+    return (
+      <GameResult
+        label={`${band.ko} 실전 종료`}
+        score={stats.current.score}
+        accuracy={accuracyOf(stats.current.correct, stats.current.total)}
+        combo={stats.current.maxCombo}
+        elapsedMs={elapsedMs}
+        onRestart={onRestart}
+        onExit={onExit}
+      />
+    );
+  }
+
+  const revealed = picked !== null;
+  const isCorrectPick = picked === current.answer;
+  const isListening = current.section === "듣기";
+
+  return (
+    <div className="space-y-3">
+      <GameHud
+        label={`TOPIK ${index + 1}/${pool.length}`}
+        score={score}
+        combo={combo}
+        timeLeft={timeLeft}
+        progress={((index + (TOPIK_SECONDS - timeLeft) / TOPIK_SECONDS) / pool.length) * 100}
+        accent="text-violet-300"
+      />
+
+      <div className="panel relative overflow-hidden p-5 sm:p-7">
+        <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-violet-500/20 blur-3xl" />
+
+        <div className="relative flex flex-wrap items-center gap-1.5">
+          <span className="rounded-md border border-violet-400/45 bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-100">
+            [{current.type}]
+          </span>
+          <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-400">{current.topic}</span>
+          <span className="rounded-md border border-cyan-400/25 bg-cyan-400/10 px-2 py-0.5 text-[10px] text-cyan-200">
+            {isListening ? "듣기" : "읽기"}
+          </span>
+          <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-display text-[9px] uppercase tracking-[0.12em] text-slate-400">
+            {band.ko}
+          </span>
+          <span className="ml-auto font-display text-[10px] tabular-nums tracking-[0.14em] text-slate-500">
+            Q{index + 1} / {pool.length}
+          </span>
+        </div>
+
+        {isListening ? (
+          <div className="relative mt-4 rounded-xl border border-white/10 bg-black/25 px-4 py-4">
+            <p className="flex items-center gap-2 text-[11px] text-slate-400">
+              <Headphones className="h-3.5 w-3.5 text-cyan-300" />
+              대본은 정답을 확인한 뒤에 보여 드립니다.
+            </p>
+            <button
+              type="button"
+              onClick={() => speak(current.audio)}
+              disabled={supported === false}
+              className="mt-3 inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 font-display text-xs font-semibold tracking-[0.1em] text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
+            >
+              <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> 🔊 다시 듣기
+            </button>
+            {supported === false && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-300">{current.audio}</p>}
+            {supported !== false && revealed && (
+              <p className="mt-3 whitespace-pre-line border-t border-white/10 pt-3 text-sm leading-6 text-slate-300">{current.audio}</p>
+            )}
+          </div>
+        ) : (
+          current.passage && (
+            <div className="relative mt-4 rounded-xl border border-white/12 bg-black/25 px-4 py-3.5">
+              <p className="whitespace-pre-line text-[15px] leading-7 text-slate-100">{current.passage}</p>
+            </div>
+          )
+        )}
+
+        <p className="relative mt-4 text-sm font-medium leading-relaxed text-white sm:text-[15px]">{current.prompt}</p>
+
+        <div className="relative mt-4 grid gap-2">
+          {current.choices.map((choice, position) => {
+            const isAnswer = choice === current.answer;
+            const isPicked = choice === picked;
+            let tone = "border-white/10 bg-white/[0.03] text-slate-200 hover:border-violet-400/45 hover:bg-white/[0.07]";
+            if (revealed && isAnswer) tone = "border-emerald-400/50 bg-emerald-400/10 text-emerald-100";
+            if (revealed && isPicked && !isAnswer) tone = "border-rose-400/50 bg-rose-500/10 text-rose-100";
+            return (
+              <button
+                key={`${choice}-${position}`}
+                type="button"
+                onClick={() => answer(choice)}
+                disabled={revealed}
+                className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left text-sm transition-all duration-200 ${tone}`}
+              >
+                <span
+                  className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] ${
+                    revealed && isAnswer
+                      ? "border-emerald-400/60 bg-emerald-400/20 text-emerald-100"
+                      : revealed && isPicked
+                        ? "border-rose-400/60 bg-rose-400/20 text-rose-100"
+                        : "border-white/20 text-slate-400"
+                  }`}
+                >
+                  {OPTION_MARKS[position]}
+                </span>
+                <span className="flex-1 leading-relaxed">{choice}</span>
+                {revealed && isAnswer && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />}
+                {revealed && isPicked && !isAnswer && <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />}
+              </button>
+            );
+          })}
+        </div>
+
+        {revealed && (
+          <div
+            className={`relative mt-4 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
+              isCorrectPick
+                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                : "border-amber-400/30 bg-amber-400/10 text-amber-200"
+            }`}
+          >
+            {isCorrectPick ? "정답입니다! +10점" : `정답: ${current.answer}`}
+            {current.explanation && <span className="ml-1 text-slate-300">{current.explanation}</span>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function GamePlayer({ gameId, questions, count, onComplete, onProgress, onRestart, onExit }) {
+  const Game = REGISTRY[gameId];
+  if (!Game) {
+    return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
+  }
+  return (
+    <div translate="no" className="notranslate">
+      <Game
+        questions={questions}
+        count={count}
+        onComplete={onComplete}
+        onProgress={onProgress}
+        onRestart={onRestart}
+        onExit={onExit}
+      />
+    </div>
+  );
+}

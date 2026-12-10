@@ -1,0 +1,257 @@
+{
+  "name": "MatchRoom",
+  "type": "object",
+  "properties": {
+    "code": {
+      "type": "string",
+      "description": "Short join code."
+    },
+    "title": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "1v1",
+        "2v2",
+        "3v3"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink"
+      ],
+      "default": "3v3"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "single",
+        "relay5"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "single"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "all",
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "yellow",
+        "red"
+      ],
+      "default": "all",
+      "description": "Question difficulty (all = mixed) used for every round in this room."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "ko",
+        "en"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "ko",
+      "description": "Battle language of this room."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "waiting",
+        "live",
+        "finished"
+      ],
+      "enumColors": [
+        "yellow",
+        "blue",
+        "green"
+      ],
+      "default": "waiting"
+    },
+    "host_email": {
+      "type": "string"
+    },
+    "host_name": {
+      "type": "string"
+    },
+    "team_size": {
+      "type": "number",
+      "default": 3
+    },
+    "red_label": {
+      "type": "string"
+    },
+    "blue_label": {
+      "type": "string"
+    },
+    "red_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "red_emails": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "blue_names": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "blue_emails": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "red_score": {
+      "type": "number",
+      "default": 0
+    },
+    "blue_score": {
+      "type": "number",
+      "default": 0
+    },
+    "red_elapsed_ms": {
+      "type": "number",
+      "default": 0,
+      "description": "Team RED total finish time in ms; tie-break when scores are equal."
+    },
+    "blue_elapsed_ms": {
+      "type": "number",
+      "default": 0,
+      "description": "Team BLUE total finish time in ms; tie-break when scores are equal."
+    },
+    "winner_reason": {
+      "type": "string",
+      "enum": [
+        "score",
+        "time",
+        "draw",
+        "manual"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "gray",
+        "yellow"
+      ],
+      "description": "Why the winner was decided: score lead, faster finish on a tie, draw, or an admin override."
+    },
+    "round_index": {
+      "type": "number",
+      "default": 1
+    },
+    "game_type": {
+      "type": "string"
+    },
+    "relay_games": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Five game ids chosen by the host for a 5-game relay."
+    },
+    "winner": {
+      "type": "string",
+      "enum": [
+        "red",
+        "blue",
+        "draw"
+      ],
+      "enumColors": [
+        "red",
+        "blue",
+        "gray"
+      ]
+    },
+    "tiebreak": {
+      "type": "boolean",
+      "default": false
+    },
+    "tournament_id": {
+      "type": "string"
+    },
+    "bracket_match_id": {
+      "type": "string"
+    },
+    "round_label": {
+      "type": "string"
+    },
+    "scheduled_at": {
+      "type": "string",
+      "description": "ISO scheduled start of the tournament match this room belongs to."
+    },
+    "questions_per_game": {
+      "type": "number",
+      "default": 8,
+      "description": "Questions per game (each relay round) chosen by the host."
+    },
+    "finish_deadline_at": {
+      "type": "number",
+      "default": 0,
+      "description": "\uc120\uc644\uc8fc 60\ucd08 \ub9c8\uac10 \uc2dc\uac01(epoch ms). 0\uc774\uba74 \ubbf8\uc801\uc6a9."
+    },
+    "finish_forced_by": {
+      "type": "string",
+      "description": "\uba3c\uc800 5\uac8c\uc784\uc744 \ub05d\ub0b4 60\ucd08 \ub9c8\uac10\uc744 \uac74 \ucabd(red|blue|both)."
+    },
+    "walkover_grace_minutes": {
+      "type": "number",
+      "default": 5,
+      "description": "\uc815\uc6d0 \ubbf8\ub2ec(2:2 \ub4f1) \uade0\ud615 \uc2dc\uc791\uc744 \ud5c8\uc6a9\ud558\ub294 \uc720\uc608(\ubd84). \uacbd\uae30 \uc608\uc815 + \uc774 \uc2dc\uac04\uc774 \uc9c0\ub09c \ub4a4\uc5d0\ub9cc."
+    }
+  },
+  "required": [
+    "code",
+    "mode",
+    "format",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

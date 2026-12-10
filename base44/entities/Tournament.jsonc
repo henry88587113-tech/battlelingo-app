@@ -1,0 +1,288 @@
+{
+  "name": "Tournament",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "size": {
+      "type": "number",
+      "description": "Number of teams: 2-64 (byes fill when not a power of two: 50 teams = 64-slot bracket with 14 byes)."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "draft",
+        "live",
+        "finished"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "green"
+      ],
+      "default": "draft"
+    },
+    "host_email": {
+      "type": "string"
+    },
+    "host_name": {
+      "type": "string"
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "1v1",
+        "2v2",
+        "3v3"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "pink"
+      ],
+      "default": "3v3"
+    },
+    "format": {
+      "type": "string",
+      "enum": [
+        "single",
+        "relay5"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "single"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "all",
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "yellow",
+        "red"
+      ],
+      "default": "all",
+      "description": "Question difficulty (all = mixed) used for every match room in this tournament."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "ko",
+        "en"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "ko",
+      "description": "Battle language of this tournament."
+    },
+    "relay_games": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Five game ids used for relay5 tournaments."
+    },
+    "teams": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "bracket": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "current_round": {
+      "type": "number",
+      "default": 0
+    },
+    "champion": {
+      "type": "string"
+    },
+    "pipeline": {
+      "type": "string",
+      "enum": [
+        "team_bracket",
+        "open",
+        "sim"
+      ],
+      "enumColors": [
+        "blue",
+        "gold",
+        "purple"
+      ],
+      "default": "team_bracket",
+      "description": "team_bracket: 4/8/16 team knockout. open: entry \u2192 qualifier \u2192 TOP100 \u2192 TOP32 \u2192 groups \u2192 knockout. sim: 1,000-player multi-national simulation."
+    },
+    "sim_seed": {
+      "type": "number",
+      "description": "Deterministic seed of the 1,000-player simulation."
+    },
+    "sim_stage": {
+      "type": "string",
+      "enum": [
+        "QUALIFIER",
+        "GROUP",
+        "R16",
+        "QF",
+        "SF",
+        "FINAL",
+        "DONE"
+      ],
+      "default": "QUALIFIER",
+      "description": "Simulation stage: qualifier \u2192 32 group stage \u2192 R16 \u2192 QF \u2192 SF \u2192 final \u2192 done."
+    },
+    "sim_stage_times": {
+      "type": "object",
+      "description": "Start time (ISO) of each stage \u2014 the anchor of every match countdown."
+    },
+    "sim_players": {
+      "type": "number",
+      "default": 1000,
+      "description": "Number of simulated players (1,002 for 3:3 team mode)."
+    },
+    "sim_owner_name": {
+      "type": "string"
+    },
+    "sim_owner_email": {
+      "type": "string"
+    },
+    "sim_owner_country": {
+      "type": "string"
+    },
+    "starts_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "ends_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "registration_close_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "eligibility": {
+      "type": "string",
+      "description": "\ucc38\uac00\uad6d / \uc790\uaca9 \uc694\uac74"
+    },
+    "photo_required": {
+      "type": "boolean",
+      "default": false,
+      "description": "\ub4f1\ub85d\uc99d \ubc1c\uae09\uc5d0 \uc0ac\uc9c4\uc774 \ud544\uc218\uc778\uc9c0(\uad6d\uc81c \ub300\ud68c true, \ud55c\uad6d \ub300\ud68c false)."
+    },
+    "prize": {
+      "type": "string"
+    },
+    "rules": {
+      "type": "string"
+    },
+    "target_players": {
+      "type": "number",
+      "default": 128
+    },
+    "max_concurrent": {
+      "type": "number",
+      "default": 32
+    },
+    "ops_hours": {
+      "type": "string"
+    },
+    "slots": {
+      "type": "number",
+      "default": 4,
+      "description": "Auto-calculated reservation slots: ceil(target_players / max_concurrent)."
+    },
+    "country_note": {
+      "type": "string"
+    },
+    "questions_per_game": {
+      "type": "number",
+      "default": 10,
+      "description": "Questions per game (each relay round) chosen by the host."
+    },
+    "team_rosters": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "\ud300 \ub85c\uc2a4\ud130: [{label, members:[{name,email}]}]. \ub300\ud68c \ubc29 \uc88c\uc11d \uc7a0\uae08(red_emails/blue_emails)\uc758 \uae30\uc900."
+    },
+    "qualify_teams": {
+      "type": "number",
+      "default": 0,
+      "description": "\ud300 \uc608\uc120 \ud6c4 \ubcf8\uc120 \uc9c4\ucd9c \ud300 \uc218(\uc790\ub3d9 \uacc4\uc0b0: \ud300 \uc218\ubcf4\ub2e4 \uc791\uc740 \uac00\uc7a5 \ud070 2\uc758 \uac70\ub4ed\uc81c\uacf1)."
+    },
+    "team_capacity": {
+      "type": "number",
+      "default": 16,
+      "description": "\ud300 \ucc38\uac00 \uc2e0\uccad \uc815\uc6d0(\ucd5c\ub300 64). \uc815\uc6d0\uc5d0 \ub3c4\ub2ec\ud558\uba74 \uc2e0\uccad \ud3fc\uc774 \ub2eb\ud78c\ub2e4."
+    },
+    "third_place": {
+      "type": "boolean",
+      "default": false,
+      "description": "3\u00b74\uc704\uc804 \uc0dd\uc131 \uc5ec\ubd80. 16\ud300 \uc774\ud558\ub294 \uc0c1\uad00\uc5c6\uc774 \uc0dd\uc131, 17\ud300 \uc774\uc0c1(64\uac15 \uaddc\ubaa8)\uc740 \uc774 \uac12\uc774 true \uc77c \ub54c\ub9cc \ub9cc\ub4e0\ub2e4(\uae30\ubcf8 OFF)."
+    },
+    "wave_size": {
+      "type": "number",
+      "default": 8,
+      "description": "\ud55c \ub77c\uc6b4\ub4dc\uc5d0\uc11c \ub3d9\uc2dc\uc5d0 \ubc29\uc744 \uc5ec\ub294 \uacbd\uae30 \uc218(\uc6e8\uc774\ube0c \ud06c\uae30). \uae30\ubcf8 8 = \uc2e4\uce21 \uc548\uc804\uc120."
+    },
+    "walkover_grace_minutes": {
+      "type": "number",
+      "default": 5,
+      "description": "\uc815\uc6d0 \ubbf8\ub2ec \ud300 \ubab0\uc218\uae4c\uc9c0\uc758 \uc720\uc608(\ubd84). \uae30\ubcf8 5\ubd84, \uc9c0\uc778 \ud14c\uc2a4\ud2b8\ub294 3\ubd84 \uac00\ub2a5."
+    }
+  },
+  "required": [
+    "name",
+    "size",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

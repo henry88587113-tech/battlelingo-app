@@ -1,0 +1,2213 @@
+import {
+  relayGamesOf,
+  roomDifficultyOf,
+  normalizeQuestionsPerGame,
+  TOURNAMENT_QUESTIONS_PER_GAME,
+  TOURNAMENT_RELAY_DEFAULT,
+  qualifyCountFor,
+} from "@/lib/relay";
+
+export { qualifyCountFor };
+import { AUTO_OPEN_MINUTES, GRACE_MINUTES, MATCH_GAP_MS, ROUND_GAP_MS, scheduleBaseFor } from "@/lib/matchSchedule";
+import { reconcileTeamMembersFor } from "@/lib/team.server";
+import {
+  BRACKET_ROUNDS,
+  MAX_BRACKET_TEAMS,
+  WAVE_GAP_MS,
+  bracketShapeFor,
+  clampTeamCount,
+  roundKeysFor,
+  roundLabelOf,
+  thirdPlaceEnabledFor,
+  waveIndexFor,
+  waveSizeOf,
+} from "@/lib/bracket";
+
+// 대진표 순수 함수는 화면에서도 쓰므로 bracket.js 가 원본이다. 기존 import 경로 유지.
+export { bracketShapeFor, roundKeysFor, roundLabelOf, bracketPlanFor } from "@/lib/bracket";
+
+export const STAGE_SEQUENCE = ["ENTRY", "QUALIFIER", "TOP100", "TOP32", "GROUP", "R64", "R32", "R16", "QF", "SF", "FINAL"];
+// 오픈 챔피언십(개인전)은 32강 조별 → 16강부터. R64·R32 단계를 만들지 않는다.
+const OPEN_STAGE_SEQUENCE = ["ENTRY", "QUALIFIER", "TOP100", "TOP32", "GROUP", "R16", "QF", "SF", "FINAL"];
+
+export const STAGE_LABELS = {
+  ENTRY: { ko: "참가 신청", en: "ENTRY" },
+  QUALIFIER: { ko: "예선", en: "QUALIFIER" },
+  TOP100: { ko: "TOP100", en: "TOP 100" },
+  TOP32: { ko: "TOP32", en: "TOP 32" },
+  GROUP: { ko: "조별리그", en: "GROUP" },
+  R64: { ko: "64강", en: "R64" },
+  R32: { ko: "32강", en: "R32" },
+  R16: { ko: "16강", en: "R16" },
+  QF: { ko: "8강", en: "QF" },
+  SF: { ko: "4강", en: "SF" },
+  FINAL: { ko: "결승", en: "FINAL" },
+};
+
+const STATUS_LABELS = {
+  LOCKED: "잠김",
+  OPEN: "오픈",
+  IN_PROGRESS: "진행 중",
+  PROVISIONAL: "가결과",
+  CONFIRMED: "확정",
+};
+
+const TRANSITIONS = {
+  LOCKED: ["OPEN"],
+  OPEN: ["IN_PROGRESS", "CONFIRMED"],
+  IN_PROGRESS: ["PROVISIONAL", "CONFIRMED"],
+  PROVISIONAL: ["CONFIRMED"],
+  CONFIRMED: [],
+};
+
+const TEAM_SIZE = { "1v1": 1, "2v2": 2, "3v3": 3 };
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const GROUP_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+const THIRD_PLACE_KEY = "SF3-1";
+
+export function fail(message, status = 400) {
+  return Object.assign(new Error(message), { status });
+}
+
+function randomCode() {
+  let out = "";
+  for (let i = 0; i < 6; i += 1) out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  return out;
+}
+
+async function uniqueRoomCode(admin) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const code = randomCode();
+    const taken = await admin.entities.MatchRoom.count({ code });
+    if (!taken) return code;
+  }
+  return randomCode();
+}
+
+export function stagePlanFor(tournament) {
+  if (tournament?.pipeline === "open") return [...OPEN_STAGE_SEQUENCE];
+  const size = clampTeamCount(tournament?.size);
+  // 팀 대회: 참가 신청 → 팀 예선(독립 기록전) → 2~64팀 브래킷(부전승 포함).
+  return ["ENTRY", "QUALIFIER", ...roundKeysFor(size)];
+}
+
+export function computeSlots(input) {
+  const players = Math.max(1, Number(input?.target_players) || 1);
+  const concurrent = Math.max(1, Number(input?.max_concurrent) || 1);
+  return Math.max(1, Math.ceil(players / concurrent));
+}
+
+export function stageGate(stages, key) {
+  const index = stages.findIndex((stage) => stage.key === key);
+  const stage = stages[index] || null;
+  const previous = index > 0 ? stages[index - 1] : null;
+  const locked = Boolean(previous && previous.status !== "CONFIRMED");
+  return {
+    stage,
+    previous,
+    locked,
+    lockReason: locked
+      ? `${STAGE_LABELS[previous.key]?.ko || previous.key} 단계가 확정되지 않아 잠겨 있습니다 (Stage Lock)`
+      : "",
+    open: Boolean(stage && (stage.status === "OPEN" || stage.status === "IN_PROGRESS")),
+  };
+}
+
+function requireStage(stages, key) {
+  const gate = stageGate(stages, key);
+  if (!gate.stage) throw fail(`${STAGE_LABELS[key]?.ko || key} 단계가 없습니다.`, 404);
+  if (gate.locked) throw fail(gate.lockReason, 403);
+  if (!gate.open) throw fail(`${STAGE_LABELS[key].ko} 단계가 ${STATUS_LABELS[gate.stage.status]} 상태입니다.`, 403);
+  return gate.stage;
+}
+
+export async function logAudit(base44, actor, { action, target, reason = "", before = null, after = null, tournamentId = "" }) {
+  return base44.asServiceRole.entities.AuditLog.create({
+    actor_email: actor?.email || "system",
+    action,
+    target: String(target || ""),
+    reason: String(reason || ""),
+    before: before ? JSON.stringify(before) : "",
+    after: after ? JSON.stringify(after) : "",
+    created_at: new Date().toISOString(),
+    tournament_id: tournamentId,
+  });
+}
+
+export async function ensureStages(base44, tournament) {
+  const admin = base44.asServiceRole;
+  const plan = stagePlanFor(tournament);
+  const page = await admin.entities.TournamentStage.filter({ tournament_id: tournament.id }, { sort: "order", limit: 20 });
+  let rows = (page.items || []).filter((row) => plan.includes(row.key));
+  const missing = plan.filter((key) => !rows.some((row) => row.key === key));
+
+  if (missing.length) {
+    const now = new Date();
+    const start = tournament.starts_at ? new Date(tournament.starts_at) : now;
+    const close = tournament.registration_close_at
+      ? new Date(tournament.registration_close_at)
+      : new Date(now.getTime() + 7 * 86400000);
+    const end = tournament.ends_at ? new Date(tournament.ends_at) : new Date(now.getTime() + 21 * 86400000);
+    const span = Math.max(86400000, end.getTime() - close.getTime());
+    const step = span / Math.max(1, plan.length - 1);
+
+    const created = await admin.entities.TournamentStage.bulkCreate(
+      missing.map((key) => {
+        const index = plan.indexOf(key);
+        const openAt = index === 0 ? start : new Date(close.getTime() + step * (index - 1));
+        const closeAt = index === 0 ? close : new Date(openAt.getTime() + step);
+        return {
+          tournament_id: tournament.id,
+          key,
+          order: STAGE_SEQUENCE.indexOf(key) + 1,
+          status: index === 0 && rows.length === 0 ? "OPEN" : "LOCKED",
+          open_at: openAt.toISOString(),
+          close_at: closeAt.toISOString(),
+          note: "",
+        };
+      }),
+    );
+    rows = [...rows, ...(Array.isArray(created) ? created : [created])];
+  }
+
+  const ordered = rows.sort((a, b) => (a.order || 0) - (b.order || 0));
+
+  // 단계 상태는 '브래킷 경기의 실제 결과'에서 파생한다(아래 stageStatusFromMatches).
+  // 라운드 경기가 모두 끝나면 관리자가 '단계 확정'을 누르지 않아도 그 라운드는
+  // CONFIRMED 가 되고 다음 라운드가 잠금 해제된다. 모든 단계가 확정된 대회는
+  // 경기 조회를 하지 않는다(끝난 대회 비용 0).
+  if (tournament.pipeline !== "open" && ordered.some((row) => row.status !== "CONFIRMED")) {
+    const matchPage = await admin.entities.BracketMatch.filter(
+      { tournament_id: tournament.id },
+      { sort: "round", limit: 300 },
+    ).catch(() => ({ items: [] }));
+    const desired = stageStatusFromMatches(plan, ordered, matchPage.items || []);
+    if (desired) {
+      const patches = [];
+      ordered.forEach((row) => {
+        const status = desired.get(row.key);
+        if (status && status !== row.status) patches.push({ id: row.id, status });
+      });
+      if (patches.length) {
+        await admin.entities.TournamentStage.bulkUpdate(patches);
+        return ordered.map((row) => {
+          const patch = patches.find((item) => item.id === row.id);
+          return patch ? { ...row, status: patch.status } : row;
+        });
+      }
+    }
+  }
+
+  return ordered;
+}
+
+// ── 라운드 자동 확정 ───────────────────────────────────────────────────
+// 경기가 끝난 것으로 보는 상태. 부전승 카드는 status "finished" + result "BYE" 다.
+const SETTLED_MATCH_STATUSES = ["finished", "void", "bye"];
+
+export function isMatchSettled(row) {
+  return SETTLED_MATCH_STATUSES.includes(String(row?.status || ""));
+}
+
+// 3·4위전(SF3-1)은 결승 진출과 무관하므로 4강 확정 판정에서 뺀다.
+function decidingRowsOf(rows, key) {
+  return (rows || []).filter(
+    (row) => !(key === "SF" && String(row.match_key || "").startsWith("SF3")),
+  );
+}
+
+// 단계 계획 + 브래킷 경기 목록 → 단계별로 가져야 할 상태.
+//  · 참가 신청·예선: 브래킷이 만들어졌다는 것 자체가 확정(본선 진출 팀이 정해짐)
+//  · 본선 라운드: 이 라운드 경기가 모두 끝났으면 CONFIRMED,
+//                 이전 라운드까지 확정됐고 아직 경기가 남았으면 IN_PROGRESS,
+//                 그 앞 라운드가 확정 전이면 LOCKED
+// 브래킷 경기가 하나도 없으면(예선 단계) null — 시간표 기반 진행에 맡긴다.
+export function stageStatusFromMatches(plan, stages, matchRows) {
+  if (!(matchRows || []).length) return null;
+  const bracketKeys = plan.filter((key) => BRACKET_ROUNDS[key]);
+  if (!bracketKeys.length) return null;
+  const have = new Set(stages.map((row) => row.key));
+  // 한 번 확정된 단계는 자동 전환이 되돌리지 않는다(운영진이 '확정'으로 강제 진행한
+  // 경우 경기가 남아 있어도 확정을 유지 — 비상 버튼의 결정을 존중).
+  const stored = new Map(stages.map((row) => [row.key, row.status]));
+  const desired = new Map();
+  if (have.has("ENTRY")) desired.set("ENTRY", "CONFIRMED");
+  if (have.has("QUALIFIER")) desired.set("QUALIFIER", "CONFIRMED");
+
+  let previousDone = true;
+  bracketKeys.forEach((key) => {
+    if (!have.has(key)) {
+      previousDone = false;
+      return;
+    }
+    const rows = decidingRowsOf(
+      matchRows.filter((row) => row.stage_key === key),
+      key,
+    );
+    let status;
+    if (stored.get(key) === "CONFIRMED") status = "CONFIRMED";
+    else if (!rows.length) status = "LOCKED";
+    else if (rows.every(isMatchSettled)) status = "CONFIRMED";
+    else if (previousDone) status = "IN_PROGRESS";
+    // 운영진이 비상용으로 강제로 연 라운드(방 개설·입장 중·경기 중)는 다시 잠그지 않는다.
+    else if (rows.some((row) => row.room_id || ["ready", "live"].includes(String(row.status || "")))) {
+      status = "IN_PROGRESS";
+    } else status = "LOCKED";
+    desired.set(key, status);
+    previousDone = status === "CONFIRMED";
+  });
+  return desired;
+}
+
+export async function createPipelineTournamentFor(base44, user, input) {
+  const admin = base44.asServiceRole;
+  const slots = computeSlots(input);
+  const teamCount = clampTeamCount(input.size ?? 4);
+  const tournament = await admin.entities.Tournament.create({
+    name: input.name,
+    description: input.description || "",
+    size: teamCount,
+    // 신청 정원(최대 64). 대진표 상한을 넘는 신청은 접수되지 않는다.
+    team_capacity: Math.max(2, Math.min(MAX_BRACKET_TEAMS, Number(input.teamCapacity || input.size) || 64)),
+    // 팀 브래킷은 신청한 팀이 모두 본선에 오른다(예선은 시드 결정).
+    qualify_teams: teamCount,
+    status: "live",
+    host_email: user.email,
+    host_name: user.full_name || user.email,
+    mode: input.mode || "1v1",
+    // 팀 브래킷 대회는 5게임 릴레이로 고정한다(무대기 직진 + 선완주 60초 마감 규칙).
+    // "single" 로 저장되면 서버가 1라운드 만에 방을 확정해 버린다.
+    format: input.format || (input.pipeline === "open" ? "single" : "relay5"),
+    // 난이도 기본값은 초보자(영어 초보 참가자도 완주 가능하게).
+    difficulty: roomDifficultyOf(input.difficulty || "beginner"),
+    questions_per_game: normalizeQuestionsPerGame(input.questionsPerGame, TOURNAMENT_QUESTIONS_PER_GAME),
+    language: input.language === "en" ? "en" : "ko",
+    // 17팀 이상 대회는 3·4위전을 기본으로 열지 않는다(설정으로 켤 수 있다).
+    third_place: input.thirdPlace === true,
+    wave_size: Math.max(1, Math.min(32, Number(input.waveSize) || 8)),
+    // 정원 미달 몰수까지의 유예(분). 12/19 기본 5분, 지인 테스트는 3분도 가능.
+    walkover_grace_minutes: Math.max(1, Math.min(30, Number(input.walkoverGraceMinutes) || 5)),
+    // 종목 기본값: 듣기를 뺀 5종.
+    relay_games: relayGamesOf({ relay_games: input.relayGames || input.relay_games || TOURNAMENT_RELAY_DEFAULT }),
+    teams: input.teams || [],
+    bracket: [],
+    current_round: 0,
+    champion: "",
+    pipeline: input.pipeline === "open" ? "open" : "team_bracket",
+    starts_at: input.starts_at || new Date().toISOString(),
+    ends_at: input.ends_at || "",
+    registration_close_at: input.registration_close_at || "",
+    eligibility: input.eligibility || "",
+    prize: input.prize || "",
+    rules: input.rules || "",
+    target_players: Number(input.target_players) || 0,
+    max_concurrent: Number(input.max_concurrent) || 0,
+    ops_hours: input.ops_hours || "",
+    slots,
+    country_note: input.country_note || "",
+  });
+
+  await ensureStages(base44, tournament);
+
+  await admin.entities.Announcement.create({
+    title: `[대회 공지] ${tournament.name} 참가 신청 시작`,
+    body: [
+      tournament.description,
+      tournament.eligibility ? `참가 자격: ${tournament.eligibility}` : "",
+      tournament.prize ? `상금: ${tournament.prize}` : "",
+      tournament.rules ? `규칙: ${tournament.rules}` : "",
+      `참가 신청은 ${tournament.name} 대회 페이지에서 진행됩니다.`,
+    ]
+      .filter(Boolean)
+      .join("\n\n"),
+    category: "tournament",
+    pinned: false,
+    published_at: new Date().toISOString(),
+    author: "BATTLE LINGO 운영팀",
+  });
+
+  await logAudit(base44, user, {
+    action: "tournament.create",
+    target: tournament.name,
+    after: { pipeline: tournament.pipeline, slots },
+    tournamentId: tournament.id,
+  });
+
+  return tournament;
+}
+
+function entryCode() {
+  return String(Math.floor(100000 + Math.random() * 900000));
+}
+
+export async function registerEntryFor(base44, user, input) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(input.tournamentId);
+  const stages = await ensureStages(base44, tournament);
+  requireStage(stages, "ENTRY");
+
+  const email = String(user.email || "").toLowerCase();
+  const page = await admin.entities.TournamentEntry.filter({ tournament_id: tournament.id, email }, { limit: 1 });
+  const existing = page.items?.[0];
+  if (existing && ["APPROVED", "VERIFIED"].includes(existing.status)) {
+    throw fail("이미 참가 신청이 완료된 계정입니다.");
+  }
+
+  const code = entryCode();
+  const payload = {
+    tournament_id: tournament.id,
+    email,
+    nickname: input.nickname,
+    country: input.country,
+    age_band: input.age_band,
+    school: input.school || "",
+    team_label: input.team_label || "",
+    status: "PENDING",
+    verify_code: code,
+    verified: false,
+    privacy_consent: Boolean(input.privacy_consent),
+  };
+
+  const entry = existing
+    ? await admin.entities.TournamentEntry.update(existing.id, payload)
+    : await admin.entities.TournamentEntry.create(payload);
+
+  await logAudit(base44, user, {
+    action: "entry.apply",
+    target: `${tournament.name} · ${input.nickname}`,
+    tournamentId: tournament.id,
+  });
+
+  return { entry, code };
+}
+
+export async function verifyEntryFor(base44, user, { entryId, code }) {
+  const admin = base44.asServiceRole;
+  const entry = await admin.entities.TournamentEntry.get(entryId);
+  if (entry.email !== String(user.email).toLowerCase() && user.role !== "admin") {
+    throw fail("본인 신청만 인증할 수 있습니다.", 403);
+  }
+  if (String(entry.verify_code || "") !== String(code || "")) throw fail("인증 코드가 올바르지 않습니다.");
+  const updated = await admin.entities.TournamentEntry.update(entry.id, {
+    status: entry.status === "APPROVED" ? "APPROVED" : "VERIFIED",
+    verified: true,
+    verify_code: "",
+  });
+  await logAudit(base44, user, {
+    action: "entry.verify",
+    target: entry.nickname,
+    tournamentId: entry.tournament_id,
+  });
+  return updated;
+}
+
+export async function decideEntryFor(base44, actor, { entryId, decision, reason = "" }) {
+  const admin = base44.asServiceRole;
+  const entry = await admin.entities.TournamentEntry.get(entryId);
+  const allowed = ["APPROVED", "REJECTED", "REVIEW", "DISQUALIFIED"];
+  if (!allowed.includes(decision)) throw fail("허용되지 않은 처리입니다.");
+  if (decision === "APPROVED" && !entry.verified) throw fail("이메일 인증이 끝나지 않은 신청입니다.");
+
+  const updated = await admin.entities.TournamentEntry.update(entry.id, {
+    status: decision,
+    note: reason || entry.note || "",
+  });
+  await logAudit(base44, actor, {
+    action: `entry.${decision.toLowerCase()}`,
+    target: entry.nickname,
+    reason,
+    before: { status: entry.status },
+    after: { status: decision },
+    tournamentId: entry.tournament_id,
+  });
+  return updated;
+}
+
+export async function reserveSlotFor(base44, user, { tournamentId, stageKey, slotAt }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const stages = await ensureStages(base44, tournament);
+  requireStage(stages, stageKey);
+
+  const email = String(user.email).toLowerCase();
+  const entry = (
+    await admin.entities.TournamentEntry.filter({ tournament_id: tournamentId, email }, { limit: 1 })
+  ).items?.[0];
+  if (!entry || entry.status !== "APPROVED") throw fail("참가 승인된 신청자만 예약할 수 있습니다.", 403);
+  if (stageKey === "TOP100" && entry.rank > 100) throw fail("TOP100 진출자만 예약할 수 있습니다.", 403);
+
+  const page = await admin.entities.TournamentReservation.filter(
+    { tournament_id: tournamentId, stage_key: stageKey, email },
+    { limit: 1 },
+  );
+  const existing = page.items?.[0];
+  if (existing && (existing.change_count || 0) >= 1) throw fail("예약 변경은 1회만 가능합니다.");
+
+  const payload = {
+    tournament_id: tournamentId,
+    stage_key: stageKey,
+    email,
+    nickname: entry.nickname,
+    slot_at: slotAt,
+    status: "RESERVED",
+    auto_assigned: false,
+    change_count: existing ? (existing.change_count || 0) + 1 : 0,
+  };
+
+  const saved = existing
+    ? await admin.entities.TournamentReservation.update(existing.id, payload)
+    : await admin.entities.TournamentReservation.create(payload);
+
+  await logAudit(base44, user, {
+    action: existing ? "reservation.change" : "reservation.create",
+    target: `${entry.nickname} · ${STAGE_LABELS[stageKey]?.ko || stageKey}`,
+    before: existing ? { slot_at: existing.slot_at } : null,
+    after: { slot_at: slotAt },
+    tournamentId,
+  });
+  return saved;
+}
+
+export async function autoAssignReservationsFor(base44, actor, { tournamentId, stageKey }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const stages = await ensureStages(base44, tournament);
+  const gate = stageGate(stages, stageKey);
+  if (!gate.stage) throw fail("단계를 찾을 수 없습니다.", 404);
+  if (gate.locked) throw fail(gate.lockReason, 403);
+
+  const entries =
+    (await admin.entities.TournamentEntry.filter({ tournament_id: tournamentId, status: "APPROVED" }, { limit: 500 }))
+      .items || [];
+  const reservations =
+    (
+      await admin.entities.TournamentReservation.filter(
+        { tournament_id: tournamentId, stage_key: stageKey },
+        { limit: 500 },
+      )
+    ).items || [];
+  const taken = new Set(reservations.map((row) => row.email));
+  const missing = entries.filter((entry) => !taken.has(entry.email));
+  if (!missing.length) return { assigned: 0 };
+
+  const start = gate.stage.open_at ? new Date(gate.stage.open_at).getTime() : Date.now();
+  const close = gate.stage.close_at ? new Date(gate.stage.close_at).getTime() : start + 3 * 86400000;
+  const step = Math.max(30 * 60000, (close - start) / (missing.length + 1));
+
+  await admin.entities.TournamentReservation.bulkCreate(
+    missing.map((entry, index) => ({
+      tournament_id: tournamentId,
+      stage_key: stageKey,
+      email: entry.email,
+      nickname: entry.nickname,
+      slot_at: new Date(start + step * (index + 1)).toISOString(),
+      status: "ASSIGNED",
+      auto_assigned: true,
+      change_count: 0,
+    })),
+  );
+
+  await logAudit(base44, actor, {
+    action: "reservation.auto_assign",
+    target: `${STAGE_LABELS[stageKey]?.ko || stageKey} ${missing.length}명 자동 배정`,
+    tournamentId,
+  });
+  return { assigned: missing.length };
+}
+
+export async function submitQualifierScoreFor(base44, user, payload) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(payload.tournamentId);
+  const stages = await ensureStages(base44, tournament);
+  const stage = stages.find((row) => row.key === "QUALIFIER");
+  if (!stage || stage.status !== "IN_PROGRESS") throw fail("예선이 진행 중일 때만 기록을 제출할 수 있습니다.", 403);
+
+  const email = String(user.email).toLowerCase();
+  const entry = (
+    await admin.entities.TournamentEntry.filter({ tournament_id: tournament.id, email }, { limit: 1 })
+  ).items?.[0];
+  if (!entry || entry.status !== "APPROVED") throw fail("참가 승인된 신청자만 응시할 수 있습니다.", 403);
+
+  // 오픈 챔피언십은 예약이 필수, 팀 대회 예선은 현장 즉시 응시가 가능하도록
+  // 예약이 없어도 제출을 받는다(예약이 있으면 완료 처리).
+  const reservation = (
+    await admin.entities.TournamentReservation.filter(
+      { tournament_id: tournament.id, stage_key: "QUALIFIER", email },
+      { limit: 1 },
+    )
+  ).items?.[0];
+  if (!reservation && tournament.pipeline === "open") {
+    throw fail("예선 예약이 없습니다. 먼저 예약해 주세요.", 403);
+  }
+
+  const updated = await admin.entities.TournamentEntry.update(entry.id, {
+    total_score: Math.round(payload.totalScore || 0),
+    accuracy: Math.round(payload.accuracy || 0),
+    core_score: Math.round(payload.coreScore || 0),
+    duration_ms: Math.round(payload.durationMs || 0),
+  });
+  if (reservation) {
+    await admin.entities.TournamentReservation.update(reservation.id, { status: "COMPLETED" });
+  }
+  await logAudit(base44, user, {
+    action: "score.submit",
+    target: `${entry.nickname} · 예선`,
+    after: { total: updated.total_score, accuracy: updated.accuracy },
+    tournamentId: tournament.id,
+  });
+  if (tournament.pipeline !== "open") {
+    await rankTeamsFor(base44, tournament);
+  }
+  return updated;
+}
+
+// 팀 예선 순위: 같은 team_label 3명의 total_score 합으로 팀 순위를 정하고,
+// 각 팀원 Entry 의 rank 에 팀 순위를 기록한다.
+export async function rankTeamsFor(base44, tournament) {
+  const admin = base44.asServiceRole;
+  const entries =
+    (
+      await admin.entities.TournamentEntry.filter(
+        { tournament_id: tournament.id, status: "APPROVED" },
+        { limit: 500 },
+      )
+    ).items || [];
+  const byTeam = new Map();
+  entries.forEach((entry) => {
+    const label = String(entry.team_label || "").trim() || "(팀 없음)";
+    const row = byTeam.get(label) || { label, total: 0, accuracy: 0, played: 0, members: [] };
+    row.total += Number(entry.total_score) || 0;
+    row.played += Number(entry.duration_ms) ? 1 : 0;
+    row.members.push(entry.nickname);
+    byTeam.set(label, row);
+  });
+  byTeam.forEach((row) => {
+    const own = entries.filter((entry) => (String(entry.team_label || "").trim() || "(팀 없음)") === row.label);
+    const accSum = own.reduce((sum, entry) => sum + (Number(entry.accuracy) || 0), 0);
+    row.accuracy = own.length ? Math.round(accSum / own.length) : 0;
+    row.duration = own.reduce((sum, entry) => sum + (Number(entry.duration_ms) || 0), 0);
+  });
+  // 팀원 3명이 모두 예선을 치러야 기록이 인정된다. 한 명이라도 빠지면 그 팀은
+  // 미인정(실격) → 순위에서 제외하고 본선에도 올리지 않는다.
+  byTeam.forEach((row) => {
+    row.squad = row.members.length;
+    row.disqualified = row.members.length > 0 && row.played < row.members.length;
+  });
+  const valid = [...byTeam.values()].filter((row) => !row.disqualified);
+  const invalid = [...byTeam.values()].filter((row) => row.disqualified);
+  const ranked = [...valid].sort(
+    (a, b) => b.total - a.total || b.accuracy - a.accuracy || a.duration - b.duration,
+  );
+  // 아직 아무 팀도 점수를 내지 않았으면(예선 미실시) 전원 본선으로 올린다.
+  const played = ranked.some((row) => row.total > 0);
+  const qualify = Number(tournament.qualify_teams) || ranked.length;
+  const patches = [];
+  ranked.forEach((row, index) => {
+    row.rank = index + 1;
+    row.qualified = index < qualify;
+    entries
+      .filter((entry) => (String(entry.team_label || "").trim() || "(팀 없음)") === row.label)
+      .forEach((entry) => patches.push({ id: entry.id, rank: index + 1, group_score: row.total }));
+  });
+  invalid.forEach((row) => {
+    row.rank = 0;
+    row.qualified = false;
+    entries
+      .filter((entry) => (String(entry.team_label || "").trim() || "(팀 없음)") === row.label)
+      .forEach((entry) => patches.push({ id: entry.id, rank: 0, group_score: row.total }));
+  });
+  if (patches.length) await admin.entities.TournamentEntry.bulkUpdate(patches.slice(0, 500));
+  return { ranked: [...ranked, ...invalid], qualify, disqualified: invalid.map((row) => row.label) };
+}
+
+async function rankEntries(base44, tournament, limit) {
+  const admin = base44.asServiceRole;
+  const entries =
+    (
+      await admin.entities.TournamentEntry.filter(
+        { tournament_id: tournament.id, status: "APPROVED" },
+        { limit: 500 },
+      )
+    ).items || [];
+
+  const ranked = entries.sort(
+    (a, b) =>
+      (b.total_score || 0) - (a.total_score || 0) ||
+      (b.accuracy || 0) - (a.accuracy || 0) ||
+      (a.duration_ms || Number.MAX_SAFE_INTEGER) - (b.duration_ms || Number.MAX_SAFE_INTEGER) ||
+      (b.core_score || 0) - (a.core_score || 0),
+  );
+
+  if (ranked.length) {
+    await admin.entities.TournamentEntry.bulkUpdate(
+      ranked.slice(0, 500).map((entry, index) => ({ id: entry.id, rank: index + 1 })),
+    );
+  }
+  return { ranked: ranked.slice(0, limit || ranked.length) };
+}
+
+async function drawGroups(base44, actor, tournament) {
+  const admin = base44.asServiceRole;
+  const entries =
+    (
+      await admin.entities.TournamentEntry.filter(
+        { tournament_id: tournament.id, status: "APPROVED" },
+        { limit: 500 },
+      )
+    ).items || [];
+  const qualified = entries
+    .filter((entry) => (entry.rank || 0) > 0 && entry.rank <= 32)
+    .sort((a, b) => a.rank - b.rank);
+  if (qualified.length < 4) throw fail("TOP32 진출자가 4명 이상이어야 조편성이 가능합니다.");
+
+  const groupCount = Math.max(1, Math.min(8, Math.floor(qualified.length / 4)));
+
+  const rows = qualified.map((entry, index) => {
+    const pot = Math.floor(index / groupCount);
+    const position = index % groupCount;
+    const groupIndex = pot % 2 === 0 ? position : groupCount - 1 - position;
+    return {
+      id: entry.id,
+      pot: pot + 1,
+      group_label: GROUP_LETTERS[groupIndex],
+      group_score: entry.group_score || entry.total_score || 0,
+    };
+  });
+
+  await admin.entities.TournamentEntry.bulkUpdate(rows.slice(0, 500));
+  await logAudit(base44, actor, {
+    action: "group.draw",
+    target: `${tournament.name} · ${groupCount}개 조 편성`,
+    after: { groups: groupCount, players: rows.length },
+    tournamentId: tournament.id,
+  });
+  return { groups: groupCount, players: rows.length };
+}
+
+// 팀 로스터(대회에 붙여넣은 명단)에서 그 팀의 이메일 목록을 가져온다.
+// 대회 방은 이 이메일로 좌석을 잠그므로 명단 밖 사용자는 앉을 수 없다.
+export function rosterEmailsFor(tournament, label) {
+  const wanted = String(label || "").trim();
+  if (!wanted) return [];
+  const roster = (tournament?.team_rosters || []).find(
+    (row) => String(row?.label || "").trim() === wanted,
+  );
+  return (roster?.members || [])
+    .map((member) => String(member?.email || "").trim().toLowerCase())
+    .filter(Boolean);
+}
+
+export async function openBracketRoom(base44, tournament, row) {
+  const admin = base44.asServiceRole;
+  const code = await uniqueRoomCode(admin);
+  const redEmails = rosterEmailsFor(tournament, row.team_a);
+  const blueEmails = rosterEmailsFor(tournament, row.team_b);
+  const room = await admin.entities.MatchRoom.create({
+    code,
+    title: `${tournament.name} · ${row.round_label} ${row.match_key}`,
+    mode: row.mode,
+    // 대회(팀 브래킷) 경기방은 항상 5게임 릴레이. 저장된 값이 single 이어도 릴레이로 연다.
+    format: tournament.pipeline === "team_bracket" ? "relay5" : tournament.format || "single",
+    difficulty: roomDifficultyOf(tournament.difficulty),
+    questions_per_game: normalizeQuestionsPerGame(tournament.questions_per_game, TOURNAMENT_QUESTIONS_PER_GAME),
+    language: tournament.language === "en" ? "en" : "ko",
+    status: "waiting",
+    host_email: tournament.host_email || "",
+    host_name: "AUTO HOST",
+    team_size: TEAM_SIZE[row.mode] || 1,
+    red_label: row.team_a,
+    blue_label: row.team_b,
+    red_names: row.players_a || [],
+    blue_names: row.players_b || [],
+    red_emails: redEmails,
+    blue_emails: blueEmails,
+    red_score: 0,
+    blue_score: 0,
+    round_index: row.round,
+    game_type: (tournament.relay_games || [])[0] || "typing",
+    relay_games: relayGamesOf(tournament),
+    tournament_id: tournament.id,
+    bracket_match_id: row.id,
+    round_label: row.round_label,
+    scheduled_at: row.scheduled_at || "",
+    // 정원 미달(2:2) 균형 시작은 '경기 예정 + 유예'가 지난 뒤에만 허용한다.
+    // 방 화면이 같은 규칙을 쓰도록 유예값을 방에 복사해 둔다.
+    walkover_grace_minutes: Math.max(1, Math.min(30, Number(tournament.walkover_grace_minutes) || 5)),
+  });
+  return { room_id: room.id, room_code: code };
+}
+
+// 같은 라운드의 모든 경기는 같은 시각에 시작한다(병렬 진행).
+// 라운드 사이 간격만 ROUND_GAP_MS 를 둔다.
+// 라운드 시작 시각은 대회 단계(TournamentStage)의 open_at 을 그대로 쓴다.
+// 운영진이 화면에서 정한 "16강 20:07 · 8강 20:13 …" 이 실제 경기 예정 시각이 되고,
+// 단계 표와 실제 방 개설 시각이 어긋나지 않는다. 단계 시각이 없으면 20분 간격으로 둔다.
+function roundTimesFor(tournament, roundKeys, stages = []) {
+  const base = scheduleBaseFor(tournament);
+  return roundKeys.map((key, index) => {
+    const stage = (stages || []).find((row) => row.key === key);
+    const openAt = Date.parse(stage?.open_at || "");
+    if (Number.isFinite(openAt)) return new Date(openAt).toISOString();
+    return new Date(base + index * ROUND_GAP_MS).toISOString();
+  });
+}
+
+// 본선에 올릴 팀 목록(시드 순). 붙여넣은 로스터가 있으면 예선 팀 순위대로 자른다.
+function teamsForBracket(tournament, entries) {
+  const rosters = (tournament.team_rosters || []).filter((row) => row && String(row.label || "").trim());
+  if (rosters.length) {
+    const ranked = rosters.map((row, index) => {
+      const label = String(row.label).trim();
+      const members = (row.members || [])
+        .map((member) => ({ name: String(member?.name || "").trim(), email: String(member?.email || "").trim().toLowerCase() }))
+        .filter((member) => member.name || member.email);
+      const own = entries.filter((entry) => String(entry.team_label || "").trim() === label);
+      const rank = own.reduce((best, entry) => (entry.rank ? Math.min(best, entry.rank) : best), Number.POSITIVE_INFINITY);
+      return { label, members, rank: Number.isFinite(rank) ? rank : 1000 + index, seed: index };
+    });
+    ranked.sort((a, b) => a.rank - b.rank || a.seed - b.seed);
+    const qualify = Math.max(2, Math.min(ranked.length, Number(tournament.qualify_teams) || ranked.length));
+    return ranked.slice(0, qualify).map((row) => ({
+      label: row.label,
+      players: row.members.map((member) => member.name || member.email),
+    }));
+  }
+  const labels = (tournament.teams || []).map((label) => String(label || "").trim()).filter(Boolean);
+  return labels.map((label) => ({
+    label,
+    players: entries.filter((entry) => entry.team_label === label).map((entry) => entry.nickname),
+  }));
+}
+
+// 2~64팀 브래킷 전체(부전승 카드 포함)를 한 번에 만든다. 부전승 팀은
+// '경기 없이 다음 라운드에 이름만 올라가는' 카드로 대진표에 남는다.
+// 라운드 경기 수가 웨이브 크기(기본 8)를 넘으면 8경기씩 wave 로 나눠 시작 시각을
+// 10분씩 뒤로 밀어 둔다(18경기 = 8+8+2). 16팀 이하 대회는 라운드 최대 8경기라
+// 기존과 똑같이 한 시각에 시작한다.
+function timeWithWave(baseIso, waveIndex) {
+  const base = Date.parse(baseIso || "");
+  if (!Number.isFinite(base)) return baseIso || "";
+  return new Date(base + (waveIndex || 0) * WAVE_GAP_MS).toISOString();
+}
+
+export function buildBracketRows(tournament, teams, times) {
+  const shapes = bracketShapeFor(teams.length);
+  const keys = roundKeysFor(teams.length);
+  const waveSize = waveSizeOf(tournament);
+  const thirdPlace = thirdPlaceEnabledFor(tournament, teams.length);
+  const rows = [];
+  const baseRow = (patch) => ({
+    tournament_id: tournament.id,
+    mode: tournament.mode || "3v3",
+    next_match_key: "",
+    next_slot: "a",
+    team_a: "",
+    team_b: "",
+    players_a: [],
+    players_b: [],
+    scores_a: [],
+    scores_b: [],
+    team_score_a: 0,
+    team_score_b: 0,
+    winner: "",
+    status: "pending",
+    scheduled_at: "",
+    result: "",
+    absent_side: "",
+    decided_by: "",
+    auto_open_minutes: AUTO_OPEN_MINUTES,
+    grace_minutes: GRACE_MINUTES,
+    room_code: "",
+    room_id: "",
+    note: "",
+    ...patch,
+  });
+
+  let pool = teams.map((team, index) => ({ team, seed: index + 1, origin: null }));
+  shapes.forEach((shape, roundIndex) => {
+    const key = keys[roundIndex];
+    const round = roundIndex + 1;
+    const label = roundLabelOf(key, shape);
+    // 부전승 수는 라운드 구조(bracketShapeFor)가 정한다 → 1라운드에만 몰린다.
+    const byeCount = Math.max(0, Math.min(pool.length - 1, shape.byeCount || 0));
+    const ordered = [...pool].sort((a, b) => a.seed - b.seed);
+    const byeSources = ordered.slice(0, byeCount);
+    const playing = ordered.slice(byeCount);
+    const nextPool = [];
+    let realIndex = 0;
+
+    // 시드 배치: 높은 시드와 낮은 시드를 붙여(1 vs 최하위) 초반 강자 충돌을 피한다.
+    const seeded = [];
+    for (let i = 0; i < playing.length / 2; i += 1) {
+      seeded.push(playing[i], playing[playing.length - 1 - i]);
+    }
+    for (let i = 0; i < seeded.length; i += 2) {
+      const a = seeded[i];
+      const b = seeded[i + 1];
+      const matchKey = `${key}-${i / 2 + 1}`;
+      const row = baseRow({
+        stage_key: key,
+        round,
+        round_label: label,
+        match_key: matchKey,
+        team_a: a?.team?.label || "",
+        team_b: b?.team?.label || "",
+        players_a: a?.team?.players || [],
+        players_b: b?.team?.players || [],
+        status: a?.team && b?.team ? "scheduled" : "pending",
+        scheduled_at: timeWithWave(times[roundIndex], waveIndexFor(realIndex, shape.matchCount, waveSize)),
+      });
+      realIndex += 1;
+      if (a?.origin) {
+        a.origin.next_match_key = matchKey;
+        a.origin.next_slot = "a";
+      }
+      if (b?.origin) {
+        b.origin.next_match_key = matchKey;
+        b.origin.next_slot = "b";
+      }
+      rows.push(row);
+      nextPool.push({
+        team: null,
+        seed: Math.min(a?.seed ?? 99, b?.seed ?? 99),
+        origin: row,
+      });
+    }
+
+    byeSources.forEach((source, index) => {
+      const byeKey = `${key}-B${index + 1}`;
+      const row = baseRow({
+        stage_key: key,
+        round,
+        round_label: label,
+        match_key: byeKey,
+        team_a: source?.team?.label || "",
+        players_a: source?.team?.players || [],
+        winner: source?.team?.label || "",
+        status: "finished",
+        result: "BYE",
+        decided_by: "auto",
+        scheduled_at: times[roundIndex] || "",
+        note: "부전승",
+      });
+      if (source?.origin) {
+        source.origin.next_match_key = byeKey;
+        source.origin.next_slot = "a";
+      }
+      rows.push(row);
+      nextPool.push({ team: source?.team || null, seed: source?.seed ?? 99, origin: row });
+    });
+
+    // 4강 라운드(2경기)에는 3·4위전 카드를 함께 만든다. 3팀 대회처럼
+    // 4강이 1경기뿐이면 3·4위전이 성립하지 않으므로 만들지 않는다.
+    // 17팀 이상(64강 규모)은 대회 설정 third_place 를 켰을 때만 만든다(기본 OFF).
+    if (thirdPlace && key === "SF" && shape.matchCount >= 2) {
+      rows.push(
+        baseRow({
+          stage_key: "SF",
+          round,
+          round_label: "3·4위전",
+          match_key: THIRD_PLACE_KEY,
+          status: "pending",
+          scheduled_at: times[roundIndex] || "",
+          note: "4강 패자 3·4위전",
+        }),
+      );
+    }
+
+    pool = nextPool;
+  });
+
+  return rows;
+}
+
+export async function startBracketFor(base44, actor, tournamentId) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  // 본선 대진을 만들기 직전에 명단을 맞춘다(경기 시작 직전 안전망).
+  await reconcileTeamMembersFor(base44, tournament.id).catch(() => null);
+  const stages = await ensureStages(base44, tournament);
+  const plan = stagePlanFor(tournament);
+  const firstKey = plan.find((key) => BRACKET_ROUNDS[key]);
+  if (!firstKey) throw fail("이 대회에는 브래킷 단계가 없습니다.");
+
+  requireStage(stages, firstKey);
+
+  const existing = await admin.entities.BracketMatch.count({ tournament_id: tournament.id });
+  if (existing > 0) throw fail("이미 브래킷이 생성되었습니다. 재생성하려면 기존 브래킷을 삭제해 주세요.");
+
+  const entries =
+    (
+      await admin.entities.TournamentEntry.filter(
+        { tournament_id: tournament.id, status: "APPROVED" },
+        { limit: 500 },
+      )
+    ).items || [];
+
+  let teams = [];
+  if (tournament.pipeline === "open") {
+    const qualified = entries
+      .filter((entry) => (entry.rank || 0) > 0)
+      .sort((a, b) => a.rank - b.rank)
+      .slice(0, 16);
+    if (qualified.length < 2) throw fail("16강에 진출할 참가자가 부족합니다.");
+    teams = qualified.map((entry) => ({
+      label: entry.nickname,
+      players: [entry.nickname],
+    }));
+  } else {
+    // 대진표 상한은 64팀. 명단이 그보다 많으면 상위 시드 64팀만 올린다.
+    teams = teamsForBracket(tournament, entries).slice(0, MAX_BRACKET_TEAMS);
+    if (teams.length < 2) throw fail("본선에 올릴 팀이 2팀 이상이어야 합니다.");
+  }
+
+  const shapes = bracketShapeFor(teams.length);
+  const roundKeys = roundKeysFor(teams.length);
+  const times = roundTimesFor(tournament, roundKeys, stages);
+  const rows = buildBracketRows(tournament, teams, times);
+  const created = await admin.entities.BracketMatch.bulkCreate(rows);
+  const realMatches = rows.filter((row) => row.result !== "BYE").length;
+  const byeRows = rows.filter((row) => row.result === "BYE").length;
+
+  await admin.entities.Tournament.update(tournament.id, {
+    status: "live",
+    size: teams.length,
+    current_round: 1,
+    champion: "",
+  });
+  await logAudit(base44, actor, {
+    action: "bracket.start",
+    target: `${tournament.name} · ${teams.length}팀 브래킷`,
+    after: {
+      teams: teams.length,
+      matches: realMatches,
+      byes: byeRows,
+      rounds: roundKeys.length,
+      third_place: rows.some((row) => row.match_key === THIRD_PLACE_KEY),
+    },
+    tournamentId: tournament.id,
+  });
+  return {
+    created: rows.length,
+    stage: firstKey,
+    teams: teams.length,
+    matches: realMatches,
+    byes: byeRows,
+  };
+}
+
+// 본선 브래킷 보장: 본선 단계 잠금 해제 → 대진표 생성(없을 때만) → 1라운드 첫 웨이브
+// 방 개설. 예선 자동 확정·시간표 스케줄러·수동 확정이 모두 이 함수를 쓴다(멱등).
+export async function ensureBracketFor(base44, actor, tournament) {
+  const admin = base44.asServiceRole;
+  const plan = stagePlanFor(tournament);
+  const firstKey = plan.find((key) => BRACKET_ROUNDS[key]);
+  if (!firstKey) return { created: false, reason: "no-bracket-stage" };
+  const stages = await ensureStages(base44, tournament);
+  const first = stages.find((row) => row.key === firstKey);
+  if (!first) return { created: false, reason: "no-stage" };
+  // 이전 단계(보통 예선)가 확정되지 않았으면 만들지 않는다.
+  const gate = stageGate(stages, firstKey);
+  if (gate.locked) return { created: false, reason: "locked" };
+  if (first.status === "LOCKED") {
+    await admin.entities.TournamentStage.update(first.id, { status: "OPEN" });
+  }
+  const existing = await admin.entities.BracketMatch.count({ tournament_id: tournament.id });
+  if (existing > 0) return { created: false, reason: "exists" };
+  const teamCount =
+    (tournament.team_rosters || []).filter((row) => String(row?.label || "").trim()).length ||
+    (tournament.teams || []).filter((label) => String(label || "").trim()).length;
+  if (teamCount < 2) return { created: false, reason: "teams" };
+  try {
+    const started = await startBracketFor(base44, actor, tournament.id);
+    const rooms = await autoOpenFirstRoundRooms(base44, tournament.id, actor);
+    return { created: true, ...started, rooms };
+  } catch (error) {
+    await logAudit(base44, actor || { email: "system" }, {
+      action: "bracket.start_failed",
+      target: tournament.name,
+      reason: error?.message || "bracket start failed",
+      tournamentId: tournament.id,
+    }).catch(() => null);
+    return { created: false, reason: error?.message || "failed" };
+  }
+}
+
+// 한 경기의 방을 한 번만 연다. 같은 라운드의 두 경기가 동시에 끝나 settleRound 가
+// 겹쳐 불러도 방이 두 개 생기지 않도록, 최신 행을 다시 읽고 진행 중 표시를 둔다.
+const roomOpening = new Set();
+
+async function openRoomOnce(base44, tournament, row) {
+  if (!row?.id || roomOpening.has(row.id)) return null;
+  roomOpening.add(row.id);
+  try {
+    const admin = base44.asServiceRole;
+    const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
+    if (!fresh || fresh.room_id || !fresh.team_a || !fresh.team_b || isMatchSettled(fresh)) return null;
+    const room = await openBracketRoom(base44, tournament, fresh);
+    await admin.entities.BracketMatch.update(fresh.id, { ...room, status: "ready" });
+    return room;
+  } catch {
+    return null;
+  } finally {
+    roomOpening.delete(row.id);
+  }
+}
+
+// 다음 라운드 방을 미리 열어 둔다. 라운드가 확정되면 참가자가 '잠김' 없이 바로
+// 입장할 수 있도록, 이미 양 팀이 정해진 다음 라운드 경기의 방을 만들어 둔다.
+// (예정 시각 10분 전 자동 개설과 같은 결과이고, 중복 개설은 하지 않는다.)
+async function openNextRoundRooms(base44, tournament, stages, stageKey, limit = 32) {
+  const plan = stagePlanFor(tournament);
+  const index = plan.indexOf(stageKey);
+  if (index < 0) return 0;
+  const nextKey = plan.slice(index + 1).find((key) => BRACKET_ROUNDS[key]);
+  if (!nextKey) return 0;
+  const nextStage = stages.find((row) => row.key === nextKey);
+  // 다음 라운드가 아직 잠겨 있으면(이번 라운드가 확정되지 않았으면) 열지 않는다.
+  if (!nextStage || nextStage.status === "LOCKED" || nextStage.status === "CONFIRMED") return 0;
+
+  const admin = base44.asServiceRole;
+  const rows =
+    (
+      await admin.entities.BracketMatch.filter(
+        { tournament_id: tournament.id, stage_key: nextKey },
+        { limit: 40 },
+      )
+    ).items || [];
+  const ready = rows
+    .filter((row) => row.team_a && row.team_b && !row.room_id && !isMatchSettled(row))
+    .slice(0, limit);
+  if (!ready.length) return 0;
+
+  const opened = await Promise.all(ready.map((row) => openRoomOnce(base44, tournament, row)));
+  const count = opened.filter(Boolean).length;
+  if (count) {
+    await logAudit(base44, { email: "system" }, {
+      action: "match.room_open",
+      target: `${tournament.name} · ${STAGE_LABELS[nextKey]?.ko || nextKey} ${count}경기`,
+      reason: "라운드 자동 확정 · 다음 라운드 방 자동 개설",
+      after: { stage: nextKey, rooms: count },
+      tournamentId: tournament.id,
+    });
+  }
+  return count;
+}
+
+// 본선이 막 생성됐을 때 1라운드 첫 웨이브 방을 바로 열어 둔다(기본 8경기).
+// 50팀 64강처럼 한 라운드가 크면 첫 웨이브만 열고 나머지는 예정 시각에 자동 개설.
+async function autoOpenFirstRoundRooms(base44, tournamentId, actor) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const rows =
+    (await admin.entities.BracketMatch.filter({ tournament_id: tournamentId }, { limit: 200 })).items || [];
+  const open = rows.filter((row) => row.team_a && row.team_b && !isMatchSettled(row));
+  if (!open.length) return 0;
+  const firstRound = Math.min(...open.map((row) => row.round || 1));
+  const target = open.filter((row) => row.round === firstRound).sort((a, b) =>
+    String(a.match_key).localeCompare(String(b.match_key)),
+  );
+  const waveSize = waveSizeOf(tournament);
+  const waveStarts = [...new Set(target.map((row) => row.scheduled_at || ""))].sort();
+  const firstWaveAt = waveStarts.find((value) => value) || "";
+  const pool = firstWaveAt ? target.filter((row) => (row.scheduled_at || "") === firstWaveAt) : target;
+  const opening = pool.filter((row) => !row.room_id).slice(0, waveSize);
+  const opened = await Promise.all(opening.map((row) => openRoomOnce(base44, tournament, row)));
+  const count = opened.filter(Boolean).length;
+  if (count) {
+    await logAudit(base44, actor || { email: "system" }, {
+      action: "match.room_open",
+      target: `${tournament.name} · 본선 1라운드 ${count}경기`,
+      reason: "본선 자동 생성 · 첫 웨이브 방 자동 개설",
+      after: { round: firstRound, rooms: count, planned: target.length },
+      tournamentId,
+    }).catch(() => null);
+  }
+  return count;
+}
+
+// 라운드(단계) 정산: 그 라운드 경기가 모두 끝났으면 단계를 확정하고 다음 라운드를
+// 잠금 해제한다. 경기 결과를 기록하는 모든 경로(방 자동 확정·관리자 점수 입력·
+// 몰수)가 이 함수를 부르므로, 운영진이 '단계 확정'을 누르지 않아도 진행된다.
+export async function settleRound(base44, tournament, stageKey) {
+  const admin = base44.asServiceRole;
+  // 라운드가 시작되는 시점에 명단을 한 번 맞춘다(시작 직전 안전망).
+  await reconcileTeamMembersFor(base44, tournament.id).catch(() => null);
+  const rows =
+    (
+      await admin.entities.BracketMatch.filter(
+        { tournament_id: tournament.id, stage_key: stageKey },
+        { limit: 100 },
+      )
+    ).items || [];
+  // 3·4위전은 결승 진출과 무관하므로 라운드 정산에서 뺀다.
+  const deciding = decidingRowsOf(rows, stageKey);
+  if (!deciding.length) return null;
+  if (deciding.some((row) => !isMatchSettled(row))) return null;
+
+  // 단계 상태는 ensureStages 가 경기 결과에서 파생해 저장한다(이 라운드 CONFIRMED,
+  // 다음 라운드 IN_PROGRESS). 여기서는 확정 결과를 확인하고 다음 라운드 방을 연다.
+  const stages = await ensureStages(base44, tournament);
+  const stage = stages.find((row) => row.key === stageKey);
+  if (stage && stage.status === "CONFIRMED") {
+    await openNextRoundRooms(base44, tournament, stages, stageKey);
+  }
+  return stageKey;
+}
+
+// 단계 확정(멱등). 자동 전환과 관리자 '확정' 버튼이 같은 경로를 쓴다.
+// 이미 확정된 단계면 아무 일도 하지 않고 그대로 돌려준다(중복 공지·중복 생성 방지).
+export async function confirmStageFor(base44, actor, tournament, key, reason = "") {
+  const admin = base44.asServiceRole;
+  const stages = await ensureStages(base44, tournament);
+  const stage = stages.find((row) => row.key === key);
+  if (!stage) throw fail(`${STAGE_LABELS[key]?.ko || key} 단계가 없습니다.`, 404);
+  if (stage.status === "CONFIRMED") return { stage, already: true };
+  const updated = await admin.entities.TournamentStage.update(stage.id, { status: "CONFIRMED" });
+  // 시작 직전 명단 정합: 참가 신청이 닫히는 순간과 예선이 확정되는 순간에
+  // TeamRegistration.members 의 joined 를 Entry(APPROVED)와 맞춘다.
+  // (동시 합류로 유실된 joined 가 남아 있어도 여기서 3/3 로 복구된다.)
+  if (key === "ENTRY" || key === "QUALIFIER") {
+    await reconcileTeamMembersFor(base44, tournament.id).catch(() => null);
+  }
+  await logAudit(base44, actor, {
+    action: reason === "auto" ? "stage.auto_confirm" : "stage.status",
+    target: `${tournament.name} · ${STAGE_LABELS[key]?.ko || key}`,
+    reason: reason === "auto" ? "라운드 종료 자동 확정" : reason,
+    before: { status: stage.status },
+    after: { status: "CONFIRMED" },
+    tournamentId: tournament.id,
+  });
+  const settled = await settleStageConfirmation(base44, actor, tournament, key).catch(() => null);
+  return { stage: updated, tournament: settled, already: false };
+}
+
+export async function reportMatchScoreFor(base44, actor, payload) {
+  const admin = base44.asServiceRole;
+  const match = await admin.entities.BracketMatch.get(payload.matchId);
+  if (match.status === "finished" || match.status === "void") {
+    throw fail("이미 확정된 경기입니다. 재경기를 등록한 뒤 다시 입력해 주세요.");
+  }
+
+  const scoresA = (payload.scoresA || []).map((value) => Math.round(Number(value) || 0));
+  const scoresB = (payload.scoresB || []).map((value) => Math.round(Number(value) || 0));
+  const teamA = scoresA.reduce((sum, value) => sum + value, 0);
+  const teamB = scoresB.reduce((sum, value) => sum + value, 0);
+
+  let winner = "";
+  if (teamA > teamB) winner = match.team_a;
+  else if (teamB > teamA) winner = match.team_b;
+  else if (payload.winner === "a") winner = match.team_a;
+  else if (payload.winner === "b") winner = match.team_b;
+  if (!winner) throw fail("동점입니다. 재경기를 등록하거나 승자를 지정해 주세요.");
+
+  const tournament = await admin.entities.Tournament.get(match.tournament_id);
+  const outcome = { result: "", absent_side: "", decided_by: payload.decided_by || "admin" };
+  if (payload.result) outcome.result = payload.result;
+  if (payload.absent_side) outcome.absent_side = payload.absent_side;
+  const updated = await admin.entities.BracketMatch.update(match.id, {
+    scores_a: scoresA,
+    scores_b: scoresB,
+    team_score_a: teamA,
+    team_score_b: teamB,
+    winner,
+    status: "finished",
+    note: payload.reason || match.note || "",
+    ...outcome,
+  });
+
+  if (match.room_id) {
+    await admin.entities.MatchRoom.update(match.room_id, {
+      red_score: teamA,
+      blue_score: teamB,
+      status: "finished",
+      // 몰수·부전승처럼 0:0 으로 기록되는 경기도 승자 방향을 정확히 남긴다.
+      winner: winner === match.team_a ? "red" : "blue",
+    }).catch(() => null);
+  }
+
+  await advanceWinnerOfMatch(base44, match, winner, { scheduledAt: match.scheduled_at });
+
+  await settleRound(base44, tournament, match.stage_key);
+  await logAudit(base44, actor, {
+    action: "match.confirm",
+    target: `${tournament.name} · ${match.match_key}`,
+    reason: payload.reason || "",
+    before: { status: match.status },
+    after: { winner, team_score_a: teamA, team_score_b: teamB },
+    tournamentId: tournament.id,
+  });
+
+  return { match: updated, winner, teamA, teamB };
+}
+
+// 승자를 다음 라운드에 올리고, 4강이면 3·4위전에 패자를 채운다.
+// 브래킷은 생성 시 전 라운드가 미리 만들어져 있으므로 여기서는 패치만 한다.
+export async function advanceWinnerOfMatch(base44, match, winner, { scheduledAt = "" } = {}) {
+  const admin = base44.asServiceRole;
+  const winnerPlayers = winner === match.team_a ? match.players_a || [] : match.players_b || [];
+  const loser = winner === match.team_a ? match.team_b : match.team_a;
+  const loserPlayers = winner === match.team_a ? match.players_b || [] : match.players_a || [];
+
+  if (match.next_match_key) {
+    const page = await admin.entities.BracketMatch.filter(
+      { tournament_id: match.tournament_id, match_key: match.next_match_key },
+      { limit: 1 },
+    );
+    const next = page.items?.[0];
+    if (next && !["finished", "void"].includes(next.status)) {
+      const slot = match.next_slot === "a" ? "a" : "b";
+      const patch =
+        slot === "a"
+          ? { team_a: winner, players_a: winnerPlayers }
+          : { team_b: winner, players_b: winnerPlayers };
+      if (!next.scheduled_at && scheduledAt) patch.scheduled_at = scheduledAt;
+      const merged = { ...next, ...patch };
+      if (merged.team_a && merged.team_b && !["live"].includes(merged.status)) {
+        patch.status = "scheduled";
+      }
+      await admin.entities.BracketMatch.update(next.id, patch);
+    }
+  }
+
+  // 4강 경기(SF-1, SF-2)의 패자는 3·4위전으로 간다.
+  if (match.stage_key === "SF" && /^SF-\d+$/.test(String(match.match_key || ""))) {
+    const index = Number(String(match.match_key).split("-")[1] || 1);
+    const page = await admin.entities.BracketMatch.filter(
+      { tournament_id: match.tournament_id, match_key: THIRD_PLACE_KEY },
+      { limit: 1 },
+    );
+    const third = page.items?.[0];
+    if (third && !["finished", "void"].includes(third.status)) {
+      const patch =
+        index === 1
+          ? { team_a: loser, players_a: loserPlayers }
+          : { team_b: loser, players_b: loserPlayers };
+      const merged = { ...third, ...patch };
+      if (merged.team_a && merged.team_b) patch.status = "scheduled";
+      await admin.entities.BracketMatch.update(third.id, patch);
+    }
+  }
+}
+
+// 방이 끝났을 때(BracketMatch 자동 진출). 관리자 수동 입력과 같은 경로를 쓴다.
+export async function recordMatchResultFor(base44, actor, payload) {
+  const admin = base44.asServiceRole;
+  const match = await admin.entities.BracketMatch.get(payload.matchId);
+  if (!match) throw fail("경기를 찾을 수 없습니다.", 404);
+  if (["finished", "void"].includes(match.status)) return { match, skipped: true };
+  const winner = payload.winner === "a" ? match.team_a : payload.winner === "b" ? match.team_b : "";
+  if (!winner) throw fail("승자를 정할 수 없습니다.");
+  const scoresA = (payload.scoresA || []).map((value) => Math.round(Number(value) || 0));
+  const scoresB = (payload.scoresB || []).map((value) => Math.round(Number(value) || 0));
+  const teamA = payload.teamScoreA ?? scoresA.reduce((sum, value) => sum + value, 0);
+  const teamB = payload.teamScoreB ?? scoresB.reduce((sum, value) => sum + value, 0);
+  const updated = await admin.entities.BracketMatch.update(match.id, {
+    scores_a: scoresA,
+    scores_b: scoresB,
+    team_score_a: Math.round(Number(teamA) || 0),
+    team_score_b: Math.round(Number(teamB) || 0),
+    winner,
+    status: "finished",
+    decided_by: "auto",
+    note: payload.note || match.note || "경기 자동 확정",
+  });
+  await advanceWinnerOfMatch(base44, match, winner, { scheduledAt: match.scheduled_at });
+
+  const tournament = await admin.entities.Tournament.get(match.tournament_id);
+  if (match.stage_key === "FINAL" && String(match.match_key || "").startsWith("FINAL")) {
+    await admin.entities.Tournament.update(tournament.id, { champion: winner, status: "finished" });
+    const stages = await ensureStages(base44, tournament);
+    const finalStage = stages.find((row) => row.key === "FINAL");
+    if (finalStage) await admin.entities.TournamentStage.update(finalStage.id, { status: "CONFIRMED" });
+  }
+  await settleRound(base44, tournament, match.stage_key);
+  await logAudit(base44, actor, {
+    action: "match.auto_result",
+    target: `${tournament.name} · ${match.match_key}`,
+    after: { winner, team_score_a: teamA, team_score_b: teamB },
+    tournamentId: tournament.id,
+  });
+  return { match: updated, winner };
+}
+
+// 운영진 수동 몰수 처리: 지정한 팀을 패배(몰수)로 확정하고 상대를 승리로 올린다.
+// 자동 판정(5분 규칙)이 틀렸을 때 화면에서 바로잡는 경로다.
+export async function forfeitMatchFor(base44, actor, { matchId, side, reason = "" }) {
+  const admin = base44.asServiceRole;
+  const match = await admin.entities.BracketMatch.get(matchId);
+  if (!match) throw fail("경기를 찾을 수 없습니다.", 404);
+  if (["finished", "void"].includes(match.status)) throw fail("이미 확정된 경기입니다.");
+  const sideKey = side === "a" ? "a" : side === "b" ? "b" : "";
+  if (!sideKey) throw fail("몰수 처리할 팀(진영)을 지정해 주세요.");
+  const loser = sideKey === "a" ? match.team_a : match.team_b;
+  if (!loser) throw fail("해당 진영에 팀이 없습니다.");
+  const winnerSide = sideKey === "a" ? "b" : "a";
+  const winner = winnerSide === "a" ? match.team_a : match.team_b;
+  if (!winner) throw fail("상대 팀이 확정되지 않았습니다.");
+  const note = reason || `몰수 · ${loser} 인원 미달/기권 (운영진 처리)`;
+  const updated = await admin.entities.BracketMatch.update(match.id, {
+    scores_a: match.scores_a || [],
+    scores_b: match.scores_b || [],
+    team_score_a: Number(match.team_score_a) || 0,
+    team_score_b: Number(match.team_score_b) || 0,
+    winner,
+    status: "finished",
+    result: "FORFEIT",
+    absent_side: sideKey,
+    decided_by: "admin",
+    note,
+  });
+  if (match.room_id) {
+    await admin.entities.MatchRoom.update(match.room_id, {
+      status: "finished",
+      winner: winnerSide === "a" ? "red" : "blue",
+      winner_reason: "forfeit",
+    }).catch(() => null);
+  }
+  await advanceWinnerOfMatch(base44, match, winner, { scheduledAt: match.scheduled_at });
+  const tournament = await admin.entities.Tournament.get(match.tournament_id);
+  await settleRound(base44, tournament, match.stage_key);
+  await logAudit(base44, actor, {
+    action: "match.forfeit",
+    target: `${tournament.name} · ${match.match_key}`,
+    reason: note,
+    after: { forfeited: loser, winner },
+    tournamentId: tournament.id,
+  });
+  return { match: updated, winner, forfeited: loser };
+}
+
+export async function markNoShowFor(base44, actor, { matchId, side, reason = "" }) {
+  const admin = base44.asServiceRole;
+  const match = await admin.entities.BracketMatch.get(matchId);
+  const winner = side === "a" ? "b" : "a";
+  const result = await reportMatchScoreFor(base44, actor, {
+    matchId,
+    scoresA: match.scores_a?.length ? match.scores_a : [0],
+    scoresB: match.scores_b?.length ? match.scores_b : [0],
+    winner,
+    reason: reason || `NO-SHOW (${side === "a" ? match.team_a : match.team_b})`,
+  });
+  await logAudit(base44, actor, {
+    action: "match.no_show",
+    target: `${match.match_key} · ${side === "a" ? match.team_a : match.team_b}`,
+    reason,
+    tournamentId: match.tournament_id,
+  });
+  return result;
+}
+
+export async function reopenMatchFor(base44, actor, { matchId, reason = "" }) {
+  const admin = base44.asServiceRole;
+  const match = await admin.entities.BracketMatch.get(matchId);
+  const tournament = await admin.entities.Tournament.get(match.tournament_id);
+
+  if (match.next_match_key) {
+    const page = await admin.entities.BracketMatch.filter(
+      { tournament_id: match.tournament_id, match_key: match.next_match_key },
+      { limit: 1 },
+    );
+    const next = page.items?.[0];
+    if (next && next.status !== "finished") {
+      const patch =
+        match.next_slot === "a" ? { team_a: "", players_a: [] } : { team_b: "", players_b: [] };
+      await admin.entities.BracketMatch.update(next.id, patch);
+    }
+  }
+
+  const room = match.team_a && match.team_b ? await openBracketRoom(base44, tournament, match) : {};
+  const updated = await admin.entities.BracketMatch.update(match.id, {
+    scores_a: [],
+    scores_b: [],
+    team_score_a: 0,
+    team_score_b: 0,
+    winner: "",
+    status: match.team_a && match.team_b ? "ready" : "pending",
+    note: reason || "재경기",
+    ...room,
+  });
+
+  await logAudit(base44, actor, {
+    action: "match.reopen",
+    target: `${tournament.name} · ${match.match_key}`,
+    reason,
+    before: { winner: match.winner },
+    tournamentId: match.tournament_id,
+  });
+  return updated;
+}
+
+export async function setMatchPlayersFor(base44, actor, { matchId, side, names }) {
+  const admin = base44.asServiceRole;
+  const match = await admin.entities.BracketMatch.get(matchId);
+  const players = (names || []).map((name) => String(name).trim()).filter(Boolean);
+  const patch = side === "a" ? { players_a: players } : { players_b: players };
+  const updated = await admin.entities.BracketMatch.update(match.id, patch);
+  if (match.room_id) {
+    await admin.entities.MatchRoom.update(match.room_id, side === "a" ? { red_names: players } : { blue_names: players }).catch(() => null);
+  }
+  await logAudit(base44, actor, {
+    action: "match.players",
+    target: `${match.match_key} · ${side === "a" ? "A팀" : "B팀"}`,
+    after: { players },
+    tournamentId: match.tournament_id,
+  });
+  return updated;
+}
+
+async function settleStageConfirmation(base44, actor, tournament, key) {
+  const admin = base44.asServiceRole;
+
+  if (key === "QUALIFIER" && tournament.pipeline !== "open") {
+    // 팀 예선 확정: 팀 합산 순위로 상위 N팀을 정하고 본선 브래킷을 바로 만든다.
+    const { ranked, qualify } = await rankTeamsFor(base44, tournament);
+    const qualified = ranked.filter((row) => row.qualified).map((row) => row.label);
+    // 예선 점수가 0건이면 순위가 없어 qualified 가 비고, 그대로 쓰면 빈 대진표가 된다.
+    // 붙여넣은 팀 로스터(tournament.team_rosters) → 팀 목록(tournament.teams) 순으로
+    // 되돌아가 본선 팀을 채운다(빈 브래킷 사고 방지).
+    const rosterLabels = (tournament.team_rosters || [])
+      .map((row) => String(row?.label || "").trim())
+      .filter(Boolean);
+    const listedLabels = (tournament.teams || []).map((label) => String(label || "").trim()).filter(Boolean);
+    const fallback = (rosterLabels.length ? rosterLabels : listedLabels).slice(0, MAX_BRACKET_TEAMS);
+    const finalTeams = qualified.length >= 2 ? qualified : fallback;
+    const patch = {
+      teams: finalTeams,
+      qualify_teams: Math.max(2, finalTeams.length ? Math.min(finalTeams.length, Number(qualify) || finalTeams.length) : Number(qualify) || 0),
+      size: finalTeams.length || ranked.length,
+    };
+    const updated = await admin.entities.Tournament.update(tournament.id, patch);
+    await admin.entities.Announcement.create({
+      title: `[대회 확정] ${tournament.name} 본선 ${finalTeams.length}팀 발표`,
+      body: ranked
+        .map((row, index) =>
+          `${row.rank}. ${row.label} · ${row.total.toLocaleString("en-US")}점${row.qualified ? " · 본선 진출" : ""}`,
+        )
+        .join("\n") || `${finalTeams.length}팀 본선 진출이 확정되었습니다.`,
+      category: "tournament",
+      pinned: false,
+      published_at: new Date().toISOString(),
+      author: "BATTLE LINGO 운영팀",
+    });
+    await logAudit(base44, actor, {
+      action: "qualifier.confirm",
+      target: `${tournament.name} · 본선 ${finalTeams.length}팀`,
+      after: { teams: finalTeams, fallback: qualified.length < 2 },
+      tournamentId: tournament.id,
+    });
+    // 본선 단계를 먼저 열고 나서 브래킷을 만든다(단계 잠금 때문에 순서가 중요).
+    const stages = await ensureStages(base44, updated);
+    const firstBracketKey = stagePlanFor(updated).find((stageKey) => BRACKET_ROUNDS[stageKey]);
+    const bracketStage = stages.find((row) => row.key === firstBracketKey);
+    if (bracketStage && bracketStage.status === "LOCKED") {
+      await admin.entities.TournamentStage.update(bracketStage.id, { status: "OPEN" });
+    }
+    const hasBracket = (await admin.entities.BracketMatch.count({ tournament_id: tournament.id })) > 0;
+    if (!hasBracket && finalTeams.length >= 2) {
+      // 본선 단계를 열고 브래킷을 만들고, 1라운드 첫 웨이브 방까지 바로 개설한다.
+      await ensureBracketFor(base44, actor, updated);
+    }
+    return updated;
+  }
+
+  if (key === "QUALIFIER") {
+    await rankEntries(base44, tournament, 100);
+    await admin.entities.Announcement.create({
+      title: `[대회 확정] ${tournament.name} TOP100 발표`,
+      body: "예선 결과가 확정되었습니다. TOP100 진출자는 대회 페이지에서 확인할 수 있으며, TOP100 예약이 열렸습니다.",
+      category: "tournament",
+      pinned: false,
+      published_at: new Date().toISOString(),
+      author: "BATTLE LINGO 운영팀",
+    });
+    await logAudit(base44, actor, {
+      action: "notification.send",
+      target: `${tournament.name} · TOP100 발표`,
+      tournamentId: tournament.id,
+    });
+  }
+
+  if (key === "TOP100") {
+    await rankEntries(base44, tournament, 32);
+    await logAudit(base44, actor, {
+      action: "notification.send",
+      target: `${tournament.name} · TOP32 발표`,
+      tournamentId: tournament.id,
+    });
+  }
+
+  if (key === "TOP32") {
+    await drawGroups(base44, actor, tournament);
+  }
+
+  const stages = await ensureStages(base44, tournament);
+  const index = stages.findIndex((row) => row.key === key);
+  const next = stages[index + 1];
+  if (next && next.status === "LOCKED") {
+    await admin.entities.TournamentStage.update(next.id, { status: "OPEN" });
+    await logAudit(base44, actor, {
+      action: "stage.open",
+      target: `${tournament.name} · ${STAGE_LABELS[next.key].ko}`,
+      tournamentId: tournament.id,
+    });
+  }
+
+  if (key === "GROUP") {
+    await startBracketFor(base44, actor, tournament.id);
+  }
+
+  if (key === "FINAL") {
+    await admin.entities.Tournament.update(tournament.id, { status: "finished" });
+  }
+}
+
+// 대회 자체 설정(3·4위전·웨이브 크기·본선 진출 팀 수) 변경.
+export async function setTournamentOptionsFor(base44, actor, { tournamentId, thirdPlace, waveSize, qualifyTeams, walkoverGraceMinutes }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const patch = {};
+  if (thirdPlace !== undefined) patch.third_place = thirdPlace === true;
+  if (waveSize !== undefined) patch.wave_size = Math.max(1, Math.min(32, Number(waveSize) || 8));
+  if (qualifyTeams !== undefined) patch.qualify_teams = clampTeamCount(qualifyTeams);
+  if (walkoverGraceMinutes !== undefined) {
+    patch.walkover_grace_minutes = Math.max(1, Math.min(30, Number(walkoverGraceMinutes) || 5));
+  }
+  if (!Object.keys(patch).length) return tournament;
+  const updated = await admin.entities.Tournament.update(tournament.id, patch);
+  await logAudit(base44, actor, {
+    action: "tournament.options",
+    target: tournament.name,
+    before: { third_place: tournament.third_place, wave_size: tournament.wave_size, qualify_teams: tournament.qualify_teams },
+    after: patch,
+    tournamentId,
+  });
+  return updated;
+}
+
+// 단계별 일자·시각 지정(1일차 예선, 2일차 본선 …).
+export async function setStageTimeFor(base44, actor, { tournamentId, key, openAt, closeAt }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const stages = await ensureStages(base44, tournament);
+  const stage = stages.find((row) => row.key === key);
+  if (!stage) throw fail("단계를 찾을 수 없습니다.", 404);
+  const patch = {};
+  if (openAt !== undefined) patch.open_at = openAt || "";
+  if (closeAt !== undefined) patch.close_at = closeAt || "";
+  if (!Object.keys(patch).length) return stage;
+  const updated = await admin.entities.TournamentStage.update(stage.id, patch);
+  await logAudit(base44, actor, {
+    action: "stage.time",
+    target: `${tournament.name} · ${STAGE_LABELS[key]?.ko || key}`,
+    before: { open_at: stage.open_at, close_at: stage.close_at },
+    after: patch,
+    tournamentId,
+  });
+  return updated;
+}
+
+export async function setStageStatusFor(base44, actor, { tournamentId, key, status, reason = "" }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const stages = await ensureStages(base44, tournament);
+  const gate = stageGate(stages, key);
+  const stage = gate.stage;
+  if (!stage) throw fail("단계를 찾을 수 없습니다.", 404);
+  // 자동 전환이 이미 처리한 단계는 비상용 버튼을 눌러도 아무 일도 일어나지 않는다.
+  if (stage.status === status) return stage;
+  if (gate.locked && status !== "LOCKED") throw fail(gate.lockReason, 403);
+
+  const allowed = TRANSITIONS[stage.status] || [];
+  if (!allowed.includes(status)) {
+    throw fail(`${STATUS_LABELS[stage.status]} 상태에서 ${STATUS_LABELS[status]}로 바꿀 수 없습니다.`, 400);
+  }
+
+  const updated = await admin.entities.TournamentStage.update(stage.id, { status });
+  await logAudit(base44, actor, {
+    action: "stage.status",
+    target: `${tournament.name} · ${STAGE_LABELS[key].ko}`,
+    reason,
+    before: { status: stage.status },
+    after: { status },
+    tournamentId,
+  });
+
+  if (status === "CONFIRMED") await settleStageConfirmation(base44, actor, tournament, key);
+  return updated;
+}
+
+export async function resendNoticeFor(base44, actor, { tournamentId, message }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  await admin.entities.Announcement.create({
+    title: `[대회 알림] ${tournament.name}`,
+    body: message || `${tournament.name} 일정 안내입니다. 대회 페이지에서 단계별 진행 상황을 확인해 주세요.`,
+    category: "tournament",
+    pinned: false,
+    published_at: new Date().toISOString(),
+    author: "BATTLE LINGO 운영팀",
+  });
+  await logAudit(base44, actor, {
+    action: "notification.resend",
+    target: tournament.name,
+    reason: message || "",
+    tournamentId,
+  });
+  return { sent: true };
+}
+
+// 팀 예선/본선 현황: 팀별 합산 점수·순위·본선 진출 여부.
+export function teamStandingsFor(tournament, entries) {
+  const byTeam = new Map();
+  entries
+    .filter((entry) => entry.status === "APPROVED")
+    .forEach((entry) => {
+      const label = String(entry.team_label || "").trim() || "(팀 없음)";
+      const row = byTeam.get(label) || { label, total: 0, accuracy: 0, count: 0, played: 0, rank: 0, members: [] };
+      row.total += Number(entry.total_score) || 0;
+      row.accuracy += Number(entry.accuracy) || 0;
+      row.count += 1;
+      if (Number(entry.duration_ms) > 0) row.played += 1;
+      row.rank = Math.max(row.rank, Number(entry.rank) || 0);
+      row.members.push({ nickname: entry.nickname, total_score: Number(entry.total_score) || 0 });
+      byTeam.set(label, row);
+    });
+  const qualify = Number(tournament.qualify_teams) || qualifyCountFor(byTeam.size || Number(tournament.size) || 2);
+  return [...byTeam.values()]
+    .map((row) => ({
+      ...row,
+      accuracy: row.count ? Math.round(row.accuracy / row.count) : 0,
+      qualified: row.rank > 0 && row.rank <= qualify,
+      // 팀원 전원이 예선을 치르지 않으면 미인정(순위 제외).
+      disqualified: row.count > 0 && row.played < row.count,
+    }))
+    .sort((a, b) => (a.rank || 99) - (b.rank || 99) || b.total - a.total);
+}
+
+// "팀명, 이름, 이메일, 이름, 이메일, …" 붙여넣기 명단을 팀/팀원으로 나눈다.
+export function parseRosterText(text) {
+  const lines = String(text || "")
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const teams = [];
+  for (const line of lines) {
+    const tokens = line
+      .split(/[,\t|;]+/)
+      .map((token) => token.trim())
+      .filter(Boolean);
+    if (tokens.length < 2) continue;
+    const label = tokens[0];
+    const members = [];
+    let pendingName = "";
+    for (let i = 1; i < tokens.length; i += 1) {
+      const token = tokens[i];
+      const emailMatch = token.match(/[^\s<>()]+@[^\s<>()]+/);
+      if (emailMatch) {
+        const email = emailMatch[0].toLowerCase();
+        const namePart = token.replace(emailMatch[0], "").replace(/[<>()]/g, "").trim();
+        members.push({ name: namePart || pendingName || email.split("@")[0], email });
+        pendingName = "";
+      } else {
+        pendingName = token;
+      }
+    }
+    if (members.length) teams.push({ label, members });
+  }
+  return teams;
+}
+
+// 운영진이 명단을 그대로 붙여넣으면 팀·팀원·참가 승인까지 한 번에 만든다.
+export async function importTeamsFor(base44, actor, { tournamentId, text }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const teams = parseRosterText(text);
+  if (!teams.length) {
+    throw fail("명단을 읽지 못했습니다. 한 줄에 한 팀, '팀명, 이름, 이메일' 형식으로 입력해 주세요.");
+  }
+  const entries =
+    (await admin.entities.TournamentEntry.filter({ tournament_id: tournamentId }, { limit: 500 })).items || [];
+  const byEmail = new Map(entries.map((row) => [String(row.email || "").toLowerCase(), row]));
+  const patches = [];
+  const creates = [];
+  teams.forEach((team) => {
+    team.members.forEach((member) => {
+      const found = byEmail.get(member.email);
+      const patch = {
+        email: member.email,
+        nickname: member.name || member.email,
+        team_label: team.label,
+        status: "APPROVED",
+        verified: true,
+        verify_code: "",
+      };
+      if (found) {
+        patches.push({ id: found.id, ...patch });
+      } else {
+        creates.push({ tournament_id: tournamentId, privacy_consent: true, ...patch });
+      }
+    });
+  });
+  if (patches.length) await admin.entities.TournamentEntry.bulkUpdate(patches.slice(0, 500));
+  for (let i = 0; i < creates.length; i += 100) {
+    await admin.entities.TournamentEntry.bulkCreate(creates.slice(i, i + 100));
+  }
+  const labels = teams.map((team) => team.label);
+  // 팀 브래킷은 등록한 팀이 모두 본선에 오른다(예선은 시드 결정). 상한 64팀.
+  const qualify = Math.min(MAX_BRACKET_TEAMS, Math.max(2, labels.length));
+  const updated = await admin.entities.Tournament.update(tournamentId, {
+    team_rosters: teams,
+    teams: labels.slice(0, MAX_BRACKET_TEAMS),
+    size: Math.min(MAX_BRACKET_TEAMS, labels.length),
+    qualify_teams: qualify,
+  });
+  await logAudit(base44, actor, {
+    action: "roster.import",
+    target: `${tournament.name} · ${labels.length}팀 ${creates.length + patches.length}명`,
+    after: { teams: labels.slice(0, MAX_BRACKET_TEAMS), qualify_teams: qualify },
+    tournamentId,
+  });
+  return {
+    teams: labels.length,
+    members: creates.length + patches.length,
+    qualify_teams: qualify,
+    tournament: updated,
+  };
+}
+
+// 라운드 전체를 지금 동시에 시작한다(방을 병렬로 개설).
+export async function startRoundNowFor(base44, actor, { tournamentId, stageKey = "" }) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const rows =
+    (await admin.entities.BracketMatch.filter({ tournament_id: tournamentId }, { limit: 200 })).items || [];
+  const open = rows.filter((row) => row.team_a && row.team_b && !["finished", "void"].includes(row.status));
+  if (!open.length) throw fail("지금 열 수 있는 경기가 없습니다.", 404);
+  const target = stageKey
+    ? open.filter((row) => row.stage_key === stageKey)
+    : open.filter((row) => row.round === Math.min(...open.map((item) => item.round || 1)));
+  if (!target.length) throw fail("해당 라운드에 열 수 있는 경기가 없습니다.", 404);
+  // 50팀 64강처럼 한 라운드가 8경기를 넘으면 한 번에 다 열지 않고 첫 웨이브만 연다.
+  // (8경기 동시 개설 = 실측 안전선. 나머지는 예정 시각에 맞춰 자동으로 열린다.)
+  const waveSize = waveSizeOf(tournament);
+  const waveStarts = [...new Set(target.map((row) => row.scheduled_at || ""))].sort();
+  const firstWaveAt = waveStarts.find((value) => value) || "";
+  const wavePool = firstWaveAt ? target.filter((row) => (row.scheduled_at || "") === firstWaveAt) : target;
+  const startNow = wavePool.slice(0, waveSize);
+  const nowIso = new Date().toISOString();
+  const results = await Promise.all(
+    startNow.map(async (row) => {
+      try {
+        await admin.entities.BracketMatch.update(row.id, {
+          scheduled_at: nowIso,
+          auto_open_minutes: 60,
+          grace_minutes: GRACE_MINUTES,
+        });
+        if (row.room_id && row.room_code) return { match: row.match_key, room: row.room_code, reused: true };
+        const room = await openBracketRoom(base44, tournament, { ...row, scheduled_at: nowIso });
+        await admin.entities.BracketMatch.update(row.id, { ...room, status: "ready" });
+        return { match: row.match_key, room: room.room_code };
+      } catch (error) {
+        return { match: row.match_key, error: error?.message || "failed" };
+      }
+    }),
+  );
+  await logAudit(base44, actor, {
+    action: "round.start_now",
+    target: `${tournament.name} · ${results.length}경기 동시 시작`,
+    after: { matches: results.map((row) => row.match), wave: firstWaveAt, planned: target.length },
+    tournamentId,
+  });
+  // 비상 개입: 강제로 연 라운드는 잠금을 풀어 준다(자동 전환도 다시 잠그지 않는다).
+  const roundKey = String(target[0]?.stage_key || "");
+  if (roundKey) {
+    const stageRows = await ensureStages(base44, tournament);
+    const stage = stageRows.find((row) => row.key === roundKey);
+    if (stage && ["LOCKED", "OPEN"].includes(stage.status)) {
+      await admin.entities.TournamentStage.update(stage.id, { status: "IN_PROGRESS" });
+    }
+  }
+  const started = results.filter((row) => row.room).length;
+  return {
+    started,
+    results,
+    wave: firstWaveAt,
+    planned: target.length,
+    remaining: Math.max(0, target.length - started),
+    message:
+      target.length > waveSize
+        ? `${target.length}경기 중 첫 웨이브 ${started}경기를 열었습니다. 나머지는 예정 시각에 자동으로 열립니다.`
+        : `${started}경기를 열었습니다.`,
+  };
+}
+
+function rosterFor(entries) {
+  const approved = entries.filter((entry) => entry.status === "APPROVED");
+  const countries = new Set(entries.map((entry) => String(entry.country || "").trim()).filter(Boolean));
+  return {
+    applied: entries.length,
+    approved: approved.length,
+    countries: countries.size,
+    pending: entries.filter((entry) => ["PENDING", "VERIFIED", "REVIEW"].includes(entry.status)).length,
+    list: approved.map((entry) => ({
+      id: entry.id,
+      nickname: entry.nickname,
+      country: entry.country,
+      age_band: entry.age_band,
+      team_label: entry.team_label || "",
+      rank: entry.rank || 0,
+      group_label: entry.group_label || "",
+      total_score: entry.total_score || 0,
+    })),
+  };
+}
+
+// 팀 대회(3:3) 참가자용 가이드: 오픈 챔피언십 단계(TOP100 등)가 아니라
+// 팀 신청 → 팀원 합류 → 예선 → 본선 대진 → 결승 순서로 안내한다.
+function buildTeamGuide({ stages, entry, matches, tournament }) {
+  const stageOf = (key) => stages.find((row) => row.key === key);
+  const teamLabel = String(entry?.team_label || "").trim();
+  const roster = (tournament.team_rosters || []).find((row) => String(row.label || "").trim() === teamLabel);
+  const members = (roster?.members || []).filter(Boolean);
+  const qualifierStage = stageOf("QUALIFIER");
+  const qualifierStarted = ["IN_PROGRESS", "PROVISIONAL", "CONFIRMED"].includes(qualifierStage?.status);
+  const qualifierDone = ["PROVISIONAL", "CONFIRMED"].includes(qualifierStage?.status);
+  const knockoutStarted = matches.some((match) => ["live", "finished"].includes(match.status));
+  const bracketKeys = ["R64", "R32", "R16", "QF", "SF", "FINAL"];
+  const firstBracket = stages.find((stage) => bracketKeys.includes(stage.key)) || stageOf("FINAL");
+  const qualifyTeams = Number(tournament.qualify_teams) || 0;
+  const steps = [
+    { key: "team_apply", label: "팀 신청", hint: "팀장이 팀명과 팀원 3명을 등록하면 팀 코드가 발급됩니다", done: Boolean(teamLabel) },
+    {
+      key: "team_join",
+      label: "팀원 합류",
+      hint: "팀원 3명이 팀 코드로 자기 자리를 확인합니다",
+      done: members.length > 0 && members.every((member) => member.joined !== false),
+    },
+    { key: "team_confirm", label: "참가 확정", hint: "운영진이 명단을 확정하면 대진에 오릅니다", done: entry?.status === "APPROVED" },
+    {
+      key: "qualifier",
+      label: "팀 예선",
+      hint: `상대 없이 5게임 기록을 재고 3명 점수를 합산합니다${qualifyTeams ? ` (상위 ${qualifyTeams}팀 진출)` : ""}`,
+      done: qualifierStarted,
+    },
+    { key: "qualifier_result", label: "본선 진출", hint: "예선 순위 상위 팀이 본선 대진에 오릅니다", done: qualifierDone },
+    {
+      key: "knockout",
+      label: "1라운드~4강",
+      hint: "부전승을 받은 팀은 1라운드를 건너뛰고 다음 라운드에서 경기합니다",
+      done: knockoutStarted,
+    },
+    { key: "final", label: "3·4위전·결승", hint: "결승까지 마치면 최종 순위가 확정됩니다", done: Boolean(tournament.champion) },
+  ];
+  const currentIndex = steps.findIndex((step) => !step.done);
+  const currentKey = currentIndex >= 0 ? steps[currentIndex].key : "";
+  const stageForStep = {
+    team_apply: "ENTRY",
+    team_join: "ENTRY",
+    team_confirm: "ENTRY",
+    qualifier: "QUALIFIER",
+    qualifier_result: "QUALIFIER",
+  };
+  const stageKey = stageForStep[currentKey] || firstBracket?.key || "R16";
+  const deadline = stageOf(stageKey)?.close_at || null;
+  return { steps, currentIndex, currentKey, deadline, stageKey, mode: "team" };
+}
+
+function buildGuide({ stages, entry, reservations, matches, tournament }) {
+  if (tournament && tournament.pipeline !== "open") return buildTeamGuide({ stages, entry, matches, tournament });
+  const stageOf = (key) => stages.find((row) => row.key === key);
+  const resOf = (key) => reservations.find((row) => row.stage_key === key);
+  const confirmed = (key) => stageOf(key)?.status === "CONFIRMED";
+  const started = (key) => ["IN_PROGRESS", "PROVISIONAL", "CONFIRMED"].includes(stageOf(key)?.status);
+  const qualifierRes = resOf("QUALIFIER");
+  const top100Res = resOf("TOP100");
+  const nickname = entry?.nickname;
+
+  const steps = [
+    { key: "apply", label: "참가 신청", hint: "닉네임·국가·연령대를 입력합니다", done: Boolean(entry) },
+    { key: "verify", label: "이메일 인증", hint: "6자리 코드를 입력합니다", done: Boolean(entry?.verified) },
+    { key: "approve", label: "참가 승인", hint: "관리자 심사 후 공식 Entry가 생성됩니다", done: entry?.status === "APPROVED" },
+    { key: "reserve_qualifier", label: "예선 예약", hint: "예선 시간을 예약합니다 (마감 후 자동 배정)", done: Boolean(qualifierRes) },
+    { key: "qualifier", label: "예선 응시", hint: "대기실에서 5종 연속 예선을 진행합니다", done: qualifierRes?.status === "COMPLETED" },
+    { key: "qualifier_result", label: "예선 결과", hint: "가결과 확인 후 관리자 확정을 기다립니다", done: confirmed("QUALIFIER") },
+    { key: "top100", label: "TOP100", hint: "상위 100명이 확정됩니다", done: confirmed("TOP100") || started("TOP100") },
+    { key: "reserve_top100", label: "TOP100 예약", hint: "2차 예약을 잡습니다", done: Boolean(top100Res) },
+    { key: "top100_match", label: "TOP100 경기", hint: "예약한 시간에 TOP100 경기를 치릅니다", done: started("TOP100") },
+    { key: "top32", label: "TOP32", hint: "상위 32명이 확정됩니다", done: confirmed("TOP32") || (entry?.rank > 0 && entry.rank <= 32 && started("TOP32")) },
+    { key: "group", label: "조별리그", hint: "Pot 기반 8개 조 리그가 진행됩니다", done: Boolean(entry?.group_label) },
+    {
+      key: "knockout",
+      label: "16강~",
+      hint: "16강부터 결승까지 토너먼트",
+      done: Boolean(
+        nickname &&
+          matches.some(
+            (match) =>
+              (match.players_a || []).includes(nickname) || (match.players_b || []).includes(nickname),
+          ),
+      ),
+    },
+  ];
+
+  const currentIndex = steps.findIndex((step) => !step.done);
+  const stageForStep = {
+    reserve_qualifier: "QUALIFIER",
+    qualifier: "QUALIFIER",
+    qualifier_result: "QUALIFIER",
+    top100: "TOP100",
+    reserve_top100: "TOP100",
+    top100_match: "TOP100",
+    top32: "TOP32",
+    group: "GROUP",
+    knockout: "R16",
+  };
+  const currentKey = currentIndex >= 0 ? steps[currentIndex].key : "";
+  const stageKey = stageForStep[currentKey] || "ENTRY";
+  const deadline = stageOf(stageKey)?.close_at || null;
+
+  return { steps, currentIndex, currentKey, deadline, stageKey };
+}
+
+export async function pipelineFor(base44, user, tournamentId) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const stages = await ensureStages(base44, tournament);
+
+  const [entryPage, reservationPage, matchPage, roomPage, teamPage] = await Promise.all([
+    admin.entities.TournamentEntry.filter({ tournament_id: tournamentId }, { limit: 500 }),
+    admin.entities.TournamentReservation.filter({ tournament_id: tournamentId }, { limit: 500 }),
+    admin.entities.BracketMatch.filter({ tournament_id: tournamentId }, { sort: "round", limit: 200 }),
+    admin.entities.MatchRoom.filter({ tournament_id: tournamentId }, { limit: 200 }),
+    admin.entities.TeamRegistration.filter({ tournament_id: tournamentId }, { limit: 200 }).catch(() => ({ items: [] })),
+  ]);
+
+  const entries = entryPage.items || [];
+  const reservations = reservationPage.items || [];
+  const matches = (matchPage.items || []).sort(
+    (a, b) => (a.round || 0) - (b.round || 0) || String(a.match_key).localeCompare(String(b.match_key)),
+  );
+  const rooms = roomPage.items || [];
+
+  const email = String(user?.email || "").toLowerCase();
+  const myEntry = entries.find((entry) => entry.email === email) || null;
+  const myReservations = reservations.filter((row) => row.email === email);
+  // 내 팀(팀 참가 신청서). 팀명·팀 코드·팀원 3명을 참가자 화면에 그대로 보여준다.
+  const myRegistration =
+    (teamPage.items || []).find((row) =>
+      (row.members || []).some((member) => String(member?.email || "").trim().toLowerCase() === email),
+    ) || null;
+  const myTeam = myRegistration
+    ? {
+        id: myRegistration.id,
+        code: myRegistration.code,
+        team_name: myRegistration.team_name,
+        team_name_ko: myRegistration.team_name_ko || "",
+        status: myRegistration.status,
+        members: (myRegistration.members || []).map((member) => ({
+          name: String(member?.name || "").trim(),
+          email: String(member?.email || "").trim().toLowerCase(),
+          joined: member?.joined !== false,
+        })),
+      }
+    : null;
+
+  const groups = GROUP_LETTERS.map((letter) => ({
+    letter,
+    rows: entries
+      .filter((entry) => entry.group_label === letter)
+      .sort((a, b) => (b.group_score || 0) - (a.group_score || 0))
+      .map((entry) => ({
+        id: entry.id,
+        nickname: entry.nickname,
+        country: entry.country,
+        pot: entry.pot || 0,
+        group_score: entry.group_score || 0,
+        rank: entry.rank || 0,
+      })),
+  })).filter((group) => group.rows.length);
+
+  const standings = [...entries]
+    .filter((entry) => (entry.rank || 0) > 0)
+    .sort((a, b) => a.rank - b.rank)
+    .slice(0, 100)
+    .map((entry) => ({
+      rank: entry.rank,
+      nickname: entry.nickname,
+      country: entry.country,
+      total_score: entry.total_score || 0,
+      accuracy: entry.accuracy || 0,
+      status: entry.status,
+    }));
+
+  const stageRows = stages.map((stage) => {
+    const gate = stageGate(stages, stage.key);
+    return { ...stage, locked: gate.locked, lockReason: gate.lockReason };
+  });
+
+  return {
+    tournament,
+    stages: stageRows,
+    roster: rosterFor(entries),
+    myEntry,
+    myReservations,
+    myTeam,
+    reservations,
+    matches,
+    rooms,
+    groups,
+    standings,
+    teamStandings: teamStandingsFor(tournament, entries),
+    guide: buildGuide({ stages, entry: myEntry, reservations: myReservations, matches, tournament }),
+    canManage: user?.role === "admin",
+    entries: user?.role === "admin" ? entries : [],
+    champion: tournament.champion || "",
+  };
+}
+
+// 비로그인 게스트용 대회 상세(읽기 전용): 대진표·예선 순위·일정만.
+// 좌석 이메일 등 개인정보는 내보내지 않는다.
+export async function publicTournamentFor(base44, tournamentId) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId).catch(() => null);
+  if (!tournament) throw fail("대회를 찾을 수 없습니다.", 404);
+  const stages = await ensureStages(base44, tournament);
+  const [matchPage, entryPage] = await Promise.all([
+    admin.entities.BracketMatch.filter({ tournament_id: tournamentId }, { sort: "round", limit: 200 }),
+    admin.entities.TournamentEntry.filter({ tournament_id: tournamentId }, { limit: 500 }),
+  ]);
+  const matches = (matchPage.items || [])
+    .sort((a, b) => (a.round || 0) - (b.round || 0) || String(a.match_key).localeCompare(String(b.match_key)))
+    .map((row) => ({
+      id: row.id,
+      match_key: row.match_key,
+      stage_key: row.stage_key,
+      round: row.round,
+      round_label: row.round_label,
+      team_a: row.team_a,
+      team_b: row.team_b,
+      players_a: row.players_a || [],
+      players_b: row.players_b || [],
+      scores_a: row.scores_a || [],
+      scores_b: row.scores_b || [],
+      team_score_a: row.team_score_a || 0,
+      team_score_b: row.team_score_b || 0,
+      winner: row.winner || "",
+      status: row.status,
+      result: row.result || "",
+      scheduled_at: row.scheduled_at || "",
+      room_code: row.room_code || "",
+      note: row.note || "",
+    }));
+  const entries = (entryPage.items || []).filter((row) => row.status === "APPROVED");
+  // 게스트에게는 팀명·팀원 이름까지만 보여 준다(이메일·신청 개인정보는 내보내지 않는다).
+  const publicTournament = {
+    ...tournament,
+    host_email: "",
+    team_rosters: (tournament.team_rosters || []).map((row) => ({
+      label: row?.label || "",
+      ko: row?.ko || "",
+      members: (row?.members || []).map((member) => ({ name: member?.name || "" })).filter((member) => member.name),
+    })),
+  };
+  return {
+    tournament: publicTournament,
+    stages: stages.map((stage) => ({ ...stage })),
+    matches,
+    rooms: [],
+    teamStandings: teamStandingsFor(tournament, entries),
+    anonymous: true,
+  };
+}
+
+// 비로그인 게스트용 대회 목록: 카드에 필요한 값만, 개인정보 없이.
+export async function publicTournamentListFor(base44) {
+  const admin = base44.asServiceRole;
+  const page = await admin.entities.Tournament.list({ sort: "-created_date", limit: 40 });
+  const tournaments = (page.items || []).filter((row) => row.pipeline !== "sim");
+  const rows = [];
+  for (const tournament of tournaments) {
+    const stages = await ensureStages(base44, tournament);
+    const [entries, matches] = await Promise.all([
+      admin.entities.TournamentEntry.filter({ tournament_id: tournament.id }, { limit: 500 }).catch(() => ({ items: [] })),
+      admin.entities.BracketMatch.count({ tournament_id: tournament.id }).catch(() => 0),
+    ]);
+    const list = entries.items || [];
+    const approved = list.filter((entry) => entry.status === "APPROVED").length;
+    const current = stages.find((stage) => !["CONFIRMED", "LOCKED"].includes(stage.status)) || stages[stages.length - 1];
+    rows.push({
+      ...tournament,
+      host_email: "",
+      team_rosters: (tournament.team_rosters || []).map((row) => ({
+        label: row?.label || "",
+        ko: row?.ko || "",
+        members: (row?.members || []).map((member) => ({ name: member?.name || "" })).filter((member) => member.name),
+      })),
+      teamCount: (tournament.team_rosters || []).length,
+      stageKey: current?.key || "ENTRY",
+      stageStatus: current?.status || "LOCKED",
+      applied: list.length,
+      approved,
+      matchCount: Number(matches) || 0,
+      stageRows: stages.map((stage) => ({ key: stage.key, status: stage.status })),
+    });
+  }
+  return rows;
+}
+
+export async function pipelineListFor(base44) {
+  const admin = base44.asServiceRole;
+  const page = await admin.entities.Tournament.list({ sort: "-created_date", limit: 40 });
+  // 1,000명 시뮬레이션 대회(pipeline "sim")는 공식 대회 목록·단계 생성에서 제외한다.
+  const tournaments = (page.items || []).filter((row) => row.pipeline !== "sim");
+  const rows = [];
+  for (const tournament of tournaments) {
+    const stages = await ensureStages(base44, tournament);
+    const [entries, matches] = await Promise.all([
+      admin.entities.TournamentEntry.filter({ tournament_id: tournament.id }, { limit: 500 }),
+      admin.entities.BracketMatch.count({ tournament_id: tournament.id }),
+    ]);
+    const list = entries.items || [];
+    const approved = list.filter((entry) => entry.status === "APPROVED").length;
+    const current = stages.find((stage) => !["CONFIRMED", "LOCKED"].includes(stage.status)) || stages[stages.length - 1];
+    rows.push({
+      ...tournament,
+      stageKey: current?.key || "ENTRY",
+      stageStatus: current?.status || "LOCKED",
+      applied: list.length,
+      approved,
+      matchCount: matches,
+      stageRows: stages.map((stage) => ({ key: stage.key, status: stage.status })),
+    });
+  }
+  return rows;
+}
+
+export async function auditListFor(base44, { tournamentId = "", action = "", search = "" } = {}) {
+  const admin = base44.asServiceRole;
+  const query = tournamentId ? { tournament_id: tournamentId } : {};
+  const page = await admin.entities.AuditLog.filter(query, { sort: "-created_at", limit: 200 });
+  const needle = String(search || "").toLowerCase();
+  return (page.items || []).filter((row) => {
+    if (action && row.action !== action) return false;
+    if (!needle) return true;
+    return `${row.action} ${row.target} ${row.reason} ${row.actor_email}`.toLowerCase().includes(needle);
+  });
+}
+
+export async function purgeTournamentFor(base44, actor, tournamentId) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const rooms = await admin.entities.MatchRoom.filter({ tournament_id: tournamentId }, { limit: 200 });
+  const roomIds = (rooms.items || []).map((room) => room.id);
+  if (roomIds.length) await admin.entities.MatchRoom.deleteMany({ id: { $in: roomIds } });
+  await admin.entities.BracketMatch.deleteMany({ tournament_id: tournamentId });
+  await admin.entities.TournamentReservation.deleteMany({ tournament_id: tournamentId });
+  await admin.entities.TournamentEntry.deleteMany({ tournament_id: tournamentId });
+  await admin.entities.TournamentStage.deleteMany({ tournament_id: tournamentId });
+  await admin.entities.AuditLog.deleteMany({ tournament_id: tournamentId });
+  await admin.entities.Tournament.delete(tournamentId);
+  await logAudit(base44, actor, { action: "tournament.purge", target: tournament.name });
+  return { deleted: tournamentId };
+}

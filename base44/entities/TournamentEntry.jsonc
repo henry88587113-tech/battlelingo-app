@@ -1,0 +1,143 @@
+{
+  "name": "TournamentEntry",
+  "type": "object",
+  "properties": {
+    "tournament_id": {
+      "type": "string"
+    },
+    "email": {
+      "type": "string"
+    },
+    "nickname": {
+      "type": "string"
+    },
+    "country": {
+      "type": "string"
+    },
+    "age_band": {
+      "type": "string",
+      "enum": [
+        "teens",
+        "20s",
+        "30s",
+        "40s",
+        "50s_plus"
+      ],
+      "enumColors": [
+        "blue",
+        "cyan",
+        "purple",
+        "yellow",
+        "gray"
+      ]
+    },
+    "school": {
+      "type": "string",
+      "description": "\ud559\uad50 / \uc18c\uc18d"
+    },
+    "team_label": {
+      "type": "string",
+      "description": "Team bracket only: the team this entry belongs to."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "PENDING",
+        "VERIFIED",
+        "APPROVED",
+        "REVIEW",
+        "REJECTED",
+        "DISQUALIFIED"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "green",
+        "yellow",
+        "red",
+        "red"
+      ],
+      "default": "PENDING"
+    },
+    "verify_code": {
+      "type": "string"
+    },
+    "verified": {
+      "type": "boolean",
+      "default": false
+    },
+    "privacy_consent": {
+      "type": "boolean",
+      "default": false
+    },
+    "total_score": {
+      "type": "number",
+      "default": 0
+    },
+    "accuracy": {
+      "type": "number",
+      "default": 0
+    },
+    "core_score": {
+      "type": "number",
+      "default": 0
+    },
+    "duration_ms": {
+      "type": "number",
+      "default": 0
+    },
+    "rank": {
+      "type": "number",
+      "default": 0
+    },
+    "pot": {
+      "type": "number",
+      "default": 0
+    },
+    "group_label": {
+      "type": "string"
+    },
+    "group_score": {
+      "type": "number",
+      "default": 0
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "tournament_id",
+    "email",
+    "nickname",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "data.email": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

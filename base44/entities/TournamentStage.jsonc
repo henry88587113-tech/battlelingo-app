@@ -1,0 +1,107 @@
+{
+  "name": "TournamentStage",
+  "type": "object",
+  "properties": {
+    "tournament_id": {
+      "type": "string"
+    },
+    "key": {
+      "type": "string",
+      "enum": [
+        "ENTRY",
+        "QUALIFIER",
+        "TOP100",
+        "TOP32",
+        "GROUP",
+        "R64",
+        "R32",
+        "R16",
+        "QF",
+        "SF",
+        "FINAL"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "cyan",
+        "pink",
+        "yellow",
+        "orange",
+        "red",
+        "green",
+        "green",
+        "orange",
+        "gold"
+      ]
+    },
+    "order": {
+      "type": "number",
+      "default": 1
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "LOCKED",
+        "OPEN",
+        "IN_PROGRESS",
+        "PROVISIONAL",
+        "CONFIRMED"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "yellow",
+        "purple",
+        "green"
+      ],
+      "default": "LOCKED"
+    },
+    "open_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "close_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "note": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "tournament_id",
+    "key",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

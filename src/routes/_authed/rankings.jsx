@@ -1,0 +1,244 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { BarChart3, Crown, Trophy } from "lucide-react";
+import { AdBannerSlot } from "@/components/layout/AppShell";
+import ProfileAvatar from "@/components/profile/ProfileAvatar";
+import { useAuth } from "@/lib/AuthContext";
+import { GAMES } from "@/lib/games";
+import { getRankings } from "@/lib/server-fns";
+
+export const Route = createFileRoute("/_authed/rankings")({
+  head: () => ({
+    meta: [
+      { title: "랭킹 · BATTLE LINGO" },
+      { name: "description", content: "한국어·영어 배틀 개인 및 팀 리더보드. 실제 경기 기록으로 집계됩니다." },
+    ],
+  }),
+  component: RankingsPage,
+});
+
+const LANGUAGES = [
+  { id: "all", label: "전체" },
+  { id: "ko", label: "한국어" },
+  { id: "en", label: "영어" },
+];
+
+const GAME_TABS = [{ id: "all", ko: "전체" }, ...GAMES.map((game) => ({ id: game.id, ko: game.short }))];
+
+function RankingsPage() {
+  const { user } = useAuth();
+  const [language, setLanguage] = useState("all");
+  const [gameType, setGameType] = useState("all");
+  const [data, setData] = useState({ personal: [], teams: [], totalRuns: 0 });
+  const [loading, setLoading] = useState(true);
+  const [blocked, setBlocked] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    setBlocked(false);
+    getRankings({ data: { language, gameType } })
+      .then((result) => {
+        if (!alive) return;
+        setData(result || { personal: [], teams: [], totalRuns: 0 });
+        setLoading(false);
+      })
+      .catch(() => {
+        // 비로그인(401) 상태에서는 집계 API가 막히므로 무한 로딩 대신 안내를 띄운다.
+        if (!alive) return;
+        setData({ personal: [], teams: [], totalRuns: 0 });
+        setBlocked(true);
+        setLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [language, gameType]);
+
+  const empty = !loading && !blocked && data.personal.length === 0 && data.teams.length === 0;
+
+  return (
+    <div className="space-y-6 pb-16">
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="eyebrow">Leaderboard</p>
+          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">랭킹</h1>
+          <p className="mt-2 max-w-2xl text-sm text-slate-400">
+            솔로 연습과 매치룸에서 기록된 실제 점수만 집계합니다. 경기 수·승률은 종료된 매치룸 기준입니다.
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-display text-[10px] uppercase tracking-[0.18em] text-slate-400">
+          <BarChart3 className="h-3 w-3" /> {data.totalRuns} Runs
+        </span>
+      </header>
+
+      {blocked ? (
+        <div className="panel flex flex-col items-center gap-3 px-5 py-12 text-center">
+          <Trophy className="h-6 w-6 text-slate-600" />
+          <p className="text-sm text-slate-300">랭킹은 로그인 후 확인할 수 있어요.</p>
+          <p className="text-[11px] text-slate-500">전적을 남기고 랭킹에 등록하려면 로그인해 주세요.</p>
+          <Link to="/login" className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3.5 py-2 font-display text-[11.5px] font-semibold text-cyan-100">
+            🔑 로그인
+          </Link>
+        </div>
+      ) : (
+      <div className="space-y-2">
+        <div className="flex flex-wrap gap-1.5">
+          {LANGUAGES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setLanguage(item.id)}
+              className={`rounded-lg border px-3 py-1.5 text-[11px] transition ${
+                language === item.id
+                  ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-100"
+                  : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25"
+              }`}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+        <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+          {GAME_TABS.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setGameType(item.id)}
+              className={`shrink-0 rounded-lg border px-3 py-1.5 text-[11px] transition ${
+                gameType === item.id
+                  ? "border-violet-400/50 bg-violet-500/15 text-violet-100"
+                  : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25"
+              }`}
+            >
+              {item.ko}
+            </button>
+          ))}
+        </div>
+      </div>
+      )}
+
+      {loading ? (
+        <div className="panel px-5 py-14 text-center text-sm text-slate-500">랭킹을 집계하는 중…</div>
+      ) : empty ? (
+        <div className="panel flex flex-col items-center gap-3 px-6 py-14 text-center">
+          <Trophy className="h-7 w-7 text-slate-600" />
+          <p className="text-sm text-slate-300">아직 기록이 없습니다.</p>
+          <p className="text-[11px] text-slate-500">첫 라운드를 플레이하면 이곳에 순위가 표시됩니다.</p>
+          <div className="mt-1 flex flex-wrap justify-center gap-2">
+            <Link
+              to="/korean-battle"
+              className="rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold text-[#04101a] transition hover:bg-cyan-300"
+            >
+              한국어 배틀 시작
+            </Link>
+            <Link
+              to="/english-battle"
+              className="rounded-xl border border-violet-400/40 bg-violet-500/10 px-4 py-2.5 font-display text-xs font-semibold text-violet-200 transition hover:bg-violet-500/20"
+            >
+              영어 배틀 시작
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <section>
+            <h2 className="mb-2.5 text-sm font-semibold text-slate-200">개인 리더보드</h2>
+            <div className="panel overflow-x-auto">
+              <table className="w-full min-w-[720px] text-left text-xs">
+                <thead>
+                  <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-slate-500">
+                    <th className="px-3 py-2.5 font-medium">순위</th>
+                    <th className="px-3 py-2.5 font-medium">닉네임</th>
+                    <th className="px-3 py-2.5 font-medium">소속팀</th>
+                    <th className="px-3 py-2.5 text-right font-medium">경기수</th>
+                    <th className="px-3 py-2.5 text-right font-medium">승률</th>
+                    <th className="px-3 py-2.5 text-right font-medium">누적점수</th>
+                    <th className="px-3 py-2.5 text-right font-medium">최고점</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {data.personal.map((row) => {
+                    const mine = user?.email && row.email === user.email;
+                    return (
+                      <tr
+                        key={row.email}
+                        className={`border-b border-white/5 last:border-0 ${
+                          mine ? "bg-cyan-400/10 text-cyan-100" : "text-slate-300"
+                        }`}
+                      >
+                        <td className="px-3 py-2.5">
+                          <span
+                            className={`inline-grid h-6 w-6 place-items-center rounded-full font-display text-[10px] ${
+                              row.rank === 1
+                                ? "bg-amber-400 text-[#1a1204]"
+                                : row.rank <= 3
+                                  ? "bg-white/15 text-white"
+                                  : "bg-white/5 text-slate-400"
+                            }`}
+                          >
+                            {row.rank}
+                          </span>
+                        </td>
+                        <td className="max-w-[180px] px-3 py-2.5 font-medium">
+                          <span className="flex items-center gap-2">
+                            <ProfileAvatar
+                              name={row.name}
+                              photo={row.avatar}
+                              className="h-6 w-6"
+                              textClassName="text-[10px]"
+                            />
+                            <span className="min-w-0 truncate">{row.name}</span>
+                            {mine && <span className="shrink-0 text-[9px] text-cyan-300">ME</span>}
+                          </span>
+                        </td>
+                        <td className="max-w-[140px] truncate px-3 py-2.5 text-slate-500">{row.team || "—"}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{row.matches || 0}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{row.matches ? `${row.winRate}%` : "—"}</td>
+                        <td className="px-3 py-2.5 text-right font-display tabular-nums text-cyan-300">
+                          {row.total.toLocaleString("en-US")}
+                        </td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-slate-400">
+                          {row.best.toLocaleString("en-US")}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </section>
+
+          <section>
+            <h2 className="mb-2.5 flex items-center gap-1.5 text-sm font-semibold text-slate-200">
+              <Crown className="h-3.5 w-3.5 text-amber-300" /> 팀 리더보드
+            </h2>
+            {data.teams.length === 0 ? (
+              <div className="panel px-5 py-8 text-center text-[11px] text-slate-500">
+                아직 종료된 팀 경기가 없습니다. 매치룸에서 팀 이름을 설정하고 경기를 마치면 집계됩니다.
+              </div>
+            ) : (
+              <div className="panel divide-y divide-white/5">
+                {data.teams.map((row) => (
+                  <div key={row.name} className="flex items-center gap-3 px-4 py-3">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full bg-white/5 font-display text-[10px] text-slate-400">
+                      {row.rank}
+                    </span>
+                    <p className="min-w-0 flex-1 truncate text-sm text-slate-200">{row.name}</p>
+                    <span className="shrink-0 text-[11px] text-slate-500">{row.games}경기</span>
+                    <span className="shrink-0 text-[11px] text-slate-500">승률 {row.winRate}%</span>
+                    <span className="shrink-0 font-display text-sm tabular-nums text-amber-300">
+                      {row.points.toLocaleString("en-US")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </>
+      )}
+
+      <AdBannerSlot placement="rankings" />
+    </div>
+  );
+}

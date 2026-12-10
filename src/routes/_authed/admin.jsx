@@ -1,0 +1,75 @@
+import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import { useEffect, useRef } from "react";
+import { BarChart3, BookOpen, History, Megaphone, MonitorCheck, Radio, Shield, Swords, Trophy, Users } from "lucide-react";
+import { cn } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authed/admin")({
+  head: () => ({
+    meta: [
+      { title: "관리자 모드 · BATTLE LINGO" },
+      { name: "description", content: "대회 관리, 매치룸 관제, 문제 은행, 방송 제어를 한 곳에서 운영합니다." },
+    ],
+  }),
+  component: AdminLayout,
+});
+
+const TABS = [
+  { to: "/admin/control", label: "컨트롤 타워", en: "Control", icon: MonitorCheck },
+  { to: "/admin", label: "대회 관리", en: "Tournaments", icon: Trophy },
+  { to: "/admin/rooms", label: "매치룸 관제", en: "Rooms", icon: Swords },
+  { to: "/admin/questions", label: "문제 은행", en: "Questions", icon: BookOpen },
+  { to: "/admin/broadcast", label: "방송 제어", en: "Broadcast", icon: Radio },
+  { to: "/admin/announcements", label: "공지사항 관리", en: "Notice", icon: Megaphone },
+  { to: "/admin/members", label: "회원관리", en: "Members", icon: Users },
+  { to: "/admin/member-history", label: "회원 게임이력", en: "Game Log", icon: History },
+  { to: "/admin/stats", label: "마케팅 통계", en: "Analytics", icon: BarChart3 },
+];
+
+function AdminLayout() {
+  const pathname = useRouterState({ select: (state) => state.location.pathname });
+  const activeRef = useRef(null);
+
+  // 모바일에서 탭 줄이 가로로 넘칠 때, 지금 보고 있는 탭이 보이도록 그 탭으로 옮긴다.
+  useEffect(() => {
+    activeRef.current?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }, [pathname]);
+
+  return (
+    <div className="space-y-6 pb-16">
+      <header>
+        <p className="eyebrow flex items-center gap-1.5">
+          <Shield className="h-3 w-3" /> Admin Mode
+        </p>
+        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">관리자 모드</h1>
+        <p className="mt-2 max-w-2xl text-sm text-slate-400">
+          실제 대회·매치룸·문제·방송 데이터를 직접 운영합니다. 모든 변경은 아레나에 즉시 반영됩니다.
+        </p>
+      </header>
+
+      <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
+        {TABS.map((tab) => {
+          const Icon = tab.icon;
+          const active = tab.to === "/admin" ? pathname === "/admin" : pathname.startsWith(tab.to);          return (
+            <Link
+              key={tab.to}
+              to={tab.to}
+              ref={active ? activeRef : undefined}
+              className={cn(
+                "inline-flex shrink-0 items-center gap-2 rounded-xl border px-3.5 py-2.5 transition",
+                active
+                  ? "border-cyan-400/50 bg-cyan-400/10 text-cyan-100"
+                  : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25 hover:text-slate-200",
+              )}
+            >
+              <Icon className="h-4 w-4" />
+              <span className="text-xs font-medium">{tab.label}</span>
+              <span className="font-display text-[9px] uppercase tracking-[0.16em] opacity-60">{tab.en}</span>
+            </Link>
+          );
+        })}
+      </div>
+
+      <Outlet />
+    </div>
+  );
+}

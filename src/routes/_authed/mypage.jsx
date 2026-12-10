@@ -1,0 +1,314 @@
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowRight, Languages, Trophy } from "lucide-react";
+import { base44 } from "@/api/base44Client";
+import ProfileEditor from "@/components/profile/ProfileEditor";
+import ProfileAvatar from "@/components/profile/ProfileAvatar";
+import { CountryFlag } from "@/components/profile/CountryFlag";
+import { useAuth } from "@/lib/AuthContext";
+import { GAMES, GAME_MAP } from "@/lib/games";
+import { displayNameOf, profileCountry } from "@/lib/profile";
+import { ensureMyProfile, getMyProfile } from "@/lib/profile-fns";
+import { SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
+import MyTeamCard from "@/components/tournaments/MyTeamCard";
+import MyBadges from "@/components/tournaments/MyBadges";
+import HonorBadges from "@/components/tournaments/HonorBadges";
+
+export const Route = createFileRoute("/_authed/mypage")({
+  head: () => ({
+    meta: [
+      { title: "마이페이지 · BATTLE LINGO" },
+      { name: "description", content: "프로필, 전적, 최근 경기, 게임별 최고 기록을 확인하세요." },
+    ],
+  }),
+  component: MyPage,
+});
+
+function formatTime(value) {
+  if (!value) return "—";
+  return new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
+}
+
+function MyPage() {
+  const { user } = useAuth();
+  const [profile, setProfile] = useState(null);
+  const [scores, setScores] = useState([]);
+  const [rooms, setRooms] = useState([]);
+  const [simNext, setSimNext] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const seeded = useRef(false);
+  const isBotEmail = (email) => String(email || "").toLowerCase().endsWith("@bot.battlelingo.local");
+
+  const load = useCallback(async () => {
+    if (!user?.email) return;
+    const [mineProfile, scorePage, roomPage, simPage] = await Promise.all([
+      // 프로필은 서버 함수로 읽는다. 화면 권한으로는 다른 사람이(서버가) 만들어 준 프로필이 보이지 않아
+      // 새 프로필을 또 만들던 문제(중복·사진 미반영)를 없앤다.
+      getMyProfile({ data: {} }).catch(() => null),
+      base44.entities.GameScore.filter({ player_email: user.email }, { sort: "-created_date", limit: 80 }),
+      base44.entities.MatchRoom.list({ sort: "-created_date", limit: 100 }),
+      base44.entities.Tournament.filter({ pipeline: "sim" }, { sort: "-created_date", limit: 6 }).catch(() => ({ items: [] })),
+    ]);
+    let mine = mineProfile || null;
+    if (!mine && !seeded.current && user.full_name) {
+      seeded.current = true;
+      // 서버가 한 번만 만든다(여러 기기에서 동시에 열어도 중복 프로필이 생기지 않는다).
+      mine = await ensureMyProfile({ data: {} }).catch(() => null);
+    }
+    setProfile(mine);
+    // 1,000명 시뮬레이션 대회에서 내 참가자의 다음 경기(경기 시각 카운트다운).
+    const mySimName = displayNameOf(mine, user);
+    setSimNext(
+      (simPage.items || [])
+        .map((row) => {
+          const sim = buildSimLeague(row);
+          const next = simNextMatchFor(sim, { email: user.email, name: mySimName });
+          // 이미 끝난 시뮬레이션 대회는 "다음 경기"로 보여 주지 않는다.
+          if (!next || sim.done) return null;
+          return { id: row.id, name: row.name, stage: sim.stage, match: next.match, entrant: next.entrant };
+        })
+        .filter(Boolean),
+    );
+    setScores((scorePage.items || []).filter((row) => !isBotEmail(row.player_email)));
+    setRooms(
+      (roomPage.items || []).filter(
+        (room) =>
+          [...(room.red_emails || []), ...(room.blue_emails || [])].includes(user.email) &&
+          ![...(room.red_emails || []), ...(room.blue_emails || [])].some(isBotEmail),
+      ),
+    );
+    setLoading(false);
+  }, [user?.email]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const stats = useMemo(() => {
+    const email = user?.email;
+    const finished = rooms.filter((room) => room.status === "finished");
+    const sideOf = (room) => ((room.red_emails || []).includes(email) ? "red" : "blue");
+    const wins = finished.filter((room) => room.winner === sideOf(room)).length;
+    const losses = finished.filter(
+      (room) => (room.winner === "red" || room.winner === "blue") && room.winner !== sideOf(room),
+    ).length;
+    const total = scores.reduce((sum, score) => sum + (score.score || 0), 0);
+    const best = scores.reduce((max, score) => Math.max(max, score.score || 0), 0);
+    const perGame = {};
+    scores.forEach((score) => {
+      perGame[score.game_type] = Math.max(perGame[score.game_type] || 0, score.score || 0);
+    });
+    return {
+      matches: finished.length,
+      wins,
+      losses,
+      winRate: finished.length ? Math.round((wins / finished.length) * 100) : 0,
+      total,
+      best,
+      perGame,
+      sideOf,
+    };
+  }, [rooms, scores, user?.email]);
+
+  const recent = useMemo(() => {
+    return scores.slice(0, 10).map((score) => {
+      const room = score.room_id ? rooms.find((item) => item.id === score.room_id) : null;
+      const side = room ? stats.sideOf(room) : null;
+      const opponent = room ? (side === "red" ? room.blue_label : room.red_label) : null;
+      const result = room ? (room.winner === side ? "승" : room.winner ? "패" : "진행") : "솔로";
+      return { ...score, opponent: opponent || (room ? "상대 미정" : "솔로 연습"), result };
+    });
+  }, [scores, rooms, stats]);
+
+  const preferred = profile?.preferred_language === "en" ? "en" : "ko";
+  const nickname = displayNameOf(profile, user);
+
+  return (
+    <div className="space-y-6 pb-16">
+      <HonorBadges />
+      <MyTeamCard />
+      <MyBadges />
+      <header className="flex flex-wrap items-center gap-4">
+        <ProfileAvatar
+          name={nickname}
+          photo={profile?.profile_image_url}
+          color={profile?.avatar_color}
+          className="h-16 w-16 rounded-2xl"
+          textClassName="text-2xl"
+        />
+        <div className="min-w-0">
+          <p className="eyebrow">My Page</p>
+          <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold text-white">
+            <span className="truncate">{nickname}</span>
+            <CountryFlag code={profileCountry(profile)} className="h-4 w-6" />
+          </h1>
+          <p className="mt-0.5 text-xs text-slate-500">
+            {profile?.team || "소속팀 미설정"} · {preferred === "en" ? "영어 배틀" : "한국어 배틀"} 선호
+          </p>
+        </div>
+      </header>
+
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        {[
+          { label: "경기", value: stats.matches },
+          { label: "승 / 패", value: `${stats.wins} / ${stats.losses}` },
+          { label: "승률", value: `${stats.winRate}%` },
+          { label: "누적 점수", value: stats.total.toLocaleString("en-US") },
+        ].map((item) => (
+          <div key={item.label} className="panel p-4">
+            <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{item.label}</p>
+            <p className="mt-1 font-display text-xl font-bold tabular-nums text-white">{item.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <Link
+        to={preferred === "en" ? "/english-battle" : "/korean-battle"}
+        className={`panel panel-hover flex items-center justify-between gap-3 p-4 ${
+          preferred === "en" ? "border-violet-400/30" : "border-cyan-400/30"
+        }`}
+      >
+        <div className="flex items-center gap-3">
+          <span
+            className={`grid h-10 w-10 place-items-center rounded-xl ${
+              preferred === "en" ? "bg-violet-500/15 text-violet-200" : "bg-cyan-400/15 text-cyan-200"
+            }`}
+          >
+            <Languages className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-sm font-semibold text-white">
+              {preferred === "en" ? "영어 배틀 입장" : "한국어 배틀 입장"}
+            </p>
+            <p className="text-[11px] text-slate-500">선호 언어로 바로 이동합니다. 마이페이지에서 변경할 수 있어요.</p>
+          </div>
+        </div>
+        <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" />
+      </Link>
+
+      {simNext.map((item) => (
+        <SimNextMatchCard key={item.id} item={item} />
+      ))}
+
+      {loading ? (
+        <div className="panel px-5 py-12 text-center text-sm text-slate-500">내 기록을 불러오는 중…</div>
+      ) : (
+        <div className="grid gap-4 lg:grid-cols-[1fr_360px]">
+          <div className="space-y-4">
+            <section>
+              <h2 className="mb-2.5 text-sm font-semibold text-slate-200">최근 경기 10건</h2>
+              {recent.length === 0 ? (
+                <div className="panel flex flex-col items-center gap-2 px-5 py-10 text-center">
+                  <Trophy className="h-6 w-6 text-slate-600" />
+                  <p className="text-sm text-slate-400">아직 경기 기록이 없습니다.</p>
+                  <Link to="/korean-battle" className="text-[11px] text-cyan-300">
+                    첫 라운드 시작하기
+                  </Link>
+                </div>
+              ) : (
+                <div className="panel divide-y divide-white/5">
+                  {recent.map((row) => {
+                    const game = GAME_MAP[row.game_type];
+                    return (
+                      <div key={row.id} className="flex items-center gap-3 px-4 py-3">
+                        <div className="min-w-0 flex-1">
+                          <p className="truncate text-sm text-slate-200">{game?.ko || row.game_type}</p>
+                          <p className="truncate text-[11px] text-slate-500">
+                            {row.opponent} · {formatTime(row.created_date)}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 rounded-md border px-2 py-0.5 text-[10px] ${
+                            row.result === "승"
+                              ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                              : row.result === "패"
+                                ? "border-rose-400/30 bg-rose-500/10 text-rose-200"
+                                : "border-white/10 bg-white/[0.04] text-slate-400"
+                          }`}
+                        >
+                          {row.result}
+                        </span>
+                        <span className="shrink-0 font-display text-sm tabular-nums text-cyan-300">
+                          {(row.score || 0).toLocaleString("en-US")}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+
+            <section>
+              <h2 className="mb-2.5 text-sm font-semibold text-slate-200">게임별 최고 기록</h2>
+              <div className="panel grid gap-2 p-3 sm:grid-cols-2">
+                {GAMES.map((game) => (
+                  <div
+                    key={game.id}
+                    className="flex items-center justify-between rounded-lg border border-white/5 bg-black/20 px-3 py-2"
+                  >
+                    <span className="truncate text-[11.5px] text-slate-300">{game.ko}</span>
+                    <span className="font-display text-[11px] tabular-nums text-slate-400">
+                      {(stats.perGame[game.id] || 0).toLocaleString("en-US")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+
+          <ProfileEditor
+            key={profile?.id || "new"}
+            email={user?.email}
+            userId={user?.id}
+            profile={profile}
+            onSaved={load}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+// 1,000명 시뮬레이션 대회에서 내 참가자의 다음 경기 — 경기 시각까지 초 단위 카운트다운.
+function SimNextMatchCard({ item }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const match = item.match;
+  const target = match.scheduledAt;
+  const label = target ? simCountdownText(target, now) : "";
+  const over = target ? Date.parse(target) - now <= 0 : false;
+  return (
+    <Link
+      to="/tournaments"
+      search={{ sim: item.id }}
+      className="panel panel-hover flex flex-wrap items-center justify-between gap-3 border-violet-400/30 p-4"
+    >
+      <div className="flex min-w-0 items-center gap-3">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl border border-violet-400/30 bg-violet-500/15 text-violet-200">
+          <Trophy className="h-4 w-4" />
+        </span>
+        <div className="min-w-0">
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-violet-300">🧪 내 다음 경기 · 1,000명 시뮬레이션</p>
+          <p className="mt-0.5 truncate text-sm font-semibold text-white">
+            {match.label} · {match.a ? match.a.nickname : "TBD"} <span className="text-slate-500">vs</span> {match.b ? match.b.nickname : "TBD"}
+          </p>
+          <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[10.5px] text-slate-400">
+            <span>{SIM_STAGE_LABEL[item.stage] || item.stage}</span>
+            <span>·</span>
+            <span>내 참가자 {item.entrant.nickname}</span>
+            {target && (
+              <>
+                <span>·</span>
+                <span>{new Date(target).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })} KST</span>
+                <span className={over ? "font-display tabular-nums text-rose-300" : "font-display tabular-nums text-cyan-200"}>{label || "시작 대기"}</span>
+              </>
+            )}
+          </p>
+        </div>
+      </div>
+      <ArrowRight className="h-4 w-4 shrink-0 text-slate-500" />
+    </Link>
+  );
+}

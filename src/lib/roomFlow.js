@@ -1,0 +1,96 @@
+import { GAME_MAP } from "@/lib/games";
+
+// The room state machine: waiting → countdown → live → finished.
+// Everything is derived from absolute timestamps so a reload resumes the same clock.
+
+export const COUNTDOWN_MS = 3000;
+export const START_FLASH_MS = 600;
+// A "live" room whose round timer expired this long ago is a stale round (old
+// auto-start leftovers), never an active game.
+export const ROUND_GRACE_MS = 10 * 60 * 1000;
+
+export const STATUS_UI = {
+  waiting: { text: "대기 중", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
+  countdown: { text: "카운트다운", tone: "border-cyan-400/40 bg-cyan-400/10 text-cyan-200 animate-pulse" },
+  live: { text: "진행 중", tone: "border-cyan-400/30 bg-cyan-400/10 text-cyan-200" },
+  finished: { text: "종료", tone: "border-slate-500/30 bg-slate-500/10 text-slate-300" },
+};
+
+export function requiredPlayersOf(room) {
+  return Math.max(2, (Number(room?.team_size) || 1) * 2);
+}
+
+// 12/19 확정: 정상 경로는 정원(3v3=6명) 전원 준비가 필요하다.
+// 단, **경기 예정 시각 + 유예(walkover_grace_minutes, 기본 5분)가 지난 뒤**에는
+// 양 팀 입장 인원이 같고 그 인원이 모두 준비되어 있으면 시작을 허용한다
+// (2v2=4명, 1v1=2명). 3v2·2v1처럼 인원이 다르면 이 경로로 시작하지 않고
+// 서버가 유예 후 몰수로 판정한다.
+// 유예 전에 2:2로 먼저 시작해 정상 3:3 경기가 반쪽나는 일을 막는 것이 핵심이다.
+export function balancedStartOf(players = [], room, now = Date.now()) {
+  const required = requiredPlayersOf(room);
+  const graceMinutes = Math.max(1, Number(room?.walkover_grace_minutes) || 5);
+  const scheduled = Date.parse(room?.scheduled_at || "");
+  const gracePassed = Number.isFinite(scheduled) && now >= scheduled + graceMinutes * 60000;
+  const sideOf = (player) => {
+    const email = String(player?.email || "").toLowerCase();
+    if ((room?.red_emails || []).some((value) => String(value).toLowerCase() === email)) return "red";
+    if ((room?.blue_emails || []).some((value) => String(value).toLowerCase() === email)) return "blue";
+    return player?.team === "red" || player?.team === "blue" ? player.team : "";
+  };
+  const ready = (players || []).filter((player) => player?.ready);
+  const red = ready.filter((player) => sideOf(player) === "red").length;
+  const blue = ready.filter((player) => sideOf(player) === "blue").length;
+  const allowed = Boolean(gracePassed && red > 0 && red === blue && red + blue >= 2 && red + blue < required);
+  return { allowed, gracePassed, red, blue, required: red + blue };
+}
+
+export function readyStatsOf(players = [], room, now = Date.now()) {
+  const required = requiredPlayersOf(room);
+  const readyCount = players.filter((player) => player.ready).length;
+  const balanced = balancedStartOf(players, room, now);
+  return {
+    required,
+    readyCount,
+    present: players.length,
+    allReady: (players.length >= required && readyCount >= required) || balanced.allowed,
+    balanced: balanced.allowed,
+    balancedRequired: balanced.required,
+  };
+}
+
+export function resolveRoomStatus(room, now) {
+  const status = room?.status || "waiting";
+  if (status === "finished") return "finished";
+  if (status === "countdown") return now < (Number(room.countdown_ends_at) || 0) ? "countdown" : "live";
+  if (status === "live") {
+    const endsAt = Number(room.timer_ends_at) || 0;
+    return endsAt > 0 && now - endsAt < ROUND_GRACE_MS ? "live" : "waiting";
+  }
+  return "waiting";
+}
+
+export function countdownSeconds(room, now) {
+  const endsAt = Number(room.countdown_ends_at) || 0;
+  return Math.max(0, Math.ceil((endsAt - now) / 1000));
+}
+
+export function gameDurationMs(gameId) {
+  return (GAME_MAP[gameId]?.duration || 60) * 1000;
+}
+
+// Host, admin, or — for tournament auto-rooms with no real host — the earliest
+// joined participant.
+export function isRoomHost(room, user) {
+  if (!user) return false;
+  // Only the host_email the server recorded when creating the room makes a host.
+  // Tournament auto-rooms have no real host: the first joined player hosts.
+  const autoHost = /auto host/i.test(room?.host_name || "");
+  const host = String(room?.host_email || "").trim();
+  if (!autoHost) {
+    if (host && host === user.email) return true;
+    if (host) return false;
+  }
+  const first = (room?.live_players || [])[0];
+  if (first) return first.email === user.email || first.uid === user.id;
+  return (room?.red_emails || [])[0] === user.email || (room?.blue_emails || [])[0] === user.email;
+}

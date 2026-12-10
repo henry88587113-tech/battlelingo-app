@@ -1,0 +1,142 @@
+{
+  "name": "Question",
+  "type": "object",
+  "properties": {
+    "game_type": {
+      "type": "string",
+      "enum": [
+        "typing",
+        "sentence-order",
+        "verb-typing",
+        "fill-blank",
+        "listening",
+        "listening-dictation",
+        "image-click",
+        "tikkitaka"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "purple",
+        "yellow",
+        "pink",
+        "gray",
+        "red",
+        "blue"
+      ],
+      "description": "Which of the eight arena games this question belongs to."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "ko",
+        "en"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "ko",
+      "description": "Battle language. Existing records are Korean."
+    },
+    "prompt": {
+      "type": "string",
+      "description": "Primary text shown (or spoken) to the player."
+    },
+    "prompt_en": {
+      "type": "string",
+      "description": "Secondary hint line shown under the prompt."
+    },
+    "choices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Multiple-choice options."
+    },
+    "tokens": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Word chips for sentence ordering."
+    },
+    "cards": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Image-click cards: [{emoji, label}]."
+    },
+    "image": {
+      "type": "string",
+      "description": "Emoji shown as the picture for image-click word rounds."
+    },
+    "answer": {
+      "type": "string",
+      "description": "Correct answer text."
+    },
+    "explanation": {
+      "type": "string"
+    },
+    "hint": {
+      "type": "string"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red"
+      ],
+      "default": "beginner"
+    },
+    "level": {
+      "type": "string",
+      "enum": [
+        "topik1",
+        "topik2"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "description": "Band tag: beginner maps to TOPIK I, intermediate and advanced to TOPIK II."
+    },
+    "topic": {
+      "type": "string"
+    },
+    "points": {
+      "type": "number",
+      "default": 100
+    }
+  },
+  "required": [
+    "game_type",
+    "prompt",
+    "answer"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

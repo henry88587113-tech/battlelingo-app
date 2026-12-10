@@ -1,0 +1,1845 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "@tanstack/react-router";
+import { Check, Copy, Crown, Loader2, LogOut, MessagesSquare, Radio, Timer, Trophy, Users } from "lucide-react";
+import { toast } from "sonner";
+import GamePlayer from "@/components/games/GamePlayer";
+import { AdBannerSlot } from "@/components/layout/AppShell";
+import { RoomTitle } from "@/components/rooms/RoomCard";
+import SaveStatusProvider from "@/components/games/SaveStatus";
+import CountdownOverlay from "@/components/rooms/CountdownOverlay";
+import LeaveRoomDialog from "@/components/rooms/LeaveRoomDialog";
+import RoomChat from "@/components/rooms/RoomChat";
+import RoomClosedNotice from "@/components/rooms/RoomClosedNotice";
+import RoomLobbyControls from "@/components/rooms/RoomLobbyControls";
+import RoomResultPanel from "@/components/rooms/RoomResultPanel";
+import RoomTeamPanel from "@/components/rooms/RoomTeamPanel";
+import { useMyProfile } from "@/hooks/useMyProfile";
+import useProfileDirectory from "@/hooks/useProfileDirectory";
+import { syncRoomPlayerName } from "@/lib/profile";
+import { DIFFICULTY_MAP } from "@/lib/categories";
+import { gameTitleOf, shareBattleLink } from "@/lib/games";
+import {
+  pickRoomQuestions,
+  questionsPerGameOf,
+  relayGamesOf,
+  roomDifficultyOf,
+  RELAY_FINISH_GRACE_MS,
+  splitQuestionSet,
+} from "@/lib/relay";
+import { translateUi } from "@/lib/utils";
+import { botLevelProfile, botSeatsOf, isBotEmail, isBotPracticeRoom } from "@/lib/bots";
+import {
+  COUNTDOWN_MS,
+  START_FLASH_MS,
+  STATUS_UI,
+  gameDurationMs,
+  isRoomHost,
+  readyStatsOf,
+  resolveRoomStatus,
+} from "@/lib/roomFlow";
+import { rtdbSubscribe } from "@/lib/firebase";
+import {
+  bumpSubmitted,
+  armLobbyAutoCleanup,
+  publishJoin,
+  publishLeave,
+  publishLiveScores,
+  publishLobbyCount,
+  publishLobbyHeartbeat,
+  publishPlayer,
+  publishState,
+  removePlayer,
+  removeRoomNodes,
+  roomPath,
+} from "@/lib/rtdbArena";
+import { broadcastSnapshot, publishBroadcast } from "@/lib/rtdbBroadcast";
+import { liveViewOf } from "@/lib/liveView";
+import { sendRoomSystemMessage } from "@/lib/rtdbRoomChat";
+import {
+  clearRoomBots,
+  deleteRoom,
+  fillRoomBots,
+  finishRoom,
+  joinRoom,
+  leaveRoom,
+  startRoomRound,
+  submitBotScore,
+  submitScore,
+} from "@/lib/server-fns";
+import { decideWinner, formatSeconds, teamElapsedFromScores, teamElapsedMs } from "@/lib/winner";
+
+// 중계 폰 카드에 봇이 실제로 푸는 화면을 미러링하기 위한 게임별 성격과 라운드 문제 수.
+const BOT_FAMILY = {
+  typing: "type",
+  "verb-typing": "type",
+  "listening-dictation": "type",
+  "sentence-order": "order",
+  "fill-blank": "choice",
+  listening: "choice",
+  "image-click": "choice",
+  tikkitaka: "choice",
+};
+const BOT_ROUND_QUESTIONS = {
+  typing: 8,
+  "verb-typing": 8,
+  "sentence-order": 6,
+  "listening-dictation": 6,
+  "fill-blank": 6,
+  listening: 6,
+  "image-click": 8,
+  tikkitaka: 6,
+  topik: 10,
+};
+
+export default function RoomArena({ room, scores, questions, user, onChanged, exitTo = "/rooms" }) {
+  const [clockNow, setClockNow] = useState(() => Date.now());
+  const [selectedGame, setSelectedGame] = useState(room.game_type || "typing");
+  const [round, setRound] = useState(room.round_index || 1);
+  // 대회 릴레이 "무대기 직진": 내 게임 진행은 방 라운드가 아니라 내 진도(myRaceRound).
+  const [myRaceRound, setMyRaceRound] = useState(1);
+  const raceInitRef = useRef("");
+  const [runKey, setRunKey] = useState(0);
+  const [hiddenGame, setHiddenGame] = useState("");
+  const [chatOpen, setChatOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(false);
+  const [confirmWinner, setConfirmWinner] = useState("");
+  const [leaveOpen, setLeaveOpen] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [closed, setClosed] = useState("");
+  const [liveProgress, setLiveProgress] = useState(null);
+  const [botBusy, setBotBusy] = useState(false);
+  const navigate = useNavigate();
+  const leavingRef = useRef(false);
+  const sysRef = useRef(new Set());
+  const roomSeenRef = useRef(false);
+  const runStartRef = useRef(0);
+  const autoJoinedRef = useRef("");
+  const autoJoinRef = useRef("");
+  const seatSyncRef = useRef("");
+  const flippedRef = useRef("");
+  const autoRoundRef = useRef("");
+  const tickerRef = useRef([]);
+  const runBaseScoreRef = useRef(null);
+  const progressSentAtRef = useRef(0);
+  const progressTimerRef = useRef(0);
+  const progressPendingRef = useRef(null);
+  const playersRef = useRef([]);
+  const simRef = useRef(null);
+  const simKeyRef = useRef("");
+  const simBaseRef = useRef({ red: 0, blue: 0 });
+  const advanceGuardRef = useRef("");
+  const botAutoStartRef = useRef(0);
+  const botAutoRef = useRef("");
+
+  const players = room.live_players || [];
+  playersRef.current = players;
+  const botPlayers = useMemo(
+    () => players.filter((player) => player.isBot || isBotEmail(player.email)),
+    [players],
+  );
+  const teamSize = room.team_size || 1;
+  const isRelay = room.format === "relay5";
+  const relay = relayGamesOf(room);
+  // 대회 경기(1:1·2:2·3:3 공통)는 무대기 직진 + 선완주 60초 마감 규칙으로 진행한다.
+  const isRace = Boolean(room.tournament_id) && isRelay;
+  const mySide = (room.red_emails || []).includes(user?.email)
+    ? "red"
+    : (room.blue_emails || []).includes(user?.email)
+      ? "blue"
+      : null;
+  const me = players.find((player) => player.email === user?.email) || null;
+  const ready = Boolean(me?.ready);
+  // 유예가 지난 뒤의 균형 시작(2v2·1v1) 판단까지 같은 가드에서 한다.
+  const stats = readyStatsOf(players, room, clockNow);
+  const isHost = isRoomHost(room, user);
+  // 일반 유저가 만든 AI 봇 연습 방 — 방장 화면이 봇을 대신 플레이한다.
+  const botRoom = isBotPracticeRoom(room);
+  const directory = useProfileDirectory();
+  const { name: myName, photo: myPhoto } = useMyProfile();
+
+  // 마이페이지에서 저장한 닉네임(디렉터리)이 계정 이름보다 항상 우선이다.
+  const dirRow = directory.forEmail(user?.email);
+  const dirName = dirRow?.name || "";
+  const displayName = dirName || myName || user?.full_name || user?.email || "선수";
+  const [dirTick, setDirTick] = useState(0);
+  const dirTickRef = useRef(0);
+  const nameSyncedRef = useRef("");
+
+  // Tournament rooms list their rosters by name only (red_names/blue_names), so
+  // the roster side is matched on email OR the player's own names.
+  const rosterSide = useMemo(() => {
+    if (!user?.email) return null;
+    if ((room.red_emails || []).includes(user.email)) return "red";
+    if ((room.blue_emails || []).includes(user.email)) return "blue";
+    const mine = [user.full_name, myName, directory.forEmail(user.email)?.name]
+      .filter(Boolean)
+      .map((name) => String(name).trim().toLowerCase());
+    const has = (list) => (list || []).some((name) => mine.includes(String(name || "").trim().toLowerCase()));
+    if (has(room.red_names)) return "red";
+    if (has(room.blue_names)) return "blue";
+    return null;
+  }, [room.red_emails, room.blue_emails, room.red_names, room.blue_names, user, myName, directory]);
+
+  // Free seats count who actually joined, not the pre-filled roster names.
+  const openSlots = (side) =>
+    Math.max(0, teamSize - ((side === "red" ? room.red_emails : room.blue_emails) || []).length);
+
+  // This relay round's progress, used by the host's force-advance control.
+  const rosterEmails = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
+  const roundSubmitted = new Set(
+    (scores || [])
+      .filter((entry) => Number(entry.round_index || 1) === Number(round))
+      .map((entry) => entry.player_email),
+  ).size;
+  const roundPending = rosterEmails.length > 0 && roundSubmitted < rosterEmails.length;
+
+  // waiting → countdown → live → finished, all derived from absolute times.
+  const status = resolveRoomStatus(room, clockNow);
+  const countdownEndsAt = Number(room.countdown_ends_at) || 0;
+  const pendingGameId = room.pending_game_id || "";
+  const activeGameId = status === "live" ? room.live_game_id || pendingGameId : "";
+  const timerEndsAt = status === "live" ? Number(room.timer_ends_at) || 0 : 0;
+  const remaining = timerEndsAt ? Math.max(0, Math.ceil((timerEndsAt - clockNow) / 1000)) : 0;
+  const statusUi = STATUS_UI[status] || STATUS_UI.waiting;
+  const playable = status !== "finished";
+
+  // 방에 저장된 난이도·게임당 문제 수. 문제 수만큼 라운드 제한 시간도 늘린다.
+  const roomLevel = roomDifficultyOf(room.difficulty);
+  const perGameCount = questionsPerGameOf(room);
+  const roundMsOf = (gameId) => {
+    const base = gameDurationMs(gameId);
+    if (!perGameCount) return base;
+    const perDefault = BOT_ROUND_QUESTIONS[gameId] || 6;
+    return Math.max(5000, Math.round((base * perGameCount) / perDefault));
+  };
+
+  useEffect(() => {
+    const timer = setInterval(() => setClockNow(Date.now()), 300);
+    return () => clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    if (room.round_index) setRound(room.round_index);
+  }, [room.round_index]);
+
+  const pushTicker = (text) => {
+    tickerRef.current = [
+      { id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, at: Date.now() },
+      ...tickerRef.current,
+    ].slice(0, 6);
+  };
+
+  // Join the running round on the shared clock (late join included).
+  useEffect(() => {
+    if (status !== "live" || !activeGameId) return;
+    if (autoJoinedRef.current === activeGameId) return;
+    autoJoinedRef.current = activeGameId;
+    runStartRef.current = Number(room.started_at) || Date.now();
+    runBaseScoreRef.current = Number(me?.score) || totals[user?.email]?.score || 0;
+    setLiveProgress(null);
+    setHiddenGame("");
+    setRunKey((key) => key + 1);
+  }, [status, activeGameId, room.started_at]);
+
+  // Countdown over: one elected client flips the room to live for everyone.
+  useEffect(() => {
+    if (status !== "live" || !pendingGameId) return;
+    const key = `${pendingGameId}:${countdownEndsAt}`;
+    if (flippedRef.current === key) return;
+    const elected = isHost || players[0]?.uid === user?.id;
+    if (!elected) return;
+    flippedRef.current = key;
+    const startedAt = countdownEndsAt || Date.now();
+    publishState(
+      room,
+      {
+        status: "live",
+        phase: "playing",
+        gameId: pendingGameId,
+        pendingGameId: "",
+        startedAt,
+        // 대회 릴레이는 5게임 전체가 한 세션이다(개별 게임 시간은 게임 화면이 지킨다).
+        timerEndsAt:
+          startedAt +
+          (isRace
+            ? relay.reduce((sum, gameId) => sum + roundMsOf(gameId), 0) + 2 * 60000
+            : roundMsOf(pendingGameId)),
+        submittedCount: 0,
+      },
+      { status: "live" },
+    );
+    startRoomRound({
+      data: { roomId: room.id, gameType: pendingGameId, roundIndex: room.round_index || round },
+    })
+      .then(() => onChanged())
+      .catch(() => {});
+    // A spectating host has no slot: never publish a team-less player node for
+    // them, and clear one left over from a previous seat.
+    if (user?.id) {
+      if (mySide) publishPlayer(room.code, user.id, { status: "typing", ready: true, name: displayName }, selfIdentity());
+      else removePlayer(room.code, user.id);
+    }
+    pushTicker(`${gameTitleOf(pendingGameId, room.language)} 라운드가 시작되었습니다!`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, pendingGameId, countdownEndsAt, isHost]);
+
+  // One join line per player. The RTDB key is uid + joinedAt, so a refresh, a
+  // re-subscribe or a StrictMode double render writes the same node, never more.
+  const playerKey = players.map((player) => `${player.uid}:${player.joinedAt}:${player.name}`).join(",");
+
+  // 프로필 디렉터리가 늦게 도착하면 잠시 후 한 번 더 시도해 이름을 확정한다.
+  useEffect(() => {
+    if (dirName || !user?.email || dirTickRef.current >= 3) return undefined;
+    const timer = setTimeout(() => {
+      dirTickRef.current += 1;
+      setDirTick((tick) => tick + 1);
+    }, 800);
+    return () => clearTimeout(timer);
+  }, [dirName, user?.email, dirTick]);
+
+  // 확정된 닉네임·국기로 이 방의 내 플레이어 노드를 덮어쓴다(중계·채팅 이름까지 동일).
+  const inSeat = Boolean(me);
+  useEffect(() => {
+    if (!room?.code || !user?.id || !dirName || !inSeat) return;
+    const key = `${room.code}:${user.id}:${dirName}`;
+    if (nameSyncedRef.current === key) return;
+    nameSyncedRef.current = key;
+    syncRoomPlayerName(room.code, user.id, dirName, dirRow?.photo || "", dirRow?.country).catch(() => {});
+  }, [room?.code, user?.id, dirName, dirRow?.photo, dirRow?.country, inSeat]);
+
+  useEffect(() => {
+    if (!room?.code) return;
+    // 디렉터리(닉네임) 로딩 전에는 입장 메시지를 미루고, 늦으면 재시도 후 표시한다.
+    if (!dirName && dirTick < 3) return;
+    players.forEach((player) => {
+      if (!player.uid || !player.joinedAt) return;
+      if (player.team !== "red" && player.team !== "blue") return;
+      const key = `join:${player.uid}:${player.joinedAt}`;
+      if (sysRef.current.has(key)) return;
+      sysRef.current.add(key);
+      sendRoomSystemMessage(room.code, {
+        uid: player.uid,
+        event: "join",
+        at: Number(player.joinedAt),
+        text: `${directory.forEmail(player.email)?.name || player.name || player.email || "선수"}님이 입장했습니다.`,
+      });
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.code, playerKey, dirName, dirTick]);
+
+  // The room disappearing from the RTDB (the host left) closes it for everyone
+  // still inside: a short notice, then back to the lobby.
+  useEffect(() => {
+    if (!room?.code) return undefined;
+    return rtdbSubscribe(
+      roomPath(room.code),
+      (value) => {
+        if (value) {
+          roomSeenRef.current = true;
+          return;
+        }
+        if (roomSeenRef.current && !leavingRef.current) setClosed("deleted");
+      },
+      () => {},
+    );
+  }, [room?.code]);
+
+  useEffect(() => {
+    if (!closed) return undefined;
+    const timer = setTimeout(() => navigate({ to: exitTo }), 1500);
+    return () => clearTimeout(timer);
+  }, [closed, navigate, exitTo]);
+
+  const totals = useMemo(() => {
+    const map = {};
+    scores.forEach((entry) => {
+      const record = map[entry.player_email] || { score: 0, accuracy: 0, runs: 0 };
+      record.score += entry.score || 0;
+      record.accuracy += entry.accuracy || 0;
+      record.runs += 1;
+      map[entry.player_email] = record;
+    });
+    Object.values(map).forEach((record) => {
+      record.accuracy = record.runs ? Math.round(record.accuracy / record.runs) : 0;
+    });
+    return map;
+  }, [scores]);
+
+  // 진행 중 팀 점수: RTDB 선수 점수 합계(누적 절대 점수)와 저장된 팀 점수 중 큰 값.
+  // DB(GameScore)는 라운드가 끝나야 기록되므로, 이 값이 상단 점수를 즉시 올려 준다.
+  const liveTotals = useMemo(() => {
+    const sumOf = (side) =>
+      players
+        .filter((player) => player && player.team === side)
+        .reduce((sum, player) => sum + (Number(player.score) || 0), 0);
+    const has = (side) => players.some((player) => player && player.team === side);
+    return {
+      red: Math.max(Number(room.red_score) || 0, has("red") ? sumOf("red") : 0),
+      blue: Math.max(Number(room.blue_score) || 0, has("blue") ? sumOf("blue") : 0),
+    };
+  }, [players, room.red_score, room.blue_score]);
+
+  // 팀 이름 대신 실제 선수 닉네임을 보여 주기 위한 표시 이름.
+  const sideDisplayName = (side) => {
+    const emailsSide = (side === "red" ? room.red_emails : room.blue_emails) || [];
+    const namesSide = (side === "red" ? room.red_names : room.blue_names) || [];
+    const list = (emailsSide.length ? emailsSide : namesSide)
+      .map((value, index) => {
+        const player = players.find((entry) => entry && entry.email === value);
+        return player?.name || directory.forEmail(value)?.name || namesSide[index] || String(value || "").split("@")[0];
+      })
+      .filter(Boolean);
+    return list.join(" · ") || (side === "red" ? "RED" : "BLUE");
+  };
+
+  const copyCode = async () => {
+    try {
+      await navigator.clipboard.writeText(room.code);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 1600);
+    } catch {
+      setError("코드를 복사하지 못했습니다.");
+    }
+  };
+
+  // 📤 초대 공유 — 휴대폰은 공유 시트, PC는 링크 복사.
+  const shareRoomInvite = async () => {
+    const ko = room.language !== "en";
+    const result = await shareBattleLink({
+      title: ko ? "배틀링고(BATTLE LINGO) 한 판 붙자!" : "BATTLE LINGO — let's battle!",
+      text: ko
+        ? `${room.title || "매치룸"} 방에서 대결해요! (방 코드: ${room.code})`
+        : `Let's battle in "${room.title || "Match room"}"! (Room code: ${room.code})`,
+      url: `${window.location.origin}/rooms/${room.code}`,
+    });
+    if (result.status === "copied") toast(ko ? "초대 링크가 복사되었어요!" : "Invite link copied!");
+    else if (result.status === "failed") toast(ko ? "초대 링크를 공유하지 못했어요." : "Could not share the invite link.");
+  };
+
+  const join = async (side) => {
+    setBusy(true);
+    setError("");
+    try {
+      const updated = await joinRoom({ data: { code: room.code, team: side } });
+      await publishJoin(
+        updated,
+        {
+          ...user,
+          nickname: directory.forEmail(user?.email)?.name || myName || user?.full_name,
+          country: directory.forEmail(user?.email)?.country || "",
+        },
+        side,
+      );
+      onChanged();
+    } catch (err) {
+      setError(err?.message || "참가하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 로스터 좌석으로 이미 배정된 대회 참가자(팀 명단에 이메일이 있는 경우)는
+  // joinRoom 을 거치지 않고 화면만 열게 된다. 그때도 RTDB 좌석에 이름·이메일·팀을
+  // 남겨야 서버의 입장 판정이 "입장"으로 읽는다.
+  useEffect(() => {
+    if (!user?.id || !mySide || me || status === "finished") return;
+    const key = `${room.id}:${mySide}:seat`;
+    if (seatSyncRef.current === key) return;
+    seatSyncRef.current = key;
+    publishJoin(room, { ...user, nickname: displayName }, mySide).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.id, mySide, me, room.id, status]);
+
+  // A rostered player entering their tournament room joins their side by itself.
+  useEffect(() => {
+    if (!user?.email || mySide || !rosterSide || status === "finished") return;
+    if (openSlots(rosterSide) <= 0) return;
+    const key = `${room.id}:${rosterSide}`;
+    if (autoJoinRef.current === key) return;
+    autoJoinRef.current = key;
+    join(rosterSide);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user?.email, mySide, rosterSide, status, room.id, room.red_emails, room.blue_emails]);
+
+  // 내 좌석 기록에는 항상 이름·이메일·팀을 함께 남긴다.
+  // (ready/status 만 있는 부분 기록은 서버의 입장 판정에서 "미입장"으로 읽힌다.)
+  const selfIdentity = () => ({
+    name: displayName,
+    email: user?.email || "",
+    team: mySide || "red",
+    score: Number(me?.score) || 0,
+    combo: 0,
+    accuracy: 0,
+    status: "waiting",
+    ready: false,
+    elapsedMs: 0,
+    joinedAt: Number(me?.joinedAt) || Date.now(),
+  });
+
+  const toggleReady = async () => {
+    if (!user?.id || !mySide) return;
+    await publishPlayer(
+      room.code,
+      user.id,
+      { ready: !ready, status: ready ? "waiting" : "ready" },
+      selfIdentity(),
+    );
+  };
+
+  // AI 봇 연습 방: 봇 자리가 비어 있으면(새로고침·재입장) 봇을 다시 앉혀 둔다.
+  useEffect(() => {
+    if (!botRoom || !isHost || status !== "waiting" || !user?.id) return;
+    botSeatsOf(room).forEach((seat) => {
+      if (players.some((player) => player.email === seat.email)) return;
+      publishPlayer(room.code, seat.uid, {
+        name: seat.name,
+        email: seat.email,
+        team: seat.team,
+        isBot: true,
+        ready: true,
+        status: "waiting",
+        score: 0,
+        combo: 0,
+        accuracy: 0,
+        elapsedMs: 0,
+        currentPrompt: "",
+        joinedAt: Date.now(),
+      }).catch(() => {});
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botRoom, isHost, status, playerKey, room.code, user?.id]);
+
+  // Leaving: announce it, free the slot in Base44 and RTDB, then remove the room
+  // when the host left or nobody is left. Tournament rooms always survive.
+  const leave = async () => {
+    if (!user?.id || leavingRef.current) return;
+    leavingRef.current = true;
+    setLeaving(true);
+    const at = Date.now();
+    const myLabel =
+      directory.forEmail(user.email)?.name || me?.name || myName || user.full_name || user.email || "선수";
+    try {
+      await sendRoomSystemMessage(room.code, {
+        uid: user.id,
+        event: "leave",
+        at,
+        text: `${myLabel}님이 나갔습니다.`,
+      });
+      const result = await leaveRoom({ data: { code: room.code } });
+      await publishLeave(room.code, result?.room, user.id);
+
+      const updated = result?.room;
+      const emptied = updated
+        ? !(updated.red_emails || []).length && !(updated.blue_emails || []).length
+        : false;
+      if (room.tournament_id) {
+        if (isHost) {
+          await sendRoomSystemMessage(room.code, {
+            uid: user.id,
+            event: "hostleave",
+            at: at + 1,
+            text: "방장이 나갔습니다.",
+          });
+        }
+      // 일반 참가자 퇴장은 emptied 여부와 무관하게 방을 삭제하지 않고 슬롯만 비운다.
+      } else if (isHost) {
+        if (isHost && !emptied) {
+          await sendRoomSystemMessage(room.code, {
+            uid: user.id,
+            event: "delete",
+            at: at + 1,
+            text: "방장이 방을 나가서 방이 삭제되었습니다.",
+          });
+          // Give the other screens a moment to show the line before the node goes.
+          await new Promise((resolve) => setTimeout(resolve, 250));
+        }
+        await deleteRoom({ data: { code: room.code } });
+        await removeRoomNodes(room.code);
+      }
+    } catch (err) {
+      console.warn("[room] leave failed:", err?.message || err);
+    } finally {
+      toast("방에서 나갔습니다");
+      navigate({ to: exitTo });
+    }
+  };
+
+  // Spectators leave straight away; players and the host get the confirmation.
+  const requestLeave = () => {
+    if (!mySide && !me) {
+      leave();
+      return;
+    }
+    setLeaveOpen(true);
+  };
+
+  const roundGame = relay[Math.min(Math.max(round, 1), relay.length) - 1];
+  const gameForStart = isRelay ? roundGame : selectedGame || room.game_type || "typing";
+  // 대회 릴레이에서 내가 지금 플레이할 종목(내 진도 기준). 5게임을 마치면 null.
+  const raceGameId = isRace ? relay[Math.min(Math.max(myRaceRound, 1), relay.length) - 1] : "";
+  const raceDone = isRace && myRaceRound > relay.length;
+  const playGameId = isRace ? (raceDone ? "" : raceGameId) : activeGameId;
+
+  const startRound = async () => {
+    if (!isHost || !stats.allReady || starting) return;
+    const gameId = gameForStart;
+    if (!gameId) return;
+    setStarting(true);
+    setError("");
+    try {
+      const now = Date.now();
+      await publishState(
+        room,
+        {
+          status: "countdown",
+          phase: "countdown",
+          countdownStartedAt: now,
+          finishDeadlineAt: 0,
+          countdownEndsAt: now + COUNTDOWN_MS,
+          pendingGameId: gameId,
+          startedBy: user?.email || "",
+          timerEndsAt: 0,
+          gameId: "",
+          submittedCount: 0,
+          currentRound: round,
+        },
+        { status: "countdown" },
+      );
+    } catch {
+      setError("게임을 시작하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    } finally {
+      setStarting(false);
+    }
+  };
+
+  // Host escape hatch: move on when a player never submits the current round.
+  const forceNextRound = async () => {
+    if (!isHost || !isRelay || round >= relay.length) return;
+    const nextRound = round + 1;
+    setMessage(`ROUND ${round} 건너뜀 · 다음 종목 ${gameTitleOf(relay[round], room.language)}(으)로 이동합니다.`);
+    setRound(nextRound);
+    autoJoinedRef.current = "";
+    // The record follows the skip too, so the new round's scores get their own rows.
+    await startRoomRound({
+      data: { roomId: room.id, gameType: activeGameId || gameForStart, roundIndex: nextRound },
+    }).catch(() => {});
+    await publishState(
+      room,
+      { status: "waiting", phase: "waiting", currentRound: nextRound, gameId: "", pendingGameId: "", timerEndsAt: 0 },
+      { status: "waiting" },
+    );
+  };
+
+  // Tournament rooms start by themselves once every player is ready.
+  useEffect(() => {
+    if (!room.tournament_id || !isHost || status !== "waiting" || !stats.allReady) return undefined;
+    const key = `${round}:${gameForStart}`;
+    if (autoRoundRef.current === key) return undefined;
+    const timer = setTimeout(() => {
+      autoRoundRef.current = key;
+      startRound();
+    }, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.tournament_id, isHost, status, stats.allReady, round, gameForStart]);
+
+  // AI 봇 연습 방: 내가 준비를 누르고 봇도 준비되면 곧바로 카운트다운을 건다.
+  useEffect(() => {
+    if (!botRoom || !isHost || status !== "waiting" || !stats.allReady) return undefined;
+    const key = `${room.code}:${round}`;
+    if (botAutoRef.current === key) return undefined;
+    const timer = setTimeout(() => {
+      botAutoRef.current = key;
+      startRound();
+    }, 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [botRoom, isHost, status, stats.allReady, round, room.code]);
+
+  // 대회 경기는 예선과 겹치지 않는 문항 세트(phase 1)만 쓴다.
+  const roomQuestions = useMemo(
+    () => (room.tournament_id ? splitQuestionSet(questions, room.tournament_id, 1) : questions),
+    [questions, room.tournament_id],
+  );
+  const poolFor = (gameId) => pickRoomQuestions(roomQuestions, gameId, roomLevel, perGameCount);
+
+  // One stable array per game/difficulty: a fresh array every render would
+  // reshuffle the questions inside the game components.
+  const activeQuestions = useMemo(
+    () => poolFor(playGameId),
+    [roomQuestions, room.difficulty, room.questions_per_game, playGameId],
+  );
+
+  // 대회 릴레이: 이미 제출한 게임 수 다음 게임부터 이어서 시작한다(새로고침·재접속).
+  useEffect(() => {
+    if (!isRace || status !== "live" || !user?.email) return;
+    if (raceInitRef.current === room.id) return;
+    raceInitRef.current = room.id;
+    const done = new Set(
+      (scores || [])
+        .filter((row) => String(row.player_email || "").toLowerCase() === String(user.email).toLowerCase())
+        .map((row) => Number(row.round_index) || 1),
+    );
+    let next = 1;
+    while (next <= relay.length && done.has(next)) next += 1;
+    if (next !== myRaceRound) {
+      setMyRaceRound(next);
+      setRunKey((key) => key + 1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRace, status, room.id, user?.email, scores]);
+
+  // Live progress reaches the broadcast through the RTDB player node, so a
+  // running game never leaves the broadcast screen frozen.
+  const flushProgress = () => {
+    const pending = progressPendingRef.current;
+    if (!pending || !user?.id || !room?.code) return;
+    progressPendingRef.current = null;
+    progressSentAtRef.current = Date.now();
+    publishPlayer(room.code, user.id, {
+      score: pending.score,
+      combo: pending.combo,
+      accuracy: pending.accuracy,
+      status: "playing",
+      currentPrompt: pending.prompt,
+      liveView: pending.liveView,
+      questionIndex: pending.questionIndex,
+      totalQuestions: pending.totalQuestions,
+    }).catch(() => {});
+  };
+
+  const handleProgress = (progress) => {
+    if (!progress) return;
+    const base = runBaseScoreRef.current ?? (Number(me?.score) || totals[user?.email]?.score || 0);
+    const next = {
+      score: Math.round(base + Math.round(Number(progress.score) || 0)),
+      combo: Math.round(Number(progress.combo) || 0),
+      accuracy: Math.round(Number(progress.accuracy) || 0),
+      prompt: String(progress.prompt || ""),
+      liveView: progress.liveView || null,
+      questionIndex: Number(progress.liveView?.questionIndex ?? 0),
+      totalQuestions: Number(progress.liveView?.totalQuestions ?? 0),
+    };
+    setLiveProgress(next);
+    progressPendingRef.current = next;
+    // 점수는 120ms 안에 RTDB로 나간다(leading + trailing). 마지막 점수는 반드시 도착한다.
+    const elapsed = Date.now() - progressSentAtRef.current;
+    if (elapsed >= 120) {
+      if (progressTimerRef.current) {
+        clearTimeout(progressTimerRef.current);
+        progressTimerRef.current = 0;
+      }
+      flushProgress();
+    } else if (!progressTimerRef.current) {
+      progressTimerRef.current = setTimeout(() => {
+        progressTimerRef.current = 0;
+        flushProgress();
+      }, 120 - elapsed);
+    }
+  };
+
+  // ------------------------------------------------------- admin test bots
+
+  const rosterCountOf = (source) =>
+    [...(source?.red_emails || []), ...(source?.blue_emails || [])].filter(Boolean).length;
+
+  const fillBots = async (mode) => {
+    if (!isHost || user?.role !== "admin") {
+      setError("관리자 방장만 테스트 봇을 채울 수 있습니다.");
+      return;
+    }
+    setBotBusy(true);
+    setError("");
+    try {
+      const res = await fillRoomBots({ data: { roomId: room.id, mode } });
+      const bots = res?.bots || [];
+      for (const bot of bots) {
+        await publishPlayer(room.code, bot.uid, {
+          name: bot.name,
+          email: bot.email,
+          team: bot.team,
+          isBot: true,
+          ready: true,
+          status: "waiting",
+          score: 0,
+          combo: 0,
+          accuracy: 0,
+          elapsedMs: 0,
+          currentPrompt: "",
+          joinedAt: Date.now(),
+        });
+      }
+      if (mode === "spectate" && user?.id) await removePlayer(room.code, user.id);
+      await publishLobbyCount(room.code, rosterCountOf(res?.room));
+      setMessage(
+        mode === "spectate"
+          ? "봇끼리 대결 준비 완료 · 방장은 관전합니다."
+          : "테스트 봇으로 빈 자리를 채웠습니다.",
+      );
+      onChanged();
+    } catch (err) {
+      setError(err?.message || "테스트 봇을 채우지 못했습니다.");
+    } finally {
+      setBotBusy(false);
+    }
+  };
+
+  const clearBots = async () => {
+    if (!isHost || user?.role !== "admin") {
+      setError("관리자 방장만 테스트 봇을 내보낼 수 있습니다.");
+      return;
+    }
+    setBotBusy(true);
+    setError("");
+    try {
+      const res = await clearRoomBots({ data: { roomId: room.id } });
+      for (const bot of botPlayers) await removePlayer(room.code, bot.uid);
+      await publishLobbyCount(room.code, rosterCountOf(res?.room));
+      setMessage("테스트 봇을 모두 내보냈습니다.");
+      onChanged();
+    } catch (err) {
+      setError(err?.message || "테스트 봇을 내보내지 못했습니다.");
+    } finally {
+      setBotBusy(false);
+    }
+  };
+
+  // Relay progress: one guarded advance per round, and a bot-only room starts the
+  // next round by itself once every seat is ready again.
+  const advanceAfterRound = async (saved) => {
+    if (!isRelay) {
+      setMessage("모든 선수 제출 완료 · 경기가 자동으로 종료됩니다.");
+      return;
+    }
+    if (round < relay.length) {
+      const guardKey = `${room.code}:${round}`;
+      if (advanceGuardRef.current === guardKey) return;
+      advanceGuardRef.current = guardKey;
+      const nextRound = round + 1;
+      setMessage(`ROUND ${round} 완료 · 다음 종목 ${gameTitleOf(relay[round], room.language)}(으)로 이동합니다.`);
+      setRound(nextRound);
+      autoJoinedRef.current = "";
+      const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
+      if (roster.length && roster.every((email) => isBotEmail(email))) {
+        botAutoStartRef.current = nextRound;
+      }
+      await publishState(
+        room,
+        { status: "waiting", phase: "waiting", currentRound: nextRound, gameId: "", pendingGameId: "", timerEndsAt: 0 },
+        { status: "waiting" },
+      );
+      return;
+    }
+    await publishState(
+      room,
+      { status: "waiting", phase: "waiting", gameId: "", pendingGameId: "", timerEndsAt: 0 },
+      { status: "waiting" },
+    );
+    setMessage("마지막 라운드 완료 · 경기가 자동으로 종료됩니다.");
+  };
+
+  // The host's client plays the bots (admin test bots, and any user's AI bot
+  // practice room): each one builds a score, reports it live and submits it
+  // once its own clock runs out.
+  useEffect(() => {
+    if (status !== "live" || !activeGameId || !isHost) return undefined;
+    if (!botPlayers.length || (user?.role !== "admin" && !botRoom)) return undefined;
+    const level = botLevelProfile(room);
+
+    const pool = activeQuestions || [];
+    const family = BOT_FAMILY[activeGameId] || "choice";
+    // 한 라운드(한 종목) 안에서 봇이 실제로 넘기는 문제 수 — 게임 컴포넌트의 문제 수와 맞춘다.
+    const roundTotal = Math.max(
+      4,
+      Math.min(
+        pool.length || 6,
+        perGameCount || BOT_ROUND_QUESTIONS[activeGameId] || 6,
+      ),
+    );
+    const optionsOf = (question) => {
+      if (!question) return [];
+      if (family === "order") return question.tokens || [];
+      if (Array.isArray(question.cards) && question.cards.length) {
+        return question.cards.map((card) => card?.label || "").filter(Boolean);
+      }
+      return question.choices || [];
+    };
+    const answerOf = (question) => String(question?.answer || question?.prompt || "");
+    const questionAt = (offset, index) => (pool.length ? pool[(offset + index) % pool.length] : null);
+    // 사람이 한 문제를 마친 것처럼: 정답/오답을 잠깐 보여 주고 다음 문제로 넘어간다.
+    const settle = (state, correct, now) => {
+      state.result = correct ? "correct" : "wrong";
+      state.resultUntil = now + 800 + Math.round(Math.random() * 500);
+      state.roundScore = (state.roundScore || 0) + (correct ? 10 : 0);
+      if (correct) {
+        state.score += 10;
+        state.combo += 1;
+        state.accuracy = Math.min(99, state.accuracy + 1);
+      } else {
+        state.combo = 0;
+        state.accuracy = Math.max(Math.round(level.accuracy * 100) - 12, state.accuracy - 2);
+      }
+    };
+    const botView = (state, elapsedMs, lastResult = null) =>
+      liveViewOf({
+        gameId: activeGameId,
+        questionIndex: state.qIndex,
+        totalQuestions: roundTotal,
+        prompt: state.question?.prompt || state.question?.answer || "",
+        options: optionsOf(state.question),
+        currentInput: state.input,
+        selectedOption: state.selected,
+        lastResult: lastResult || state.result,
+        score: state.score,
+        combo: state.combo,
+        accuracy: state.accuracy,
+        elapsedMs,
+      });
+    const publishBot = (bot, state, elapsedMs) =>
+      publishPlayer(room.code, bot.uid, {
+        score: state.base + state.score,
+        combo: state.combo,
+        accuracy: state.accuracy,
+        elapsedMs,
+        status: "playing",
+        currentPrompt: state.question?.prompt || state.question?.answer || "",
+        liveView: botView(state, elapsedMs),
+        questionIndex: state.qIndex,
+        totalQuestions: roundTotal,
+        isBot: true,
+      }).catch(() => {});
+    // 대회 릴레이(레이스)는 봇도 한 세션으로 5게임을 연속으로 치른다.
+    const key = isRace ? `${room.code}:race:${activeGameId}` : `${room.code}:${round}:${activeGameId}`;
+    if (simKeyRef.current !== key) {
+      simKeyRef.current = key;
+      const now = Date.now();
+      const map = new Map();
+      botPlayers.forEach((bot, index) => {
+        const offset = Math.floor(Math.random() * Math.max(1, pool.length));
+        map.set(bot.uid, {
+          // 이전 라운드까지의 개인 누적 점수: 라운드가 바뀌어도 팀 합계가 떨어지지 않는다.
+          base: Number(bot.score) || 0,
+          round: 1,
+          score: 0,
+          combo: 0,
+          accuracy: Math.round(level.accuracy * 100) + Math.round(Math.random() * 3),
+          offset,
+          qIndex: 0,
+          question: questionAt(offset, 0),
+          input: "",
+          selected: "",
+          result: null,
+          resultUntil: 0,
+          nextAt: now + (700 + Math.random() * 1200) / level.speed,
+          // 제한 시간 안에서 난이도별로 점수를 마감한다(초급=끝까지, 고급=빨리).
+          submitAt:
+            now +
+            Math.min(
+              Math.max(
+                4000,
+                Math.round(roundMsOf(activeGameId) * level.submitAt) + Math.round(Math.random() * 900),
+              ),
+              Math.max(4000, roundMsOf(activeGameId) - 400),
+            ) +
+            index * 300,
+          done: false,
+        });
+      });
+      simRef.current = map;
+      // 이 라운드 이전까지의 누적 점수: 라운드가 바뀌어도 상단 점수가 0으로 떨어지지 않게 한다.
+      simBaseRef.current = { red: Number(room.red_score) || 0, blue: Number(room.blue_score) || 0 };
+    }
+
+    const timer = setInterval(() => {
+      const sim = simRef.current;
+      if (!sim) return;
+      const now = Date.now();
+      const start = runStartRef.current || now;
+
+      botPlayers.forEach((bot) => {
+        const state = sim.get(bot.uid);
+        if (!state || state.done) return;
+        const elapsedMs = Math.max(1, now - start);
+        if (now >= state.submitAt) {
+          const playedRound = isRace ? state.round : round;
+          const roundScore = state.roundScore ?? state.score;
+          publishPlayer(room.code, bot.uid, {
+            score: state.base + state.score,
+            combo: state.combo,
+            accuracy: state.accuracy,
+            elapsedMs,
+            status: "submitted",
+            currentPrompt: state.question?.prompt || state.question?.answer || "",
+            liveView: botView(state, elapsedMs, "correct"),
+            questionIndex: state.qIndex,
+            totalQuestions: roundTotal,
+            isBot: true,
+          }).catch(() => {});
+          pushTicker(`${bot.name || "BOT"} 제출 · ${state.score.toLocaleString("en-US")}점`);
+          // 레이스에서는 봇도 상대를 기다리지 않고 다음 게임으로 넘어간다.
+          if (isRace && state.round < relay.length) {
+            state.round += 1;
+            state.roundScore = 0;
+            state.qIndex = 0;
+            state.question = questionAt(state.offset + state.round, 0);
+            state.input = "";
+            state.selected = "";
+            state.result = null;
+            state.nextAt = now + 500 + Math.random() * 500;
+            const roundMs = roundMsOf(relay[state.round - 1]);
+            state.submitAt = now + Math.max(4000, Math.round(roundMs * level.submitAt) + Math.round(Math.random() * 600));
+          } else {
+            state.done = true;
+          }
+          submitBotScore({
+            data: {
+              roomId: room.id,
+              botEmail: bot.email || `${bot.uid}@bot.battlelingo.local`,
+              botName: bot.name,
+              gameType: isRace ? relay[playedRound - 1] : activeGameId,
+              score: roundScore,
+              accuracy: state.accuracy,
+              combo: state.combo,
+              roundIndex: playedRound,
+              elapsedMs,
+            },
+          })
+            .then((saved) => {
+              if (saved?.autoFinished || saved?.room?.status === "finished") {
+                publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }).catch(() => {});
+                onChanged();
+                return;
+              }
+              if (saved?.room) publishState(saved.room, { phase: "playing" }).catch(() => {});
+              onChanged();
+              if (!isRace && saved?.roundComplete) advanceAfterRound(saved);
+            })
+            .catch(() => {});
+          return;
+        }
+
+        if (state.result) {
+          // 오답/정답 피드백을 보여 준 뒤 다음 문제로.
+          if (now >= state.resultUntil) {
+            state.qIndex = (state.qIndex + 1) % roundTotal;
+            state.question = questionAt(state.offset, state.qIndex);
+            state.input = "";
+            state.selected = "";
+            state.result = null;
+            state.nextAt = now + (350 + Math.random() * 450) / level.speed;
+            publishBot(bot, state, elapsedMs);
+          }
+          return;
+        }
+
+        if (now < state.nextAt) return;
+
+        const text = answerOf(state.question);
+        if (family === "type") {
+          // 한 글자씩 늘려 입력하는 모습을 중계로 그대로 보낸다(난이도가 높을수록 빠르게).
+          const step = Math.max(1, Math.round(level.speed * (1 + Math.random() * 2)));
+          const nextLength = Math.min(text.length, state.input.length + step);
+          state.input = text.slice(0, nextLength);
+          if (state.input.length >= text.length) settle(state, Math.random() < level.accuracy, now);
+        } else if (family === "order") {
+          const tokens = state.question?.tokens || [];
+          const placed = state.input ? state.input.split(" ").filter(Boolean) : [];
+          const nextToken = tokens.find((token) => !placed.includes(token)) || tokens[0] || "";
+          if (nextToken) placed.push(nextToken);
+          state.input = placed.join(" ");
+          state.selected = nextToken;
+          if (tokens.length > 0 && placed.length >= tokens.length) settle(state, Math.random() < level.accuracy, now);
+        } else {
+          // 객관식·듣기·이미지: 보기를 실제로 고르고 정답/오답 피드백까지 보여 준다.
+          const choices = optionsOf(state.question);
+          const answer = String(state.question?.answer || "");
+          const correct = Math.random() < level.accuracy;
+          state.selected =
+            (correct ? answer : choices.find((choice) => choice && choice !== answer)) || answer || choices[0] || "";
+          settle(state, correct && Boolean(state.selected), now);
+        }
+        state.nextAt = now + (450 + Math.random() * 450) / level.speed;
+        publishBot(bot, state, elapsedMs);
+      });
+
+      const teamScore = (side) =>
+        botPlayers
+          .filter((bot) => bot.team === side)
+          .reduce((sum, bot) => sum + (sim.get(bot.uid)?.score || 0), 0);
+      const base = simBaseRef.current;
+      publishLiveScores(room.code, base.red + teamScore("red"), base.blue + teamScore("blue")).catch(() => {});
+    }, 600);
+
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, activeGameId, isHost, user?.role, round, room.code, botPlayers.length, botRoom, room.difficulty]);
+
+  // Bot-only room: the next relay round starts once the bots are ready again.
+  useEffect(() => {
+    if (!botAutoStartRef.current) return undefined;
+    if (!isHost || status !== "waiting" || !stats.allReady || round !== botAutoStartRef.current) return undefined;
+    botAutoStartRef.current = 0;
+    const timer = setTimeout(() => startRound(), 1800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, status, stats.allReady, round]);
+
+  const handleComplete = async (result) => {
+    setSaving(true);
+    const playedRound = isRace ? myRaceRound : round;
+    const playedGame = isRace ? playGameId : activeGameId;
+    try {
+      const elapsedMs = runStartRef.current ? Math.max(1, Date.now() - runStartRef.current) : 0;
+      const saved = await submitScore({
+        data: {
+          roomId: room.id,
+          gameType: playedGame,
+          score: result.score,
+          accuracy: result.accuracy,
+          combo: result.combo,
+          roundIndex: playedRound,
+          elapsedMs,
+        },
+      });
+      if (user?.id) {
+        // Absolute total: the in-progress partial score is already inside it.
+        const base = runBaseScoreRef.current ?? (Number(me?.score) || totals[user.email]?.score || 0);
+        await publishPlayer(room.code, user.id, {
+          score: Math.round(base + Math.round(result.score)),
+          combo: Math.round(result.combo),
+          accuracy: Math.round(result.accuracy),
+          elapsedMs,
+          status: "submitted",
+        });
+        if (me?.status !== "submitted") await bumpSubmitted(room.code);
+      }
+      if (saved?.autoFinished || saved?.room?.status === "finished") {
+        await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" });
+        players.forEach((player) => {
+          if (player.uid) publishPlayer(room.code, player.uid, { status: "finished" }).catch(() => {});
+        });
+        onChanged();
+        setMessage("경기가 종료되었습니다.");
+        return;
+      }
+      if (saved?.room) await publishState(saved.room, { phase: "playing" });
+      onChanged();
+
+      // ── 대회 릴레이: 상대를 기다리지 않고 바로 다음 게임으로 ──
+      if (isRace) {
+        const nextRound = playedRound + 1;
+        if (nextRound <= relay.length) {
+          setMyRaceRound(nextRound);
+          autoJoinedRef.current = "";
+          runStartRef.current = Date.now();
+          runBaseScoreRef.current = null;
+          setLiveProgress(null);
+          setHiddenGame("");
+          setRunKey((key) => key + 1);
+          pushTicker(`GAME ${playedRound}/${relay.length} 완료 · 다음 게임 시작`);
+          setMessage(`GAME ${playedRound}/${relay.length} 완료 · 바로 다음 게임으로 이동합니다.`);
+        } else {
+          setMyRaceRound(relay.length + 1);
+          pushTicker(`${relay.length}게임 완료 · 상대 팀을 기다립니다`);
+          setMessage(`${relay.length}게임을 모두 마쳤습니다. 상대 팀이 끝나면 마감됩니다.`);
+        }
+        return;
+      }
+
+      if (saved?.roundComplete) {
+        // Only a fully submitted round moves on: another player's game is never cut off.
+        await advanceAfterRound(saved);
+      } else if (isRelay) {
+        const progress = `${saved?.submittedPlayers ?? roundSubmitted}/${saved?.expectedPlayers ?? rosterEmails.length}`;
+        setMessage(`다른 선수 제출을 기다리는 중입니다 (${progress})`);
+      }
+    } catch (err) {
+      setError(err?.message || "점수를 저장하지 못했습니다.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleFinish = async (winner) => {
+    setBusy(true);
+    setError("");
+    try {
+      const maxMs = roundMsOf(activeGameId || gameForStart);
+      // Stored rows first; the live RTDB timing is only a fallback.
+      const fromRows = teamElapsedFromScores(scores, room, maxMs);
+      const redElapsed = fromRows.red || teamElapsedMs(players, "red", maxMs);
+      const blueElapsed = fromRows.blue || teamElapsedMs(players, "blue", maxMs);
+      // 저장 전에 라이브 합계까지 반영한 최종 점수(0으로 저장되는 일 방지).
+      const finalRed = Math.max(liveTotals.red, Number(room.red_score) || 0);
+      const finalBlue = Math.max(liveTotals.blue, Number(room.blue_score) || 0);
+      const preview = decideWinner({
+        redScore: finalRed,
+        blueScore: finalBlue,
+        redMs: redElapsed,
+        blueMs: blueElapsed,
+        maxMs,
+      });
+      if (winner && preview.side !== "draw" && preview.side !== winner && confirmWinner !== winner) {
+        setConfirmWinner(winner);
+        setError(
+          `시간 비교 결과 ${preview.side.toUpperCase()} 우위입니다 (${preview.detail}). 한 번 더 누르면 ${winner.toUpperCase()} 승으로 확정됩니다.`,
+        );
+        setBusy(false);
+        return;
+      }
+
+      const saved = await finishRoom({
+        data: {
+          roomId: room.id,
+          redScore: finalRed,
+          blueScore: finalBlue,
+          ...(winner ? { winner } : {}),
+          redElapsedMs: redElapsed || 0,
+          blueElapsedMs: blueElapsed || 0,
+        },
+      });
+      if (saved?.room) {
+        const decided = saved.decision || preview;
+        pushTicker(
+          `경기 종료 · RED ${(saved.room.red_score || 0).toLocaleString("en-US")} : ${(
+            saved.room.blue_score || 0
+          ).toLocaleString("en-US")} BLUE · ${decided.detail}`,
+        );
+        await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" });
+        players.forEach((player) => {
+          if (player.uid) publishPlayer(room.code, player.uid, { status: "finished" });
+        });
+      }
+      onChanged();
+      setMessage(
+        room.tournament_id
+          ? "경기가 종료되었습니다. 승자가 다음 라운드로 자동 진출합니다."
+          : "경기가 종료되었습니다.",
+      );
+    } catch (err) {
+      setError(err?.message || "경기를 종료하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // 안전 폴백: 서버 응답의 autoFinished를 놓쳐도 방장 화면이 스스로 확정한다.
+  const autoFinishRef = useRef("");
+  useEffect(() => {
+    if (status !== "live" || !isHost || saving || busy) return undefined;
+    if (!rosterEmails.length) return undefined;
+    if (isRelay && round < relay.length) return undefined;
+    const allSubmitted = rosterEmails.every((email) =>
+      players.some((player) => player.email === email && player.status === "submitted"),
+    );
+    if (!allSubmitted) return undefined;
+    const key = `${room.code}:${round}`;
+    if (autoFinishRef.current === key) return undefined;
+    const timer = setTimeout(() => {
+      autoFinishRef.current = key;
+      handleFinish();
+    }, 1500);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [status, isHost, saving, busy, players, rosterEmails, isRelay, round, room.code]);
+
+  // ── 선완주 60초 마감 ────────────────────────────────────────────
+  // 한쪽(팀 전원)이 5게임을 먼저 끝내면 서버가 finish_deadline_at 을 남긴다.
+  // 그 시각이 지나면 접속 중인 클라이언트 중 먼저 도착한 쪽이 그 시점 점수로 확정한다
+  // (서버는 이미 finished 면 다시 확정하지 않으므로 중복 호출이 안전).
+  const deadlineAt = Number(room.finish_deadline_at) || 0;
+  const deadlineLeft = deadlineAt ? Math.max(0, Math.ceil((deadlineAt - clockNow) / 1000)) : 0;
+  const autoCloseRef = useRef("");
+  useEffect(() => {
+    if (!isRace || !deadlineAt || status === "finished") return undefined;
+    const key = `${room.id}:${deadlineAt}`;
+    if (autoCloseRef.current === key) return undefined;
+    const delay = Math.max(0, deadlineAt - Date.now()) + 1200;
+    const timer = setTimeout(async () => {
+      autoCloseRef.current = key;
+      try {
+        const maxMs = roundMsOf(playGameId || gameForStart);
+        const fromRows = teamElapsedFromScores(scores, room, maxMs);
+        const redElapsed = fromRows.red || teamElapsedMs(players, "red", maxMs);
+        const blueElapsed = fromRows.blue || teamElapsedMs(players, "blue", maxMs);
+        const finalRed = Math.max(liveTotals.red, Number(room.red_score) || 0);
+        const finalBlue = Math.max(liveTotals.blue, Number(room.blue_score) || 0);
+        const saved = await finishRoom({
+          data: {
+            roomId: room.id,
+            redScore: finalRed,
+            blueScore: finalBlue,
+            redElapsedMs: redElapsed || 0,
+            blueElapsedMs: blueElapsed || 0,
+          },
+        });
+        if (saved?.room) {
+          await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" });
+          onChanged();
+          setMessage("60초 마감 · 그 시점 점수로 경기가 종료되었습니다.");
+        }
+      } catch {
+        // 다른 기기가 이미 확정했다.
+      }
+    }, delay);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRace, deadlineAt, status, room.id, liveTotals.red, liveTotals.blue]);
+
+  const submittedLive = players.filter((player) => player.status === "submitted").length;
+  // My own live progress first, then any player whose RTDB node carries a prompt.
+  const livePrompt = liveProgress?.prompt || players.find((player) => player.currentPrompt)?.currentPrompt || "";
+  const broadcastKey = [
+    room.code,
+    status,
+    room.red_score,
+    room.blue_score,
+    round,
+    players.length,
+    stats.readyCount,
+    submittedLive,
+    tickerRef.current.length,
+    livePrompt,
+    liveProgress?.combo,
+    liveProgress?.accuracy,
+    JSON.stringify(liveProgress?.liveView || null),
+    players
+      .map(
+        (player) =>
+          `${player.uid}:${player.name || ""}:${player.score}:${player.status}:${player.elapsedMs}:${
+            player.currentPrompt || ""
+          }:${player.ready ? 1 : 0}`,
+      )
+      .join(","),
+  ].join("|");
+
+  useEffect(() => {
+    if (!room?.code || !room?.id) return;
+    publishBroadcast(
+      room.code,
+      broadcastSnapshot({
+        // 진행 중 점수는 RTDB 선수 합계를 그대로 중계로 보낸다(저장 점수는 종료 후 반영).
+        room: { ...room, status, red_score: liveTotals.red, blue_score: liveTotals.blue },
+        players,
+        round,
+        total: isRelay ? relay.length : 1,
+        question: {
+          prompt: livePrompt,
+          options: liveProgress?.liveView?.options || [],
+          gameId: activeGameId || gameForStart,
+          index: liveProgress?.liveView?.questionIndex ?? round,
+          total: liveProgress?.liveView?.totalQuestions || (isRelay ? relay.length : 1),
+        },
+        ticker: tickerRef.current,
+        submittedCount: submittedLive,
+        maxMs: roundMsOf(activeGameId || gameForStart),
+      }),
+    );
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [broadcastKey]);
+
+  // 중계·다른 기기 화면이 곧바로 읽도록 진행 중 팀 점수를 방 노드에도 남긴다.
+  useEffect(() => {
+    if (!room?.code || !isHost) return undefined;
+    const timer = setTimeout(() => {
+      publishLiveScores(room.code, liveTotals.red, liveTotals.blue).catch(() => {});
+    }, 120);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.code, isHost, status, liveTotals.red, liveTotals.blue]);
+
+  const finishBar = isHost && playable && (
+    <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+      <span className="text-[11px] text-slate-500">호스트 전용 · 양 팀 점수를 확정하고 경기를 종료합니다.</span>
+      <div className="flex gap-1.5">
+        <button
+          type="button"
+          onClick={() => handleFinish("red")}
+          disabled={busy}
+          className="rounded-lg border border-rose-400/40 bg-rose-500/10 px-3 py-1.5 text-[11px] font-medium text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
+        >
+          RED 승
+        </button>
+        <button
+          type="button"
+          onClick={() => handleFinish("blue")}
+          disabled={busy}
+          className="rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-medium text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-60"
+        >
+          BLUE 승
+        </button>
+        <button
+          type="button"
+          onClick={() => handleFinish()}
+          disabled={busy}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 font-display text-[11px] font-semibold text-[#1a1204] transition hover:bg-amber-300 disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-3 w-3 animate-spin" /> : <Trophy className="h-3 w-3" />}
+          점수 확정
+        </button>
+      </div>
+    </div>
+  );
+
+  const chat = (
+    <RoomChat
+      room={room}
+      user={user}
+      mySide={mySide}
+      name={myName}
+      photo={myPhoto}
+      height={status === "waiting" ? "h-[300px]" : "h-[240px]"}
+      bare={status !== "waiting"}
+    />
+  );
+
+  const teams = (
+    <div className="grid gap-3 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+      <RoomTeamPanel
+        side="red"
+        room={room}
+        players={players}
+        teamSize={teamSize}
+        directory={directory}
+        totals={totals}
+        liveTotals={liveTotals}
+        mySide={mySide}
+        busy={busy}
+        onJoin={join}
+        playable={playable && status === "waiting"}
+      />
+      <div className="flex items-center justify-center py-1 sm:flex-col">
+        <span className="font-display text-lg font-bold tracking-[0.2em] text-slate-600">VS</span>
+        <span className="ml-2 font-display text-[9px] uppercase tracking-[0.2em] text-slate-600 sm:ml-0 sm:mt-1">
+          {mySide ? `${mySide.toUpperCase()} 소속` : "관전 중"}
+        </span>
+      </div>
+      <RoomTeamPanel
+        side="blue"
+        room={room}
+        players={players}
+        teamSize={teamSize}
+        directory={directory}
+        totals={totals}
+        liveTotals={liveTotals}
+        mySide={mySide}
+        busy={busy}
+        onJoin={join}
+        playable={playable && status === "waiting"}
+      />
+    </div>
+  );
+
+  // 방에 머무는 동안 로비에 생존 신호를 남긴다(중계화면은 최근 3분 신호가 있는 방만 오픈으로 본다).
+  useEffect(() => {
+    if (!room?.code) return undefined;
+    const beat = () =>
+      publishLobbyHeartbeat(room, (room.red_emails || []).length + (room.blue_emails || []).length);
+    beat();
+    const timer = setInterval(beat, 25000);
+    return () => clearInterval(timer);
+  }, [room?.code, room?.red_emails, room?.blue_emails]);
+
+  useEffect(() => {
+    if (!room?.code || !isHost) return undefined;
+    armLobbyAutoCleanup(room.code);
+    return undefined;
+  }, [room?.code, isHost]);
+
+  return (
+    <div className="mx-auto max-w-5xl space-y-4 pb-16">
+      {closed && (
+        <div className="fixed inset-x-0 top-0 z-[120] flex justify-center px-4 pt-3">
+          <RoomClosedNotice />
+        </div>
+      )}
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-slate-400">
+              {room.mode} · {isRelay ? "5판 릴레이" : "단판"}
+            </span>
+            {room.difficulty && (
+              <span className="rounded-full border border-violet-400/25 bg-violet-500/10 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-violet-200">
+                {translateUi(roomLevel === "all" ? "전체 혼합" : DIFFICULTY_MAP[roomLevel]?.ko || "")}
+              </span>
+            )}
+            {perGameCount > 0 && (
+              <span className="rounded-full border border-emerald-400/25 bg-emerald-500/10 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-emerald-200">
+                {translateUi(`게임당 ${perGameCount}문제`)}
+              </span>
+            )}
+            {botRoom && (
+              <span className="rounded-full border border-fuchsia-400/40 bg-fuchsia-500/15 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-fuchsia-100">
+                🤖 AI 봇 대결
+              </span>
+            )}
+            <span className={`rounded-full border px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] ${statusUi.tone}`}>
+              {statusUi.text}
+            </span>
+            {room.round_label && (
+              <span className="rounded-full border border-amber-400/25 bg-amber-400/10 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-amber-200">
+                {room.round_label}
+              </span>
+            )}
+            {timerEndsAt > 0 && remaining > 0 && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-0.5 font-display text-[9px] tabular-nums tracking-[0.18em] text-cyan-200">
+                <Timer className="h-3 w-3" /> {Math.floor(remaining / 60)}:{String(remaining % 60).padStart(2, "0")}
+              </span>
+            )}
+          </div>
+          <h1 className="mt-2 text-xl font-bold text-white sm:text-2xl"><RoomTitle title={room.title} /></h1>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-col items-end gap-0.5">
+            <span className="font-display text-[9px] tracking-[0.14em] text-amber-300/80">
+              HOST {directory.forEmail(room.host_email)?.name || room.host_name || "-"}
+            </span>
+            <span className="font-display text-[10px] tracking-[0.16em] text-slate-400">
+              READY {stats.readyCount}/{stats.balanced ? stats.balancedRequired : stats.required}
+            </span>
+            {status === "waiting" && stats.present < stats.required && (
+              <span className="font-display text-[9px] tracking-[0.14em] text-slate-600">
+                입장 {stats.present}/{stats.required}
+              </span>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={copyCode}
+            className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 font-display text-xs tracking-[0.2em] text-cyan-300 transition hover:border-cyan-400/40"
+          >
+            {copied ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            {room.code}
+          </button>
+          <button
+            type="button"
+            onClick={shareRoomInvite}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-2 font-display text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
+          >
+            📤 {room.language === "en" ? "Share invite" : "초대 공유"}
+          </button>
+          {status === "waiting" && !mySide && openSlots("red") > 0 && (
+            <button
+              type="button"
+              onClick={() => join("red")}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2 font-display text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
+            >
+              <Users className="h-3.5 w-3.5" /> RED로 참가
+            </button>
+          )}
+          {status === "waiting" && !mySide && openSlots("blue") > 0 && (
+            <button
+              type="button"
+              onClick={() => join("blue")}
+              disabled={busy}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 font-display text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-60"
+            >
+              <Users className="h-3.5 w-3.5" /> BLUE로 참가
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={requestLeave}
+            disabled={leaving}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 font-display text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20 disabled:opacity-60"
+          >
+            <LogOut className="h-3.5 w-3.5" /> 방 나가기
+          </button>
+          {user?.role === "admin" && (
+            <Link
+              to="/broadcast" search={{ code: room.code }}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 font-display text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20"
+            >
+              <Radio className="h-3.5 w-3.5" /> 방송
+            </Link>
+          )}
+        </div>
+      </div>
+
+      {status === "finished" && (
+        <RoomResultPanel
+          room={room}
+          mySide={mySide}
+          scores={scores}
+          players={players}
+          games={isRelay ? relay : []}
+          teamSize={teamSize}
+        />
+      )}
+
+      {status === "finished" && !mySide && (
+        <div
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-3 ${
+            room.winner === "draw"
+              ? "border-slate-500/30 bg-slate-500/10 text-slate-200"
+              : room.winner === "red"
+                ? "border-rose-400/40 bg-rose-500/10 text-rose-100"
+                : "border-cyan-400/40 bg-cyan-400/10 text-cyan-100"
+          }`}
+        >
+          <p className="inline-flex items-center gap-2 font-display text-sm font-bold">
+            <Crown className="h-4 w-4" />
+            {room.winner === "draw"
+              ? "무승부"
+              : `${sideDisplayName(room.winner)} 승리`}
+          </p>
+          <div className="text-right">
+            <p className="font-display text-xs tabular-nums">
+              {(room.red_score || 0).toLocaleString("en-US")} : {(room.blue_score || 0).toLocaleString("en-US")}
+            </p>
+            {room.winner_reason && room.winner_reason !== "manual" && (
+              <p className="mt-0.5 font-display text-[10px] text-slate-300">
+                {room.winner_reason === "time"
+                  ? `${formatSeconds(room.red_elapsed_ms)} vs ${formatSeconds(room.blue_elapsed_ms)} · 시간 우위 승`
+                  : room.winner_reason === "score"
+                    ? "점수 우위 승"
+                    : "점수·시간 동일 · 무승부"}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 종료 결과 화면 아래쪽 배너(플레이 중에는 숨긴다). */}
+      {status === "finished" && <AdBannerSlot placement="room" />}
+
+      {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">{error}</p>}
+      {message && (
+        <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2.5 text-xs text-emerald-200">{message}</p>
+      )}
+
+      {status === "waiting" ? (
+        <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
+          <div className="space-y-3">
+            {teams}
+            {isHost && user?.role === "admin" && (
+              <div className="panel space-y-2 px-4 py-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-display text-[10px] font-semibold uppercase tracking-[0.2em] text-amber-300">
+                    ADMIN · TEST BOTS
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => fillBots("fill")}
+                      disabled={botBusy}
+                      className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/20 disabled:opacity-50"
+                    >
+                      봇 채우기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => fillBots("spectate")}
+                      disabled={botBusy}
+                      className="rounded-lg border border-violet-400/40 bg-violet-500/10 px-3 py-1.5 font-display text-[11px] font-semibold text-violet-200 transition hover:bg-violet-500/20 disabled:opacity-50"
+                    >
+                      봇끼리만 대결
+                    </button>
+                    {botPlayers.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={clearBots}
+                        disabled={botBusy}
+                        className="rounded-lg border border-white/15 bg-white/[0.04] px-3 py-1.5 font-display text-[11px] font-semibold text-slate-300 transition hover:bg-white/[0.08] disabled:opacity-50"
+                      >
+                        봇 모두 내보내기
+                      </button>
+                    )}
+                  </div>
+                </div>
+                {botPlayers.length > 0 && (
+                  <p className="text-[11px] text-slate-500">
+                    현재 봇 {botPlayers.length}명 · {botPlayers.map((bot) => bot.name || bot.email).join(", ")}
+                  </p>
+                )}
+              </div>
+            )}
+            <RoomLobbyControls
+              language={room.language}
+              isRelay={isRelay}
+              relay={relay}
+              round={round}
+              onRound={setRound}
+              selectedGame={isRelay ? roundGame : selectedGame}
+              onSelect={setSelectedGame}
+              lockedGame={isRelay ? "" : gameForStart}
+              isHost={isHost}
+              stats={stats}
+              onStart={startRound}
+              mySide={mySide}
+              ready={ready}
+              onToggleReady={toggleReady}
+              starting={starting}
+            />
+            {isHost && isRelay && round < relay.length && roundPending && (
+              <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
+                <span className="text-[11px] text-slate-500">
+                  ROUND {round} 미제출 {rosterEmails.length - roundSubmitted}명 · 기다리지 않고 다음 라운드로 넘길 수 있습니다.
+                </span>
+                <button
+                  type="button"
+                  onClick={forceNextRound}
+                  className="rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
+                >
+                  다음 라운드로
+                </button>
+              </div>
+            )}
+            {finishBar}
+            {room.tournament_id && (
+              <Link
+                to="/tournaments/$tournamentId"
+                params={{ tournamentId: room.tournament_id }}
+                className="inline-flex items-center gap-1.5 text-[11px] text-amber-300 hover:text-amber-200"
+              >
+                <Trophy className="h-3 w-3" /> 토너먼트 브래킷 보기
+              </Link>
+            )}
+            {/* 대기 중에만 배너: 플레이 중에는 집중을 방해하지 않는다. */}
+            <AdBannerSlot placement="room" />
+          </div>
+          <div className="lg:sticky lg:top-20">{chat}</div>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          {teams}
+
+          {isRace && status === "live" && (
+            <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+              <span className="font-display text-[11px] tracking-[0.14em] text-cyan-200">
+                GAME {Math.min(myRaceRound, relay.length)}/{relay.length} · {gameTitleOf(raceGameId || relay[relay.length - 1], room.language)}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {relay.map((gameId, index) => (
+                  <span
+                    key={`${gameId}-${index}`}
+                    className={`rounded-full px-2 py-0.5 font-display text-[9px] tracking-[0.1em] ${
+                      index + 1 < myRaceRound || raceDone
+                        ? "bg-emerald-400/20 text-emerald-200"
+                        : index + 1 === myRaceRound
+                          ? "bg-amber-400/25 text-amber-100"
+                          : "bg-white/[0.06] text-slate-500"
+                    }`}
+                  >
+                    {gameTitleOf(gameId, room.language)}
+                  </span>
+                ))}
+              </div>
+              {deadlineAt > 0 && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-rose-400/50 bg-rose-500/15 px-2.5 py-1 font-display text-[10px] tabular-nums text-rose-200">
+                  <Timer className="h-3 w-3" /> 상대 마감까지 {deadlineLeft}초
+                </span>
+              )}
+            </div>
+          )}
+
+          {status === "live" && (mySide || me) && playGameId && hiddenGame !== playGameId && (
+            <SaveStatusProvider saving={saving}>
+              <GamePlayer
+                key={`${playGameId}-${runKey}`}
+                gameId={playGameId}
+                questions={activeQuestions}
+                count={perGameCount || undefined}
+                onComplete={handleComplete}
+                onProgress={handleProgress}
+                onRestart={() => setRunKey((key) => key + 1)}
+                onExit={() => setHiddenGame(playGameId)}
+              />
+            </SaveStatusProvider>
+          )}
+
+          {isRace && raceDone && status === "live" && (
+            <div className="panel space-y-2 px-4 py-6 text-center">
+              <p className="font-display text-sm font-bold tracking-[0.12em] text-emerald-200">
+                {relay.length}게임 완료
+              </p>
+              <p className="text-xs text-slate-400">
+                {deadlineAt > 0
+                  ? `상대 팀이 풀고 있습니다 · ${deadlineLeft}초 뒤 그 시점 점수로 마감됩니다.`
+                  : "상대 팀이 5게임을 마치면 바로 마감됩니다."}
+              </p>
+              <p className="font-display text-2xl font-bold tabular-nums text-white">
+                {(liveTotals.red || 0).toLocaleString("en-US")} : {(liveTotals.blue || 0).toLocaleString("en-US")}
+              </p>
+            </div>
+          )}
+
+          {status === "live" && !mySide && !me && (
+            <div className="panel space-y-2 px-4 py-6 text-center">
+              <p className="font-display text-sm font-bold tracking-[0.12em] text-cyan-200">관전 중</p>
+              <p className="text-xs text-slate-500">
+                경기가 진행 중입니다. 아래 팀 점수로 실시간 현황을 확인할 수 있습니다.
+              </p>
+              {user?.role === "admin" && (
+                <Link
+                  to="/broadcast" search={{ code: room.code }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 font-display text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20"
+                >
+                  <Radio className="h-3.5 w-3.5" /> 중계 화면 열기
+                </Link>
+              )}
+            </div>
+          )}
+
+          {status === "live" && playGameId && hiddenGame === playGameId && (
+            <button
+              type="button"
+              onClick={() => setHiddenGame("")}
+              className="panel w-full px-4 py-6 text-center text-xs text-cyan-300 transition hover:border-cyan-400/40"
+            >
+              라운드로 돌아가기
+            </button>
+          )}
+
+          {status === "live" && !playGameId && !raceDone && (
+            <p className="panel px-4 py-6 text-center text-xs text-slate-500">
+              라운드를 준비하는 중입니다. 잠시만 기다려 주세요.
+            </p>
+          )}
+
+          <div className="panel overflow-hidden">
+            <button
+              type="button"
+              onClick={() => setChatOpen((open) => !open)}
+              className="flex w-full items-center justify-between px-4 py-2.5 text-left"
+            >
+              <span className="inline-flex items-center gap-2 text-xs font-medium text-slate-200">
+                <MessagesSquare className="h-3.5 w-3.5 text-cyan-300" /> 채팅
+              </span>
+              <span className="font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">
+                {chatOpen ? "닫기" : "열기"}
+              </span>
+            </button>
+            {chatOpen && <div className="border-t border-white/10 p-2.5">{chat}</div>}
+          </div>
+
+          {finishBar}
+        </div>
+      )}
+
+      {status === "countdown" && (
+        <CountdownOverlay room={room} now={clockNow} />
+      )}
+      {status === "live" && countdownEndsAt > 0 && clockNow < countdownEndsAt + START_FLASH_MS && (
+        <CountdownOverlay room={room} now={clockNow} />
+      )}
+
+      <LeaveRoomDialog
+        open={leaveOpen}
+        onOpenChange={setLeaveOpen}
+        isHost={isHost}
+        tournament={Boolean(room.tournament_id)}
+        busy={leaving}
+        onConfirm={leave}
+      />
+    </div>
+  );
+}

@@ -1,0 +1,59 @@
+{
+  "name": "AuditLog",
+  "type": "object",
+  "properties": {
+    "actor_email": {
+      "type": "string"
+    },
+    "action": {
+      "type": "string",
+      "description": "reservation.change, reservation.auto_assign, entry.approve, match.confirm, stage.confirm, group.draw, notice.resend ..."
+    },
+    "target": {
+      "type": "string",
+      "description": "Human readable target, e.g. tournament name / match key / entry nickname."
+    },
+    "reason": {
+      "type": "string"
+    },
+    "before": {
+      "type": "string"
+    },
+    "after": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "tournament_id": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "action",
+    "target"
+  ],
+  "rls": {
+    "read": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

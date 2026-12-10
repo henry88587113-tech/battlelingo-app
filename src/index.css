@@ -1,0 +1,183 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 227 67% 7%;
+    --foreground: 210 40% 97%;
+    --card: 226 52% 10%;
+    --card-foreground: 210 40% 97%;
+    --popover: 226 52% 9%;
+    --popover-foreground: 210 40% 97%;
+    --primary: 188 86% 53%;
+    --primary-foreground: 227 67% 7%;
+    --secondary: 259 45% 24%;
+    --secondary-foreground: 210 40% 97%;
+    --muted: 225 36% 15%;
+    --muted-foreground: 218 20% 68%;
+    --accent: 43 96% 56%;
+    --accent-foreground: 227 67% 7%;
+    --destructive: 0 72% 51%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 222 38% 20%;
+    --input: 222 38% 22%;
+    --ring: 188 86% 53%;
+    --chart-1: 188 86% 53%;
+    --chart-2: 43 96% 56%;
+    --chart-3: 265 80% 66%;
+    --chart-4: 160 84% 45%;
+    --chart-5: 344 84% 60%;
+    --radius: 0.85rem;
+    --font-heading: "Chakra Petch", "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
+    --font-body: "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
+    --font-display: "Chakra Petch", "Noto Sans KR", ui-sans-serif, system-ui, sans-serif;
+    --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    --sidebar-background: 227 60% 6%;
+    --sidebar-foreground: 210 30% 90%;
+    --sidebar-primary: 188 86% 53%;
+    --sidebar-primary-foreground: 227 67% 7%;
+    --sidebar-accent: 226 45% 14%;
+    --sidebar-accent-foreground: 210 40% 97%;
+    --sidebar-border: 222 38% 18%;
+    --sidebar-ring: 188 86% 53%;
+  }
+}
+
+@layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    color-scheme: dark;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-background font-body text-foreground antialiased;
+    background-image:
+      radial-gradient(1000px 620px at 10% -12%, rgba(91, 33, 182, 0.35), transparent 62%),
+      radial-gradient(880px 520px at 95% -5%, rgba(8, 145, 178, 0.22), transparent 58%),
+      radial-gradient(700px 500px at 50% 110%, rgba(251, 191, 36, 0.07), transparent 60%);
+    background-attachment: fixed;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-display;
+  }
+
+  ::selection {
+    background: rgba(34, 211, 238, 0.32);
+    color: #eafcff;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-white/10 bg-white/[0.035] backdrop-blur-xl;
+  }
+
+  .panel-hover {
+    @apply transition-all duration-300 hover:border-cyan-400/40 hover:bg-white/[0.06];
+  }
+
+  .eyebrow {
+    @apply font-display text-[11px] font-semibold uppercase tracking-[0.32em] text-cyan-300/80;
+  }
+
+  .gold-text {
+    background: linear-gradient(100deg, #fde68a, #fbbf24 46%, #f59e0b);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .cyan-text {
+    background: linear-gradient(100deg, #cffafe, #22d3ee 52%, #0891b2);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+  }
+
+  .arena-grid {
+    background-image:
+      linear-gradient(rgba(148, 163, 184, 0.07) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(148, 163, 184, 0.07) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  .ring-cyan-glow {
+    box-shadow: 0 0 34px -8px rgba(34, 211, 238, 0.75);
+  }
+}
+
+@keyframes floaty {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes sheen {
+  0% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(220%);
+  }
+}
+
+@keyframes countdown-pop {
+  0% {
+    transform: scale(1.5);
+    opacity: 0;
+  }
+  45% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 0.9;
+  }
+}
+
+@keyframes ticker {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-floaty {
+  animation: floaty 9s ease-in-out infinite;
+}
+
+.animate-sheen {
+  animation: sheen 3.6s ease-in-out infinite;
+}
+
+.animate-ticker {
+  animation: ticker 28s linear infinite;
+}
+
+.animate-countdown {
+  animation: countdown-pop 0.9s ease-out both;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

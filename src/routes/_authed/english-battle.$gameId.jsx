@@ -1,0 +1,144 @@
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { useMemo, useState } from "react";
+import { ArrowLeft, Languages } from "lucide-react";
+import GamePlayer from "@/components/games/GamePlayer";
+import SaveStatusProvider from "@/components/games/SaveStatus";
+import DifficultyPicker from "@/components/games/DifficultyPicker";
+import { GAME_MAP } from "@/lib/games";
+import { DIFFICULTY_MAP } from "@/lib/categories";
+import { getEnglishQuestions, saveSolo } from "@/lib/server-fns";
+import { useAuth } from "@/lib/AuthContext";
+import { ENGLISH_BANK } from "@/lib/englishBank";
+
+export const Route = createFileRoute("/_authed/english-battle/$gameId")({
+  validateSearch: (search) => ({ level: search.level }),
+  head: ({ params }) => ({
+    meta: [{ title: `${GAME_MAP[params.gameId]?.enTitle || "English Battle"} · 영어 배틀` }],
+  }),
+  // 비로그인 체험: 서버 없이 앱에 들어 있는 영어 문제 은행으로 바로 플레이한다.
+  loader: async ({ context }) => ({ questions: context.user ? await getEnglishQuestions() : ENGLISH_BANK }),
+  component: EnglishGameRoute,
+});
+
+const MIN_POOL = 3;
+
+function EnglishGameRoute() {
+  const { gameId } = Route.useParams();
+  const { level } = Route.useSearch();
+  const { questions } = Route.useLoaderData();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const [difficulty, setDifficulty] = useState(level || "beginner");
+  const [round, setRound] = useState(0);
+  const [saving, setSaving] = useState(false);
+  const game = GAME_MAP[gameId];
+
+  const all = useMemo(
+    () => (questions || []).filter((question) => question.game_type === gameId && question.language === "en"),
+    [questions, gameId],
+  );
+  const counts = useMemo(() => {
+    const map = {};
+    all.forEach((question) => {
+      map[question.difficulty] = (map[question.difficulty] || 0) + 1;
+    });
+    return map;
+  }, [all]);
+
+  const picked = all.filter((question) => question.difficulty === difficulty);
+  const filled = picked.length < MIN_POOL;
+  // The tikkitaka relay always needs six turns, so it draws from every difficulty.
+  const pool = gameId === "tikkitaka" || filled ? all : picked;
+
+  const handleComplete = async (result) => {
+    // 비로그인 체험은 결과 화면까지만: 서버 점수 저장(GameScore)은 로그인한 뒤에 한다.
+    if (!user) return;
+    setSaving(true);
+    try {
+      await saveSolo({
+        data: {
+          gameType: gameId,
+          score: result.score,
+          accuracy: result.accuracy,
+          combo: result.combo,
+          language: "en",
+          difficulty,
+        },
+      });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const changeDifficulty = (next) => {
+    setDifficulty(next);
+    setRound((value) => value + 1);
+  };
+
+  if (!game) {
+    return (
+      <div className="panel p-8 text-center">
+        <p className="text-sm text-slate-400">존재하지 않는 게임입니다.</p>
+        <Link to="/english-battle" className="mt-4 inline-block text-xs text-violet-300">
+          영어 배틀로 돌아가기
+        </Link>
+      </div>
+    );
+  }
+
+  const Icon = game.icon;
+
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Link to="/english-battle" className="inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-white">
+          <ArrowLeft className="h-3.5 w-3.5" /> 영어 배틀
+        </Link>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1 font-display text-[10px] uppercase tracking-[0.18em] text-violet-200">
+          <Languages className="h-3 w-3" /> English Mode
+        </span>
+      </div>
+
+      <header className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="grid h-11 w-11 place-items-center rounded-xl border border-white/10 bg-white/[0.05] text-violet-300">
+            <Icon className="h-5 w-5" />
+          </div>
+          <div>
+            <h1 className="text-xl font-bold text-white">{game.enTitle}</h1>
+            <p className="text-[11px] text-slate-500">{game.enSubtitle}</p>
+          </div>
+        </div>
+        <div className="text-right">
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">난이도 선택</p>
+          <div className="mt-1.5">
+            <DifficultyPicker value={difficulty} onChange={changeDifficulty} counts={counts} />
+          </div>
+        </div>
+      </header>
+
+      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+        <span className="rounded-md border border-violet-400/25 bg-violet-500/10 px-2 py-0.5 text-violet-200">
+          {DIFFICULTY_MAP[difficulty]?.en}
+        </span>
+        <span>{pool.length}문항으로 진행</span>
+        {filled && (
+          <span className="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-amber-200">
+            선택한 난이도 문항이 부족해 다른 난이도 문항으로 채웁니다
+          </span>
+        )}
+      </div>
+
+      <SaveStatusProvider saving={saving}>
+        <GamePlayer
+          key={`${round}-${difficulty}`}
+          gameId={gameId}
+          questions={pool}
+          onComplete={handleComplete}
+          onRestart={() => setRound((value) => value + 1)}
+          onExit={() => navigate({ to: "/english-battle" })}
+        />
+      </SaveStatusProvider>
+    </div>
+  );
+}

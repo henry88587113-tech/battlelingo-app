@@ -1,0 +1,85 @@
+{
+  "name": "BroadcastConfig",
+  "type": "object",
+  "properties": {
+    "sponsor_text": {
+      "type": "string",
+      "description": "Banner text scrolling across the live broadcast sponsor strip."
+    },
+    "sponsors": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Up to 3 sponsor slots: {brand, headline, subcopy, accent}."
+    },
+    "quiz_prompt": {
+      "type": "string",
+      "description": "Current viewer quiz question."
+    },
+    "quiz_choices": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "quiz_answer": {
+      "type": "string"
+    },
+    "quiz_open": {
+      "type": "boolean",
+      "default": true,
+      "description": "Viewers can answer while open."
+    },
+    "quiz_reveal": {
+      "type": "boolean",
+      "default": false,
+      "description": "Shows the correct answer to viewers."
+    },
+    "quiz_streak": {
+      "type": "number",
+      "default": 0
+    },
+    "quiz_responses": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      },
+      "description": "Viewer answers: {email, team, choice, correct}."
+    }
+  },
+  "required": [
+    "sponsor_text"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

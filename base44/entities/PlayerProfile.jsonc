@@ -1,0 +1,126 @@
+{
+  "name": "PlayerProfile",
+  "type": "object",
+  "properties": {
+    "email": {
+      "type": "string",
+      "description": "Player email. One profile per player."
+    },
+    "nickname": {
+      "type": "string",
+      "description": "Arena display name (2-20 chars). Shown everywhere before full_name."
+    },
+    "display_name": {
+      "type": "string",
+      "description": "Optional secondary display name, used when nickname is empty."
+    },
+    "profile_image_url": {
+      "type": "string",
+      "description": "Public URL of the uploaded profile photo (512px max)."
+    },
+    "team": {
+      "type": "string"
+    },
+    "country": {
+      "type": "string",
+      "default": "KR",
+      "description": "ISO 3166-1 alpha-2 \uad6d\uc801 \ucf54\ub4dc (\uc608: KR, US, JP)."
+    },
+    "preferred_language": {
+      "type": "string",
+      "enum": [
+        "ko",
+        "en"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "ko"
+    },
+    "avatar_color": {
+      "type": "string",
+      "enum": [
+        "cyan",
+        "violet",
+        "gold",
+        "emerald",
+        "rose"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "yellow",
+        "green",
+        "pink"
+      ],
+      "default": "cyan"
+    },
+    "bio": {
+      "type": "string"
+    },
+    "top_rank_value": {
+      "type": "number",
+      "default": 0,
+      "description": "\ud604\uc7ac \uc5f0\uc18d \uc720\uc9c0 \uc911\uc778 \uac1c\uc778 \ub7ad\ud0b9 \uc21c\uc704(1~3). 0\uc774\uba74 1~3\uc704 \ubc16."
+    },
+    "top_rank_since": {
+      "type": "string",
+      "format": "date-time",
+      "description": "\ud604\uc7ac \uc21c\uc704\ub97c \uc5f0\uc18d \uc720\uc9c0\ud558\uae30 \uc2dc\uc791\ud55c \uc2dc\uac01(ISO). \uc21c\uc704\uac00 \ubc14\ub00c\uac70\ub098 1~3\uc704 \ubc16\uc73c\ub85c \ub0b4\ub824\uac00\uba74 \ucd08\uae30\ud654\ub41c\ub2e4."
+    }
+  },
+  "required": [
+    "email"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

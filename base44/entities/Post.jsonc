@@ -1,0 +1,87 @@
+{
+  "name": "Post",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string"
+    },
+    "category": {
+      "type": "string",
+      "enum": [
+        "free",
+        "guide",
+        "question",
+        "review"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "yellow",
+        "purple"
+      ],
+      "default": "free",
+      "description": "\uc790\uc720 / \uacf5\ub7b5 / \uc9c8\ubb38 / \ud6c4\uae30"
+    },
+    "author_email": {
+      "type": "string"
+    },
+    "author_name": {
+      "type": "string"
+    },
+    "team": {
+      "type": "string"
+    },
+    "like_count": {
+      "type": "number",
+      "default": 0,
+      "description": "Always equal to the number of PostLike records for this post."
+    },
+    "comment_count": {
+      "type": "number",
+      "default": 0,
+      "description": "Always equal to the number of Comment records for this post."
+    },
+    "pinned": {
+      "type": "boolean",
+      "default": false
+    }
+  },
+  "required": [
+    "title",
+    "body",
+    "category"
+  ],
+  "rls": {
+    "read": {},
+    "create": {
+      "created_by_id": "{{user.id}}"
+    },
+    "update": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "delete": {
+      "$or": [
+        {
+          "created_by_id": "{{user.id}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    }
+  }
+}

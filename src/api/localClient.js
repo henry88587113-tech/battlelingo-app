@@ -1,0 +1,791 @@
+/**
+ * localClient.js — Base44 없이 동작하는 독립(Standalone) 클라이언트.
+ *
+ * Base44 SDK와 같은 표면을 제공해서 앱 코드를 그대로 쓸 수 있다.
+ *   base44.entities.<Name>.list / filter / get / create / update / delete / count /
+ *                           bulkCreate / bulkUpdate / updateMany / deleteMany / subscribe
+ *   base44.asServiceRole.entities... (같은 저장소, 권한 우회)
+ *   base44.auth.me / logout / register / verifyOtp / loginWithProvider / ...
+ *   base44.integrations.Core.UploadFile
+ *
+ * 저장소는 두 모드:
+ *   1) Firestore 모드 — 새 Firebase 프로젝트(Firebase 설정이 채워졌을 때). 기기·브라우저가 달라도 같은 데이터.
+ *   2) 로컬 모드 — 설정이 없거나 Firestore에 붙지 못할 때 localStorage. 같은 브라우저 안에서만 공유된다.
+ *
+ * 실시간(subscribe)은 Firestore onSnapshot, 로컬 모드는 창 이벤트/ storage 이벤트로 처리한다.
+ */
+import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
+
+const GEN_ID = () =>
+  Array.from(crypto.getRandomValues(new Uint8Array(12)))
+    .map((b) => b.toString(16).padStart(2, "0"))
+    .join("");
+
+const nowIso = () => new Date().toISOString();
+const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/* ------------------------------------------------------------------ *
+ * 저장소 (Firestore / localStorage)
+ * ------------------------------------------------------------------ */
+
+const DB_KEY = "bl.localdb.v1";
+const SESSION_KEY = "bl.session.v1";
+const PENDING_KEY = "bl.pending.v1";
+const TOKEN_PREFIX = "bl.tok.";
+
+let mode = "local";
+let bootPromise = null;
+let fbApp = null;
+let fbDb = null;
+let fbAuth = null;
+let fbFns = null; // firestore 함수 묶음
+let authFns = null;
+
+function readLocalDb() {
+  try {
+    return JSON.parse(localStorage.getItem(DB_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalDb(db) {
+  try {
+    localStorage.setItem(DB_KEY, JSON.stringify(db));
+  } catch (error) {
+    console.warn("[localClient] 저장 실패(용량 초과 가능):", error?.message || error);
+  }
+}
+
+const localListeners = new Map(); // collection -> Set(fn)
+
+function notifyLocal(name, type, record) {
+  const set = localListeners.get(name);
+  if (set) {
+    for (const fn of [...set]) {
+      try {
+        fn({ type, data: record, id: record?.id, timestamp: nowIso() });
+      } catch (error) {
+        console.error("[localClient] subscriber error", error);
+      }
+    }
+  }
+  try {
+    window.dispatchEvent(new CustomEvent(`bl-entity:${name}`, { detail: { type, data: record } }));
+  } catch {
+    /* noop */
+  }
+}
+
+/* 첫 가동 시 운영진 체험 계정을 하나 만든다(회원이 아무도 없을 때만). */
+async function seedIfEmpty() {
+  const { collection, getDocs, doc, setDoc } = fbFns;
+  const snap = await getDocs(collection(fbDb, "User"));
+  if (!snap.empty) return;
+  const now = nowIso();
+  const id = GEN_ID();
+  await setDoc(doc(collection(fbDb, "User"), id), {
+    id,
+    email: "admin@battlelingo.app",
+    full_name: "운영진",
+    role: "admin",
+    language: "ko",
+    created_date: now,
+    updated_date: now,
+    demo: true,
+  });
+  await setDoc(doc(collection(fbDb, "_Auth"), "admin@battlelingo.app"), {
+    id: "admin@battlelingo.app",
+    email: "admin@battlelingo.app",
+    password: "BattleLingo!2026",
+  });
+}
+
+export async function initStore() {
+  if (bootPromise) return bootPromise;
+  bootPromise = (async () => {
+    if (!FIREBASE_ENABLED) {
+      mode = "local";
+      return mode;
+    }
+    try {
+      const appMod = await import("firebase/app");
+      const fsMod = await import("firebase/firestore");
+      const authMod = await import("firebase/auth");
+      fbFns = fsMod;
+      authFns = authMod;
+      fbApp = appMod.initializeApp(FIREBASE_CONFIG, "battlelingo-app");
+      fbDb = fsMod.initializeFirestore(fbApp, { ignoreUndefinedProperties: true });
+      fbAuth = authMod.getAuth(fbApp);
+      try {
+        if (!fbAuth.currentUser) await authMod.signInAnonymously(fbAuth);
+      } catch (error) {
+        console.warn("[localClient] 익명 로그인 실패:", error?.code || error?.message);
+      }
+      mode = "firestore";
+      await seedIfEmpty();
+    } catch (error) {
+      console.warn("[localClient] Firestore 연결 실패, 로컬 모드로 전환:", error?.message || error);
+      mode = "local";
+    }
+    return mode;
+  })();
+  return bootPromise;
+}
+
+export function getStoreMode() {
+  return mode;
+}
+
+// 실시간(Realtime Database 대체) 계층이 같은 Firebase 앱/DB 핸들을 쓰도록 노출한다.
+export function getFirestoreHandles() {
+  return { ready: mode === "firestore", db: fbDb, auth: fbAuth, app: fbApp, fns: fbFns };
+}
+
+/* 컬렉션 캐시 — 짧은 TTL 로 폴링 비용을 줄인다. */
+const cache = new Map(); // name -> { ts, items }
+const CACHE_TTL = 2500;
+const inflight = new Map();
+
+function cacheGet(name, maxAge = CACHE_TTL) {
+  const entry = cache.get(name);
+  if (!entry) return null;
+  if (Date.now() - entry.ts > maxAge) return null;
+  return entry.items;
+}
+
+function cacheSet(name, items) {
+  cache.set(name, { ts: Date.now(), items });
+}
+
+export function invalidate(name) {
+  cache.delete(name);
+}
+
+async function fetchCollection(name) {
+  await initStore();
+  if (mode === "firestore") {
+    const { collection, getDocs } = fbFns;
+    const snap = await getDocs(collection(fbDb, name));
+    const items = snap.docs.map((d) => normalizeRecord({ ...d.data(), id: d.id }));
+    cacheSet(name, items);
+    return items;
+  }
+  const db = readLocalDb();
+  const items = Object.values(db[name] || {}).map((r) => normalizeRecord(r));
+  cacheSet(name, items);
+  return items;
+}
+
+async function loadCollection(name, { force = false } = {}) {
+  if (!force) {
+    const cached = cacheGet(name);
+    if (cached) return cached;
+    const pending = inflight.get(name);
+    if (pending) return pending;
+  }
+  const p = fetchCollection(name).finally(() => inflight.delete(name));
+  inflight.set(name, p);
+  return p;
+}
+
+function normalizeRecord(record) {
+  if (!record) return record;
+  if (!record.id) record.id = GEN_ID();
+  return record;
+}
+
+/* ------------------------------------------------------------------ *
+ * 쿼리 처리
+ * ------------------------------------------------------------------ */
+
+function getPath(obj, path) {
+  return String(path)
+    .split(".")
+    .reduce((acc, key) => (acc == null ? undefined : acc[key]), obj);
+}
+
+function matchesCondition(value, cond) {
+  if (cond && typeof cond === "object" && !Array.isArray(cond)) {
+    if ("$in" in cond) return Array.isArray(cond.$in) && cond.$in.includes(value);
+    if ("$nin" in cond) return Array.isArray(cond.$nin) && !cond.$nin.includes(value);
+    if ("$ne" in cond) return JSON.stringify(value) !== JSON.stringify(cond.$ne);
+    if ("$gt" in cond) return value > cond.$gt;
+    if ("$gte" in cond) return value >= cond.$gte;
+    if ("$lt" in cond) return value < cond.$lt;
+    if ("$lte" in cond) return value <= cond.$lte;
+    if ("$exists" in cond) return cond.$exists ? value !== undefined : value === undefined;
+    if ("$regex" in cond) {
+      try {
+        return new RegExp(cond.$regex, cond.$options || "").test(String(value ?? ""));
+      } catch {
+        return false;
+      }
+    }
+    return JSON.stringify(value) === JSON.stringify(cond);
+  }
+  if (Array.isArray(value) && !Array.isArray(cond)) return value.includes(cond);
+  return JSON.stringify(value) === JSON.stringify(cond);
+}
+
+export function matchesQuery(record, query) {
+  if (!query) return true;
+  for (const [key, cond] of Object.entries(query)) {
+    if (key === "$and") {
+      if (!Array.isArray(cond) || !cond.every((q) => matchesQuery(record, q))) return false;
+      continue;
+    }
+    if (key === "$or") {
+      if (!Array.isArray(cond) || !cond.some((q) => matchesQuery(record, q))) return false;
+      continue;
+    }
+    if (!matchesCondition(getPath(record, key), cond)) return false;
+  }
+  return true;
+}
+
+function sortItems(items, sort) {
+  if (!sort) return items;
+  const fields = String(sort)
+    .split(",")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!fields.length) return items;
+  return [...items].sort((a, b) => {
+    for (const field of fields) {
+      const desc = field.startsWith("-");
+      const key = desc ? field.slice(1) : field;
+      const av = getPath(a, key);
+      const bv = getPath(b, key);
+      if (av === bv) continue;
+      if (av === undefined || av === null) return desc ? 1 : -1;
+      if (bv === undefined || bv === null) return desc ? -1 : 1;
+      const cmp = typeof av === "number" && typeof bv === "number" ? av - bv : String(av).localeCompare(String(bv));
+      if (cmp !== 0) return desc ? -cmp : cmp;
+    }
+    return 0;
+  });
+}
+
+function pageOf(items, options = {}) {
+  const sorted = sortItems(items, options.sort);
+  const start = options.skip || 0;
+  const limited = options.limit ? sorted.slice(start, start + options.limit) : sorted.slice(start);
+  return { items: limited, total: items.length, nextCursor: null };
+}
+
+/* ------------------------------------------------------------------ *
+ * 쓰기
+ * ------------------------------------------------------------------ */
+
+function currentSession() {
+  try {
+    return JSON.parse(localStorage.getItem(SESSION_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+
+function stripUndefined(data) {
+  const out = {};
+  for (const [k, v] of Object.entries(data || {})) {
+    if (v !== undefined) out[k] = v;
+  }
+  return out;
+}
+
+async function insertOne(name, data, { asService = false } = {}) {
+  await initStore();
+  const session = currentSession();
+  const record = normalizeRecord({
+    ...stripUndefined(data),
+    id: data?.id || GEN_ID(),
+    created_date: data?.created_date || nowIso(),
+    updated_date: nowIso(),
+    created_by: data?.created_by ?? session?.email ?? null,
+  });
+  if (mode === "firestore") {
+    const { doc, setDoc, collection } = fbFns;
+    // Base44 와 같이 id 는 문서 ID 로 쓴다.
+    await setDoc(doc(collection(fbDb, name), record.id), stripUndefined(record));
+  } else {
+    const db = readLocalDb();
+    db[name] = db[name] || {};
+    db[name][record.id] = record;
+    writeLocalDb(db);
+  }
+  cache.delete(name);
+  notifyLocal(name, "create", record);
+  return record;
+}
+
+async function patchOne(name, id, data) {
+  await initStore();
+  const patch = stripUndefined(data);
+  let record;
+  if (mode === "firestore") {
+    const { doc, getDoc, setDoc, updateDoc } = fbFns;
+    await updateDoc(doc(fbDb, name, id), patch);
+    const snap = await getDoc(doc(fbDb, name, id));
+    record = snap.exists() ? normalizeRecord({ ...snap.data(), id: snap.id }) : null;
+  } else {
+    const db = readLocalDb();
+    db[name] = db[name] || {};
+    db[name][id] = { ...(db[name][id] || { id }), ...patch };
+    writeLocalDb(db);
+    record = db[name][id];
+  }
+  cache.delete(name);
+  notifyLocal(name, "update", record);
+  return record;
+}
+
+async function deleteOne(name, id) {
+  await initStore();
+  if (mode === "firestore") {
+    const { doc, deleteDoc } = fbFns;
+    await deleteDoc(doc(fbDb, name, id));
+  } else {
+    const db = readLocalDb();
+    if (db[name]) delete db[name][id];
+    writeLocalDb(db);
+  }
+  cache.delete(name);
+  notifyLocal(name, "delete", { id });
+  return { id };
+}
+
+/* ------------------------------------------------------------------ *
+ * Entity API
+ * ------------------------------------------------------------------ */
+
+function createEntityApi(name) {
+  const api = {
+    // list(sort, limit, skip) → 배열 / list(options) → 페이지
+    async list(...args) {
+      const [sort, limit, skip] = args;
+      if (sort && typeof sort === "object") {
+        const items = await loadCollection(name);
+        return pageOf(items, sort);
+      }
+      const items = await loadCollection(name);
+      return pageOf(items, { sort, limit, skip }).items;
+    },
+
+    // filter(query, sort, limit) → 배열 / filter(query, options) → 페이지
+    async filter(query, ...args) {
+      const [sort, limit, skip] = args;
+      const items = (await loadCollection(name)).filter((record) => matchesQuery(record, query));
+      if (sort && typeof sort === "object") return pageOf(items, sort);
+      return pageOf(items, { sort, limit, skip }).items;
+    },
+
+    async get(id) {
+      await initStore();
+      if (mode === "firestore") {
+        const { doc, getDoc } = fbFns;
+        const snap = await getDoc(doc(fbDb, name, id));
+        if (!snap.exists()) {
+          throw Object.assign(new Error(`${name} not found`), { status: 404 });
+        }
+        return normalizeRecord({ ...snap.data(), id: snap.id });
+      }
+      const record = readLocalDb()[name]?.[id];
+      if (!record) throw Object.assign(new Error(`${name} not found`), { status: 404 });
+      return record;
+    },
+
+    async create(data) {
+      return insertOne(name, data);
+    },
+
+    async bulkCreate(list) {
+      const out = [];
+      for (const item of list || []) out.push(await insertOne(name, item));
+      return out;
+    },
+
+    async update(id, data) {
+      return patchOne(name, id, data);
+    },
+
+    async bulkUpdate(list) {
+      const out = [];
+      for (const item of list || []) {
+        if (!item?.id) continue;
+        out.push(await patchOne(name, item.id, item));
+      }
+      return out;
+    },
+
+    async updateMany(query, data) {
+      const items = (await loadCollection(name, { force: true })).filter((r) => matchesQuery(r, query));
+      const patch = data?.$set || data;
+      for (const item of items) await patchOne(name, item.id, patch);
+      return { updated: items.length };
+    },
+
+    async deleteMany(query) {
+      const items = (await loadCollection(name, { force: true })).filter((r) => matchesQuery(r, query));
+      for (const item of items) await deleteOne(name, item.id);
+      return { deleted: items.length };
+    },
+
+    async count(query) {
+      const items = await loadCollection(name);
+      if (!query) return items.length;
+      return items.filter((record) => matchesQuery(record, query)).length;
+    },
+
+    async upsert(records, options = {}) {
+      const key = options.key || "id";
+      const out = [];
+      for (const record of records || []) {
+        const value = getPath(record, key);
+        const existing = value != null ? (await api.filter({ [key]: value }))[0] : null;
+        out.push(existing ? await patchOne(name, existing.id, record) : await insertOne(name, record));
+      }
+      return out;
+    },
+
+    subscribe(callback) {
+      let stop = () => {};
+      let cancelled = false;
+      initStore().then(() => {
+        if (cancelled) return;
+        if (mode === "firestore") {
+          const { collection, onSnapshot } = fbFns;
+          stop = onSnapshot(
+            collection(fbDb, name),
+            (snap) => {
+              const items = snap.docs.map((d) => normalizeRecord({ ...d.data(), id: d.id }));
+              cacheSet(name, items);
+              try {
+                callback({ type: "update", data: null, timestamp: nowIso() });
+              } catch (error) {
+                console.error("[localClient] subscriber error", error);
+              }
+            },
+            (error) => console.warn(`[localClient] ${name} 구독 오류:`, error?.message || error),
+          );
+        } else {
+          const fn = (event) => {
+            const detail = event?.detail || event;
+            try {
+              callback({ type: detail?.type || "update", data: detail?.data, timestamp: nowIso() });
+            } catch (error) {
+              console.error("[localClient] subscriber error", error);
+            }
+          };
+          const set = localListeners.get(name) || new Set();
+          set.add(fn);
+          localListeners.set(name, set);
+          const storageFn = (event) => {
+            if (event.key === DB_KEY) fn({ type: "update" });
+          };
+          window.addEventListener("storage", storageFn);
+          stop = () => {
+            set.delete(fn);
+            window.removeEventListener("storage", storageFn);
+          };
+          // 구독 직후 한 번 최신 상태를 알려 준다.
+          callback({ type: "update", data: null, timestamp: nowIso() });
+        }
+      });
+      return () => {
+        cancelled = true;
+        try {
+          stop();
+        } catch {
+          /* noop */
+        }
+      };
+    },
+  };
+  return api;
+}
+
+function createEntitiesProxy() {
+  const cacheMap = {};
+  return new Proxy(
+    {},
+    {
+      get(_target, prop) {
+        if (typeof prop !== "string" || prop === "then" || prop.startsWith("_")) return undefined;
+        if (!cacheMap[prop]) cacheMap[prop] = createEntityApi(prop);
+        return cacheMap[prop];
+      },
+    },
+  );
+}
+
+/* ------------------------------------------------------------------ *
+ * 인증
+ * ------------------------------------------------------------------ */
+
+function setSession(session) {
+  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  else localStorage.removeItem(SESSION_KEY);
+}
+
+function isOwner(email) {
+  return OWNER_EMAILS.includes(String(email || "").toLowerCase());
+}
+
+async function findUserByEmail(email) {
+  const items = await loadCollection("User", { force: true });
+  return items.find((u) => String(u.email || "").toLowerCase() === String(email || "").toLowerCase()) || null;
+}
+
+async function createUser({ email, full_name, role }) {
+  return insertOne("User", {
+    email: String(email).toLowerCase(),
+    full_name: full_name || String(email).split("@")[0],
+    role: role || (isOwner(email) ? "admin" : "user"),
+    language: "ko",
+  });
+}
+
+async function signInUser(user) {
+  const token = `${TOKEN_PREFIX}${GEN_ID()}`;
+  setSession({ token, userId: user.id, email: user.email, role: user.role || "user" });
+  return { access_token: token, user };
+}
+
+const auth = {
+  hasToken() {
+    return Boolean(currentSession()?.token);
+  },
+
+  getToken() {
+    return currentSession()?.token || null;
+  },
+
+  setToken(token) {
+    const session = currentSession();
+    setSession({ ...(session || {}), token: token || `${TOKEN_PREFIX}${GEN_ID()}` });
+  },
+
+  async me() {
+    const session = currentSession();
+    if (!session?.token) throw Object.assign(new Error("Unauthorized"), { status: 401 });
+    let user = null;
+    try {
+      user = await loadCollection("User", { force: true }).then((items) => items.find((u) => u.id === session.userId) || null);
+    } catch {
+      user = null;
+    }
+    if (!user) {
+      user = { id: session.userId, email: session.email, full_name: session.email?.split("@")[0], role: session.role || "user" };
+    }
+    return user;
+  },
+
+  async logout(redirectUrl) {
+    setSession(null);
+    try {
+      if (mode === "firestore" && fbAuth) await authFns.signOut(fbAuth);
+    } catch {
+      /* noop */
+    }
+    if (redirectUrl) window.location.assign(redirectUrl);
+  },
+
+  redirectToLogin(returnTo) {
+    const url = new URL("/login", window.location.origin);
+    if (returnTo) url.searchParams.set("returnTo", returnTo);
+    window.location.assign(url.href);
+  },
+
+  async register({ email, password }) {
+    if (!email || !password) throw new Error("이메일과 비밀번호를 입력해 주세요.");
+    const existing = await findUserByEmail(email);
+    if (existing) throw new Error("이미 가입된 이메일입니다.");
+    localStorage.setItem(PENDING_KEY, JSON.stringify({ email: String(email).toLowerCase(), password }));
+    return { ok: true, email };
+  },
+
+  async resendOtp() {
+    return { ok: true };
+  },
+
+  // 메일 발송 없이 바로 인증 처리한다(정적 배포판). 어떤 6자리든 통과하되, 형식은 검사한다.
+  async verifyOtp({ email, otpCode }) {
+    let pending = null;
+    try {
+      pending = JSON.parse(localStorage.getItem(PENDING_KEY) || "null");
+    } catch {
+      pending = null;
+    }
+    if (!pending || String(pending.email) !== String(email).toLowerCase()) {
+      throw new Error("인증 대기 중인 가입이 없습니다. 다시 가입해 주세요.");
+    }
+    if (otpCode && !/^\d{6}$/.test(String(otpCode).trim())) {
+      throw new Error("6자리 인증번호를 입력해 주세요.");
+    }
+    const user = await createUser({ email: pending.email });
+    await insertOne("_Auth", { id: pending.email, password: pending.password });
+    localStorage.removeItem(PENDING_KEY);
+    return signInUser(user);
+  },
+
+  async loginViaEmailPassword(email, password) {
+    const normalized = String(email || "").toLowerCase();
+    if (!normalized || !password) throw new Error("이메일과 비밀번호를 입력해 주세요.");
+    let stored = null;
+    try {
+      stored = await loadCollection("_Auth", { force: true }).then((items) => items.find((r) => r.id === normalized || r.email === normalized));
+    } catch {
+      stored = null;
+    }
+    if (!stored) {
+      // Firebase Auth 로 가입한 계정이면 이메일 로그인을 시도한다.
+      if (mode === "firestore" && fbAuth) {
+        try {
+          const cred = await authFns.signInWithEmailAndPassword(fbAuth, normalized, password);
+          let user = await findUserByEmail(normalized);
+          if (!user) user = await createUser({ email: normalized, full_name: cred.user.displayName || "" });
+          return signInUser(user);
+        } catch {
+          throw new Error("등록된 계정을 찾을 수 없습니다. 회원가입을 먼저 해 주세요.");
+        }
+      }
+      throw new Error("등록된 계정을 찾을 수 없습니다. 회원가입을 먼저 해 주세요.");
+    }
+    if (String(stored.password) !== String(password)) throw new Error("비밀번호가 올바르지 않습니다.");
+    let user = await findUserByEmail(normalized);
+    if (!user) user = await createUser({ email: normalized });
+    return signInUser(user);
+  },
+
+  async loginWithProvider(provider, returnTo) {
+    if (mode !== "firestore" || !fbAuth) throw new Error("소셜 로그인은 Firebase 연결 후 사용할 수 있습니다.");
+    const providerMap = {
+      google: () => new authFns.GoogleAuthProvider(),
+      facebook: () => new authFns.FacebookAuthProvider(),
+      apple: () => new authFns.OAuthProvider("apple.com"),
+      microsoft: () => new authFns.OAuthProvider("microsoft.com"),
+    };
+    const make = providerMap[provider];
+    if (!make) throw new Error("지원하지 않는 로그인 방식입니다.");
+    const cred = await authFns.signInWithPopup(fbAuth, make());
+    const email = cred.user.email;
+    if (!email) throw new Error("이메일 정보를 받지 못했습니다.");
+    let user = await findUserByEmail(email);
+    if (!user) user = await createUser({ email, full_name: cred.user.displayName || "" });
+    const result = await signInUser(user);
+    if (returnTo) window.location.href = returnTo;
+    return result;
+  },
+
+  async resetPasswordRequest(email) {
+    const user = await findUserByEmail(email);
+    if (!user) throw new Error("등록된 계정을 찾을 수 없습니다.");
+    const token = GEN_ID();
+    localStorage.setItem(`bl.reset.${token}`, String(email).toLowerCase());
+    // 메일 발송 대신 화면에서 바로 재설정 링크를 쓸 수 있게 토큰을 돌려준다.
+    return { ok: true, reset_token: token };
+  },
+
+  async resetPassword({ resetToken, newPassword }) {
+    const email = localStorage.getItem(`bl.reset.${resetToken}`);
+    if (!email) throw new Error("재설정 링크가 만료되었습니다.");
+    await insertOne("_Auth", { id: email, password: newPassword });
+    localStorage.removeItem(`bl.reset.${resetToken}`);
+    return { ok: true };
+  },
+
+  async verifyOtpCode({ otpCode }) {
+    return { ok: true, otpCode };
+  },
+};
+
+/* ------------------------------------------------------------------ *
+ * 통합 기능 (파일 업로드)
+ * ------------------------------------------------------------------ */
+
+function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(new Error("파일을 읽을 수 없습니다."));
+    reader.readAsDataURL(file);
+  });
+}
+
+// Firestore 문서 1MB 제한 안에 들어가도록 큰 이미지는 줄여서 data URL 로 보관한다.
+async function shrinkImage(file, maxSide = 1000, quality = 0.82) {
+  if (!/^image\//.test(file.type || "")) return readFileAsDataUrl(file);
+  try {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    if (!blob) return readFileAsDataUrl(file);
+    return readFileAsDataUrl(blob);
+  } catch {
+    return readFileAsDataUrl(file);
+  }
+}
+
+const integrations = {
+  Core: {
+    async UploadFile({ file }) {
+      if (!file) throw new Error("업로드할 파일이 없습니다.");
+      const file_url = await shrinkImage(file);
+      return { file_url };
+    },
+    async InvokeLLM({ prompt }) {
+      return { output: `(정적 배포판에서는 AI 호출을 사용할 수 없습니다) ${prompt || ""}` };
+    },
+    async SendEmail() {
+      return { ok: false, reason: "정적 배포판에서는 메일 발송을 사용할 수 없습니다." };
+    },
+  },
+};
+
+/* ------------------------------------------------------------------ *
+ * 클라이언트 생성
+ * ------------------------------------------------------------------ */
+
+export function createLocalClient() {
+  const entities = createEntitiesProxy();
+  return {
+    entities,
+    asServiceRole: { entities, auth },
+    auth,
+    integrations,
+    users: {
+      async inviteUser() {
+        throw new Error("정적 배포판에서는 초대 메일을 보낼 수 없습니다.");
+      },
+      async list() {
+        return loadCollection("User");
+      },
+    },
+    mcp: {
+      async getConsentInfo() {
+        return { scopes: [], app_name: "배틀링고" };
+      },
+      async respondToConsent() {
+        return { ok: true };
+      },
+    },
+    app: { id: "battlelingo-app" },
+  };
+}
+
+let singleton = null;
+export function getClient() {
+  if (!singleton) singleton = createLocalClient();
+  return singleton;
+}
+
+export { loadCollection, insertOne };
+
+/* 초기 부팅 — 첫 렌더 전에 저장소를 정한다. */
+export const bootPromiseRef = initStore();

@@ -1,0 +1,99 @@
+import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react";
+import { useSaveStatus } from "@/components/games/SaveStatus";
+import { useAuth } from "@/lib/AuthContext";
+
+function formatElapsed(ms) {
+  const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
+  const minutes = Math.floor(total / 60);
+  const seconds = total % 60;
+  return minutes > 0 ? `${minutes}분 ${String(seconds).padStart(2, "0")}초` : `${seconds}초`;
+}
+
+export default function GameResult({
+  label = "라운드 종료",
+  score = 0,
+  accuracy = 0,
+  combo = 0,
+  showCombo = true,
+  elapsedMs = null,
+  onRestart,
+  onExit,
+}) {
+  const { saving } = useSaveStatus();
+  const { user, navigateToLogin } = useAuth();
+  const hasElapsed = typeof elapsedMs === "number" && elapsedMs > 0;
+  const tileCount = 1 + (showCombo ? 1 : 0) + (hasElapsed ? 1 : 0);
+  const tileCols = tileCount >= 3 ? "grid-cols-3" : tileCount === 2 ? "grid-cols-2" : "grid-cols-1";
+
+  return (
+    <div className="panel relative overflow-hidden p-6 text-center sm:p-9">
+      <div className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-cyan-400/20 blur-3xl" />
+      <p className="eyebrow">{label}</p>
+      <p className="gold-text mt-3 font-display text-5xl font-bold tabular-nums">{Number(score).toLocaleString("en-US")}</p>
+      <p className="mt-1 font-display text-[10px] uppercase tracking-[0.28em] text-slate-500">Final Score</p>
+
+      <div className={`mx-auto mt-6 grid max-w-sm gap-2 ${tileCols}`}>
+        <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
+          <p className="font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">Accuracy</p>
+          <p className="mt-1 font-display text-lg font-semibold text-cyan-300">{accuracy}%</p>
+        </div>
+        {showCombo && (
+          <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
+            <p className="font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">Max Combo</p>
+            <p className="mt-1 font-display text-lg font-semibold text-amber-300">x{combo}</p>
+          </div>
+        )}
+        {hasElapsed && (
+          <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
+            <p className="flex items-center justify-center gap-1 font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">
+              <Timer className="h-2.5 w-2.5" /> Time
+            </p>
+            <p className="mt-1 font-display text-lg font-semibold text-violet-300">{formatElapsed(elapsedMs)}</p>
+          </div>
+        )}
+      </div>
+
+      {user ? (
+        <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+          {saving ? (
+            <>
+              <Loader2 className="h-3 w-3 animate-spin" /> 기록 저장 중…
+            </>
+          ) : (
+            <>
+              <Check className="h-3 w-3 text-emerald-400" /> 전적이 아레나에 기록되었습니다
+            </>
+          )}
+        </p>
+      ) : (
+        // 비로그인 체험: 결과는 그대로 보여 주고, 서버 저장·랭킹 등록은 로그인 뒤에 한다.
+        <button
+          type="button"
+          onClick={() => navigateToLogin()}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-medium text-cyan-100 transition hover:bg-cyan-400/20"
+        >
+          <LogIn className="h-3 w-3" /> 기록을 저장하고 랭킹에 등록하려면 로그인하세요
+        </button>
+      )}
+
+      <div className="mt-6 flex flex-wrap justify-center gap-2">
+        <button
+          type="button"
+          onClick={onRestart}
+          className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          다시 하기
+        </button>
+        <button
+          type="button"
+          onClick={onExit}
+          className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+        >
+          <ArrowLeft className="h-3.5 w-3.5" />
+          나가기
+        </button>
+      </div>
+    </div>
+  );
+}

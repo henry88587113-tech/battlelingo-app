@@ -1,0 +1,40 @@
+// 플레이어가 지금 무엇을 풀고 있는지 중계 화면에 그대로 미러링하기 위한 최소 스냅샷.
+// 문자열은 잘라내고 숫자는 정규화해 RTDB 페이로드가 커지지 않게 한다.
+
+const text = (value, max) => String(value ?? "").slice(0, max);
+
+const number = (value) => {
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+export function liveViewOf({
+  gameId,
+  questionIndex,
+  totalQuestions,
+  prompt,
+  options,
+  currentInput,
+  selectedOption,
+  lastResult,
+  score,
+  combo,
+  accuracy,
+  elapsedMs,
+} = {}) {
+  return {
+    gameId: text(gameId, 40),
+    questionIndex: number(questionIndex),
+    totalQuestions: number(totalQuestions),
+    prompt: text(prompt, 300),
+    options: (Array.isArray(options) ? options : []).slice(0, 8).map((option) => text(option, 120)),
+    currentInput: text(currentInput, 300),
+    selectedOption: text(selectedOption, 120),
+    lastResult: lastResult === "correct" || lastResult === "wrong" ? lastResult : null,
+    score: number(score),
+    combo: number(combo),
+    accuracy: number(accuracy),
+    elapsedMs: number(elapsedMs),
+    at: Date.now(),
+  };
+}

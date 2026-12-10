@@ -1,0 +1,104 @@
+{
+  "name": "TournamentReservation",
+  "type": "object",
+  "properties": {
+    "tournament_id": {
+      "type": "string"
+    },
+    "stage_key": {
+      "type": "string",
+      "enum": [
+        "QUALIFIER",
+        "TOP100",
+        "GROUP",
+        "R16"
+      ],
+      "enumColors": [
+        "purple",
+        "cyan",
+        "yellow",
+        "green"
+      ]
+    },
+    "email": {
+      "type": "string"
+    },
+    "nickname": {
+      "type": "string"
+    },
+    "slot_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "RESERVED",
+        "ASSIGNED",
+        "IN_PROGRESS",
+        "COMPLETED",
+        "NO_SHOW",
+        "CANCELLED"
+      ],
+      "enumColors": [
+        "blue",
+        "purple",
+        "yellow",
+        "green",
+        "red",
+        "gray"
+      ],
+      "default": "RESERVED"
+    },
+    "auto_assigned": {
+      "type": "boolean",
+      "default": false
+    },
+    "change_count": {
+      "type": "number",
+      "default": 0
+    },
+    "no_show_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "room_code": {
+      "type": "string"
+    }
+  },
+  "required": [
+    "tournament_id",
+    "stage_key",
+    "email",
+    "status"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "data.email": "{{user.email}}"
+        },
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        }
+      ]
+    },
+    "create": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

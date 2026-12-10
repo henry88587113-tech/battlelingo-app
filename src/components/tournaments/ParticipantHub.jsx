@@ -1,0 +1,260 @@
+import { useEffect, useMemo, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { CalendarDays, Clock, ListOrdered, Trophy, Users } from "lucide-react";
+import { STAGE_META, formatBoth, stageDayLabels } from "@/lib/tournament";
+import { RELAY_LABELS, relayGamesOf, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
+
+function validMs(value) {
+  const ms = Date.parse(value || "");
+  return Number.isFinite(ms) ? ms : null;
+}
+
+function pad(value) {
+  return String(Math.max(0, value)).padStart(2, "0");
+}
+
+// 남은 시간을 큰 숫자로 보여주기 위한 조각(일/시/분/초).
+function countdownParts(target, now) {
+  const ms = validMs(target);
+  if (ms === null) return null;
+  const diff = Math.max(0, ms - now);
+  return {
+    over: ms - now <= 0,
+    days: Math.floor(diff / 86400000),
+    hours: Math.floor((diff % 86400000) / 3600000),
+    minutes: Math.floor((diff % 3600000) / 60000),
+    seconds: Math.floor((diff % 60000) / 1000),
+  };
+}
+
+function CountdownUnit({ value, label }) {
+  return (
+    <div className="min-w-[54px] rounded-xl border border-white/10 bg-black/25 px-2 py-1.5 text-center">
+      <p className="font-display text-xl font-bold tabular-nums leading-none text-white">{pad(value)}</p>
+      <p className="mt-1 text-[8px] uppercase tracking-[0.16em] text-slate-500">{label}</p>
+    </div>
+  );
+}
+
+export default function ParticipantHub({ tournament, stages = [], matches = [], myEntry, myTeam, teamStandings = [] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const dayLabelOf = useMemo(() => stageDayLabels(stages), [stages]);
+  const qualifier = stages.find((stage) => stage.key === "QUALIFIER");
+  const myLabel = String(myTeam?.team_name || myEntry?.team_label || "").trim();
+  const members = myTeam?.members || [];
+  const myMatches = matches
+    .filter((match) => myLabel && (match.team_a === myLabel || match.team_b === myLabel))
+    .sort((a, b) => (validMs(a.scheduled_at) || 0) - (validMs(b.scheduled_at) || 0) || (a.round || 0) - (b.round || 0));
+  const finished = myMatches.filter((match) => match.status === "finished" && match.result !== "BYE");
+  const wins = finished.filter((match) => match.winner === myLabel).length;
+  const losses = finished.filter((match) => match.winner && match.winner !== myLabel).length;
+  const myStanding = teamStandings.find((row) => row.label === myLabel);
+  const qualifyTeams = Number(tournament?.qualify_teams) || 0;
+  const games = relayGamesOf(tournament);
+  const perGame = questionsPerGameOf(tournament) || TOURNAMENT_QUESTIONS_PER_GAME;
+
+  // 큰 카운트다운: 예선 시작 전이면 시작 시각까지, 진행 중이면 마감 시각까지.
+  let countdownTitle = "";
+  let countdownTarget = null;
+  let countdownNote = "";
+  if (qualifier?.status === "IN_PROGRESS") {
+    countdownTitle = "예선 진행 중";
+    countdownTarget = qualifier.close_at || "";
+    countdownNote = qualifier.close_at ? "예선 마감까지" : "운영진이 예선 마감 시각을 입력하면 남은 시간이 표시됩니다.";
+  } else if (qualifier?.status === "CONFIRMED" || qualifier?.status === "PROVISIONAL") {
+    countdownTitle = "예선 종료";
+    countdownNote = qualifyTeams ? `상위 ${qualifyTeams}팀이 본선에 진출합니다.` : "본선 진출 팀이 정해졌습니다.";
+  } else {
+    const startMs = validMs(qualifier?.open_at);
+    countdownTitle = startMs && startMs > now ? "예선 시작까지" : "예선 시작 대기";
+    countdownTarget = qualifier?.open_at || "";
+    countdownNote = startMs
+      ? formatBoth(qualifier.open_at)
+      : tournament?.starts_at
+        ? `대회 시작 ${formatBoth(tournament.starts_at)} · 세부 예선 시각은 운영진이 공지합니다.`
+        : "예선 시각은 운영진이 공지합니다.";
+  }
+  const countdown = countdownParts(countdownTarget, now);
+
+  return (
+    <div className="space-y-3">
+      <section className="panel overflow-hidden p-0">
+        <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-cyan-500/15 via-violet-500/10 to-transparent px-4 py-3">
+          <div className="flex items-center gap-2">
+            <Clock className="h-4 w-4 text-cyan-300" />
+            <div>
+              <p className="font-display text-[9px] uppercase tracking-[0.2em] text-cyan-300">{countdownTitle}</p>
+              <p className="mt-0.5 text-sm font-semibold text-white">
+                {myLabel ? `${myLabel} · ${tournament.mode} 팀전` : `${tournament.mode} 팀전`}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            {dayLabelOf(qualifier) && (
+              <span className="rounded-full border border-amber-400/40 bg-amber-400/10 px-2.5 py-1 font-display text-[10px] text-amber-200">
+                {dayLabelOf(qualifier)}
+              </span>
+            )}
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-display text-[10px] text-slate-300">
+              {STAGE_META[qualifier?.key || "QUALIFIER"]?.ko || "예선"} · {qualifier?.status === "CONFIRMED" ? "확정" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기"}
+            </span>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+          {countdown ? (
+            <div className="flex items-end gap-1.5">
+              {countdown.days > 0 && <CountdownUnit value={countdown.days} label="일" />}
+              <CountdownUnit value={countdown.hours} label="시간" />
+              <CountdownUnit value={countdown.minutes} label="분" />
+              <CountdownUnit value={countdown.seconds} label="초" />
+              {countdown.over && <span className="ml-1 text-[11px] font-semibold text-rose-200">시간이 지났습니다</span>}
+            </div>
+          ) : (
+            <p className="text-[12px] text-slate-300">예선 시각 미정</p>
+          )}
+          <p className="max-w-[46ch] text-[10px] leading-relaxed text-slate-400">{countdownNote}</p>
+        </div>
+      </section>
+
+      <div className="grid gap-3 lg:grid-cols-3">
+        <section className="panel p-3.5 lg:col-span-2">
+          <div className="flex items-center justify-between">
+            <p className="eyebrow flex items-center gap-1.5">
+              <Users className="h-3 w-3" /> My Team
+            </p>
+            {myTeam?.code && (
+              <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 font-display text-[10px] tracking-[0.18em] text-cyan-200">
+                팀 코드 {myTeam.code}
+              </span>
+            )}
+          </div>
+          {myLabel ? (
+            <>
+              <h3 className="mt-1 text-base font-bold text-white">{myLabel}</h3>
+              <div className="mt-2 grid gap-1 sm:grid-cols-3">
+                {(members.length ? members : (tournament?.team_rosters || []).find((row) => row.label === myLabel)?.members || []).map((member, index) => (
+                  <div key={`${member.email || member.name}-${index}`} className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5">
+                    <p className="truncate text-[11px] font-semibold text-slate-100">{member.name || member.email}</p>
+                    <p className="text-[9px] text-slate-500">
+                      {member.joined === false ? "합류 대기" : member.joined ? "합류 완료" : "명단 등록"}
+                    </p>
+                  </div>
+                ))}
+              </div>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2 text-[10px]">
+                <span className="rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2 py-0.5 text-emerald-200">
+                  전적 {wins}승 {losses}패
+                </span>
+                <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-cyan-200">
+                  예선 {myStanding?.rank ? `${myStanding.rank}위` : "미응시"}
+                  {myStanding?.total ? ` · ${Number(myStanding.total).toLocaleString("en-US")}점` : ""}
+                </span>
+                <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-slate-300">
+                  {qualifyTeams ? `본선 진출 ${qualifyTeams}팀` : "본선 진출 팀 미정"}
+                </span>
+                <Link to="/team-register" className="ml-auto text-[10px] text-cyan-300 hover:text-cyan-200">
+                  내 팀 관리 →
+                </Link>
+              </div>
+            </>
+          ) : (
+            <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-3">
+              <p className="text-[12px] text-slate-300">아직 팀이 없습니다. 팀장이 팀을 만들고 팀원 3명을 등록하면 여기에 표시됩니다.</p>
+              <Link to="/team-register" className="mt-2 inline-flex rounded-lg bg-cyan-400 px-3 py-1.5 font-display text-[11px] font-semibold text-[#04101a]">
+                팀 참가 신청
+              </Link>
+            </div>
+          )}
+        </section>
+
+        <section className="panel p-3.5">
+          <p className="eyebrow flex items-center gap-1.5">
+            <ListOrdered className="h-3 w-3" /> 내 경기 일정
+          </p>
+          {myMatches.length ? (
+            <ul className="mt-1.5 space-y-1.5">
+              {myMatches.slice(0, 6).map((match) => {
+                const isDone = match.status === "finished";
+                const won = isDone && match.winner === myLabel;
+                return (
+                  <li key={match.id} className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-display text-[9px] uppercase tracking-[0.14em] text-slate-500">
+                        {match.round_label || match.stage_key} · {match.match_key}
+                      </span>
+                      <span className={`text-[9px] ${won ? "text-emerald-300" : isDone ? "text-rose-200" : match.status === "live" ? "text-amber-200" : "text-slate-500"}`}>
+                        {won ? "승리" : isDone ? "패배" : match.status === "live" ? "진행 중" : "예정"}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 truncate text-[11px] text-slate-200">
+                      {match.team_a || "TBD"} <span className="text-slate-600">vs</span> {match.team_b || "TBD"}
+                      {isDone && (
+                        <span className="ml-1 tabular-nums text-slate-400">
+                          {match.team_score_a || 0} : {match.team_score_b || 0}
+                        </span>
+                      )}
+                    </p>
+                    <p className="text-[9px] tabular-nums text-slate-500">{match.scheduled_at ? formatBoth(match.scheduled_at) : "시각 미정"}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : (
+            <p className="mt-2 text-[11px] leading-relaxed text-slate-500">
+              아직 배정된 경기가 없습니다. 예선이 끝나고 본선 대진이 만들어지면 여기에 표시됩니다.
+            </p>
+          )}
+        </section>
+      </div>
+
+      <section className="panel p-3.5">
+        <p className="eyebrow flex items-center gap-1.5">
+          <CalendarDays className="h-3 w-3" /> 대회 진행 안내
+        </p>
+        <div className="mt-1.5 grid gap-2 text-[11px] leading-relaxed text-slate-300 sm:grid-cols-3">
+          <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
+            <p className="font-display text-[9px] uppercase tracking-[0.16em] text-cyan-300">진행 순서</p>
+            <p className="mt-1">
+              팀 신청 → 팀원 합류 → 예선(5게임 기록) → {games.length ? "본선" : "대진"} → 8강 → 4강 → 3·4위전 → 결승
+            </p>
+            {qualifyTeams > 0 && <p className="mt-1 text-slate-500">예선 상위 {qualifyTeams}팀이 본선에 오릅니다.</p>}
+          </div>
+          <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
+            <p className="font-display text-[9px] uppercase tracking-[0.16em] text-cyan-300">한 경기 구성</p>
+            <p className="mt-1">
+              {games.map((id) => RELAY_LABELS[id] || id).join(" → ")} · 게임당 {perGame}문제
+            </p>
+            <p className="mt-1 text-slate-500">5게임 합산 점수로 승부, 3명 점수를 모두 더합니다.</p>
+          </div>
+          <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
+            <p className="font-display text-[9px] uppercase tracking-[0.16em] text-cyan-300">경기 규칙</p>
+            <p className="mt-1">게임이 끝나면 상대를 기다리지 않고 바로 다음 게임으로 진행합니다.</p>
+            <p className="mt-1 text-slate-500">
+              한 팀이 5게임을 먼저 마치면 상대에게 60초가 주어지고, 60초 뒤 그 시점 점수로 마감합니다. 소요 시간은 한 경기 약 {perGame <= 5 ? "2~3분" : "8~12분"}입니다.
+            </p>
+          </div>
+        </div>
+        <div className="mt-2 grid gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-100 sm:grid-cols-2">
+          <p className="font-display text-[9px] uppercase tracking-[0.16em] text-amber-200">준비물 · 접속 안내</p>
+          <p>
+            대회 당일 <strong>시작 10분 전(19:50)</strong>까지 접속 · <strong>3명 전원</strong> 입장 필수 ·
+            시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다.
+          </p>
+          <p className="text-amber-100/80 sm:col-span-2">
+            경기 중에는 이 화면을 켜 두세요. 한 팀이 5게임을 먼저 마치면 60초 뒤 점수로 확정됩니다.
+          </p>
+        </div>
+        {tournament?.champion && (
+          <p className="mt-2 flex items-center gap-1.5 text-[11px] text-amber-200">
+            <Trophy className="h-3 w-3" /> 우승 {tournament.champion}
+          </p>
+        )}
+      </section>
+    </div>
+  );
+}

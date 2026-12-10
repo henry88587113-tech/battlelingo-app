@@ -1,0 +1,167 @@
+{
+  "name": "GameScore",
+  "type": "object",
+  "properties": {
+    "room_id": {
+      "type": "string"
+    },
+    "room_code": {
+      "type": "string"
+    },
+    "tournament_id": {
+      "type": "string"
+    },
+    "player_email": {
+      "type": "string"
+    },
+    "player_name": {
+      "type": "string"
+    },
+    "team": {
+      "type": "string",
+      "enum": [
+        "red",
+        "blue",
+        "solo"
+      ],
+      "enumColors": [
+        "red",
+        "blue",
+        "gray"
+      ],
+      "default": "solo"
+    },
+    "game_type": {
+      "type": "string",
+      "enum": [
+        "typing",
+        "sentence-order",
+        "verb-typing",
+        "fill-blank",
+        "listening",
+        "listening-dictation",
+        "image-click",
+        "tikkitaka"
+      ],
+      "enumColors": [
+        "blue",
+        "green",
+        "purple",
+        "yellow",
+        "pink",
+        "gray",
+        "red",
+        "blue"
+      ]
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "ko",
+        "en"
+      ],
+      "enumColors": [
+        "blue",
+        "purple"
+      ],
+      "default": "ko"
+    },
+    "difficulty": {
+      "type": "string",
+      "enum": [
+        "beginner",
+        "intermediate",
+        "advanced"
+      ],
+      "enumColors": [
+        "green",
+        "yellow",
+        "red"
+      ],
+      "default": "beginner"
+    },
+    "round_index": {
+      "type": "number",
+      "default": 1
+    },
+    "score": {
+      "type": "number",
+      "default": 0
+    },
+    "accuracy": {
+      "type": "number",
+      "default": 0
+    },
+    "combo_max": {
+      "type": "number",
+      "default": 0
+    },
+    "elapsed_ms": {
+      "type": "number",
+      "default": 0
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "solo",
+        "room",
+        "tournament"
+      ],
+      "enumColors": [
+        "gray",
+        "blue",
+        "gold"
+      ],
+      "default": "solo"
+    },
+    "answered_at": {
+      "type": "string",
+      "description": "\uc774 \ub77c\uc6b4\ub4dc \uc810\uc218\ub97c \uc81c\ucd9c\ud55c \uc2dc\uac01(ISO). \ub3d9\uc810 \uc2dc \uc81c\ucd9c \uc2dc\uac01 \ud569\u00b7\ucd5c\uc18d \ud310\uc815\uc5d0 \uc4f4\ub2e4."
+    }
+  },
+  "required": [
+    "game_type",
+    "score",
+    "player_email"
+  ],
+  "rls": {
+    "read": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "create": {
+      "$or": [
+        {
+          "user_condition": {
+            "role": "admin"
+          }
+        },
+        {
+          "user_condition": {
+            "role": "user"
+          }
+        }
+      ]
+    },
+    "update": {
+      "user_condition": {
+        "role": "admin"
+      }
+    },
+    "delete": {
+      "user_condition": {
+        "role": "admin"
+      }
+    }
+  }
+}

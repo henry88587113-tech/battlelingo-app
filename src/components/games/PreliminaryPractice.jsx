@@ -1,0 +1,194 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { ArrowLeft, ListChecks, RotateCcw, Trophy } from "lucide-react";
+import GamePlayer from "@/components/games/GamePlayer";
+import DifficultyPicker from "@/components/games/DifficultyPicker";
+import { GAME_MAP } from "@/lib/games";
+import { DIFFICULTY_MAP } from "@/lib/categories";
+
+const LINEUP = ["typing", "sentence-order", "fill-blank", "image-click", "listening"];
+const MIN_POOL = 3;
+
+export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count }) {
+  const [difficulty, setDifficulty] = useState("beginner");
+  const [step, setStep] = useState(0);
+  const [results, setResults] = useState([]);
+  const [runKey, setRunKey] = useState(0);
+  const reported = useRef(false);
+
+  const gameId = lineup[Math.min(step, lineup.length - 1)];
+  const game = GAME_MAP[gameId];
+  const finished = results.length >= lineup.length;
+
+  const counts = useMemo(() => {
+    const map = {};
+    lineup.forEach((id) => {
+      (questions || [])
+        .filter((question) => question.game_type === id && question.difficulty === difficulty)
+        .forEach(() => {
+          map[id] = (map[id] || 0) + 1;
+        });
+    });
+    return map;
+  }, [questions, difficulty, lineup]);
+
+  const pool = useMemo(() => {
+    const all = (questions || []).filter((question) => question.game_type === gameId);
+    const picked = all.filter((question) => question.difficulty === difficulty);
+    return picked.length >= MIN_POOL ? picked : all;
+  }, [questions, gameId, difficulty]);
+
+  const totalScore = results.reduce((sum, row) => sum + (row.score || 0), 0);
+  const totalAccuracy = results.length
+    ? Math.round(results.reduce((sum, row) => sum + (row.accuracy || 0), 0) / results.length)
+    : 0;
+
+  useEffect(() => {
+    if (!finished || reported.current || !onFinish) return;
+    reported.current = true;
+    onFinish(results, { totalScore, totalAccuracy });
+  }, [finished, onFinish, results, totalScore, totalAccuracy]);
+
+  const handleComplete = (result) => {
+    setResults((prev) => [...prev, { gameId, score: result.score, accuracy: result.accuracy, combo: result.combo }]);
+    setStep((value) => value + 1);
+  };
+
+  const restart = () => {
+    reported.current = false;
+    setResults([]);
+    setStep(0);
+    setRunKey((value) => value + 1);
+  };
+
+  const changeDifficulty = (next) => {
+    setDifficulty(next);
+    restart();
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="panel flex flex-wrap items-center justify-between gap-3 p-3.5">
+        <div>
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">예선 5종 · 난이도</p>
+          <div className="mt-1.5">
+            <DifficultyPicker value={difficulty} onChange={changeDifficulty} />
+          </div>
+        </div>
+        <div className="flex items-center gap-1">
+          {lineup.map((id, index) => {
+            const done = index < results.length;
+            const active = index === step && !finished;
+            return (
+              <span
+                key={`${id}-${index}`}
+                className={`grid h-7 w-7 place-items-center rounded-full border font-display text-[10px] ${
+                  done
+                    ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-200"
+                    : active
+                      ? "border-cyan-400/60 bg-cyan-400/15 text-cyan-100"
+                      : "border-white/10 bg-white/[0.03] text-slate-500"
+                }`}
+              >
+                {index + 1}
+              </span>
+            );
+          })}
+        </div>
+      </div>
+
+      {finished ? (
+        <div className="space-y-3">
+          <div className="panel relative overflow-hidden p-5">
+            <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-amber-400/15 blur-3xl" />
+            <p className="eyebrow">Preliminary Result</p>
+            <h2 className="mt-1.5 text-xl font-bold text-white">예선 5종 완료</h2>
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">총점</p>
+                <p className="font-display text-2xl font-bold tabular-nums text-amber-300">{totalScore.toLocaleString("en-US")}</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">총 정답률</p>
+                <p className="font-display text-2xl font-bold tabular-nums text-cyan-300">{totalAccuracy}%</p>
+              </div>
+              <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
+                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">난이도</p>
+                <p className="font-display text-2xl font-bold text-white">{DIFFICULTY_MAP[difficulty]?.ko}</p>
+              </div>
+            </div>
+          </div>
+
+          <div className="panel divide-y divide-white/5">
+            {results.map((row, index) => {
+              const info = GAME_MAP[row.gameId];
+              return (
+                <div key={`${row.gameId}-${index}`} className="flex items-center justify-between gap-3 px-4 py-3">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] font-display text-[10px] text-slate-400">
+                      {index + 1}
+                    </span>
+                    <p className="truncate text-sm text-slate-200">{info?.ko || row.gameId}</p>
+                  </div>
+                  <div className="flex items-center gap-4 text-[11px]">
+                    <span className="text-slate-400">정확도 {row.accuracy}%</span>
+                    <span className="font-display font-semibold tabular-nums text-cyan-300">
+                      {(row.score || 0).toLocaleString("en-US")}
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={restart}
+              className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold text-[#04101a] transition hover:bg-cyan-300"
+            >
+              <RotateCcw className="h-4 w-4" /> 다시 도전
+            </button>
+            <Link
+              to={backTo}
+              className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 font-display text-xs font-semibold text-slate-200 transition hover:border-white/30"
+            >
+              <ArrowLeft className="h-4 w-4" /> 돌아가기
+            </Link>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="grid h-8 w-8 place-items-center rounded-lg border border-cyan-400/30 bg-cyan-400/10 text-cyan-300">
+                <ListChecks className="h-4 w-4" />
+              </span>
+              <div>
+                <p className="text-sm font-semibold text-white">
+                  ROUND {step + 1} / {lineup.length} · {game?.ko}
+                </p>
+                <p className="text-[11px] text-slate-500">
+                  {lineup.map((id) => GAME_MAP[id]?.short).join(" → ")}
+                </p>
+              </div>
+            </div>
+            <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
+              <Trophy className="h-3.5 w-3.5" /> {count ? `${count}문제` : `${counts[gameId] || 0}문항`}
+            </span>
+          </div>
+
+          <GamePlayer
+            key={`${step}-${difficulty}-${runKey}`}
+            gameId={gameId}
+            questions={pool}
+            count={count || undefined}
+            onComplete={handleComplete}
+            onRestart={() => setRunKey((value) => value + 1)}
+            onExit={onExit}
+          />
+        </>
+      )}
+    </div>
+  );
+}

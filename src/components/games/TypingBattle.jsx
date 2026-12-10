@@ -1,0 +1,253 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Check, CornerDownLeft, X } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import GameHud from "./GameHud";
+import GameResult from "./GameResult";
+import { accuracyOf, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
+import { liveViewOf } from "@/lib/liveView";
+
+const TOTAL_TIME = 60;
+// 채점 결과를 잠깐 보여 주고 다음 문장으로 넘어간다.
+const FEEDBACK_MS = 800;
+
+export default function TypingBattle({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+  // 방장이 고른 문제 수(없으면 제한 없이 60초 동안 이어서 출제).
+  const limit = Math.max(0, Math.round(Number(count) || 0));
+  // Shuffle once per question set, not on every new array reference.
+  const questionSignature = useMemo(() => (questions || []).map((q) => q.id).join("|"), [questions]);
+  const pool = useMemo(() => {
+    const shuffled = shuffle((questions || []).filter((q) => q.game_type === "typing"));
+    return limit ? shuffled.slice(0, limit) : shuffled;
+  }, [questionSignature, limit]);
+  const [index, setIndex] = useState(0);
+  const [value, setValue] = useState("");
+  const [score, setScore] = useState(0);
+  const [timeLeft, setTimeLeft] = useState(TOTAL_TIME);
+  const [done, setDone] = useState(false);
+  const [feedback, setFeedback] = useState(null); // "correct" | "wrong" | null
+  // 콤보는 쓰지 않는다(외국인 학습자는 띄어쓰기만으로 콤보가 끊겨 불리하다).
+  const stats = useRef({ score: 0, correct: 0, submitted: 0 });
+  const finished = useRef(false);
+  const locked = useRef(false);
+  const advanceTimer = useRef(null);
+  const inputRef = useRef(null);
+
+  const current = pool.length ? pool[index % pool.length] : null;
+  // prompt is the sentence shown as the question (English in English mode),
+  // prompt_en is the small hint under it, answer is what gets graded.
+  const target = current?.answer || "";
+  const shown = current?.prompt || target;
+  const accuracy = accuracyOf(stats.current.correct, stats.current.submitted);
+
+  useEffect(() => {
+    onProgress?.({
+      score,
+      combo: 0,
+      accuracy,
+      prompt: current?.prompt || target || "",
+      liveView: liveViewOf({
+        gameId: "typing",
+        questionIndex: index,
+        totalQuestions: pool.length,
+        prompt: current?.prompt || target || "",
+        options: [],
+        currentInput: value,
+        selectedOption: "",
+        lastResult: feedback,
+        score,
+        combo: 0,
+        accuracy,
+        elapsedMs: (TOTAL_TIME - timeLeft) * 1000,
+      }),
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, score, value, feedback]);
+
+  useEffect(() => {
+    inputRef.current?.focus();
+  }, [index]);
+
+  useEffect(() => () => clearTimeout(advanceTimer.current), []);
+
+  function finish() {
+    if (finished.current) return;
+    finished.current = true;
+    locked.current = true;
+    clearTimeout(advanceTimer.current);
+    setDone(true);
+    onComplete({
+      score: stats.current.score,
+      accuracy: accuracyOf(stats.current.correct, stats.current.submitted),
+      combo: 0,
+    });
+  }
+
+  useEffect(() => {
+    if (done) return undefined;
+    const timer = setInterval(() => {
+      setTimeLeft((v) => {
+        if (v <= 1) {
+          clearInterval(timer);
+          return 0;
+        }
+        return v - 1;
+      });
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [done]);
+
+  useEffect(() => {
+    if (timeLeft <= 0) finish();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [timeLeft]);
+
+  function handleChange(event) {
+    if (done || !current || feedback) return;
+    const next = event.target.value;
+    // Spacing may differ from the target, so allow a few characters of slack.
+    if (next.length > target.length + 12) return;
+    setValue(next);
+  }
+
+  // 엔터 또는 제출 버튼: 맞든 틀리든 채점하고(+10점 / 0점) 바로 다음 문장으로 넘어간다.
+  // 띄어쓰기·문장부호는 isCorrectAnswer가 무시한다.
+  function submit() {
+    if (done || !current || locked.current) return;
+    if (normalizeKo(value).length === 0) return; // 빈 제출로 문제를 넘기지 못한다.
+    locked.current = true;
+    const correct = isCorrectAnswer(value, target);
+    stats.current.submitted += 1;
+    if (correct) {
+      stats.current.correct += 1;
+      stats.current.score += 10;
+      setScore(stats.current.score);
+    }
+    setFeedback(correct ? "correct" : "wrong");
+    // 고른 문제 수를 다 풀었으면 라운드를 끝낸다(문제가 남아 있으면 다음 문장).
+    const isLast = limit > 0 && index + 1 >= pool.length;
+    advanceTimer.current = setTimeout(() => {
+      if (finished.current) return;
+      locked.current = false;
+      setFeedback(null);
+      setValue("");
+      if (isLast) finish();
+      else setIndex((i) => i + 1);
+    }, FEEDBACK_MS);
+  }
+
+  function handleKeyDown(event) {
+    if (event.key !== "Enter") return;
+    // 한글 조합을 확정하는 Enter(조합 중)는 제출이 아니다.
+    if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    submit();
+  }
+
+  if (!current) {
+    return <div className="panel p-8 text-center text-sm text-slate-400">문제를 불러오지 못했습니다.</div>;
+  }
+
+  if (done) {
+    return (
+      <GameResult
+        label={`타자 배틀 종료 · 정답 ${stats.current.correct}문장`}
+        score={stats.current.score}
+        accuracy={accuracyOf(stats.current.correct, stats.current.submitted)}
+        combo={0}
+        showCombo={false}
+        onRestart={onRestart}
+        onExit={onExit}
+      />
+    );
+  }
+
+  const canSubmit = normalizeKo(value).length > 0 && !feedback;
+
+  return (
+    <div className="space-y-3">
+      <GameHud
+        label="SPEED · 정확도 우선"
+        score={score}
+        combo={0}
+        showCombo={false}
+        timeLeft={timeLeft}
+        progress={((TOTAL_TIME - timeLeft) / TOTAL_TIME) * 100}
+      />
+
+      <div className="panel p-5 sm:p-7">
+        <div className="flex items-center justify-between gap-2">
+          <p className="eyebrow text-[9px]">{current.language === "en" ? "Type the sentence" : "문장을 그대로 입력하세요"}</p>
+          <p className="truncate text-[11px] text-slate-500">{current.prompt_en}</p>
+        </div>
+
+        <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
+          <p className="font-heading text-xl leading-relaxed sm:text-2xl">
+            {shown.split("").map((char, i) => {
+              let tone = "text-slate-500";
+              if (i < value.length) tone = value[i] === char ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
+              else if (i === value.length) tone = "rounded bg-cyan-400/20 text-white";
+              return (
+                <span key={`${char}-${i}`} className={tone}>
+                  {char}
+                </span>
+              );
+            })}
+          </p>
+        </div>
+
+        <div className="mt-3 flex items-stretch gap-2">
+          <Input
+            ref={inputRef}
+            value={value}
+            onChange={handleChange}
+            onKeyDown={handleKeyDown}
+            readOnly={Boolean(feedback)}
+            enterKeyHint="send"
+            placeholder="여기에 입력하고 Enter ↵"
+            autoComplete="off"
+            autoCorrect="off"
+            autoCapitalize="off"
+            spellCheck={false}
+            className="h-12 flex-1 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-cyan-400/60 focus-visible:ring-cyan-400/20"
+          />
+          <button
+            type="button"
+            onClick={submit}
+            disabled={!canSubmit}
+            className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-4 font-display text-sm font-semibold tracking-[0.08em] text-[#04101a] transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-slate-500"
+          >
+            제출
+            <CornerDownLeft className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="mt-3 min-h-[44px]">
+          {feedback === "correct" ? (
+            <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5 text-sm text-emerald-200">
+              <Check className="h-4 w-4 shrink-0" />
+              <span className="font-semibold">정답!</span>
+              <span className="font-display text-emerald-300">+10점</span>
+              <span className="ml-auto text-[11px] text-emerald-300/70">다음 문장으로…</span>
+            </div>
+          ) : feedback === "wrong" ? (
+            <div className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-200">
+              <X className="h-4 w-4 shrink-0" />
+              <span className="shrink-0 font-semibold">0점</span>
+              <span className="min-w-0 truncate text-[12px] text-rose-100/80">정답: {target}</span>
+              <span className="ml-auto shrink-0 text-[11px] text-rose-300/70">다음 문장으로…</span>
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
+              <span>
+                다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. 띄어쓰기는 채점에 영향이 없습니다.
+              </span>
+              <span className="font-display tracking-[0.14em] text-slate-400">
+                Q {(index % pool.length) + 1}/{pool.length}
+              </span>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

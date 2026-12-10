@@ -1,0 +1,1146 @@
+import { QUESTION_BANK } from "@/lib/questionBank";
+import { ENGLISH_BANK } from "@/lib/englishBank";
+import { botIdentity, isBotEmail, isBotRoom } from "@/lib/bots";
+import { relayGamesOf, roomDifficultyOf, normalizeQuestionsPerGame, TOURNAMENT_QUESTIONS_PER_GAME, DEFAULT_QUESTIONS_PER_GAME, RELAY_FINISH_GRACE_MS } from "@/lib/relay";
+import { answerStatsFromScores, decideWinner } from "@/lib/winner";
+import { recordMatchResultFor } from "@/lib/tournament.server";
+
+const createClientError = (status, message) => Object.assign(new Error(message), { status });
+
+const SEED_ANNOUNCEMENTS = [
+  {
+    title: "월드컵 2026 · 배틀링고 오픈 안내",
+    category: "tournament",
+    pinned: true,
+    body:
+      "8개 팀이 겨루는 월드컵 2026 배틀링고 오픈이 진행 중입니다. 예선은 타이핑 → 문장 배열 → 빈칸 채우기 → 이미지 클릭 → 듣기 객관식 순서로 치러지고, 승자는 자동으로 다음 라운드 룸으로 이동합니다. 대회 탭에서 브래킷과 라이브 룸을 확인하세요.",
+  },
+  {
+    title: "영어 배틀 오픈 — English Battle is live",
+    category: "update",
+    pinned: false,
+    body:
+      "영어 배틀이 정식으로 열렸습니다. 8개 종목 192문항이 준비되어 있고, 초급·중급·고급 난이도를 골라 플레이할 수 있습니다. 영어 매치룸도 1:1 · 2:2 · 3:3으로 생성할 수 있으며, 듣기와 받아쓰기는 en-US 음성으로 출제됩니다.",
+  },
+  {
+    title: "서버 점검 안내 (매주 화요일 04:00~05:00)",
+    category: "notice",
+    pinned: false,
+    body:
+      "보다 안정적인 아레나 운영을 위해 매주 화요일 새벽 4시부터 5시까지 서버 점검이 진행됩니다. 점검 시간에는 매치룸 입장과 점수 저장이 잠시 지연될 수 있습니다.",
+  },
+  {
+    title: "랭킹 시즌 1 시작",
+    category: "update",
+    pinned: false,
+    body:
+      "랭킹 시즌 1이 시작되었습니다. 솔로 연습과 매치룸에서 쌓은 점수가 개인·팀 리더보드에 반영됩니다. 종목별 탭에서 내 기록을 확인하고, 마이페이지에서 소속 팀과 닉네임을 설정하세요.",
+  },
+  {
+    title: "커뮤니티 오픈",
+    category: "notice",
+    pinned: false,
+    body:
+      "아레나 커뮤니티가 열렸습니다. 최근 경기 결과와 공지, 상위 플레이어 소식을 한 곳에서 확인할 수 있습니다. 좋은 매너와 존중하는 언어로 함께해 주세요.",
+  },
+];
+
+const DEFAULT_SPONSOR = "BATTLE LINGO · KOREAN WORLD CUP";
+
+export const TEAM_SIZE = { "1v1": 1, "2v2": 2, "3v3": 3 };
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const DEMO_TEAMS = [
+  "서울 타이거즈",
+  "부산 웨이브",
+  "인천 팰컨스",
+  "대구 라이온스",
+  "광주 피닉스",
+  "대전 스톰",
+  "제주 오라클",
+  "수원 블레이즈",
+];
+
+export function roundLabel(teams) {
+  return teams <= 2 ? "결승" : `${teams}강`;
+}
+
+export function buildBracket(size) {
+  const matches = [];
+  let teams = size;
+  let round = 1;
+  while (teams >= 2) {
+    const count = teams / 2;
+    for (let i = 0; i < count; i += 1) {
+      const isFinal = teams === 2;
+      matches.push({
+        id: `R${round}-${i + 1}`,
+        round,
+        round_label: roundLabel(teams),
+        slot: i + 1,
+        team_a: "",
+        team_b: "",
+        score_a: 0,
+        score_b: 0,
+        winner: "",
+        status: "pending",
+        room_id: "",
+        room_code: "",
+        next_match_id: isFinal ? "" : `R${round + 1}-${Math.floor(i / 2) + 1}`,
+        next_slot: i % 2 === 0 ? "a" : "b",
+      });
+    }
+    teams /= 2;
+    round += 1;
+  }
+  return matches;
+}
+
+function randomCode() {
+  let out = "";
+  for (let i = 0; i < 6; i += 1) {
+    out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  }
+  return out;
+}
+
+async function uniqueCode(admin) {
+  for (let attempt = 0; attempt < 6; attempt += 1) {
+    const code = randomCode();
+    const taken = await admin.entities.MatchRoom.count({ code });
+    if (!taken) return code;
+  }
+  return randomCode();
+}
+
+// The arena name a player joined with: profile nickname first, then full name.
+async function nicknameOf(admin, user) {
+  const page = await admin.entities.PlayerProfile.filter({ email: user.email }, { limit: 1 }).catch(() => null);
+  return page?.items?.[0]?.nickname || user.full_name || user.email;
+}
+
+export async function findRoomByCode(base44, code) {
+  const page = await base44.asServiceRole.entities.MatchRoom.filter(
+    { code: String(code || "").trim().toUpperCase() },
+    { sort: "-created_date", limit: 1 },
+  );
+  return page.items?.[0] || null;
+}
+
+async function openRoom(base44, tournament, match) {
+  const admin = base44.asServiceRole;
+  const code = await uniqueCode(admin);
+  const room = await admin.entities.MatchRoom.create({
+    code,
+    title: `${tournament.name} · ${match.round_label} ${match.slot}경기`,
+    mode: tournament.mode || "3v3",
+    format: tournament.format || "single",
+    difficulty: roomDifficultyOf(tournament.difficulty),
+    questions_per_game: normalizeQuestionsPerGame(tournament.questions_per_game, TOURNAMENT_QUESTIONS_PER_GAME),
+    language: tournament.language === "en" ? "en" : "ko",
+    status: "waiting",
+    host_email: tournament.host_email || "",
+    host_name: "AUTO HOST",
+    team_size: TEAM_SIZE[tournament.mode] || 3,
+    red_label: match.team_a,
+    blue_label: match.team_b,
+    red_names: [],
+    red_emails: [],
+    blue_names: [],
+    blue_emails: [],
+    red_score: 0,
+    blue_score: 0,
+    round_index: 1,
+    game_type: (tournament.relay_games || [])[0] || "typing",
+    relay_games: relayGamesOf(tournament),
+    tournament_id: tournament.id,
+    bracket_match_id: match.id,
+    round_label: match.round_label,
+  });
+  return { room_id: room.id, room_code: code, status: "live" };
+}
+
+export async function createRoomFor(base44, user, input) {
+  const admin = base44.asServiceRole;
+  const code = await uniqueCode(admin);
+  const name = await nicknameOf(admin, user);
+  return admin.entities.MatchRoom.create({
+    code,
+    title: input.title?.trim() || `${name}의 ${input.mode} 룸`,
+    mode: input.mode,
+    format: input.format,
+    difficulty: roomDifficultyOf(input.difficulty),
+    questions_per_game: normalizeQuestionsPerGame(input.questionsPerGame, DEFAULT_QUESTIONS_PER_GAME),
+    language: input.language === "en" ? "en" : "ko",
+    status: "waiting",
+    host_email: user.email,
+    host_name: name,
+    team_size: TEAM_SIZE[input.mode],
+    red_label: "RED TEAM",
+    blue_label: "BLUE TEAM",
+    red_names: [name],
+    red_emails: [user.email],
+    blue_names: [],
+    blue_emails: [],
+    red_score: 0,
+    blue_score: 0,
+    round_index: 1,
+    game_type: input.gameId || "typing",
+    relay_games: relayGamesOf(input),
+  });
+}
+
+// 일반 유저용 AI 봇 1:1 연습 대결 방. 방장(유저)은 RED, 봇 한 명이 BLUE에 앉아
+// 준비 완료 상태로 기다린다. 대회 방이 아니라서 공식 랭킹·전적에서는 빠진다.
+export async function createBotRoomFor(base44, user, input) {
+  const admin = base44.asServiceRole;
+  const code = await uniqueCode(admin);
+  const name = await nicknameOf(admin, user);
+  const language = input?.language === "en" ? "en" : "ko";
+  const difficulty = roomDifficultyOf(input?.difficulty);
+  // 방식: 단판(1게임) 또는 5게임 릴레이(5종목). 릴레이는 종목 순서를 받아 방에 저장한다.
+  const format = input?.format === "relay5" ? "relay5" : "single";
+  const relayGames =
+    format === "relay5" ? relayGamesOf({ relay_games: Array.isArray(input?.relayGames) ? input.relayGames : [] }) : [];
+  const gameId = format === "relay5" ? relayGames[0] : input?.gameId || "typing";
+  const bot = botIdentity("blue", 0);
+  const levelKo = { beginner: "초급", intermediate: "중급", advanced: "고급" }[difficulty];
+  const levelEn = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" }[difficulty];
+  const formatText = format === "relay5"
+    ? (language === "en" ? "5-Game Relay" : "5게임 릴레이")
+    : (language === "en" ? "Single" : "단판");
+  return admin.entities.MatchRoom.create({
+    code,
+    title:
+      language === "en"
+        ? `🤖 1:1 vs AI Bot · ${levelEn} · ${formatText}`
+        : `🤖 AI 봇과 1:1 대결 · ${levelKo} · ${formatText}`,
+    mode: "1v1",
+    format,
+    difficulty,
+    questions_per_game: normalizeQuestionsPerGame(input?.questionsPerGame, DEFAULT_QUESTIONS_PER_GAME),
+    language,
+    status: "waiting",
+    host_email: user.email,
+    host_name: name,
+    team_size: 1,
+    red_label: name,
+    blue_label: "AI BOT",
+    red_names: [name],
+    red_emails: [user.email],
+    blue_names: [bot.name],
+    blue_emails: [bot.email],
+    red_score: 0,
+    blue_score: 0,
+    round_index: 1,
+    game_type: gameId,
+    relay_games: relayGames,
+  });
+}
+
+export async function joinRoomFor(base44, user, input) {
+  const admin = base44.asServiceRole;
+  const room = await findRoomByCode(base44, input.code);
+  if (!room) throw Object.assign(new Error("방 코드를 찾을 수 없습니다."), { status: 404 });
+  if (room.status === "finished") throw Object.assign(new Error("이미 종료된 경기입니다."), { status: 400 });
+
+  const email = user.email;
+  const emailsOf = (side) => (side === "red" ? room.red_emails : room.blue_emails) || [];
+  const namesOf = (side) => (side === "red" ? room.red_names : room.blue_names) || [];
+  if (emailsOf("red").includes(email) || emailsOf("blue").includes(email)) return room;
+
+  // 대회 방은 등록 명단(팀 로스터)으로 좌석이 잠겨 있다.
+  //  · 이메일이 있는 팀원 → 이메일로 잠금
+  //  · 이메일 없이 이름만 등록한 팀원 → 이름(아레나 닉네임)으로 확인
+  // 둘 다 맞지 않는 계정은 좌석을 차지할 수 없다(외부인 난입 방지).
+  const rosterNames = [...namesOf("red"), ...namesOf("blue")].filter(Boolean).length > 0;
+  const rostered = [...emailsOf("red"), ...emailsOf("blue")].filter(Boolean).length > 0 || rosterNames;
+  let nameSide = "";
+  const playerName = await nicknameOf(admin, user);
+  if (room.tournament_id && rostered) {
+    const nameKey = String(playerName || "").trim().toLowerCase();
+    const matchesName = (side) =>
+      nameKey && (namesOf(side) || []).some((value) => String(value || "").trim().toLowerCase() === nameKey);
+    if (matchesName("red")) nameSide = "red";
+    else if (matchesName("blue")) nameSide = "blue";
+    if (!nameSide) {
+      throw Object.assign(
+        new Error("이 경기의 명단에 없는 계정입니다. 대회에 등록된 이름이나 이메일로 입장해 주세요."),
+        { status: 403 },
+      );
+    }
+  }
+  let team = input.team;
+  // A tournament room already lists its rosters: join the side you are on.
+  if (!team && room.tournament_id) {
+    if (nameSide) team = nameSide;
+    else if (namesOf("red").includes(playerName)) team = "red";
+    else if (namesOf("blue").includes(playerName)) team = "blue";
+  }
+  if (!team) team = emailsOf("red").length <= emailsOf("blue").length ? "red" : "blue";
+
+  // Capacity counts joined players, not the pre-filled tournament roster.
+  if (emailsOf(team).length >= room.team_size) {
+    const other = team === "red" ? "blue" : "red";
+    if (emailsOf(other).length >= room.team_size) {
+      throw Object.assign(new Error("양 팀이 모두 가득 찼습니다."), { status: 400 });
+    }
+    team = other;
+  }
+
+  const joinedEmails = [...emailsOf(team), email];
+  const joinedNames = namesOf(team).includes(playerName) ? namesOf(team) : [...namesOf(team), playerName];
+  const patch =
+    team === "red" ? { red_emails: joinedEmails, red_names: joinedNames } : { blue_emails: joinedEmails, blue_names: joinedNames };
+
+  // Joining never starts the match: the room stays waiting until the host starts it.
+  return admin.entities.MatchRoom.update(room.id, patch);
+}
+
+// Leaving only frees the slot: scores, ready flags and the room state stay put.
+export async function leaveRoomFor(base44, user, code) {
+  const admin = base44.asServiceRole;
+  const room = await findRoomByCode(base44, code);
+  if (!room) return { room: null };
+  const email = String(user.email || "").toLowerCase();
+  const profileName = await nicknameOf(admin, user);
+  const myNames = [profileName, user.full_name]
+    .filter(Boolean)
+    .map((name) => String(name).trim().toLowerCase());
+  const sameEmail = (value) => String(value || "").toLowerCase() === email;
+  const notMine = (value) => !myNames.includes(String(value || "").trim().toLowerCase());
+
+  const onRed = (room.red_emails || []).some(sameEmail);
+  const onBlue = (room.blue_emails || []).some(sameEmail);
+  // A spectator (or a rostered name that never joined) has no slot to free.
+  if (!onRed && !onBlue) return { room };
+  // 대회 방: 좌석은 등록 명단이므로 나가도 명단에서 빼지 않는다(외부인 재입장 방지).
+  if (room.tournament_id) return { room };
+
+  const patch = {};
+  if (onRed) {
+    patch.red_emails = (room.red_emails || []).filter((value) => !sameEmail(value));
+    patch.red_names = (room.red_names || []).filter(notMine);
+  }
+  if (onBlue) {
+    patch.blue_emails = (room.blue_emails || []).filter((value) => !sameEmail(value));
+    patch.blue_names = (room.blue_names || []).filter(notMine);
+  }
+  return { room: await admin.entities.MatchRoom.update(room.id, patch) };
+}
+
+// Removing a room also removes its score history, so it never shows up again in
+// the lobby, the home page or a player's record. Tournament rooms stay: the
+// bracket still points at their code.
+export async function deleteRoomFor(base44, user, code) {
+  const admin = base44.asServiceRole;
+  const room = await findRoomByCode(base44, code);
+  if (!room) return { deleted: true, scores: 0 };
+  if (room.tournament_id) {
+    throw Object.assign(new Error("대회 경기 방은 삭제되지 않습니다."), { status: 400 });
+  }
+  const isHost = Boolean(room.host_email) && String(room.host_email) === String(user.email || "");
+  const empty = !(room.red_emails || []).length && !(room.blue_emails || []).length;
+  if (!isHost && !empty) {
+    throw Object.assign(new Error("방장만 방을 삭제할 수 있습니다."), { status: 403 });
+  }
+  const scores = await admin.entities.GameScore.deleteMany({ room_id: room.id }).catch(() => null);
+  await admin.entities.MatchRoom.delete(room.id);
+  return { deleted: true, room_id: room.id, scores: scores?.deleted || 0 };
+}
+
+// The elected client flips the room to live after the countdown; the persistent
+// record follows so a reload still knows the match is running.
+export async function startRoomRoundFor(base44, data) {
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId);
+  if (room.status === "finished") return room;
+  return admin.entities.MatchRoom.update(room.id, {
+    status: "live",
+    game_type: data.gameType || room.game_type,
+    round_index: Math.max(room.round_index || 1, data.roundIndex || 1),
+  });
+}
+
+export async function submitRoomScore(base44, user, data) {
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId);
+  const email = user.email;
+  const onRed = (room.red_emails || []).includes(email);
+  const onBlue = (room.blue_emails || []).includes(email);
+  // Only a player on this room's roster may post a score for it.
+  if (!onRed && !onBlue) {
+    throw createClientError(403, "이 방의 참가자만 점수를 제출할 수 있습니다.");
+  }
+  const team = onRed ? "red" : "blue";
+  const roundIndex = data.roundIndex || room.round_index || 1;
+  const elapsedMs = Math.max(0, Math.round(Number(data.elapsedMs) || 0));
+
+  const patch = {
+    room_code: room.code,
+    tournament_id: room.tournament_id || "",
+    player_name: user.full_name || email,
+    team,
+    game_type: data.gameType,
+    accuracy: Math.round(data.accuracy),
+    combo_max: Math.round(data.combo),
+    elapsed_ms: elapsedMs,
+    // 동점 ㉢(정답 제출 시각 합)·㉣(단일 최속) 판정용 제출 시각.
+    answered_at: new Date().toISOString(),
+    language: room.language === "en" ? "en" : "ko",
+    difficulty: ["beginner", "intermediate", "advanced"].includes(room.difficulty) ? room.difficulty : "intermediate",
+    mode: room.tournament_id ? "tournament" : "room",
+  };
+
+  // A retry, a reconnect or a replay of the same round updates its own row, so
+  // the round's score is never counted twice.
+  const existingPage = await admin.entities.GameScore.filter(
+    { room_id: room.id, player_email: email, round_index: roundIndex },
+    { limit: 1 },
+  );
+  const existing = existingPage.items?.[0] || null;
+  if (existing) {
+    await admin.entities.GameScore.update(existing.id, {
+      ...patch,
+      score: Math.max(Number(existing.score) || 0, Math.round(data.score)),
+    });
+  } else {
+    await admin.entities.GameScore.create({
+      ...patch,
+      room_id: room.id,
+      player_email: email,
+      round_index: roundIndex,
+      score: Math.round(data.score),
+    });
+  }
+
+  // Team totals stay a room-wide sum: every round, every team member.
+  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
+  const allRows = allPage.items || [];
+  const red = Math.round(
+    allRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+  );
+  const blue = Math.round(
+    allRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+  );
+
+  // This round's progress decides whether the relay may move on.
+  const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
+  const submittedPage = await admin.entities.GameScore.filter(
+    { room_id: room.id, round_index: roundIndex },
+    { limit: 200 },
+  );
+  const submittedPlayers = new Set((submittedPage.items || []).map((row) => row.player_email)).size;
+  const expectedPlayers = roster.length;
+  const roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
+
+  // ── 릴레이 무대기 직진 규칙 ───────────────────────────────────────
+  // 대회 릴레이 방에서는 라운드 전원 제출을 기다리지 않는다. 각 선수는 자기
+  // 속도로 5게임을 끝내고, 한쪽(팀 전원)이 5게임을 먼저 끝내면 상대에게
+  // 60초 카운트다운을 걸고 그 시점 점수로 마감한다.
+  const raceMode = Boolean(room.tournament_id) && room.format === "relay5";
+  const totalRounds = Math.max(1, relayGamesOf(room).length || 5);
+  const roundsOfPlayer = (email) =>
+    new Set(
+      allRows
+        .filter((row) => String(row.player_email || "").toLowerCase() === String(email).toLowerCase())
+        .map((row) => Number(row.round_index) || 1),
+    );
+  const sideDone = (emails) => {
+    const sideRoster = (emails || []).filter(Boolean);
+    if (!sideRoster.length) return false;
+    // 정원 미달(예: 2 vs 2)에서도 경기가 끝나도록, 이 방에 실제로 들어온
+    // 선수(점수 행이 있는 사람)만 '끝냄' 판정에 넣는다. 들어오지 않은 좌석은
+    // 0점으로 남고, 그 때문에 라운드가 서는 일이 없어진다.
+    const present = sideRoster.filter((member) => roundsOfPlayer(member).size > 0);
+    if (!present.length) return false;
+    return present.every((member) => {
+      const done = roundsOfPlayer(member);
+      for (let index = 1; index <= totalRounds; index += 1) if (!done.has(index)) return false;
+      return true;
+    });
+  };
+  const redDone = raceMode ? sideDone(room.red_emails) : false;
+  const blueDone = raceMode ? sideDone(room.blue_emails) : false;
+  const advanceRelay = !raceMode && room.format === "relay5" && roundComplete && roundIndex < totalRounds;
+
+  const patchRoom = {
+    red_score: red,
+    blue_score: blue,
+    round_index: advanceRelay ? roundIndex + 1 : Math.max(room.round_index || 1, roundIndex),
+    status: room.status === "waiting" ? "live" : room.status,
+  };
+  if (raceMode && room.status !== "finished") {
+    if ((redDone || blueDone) && !room.finish_deadline_at) {
+      patchRoom.finish_deadline_at = Date.now() + RELAY_FINISH_GRACE_MS;
+      patchRoom.finish_forced_by = redDone && blueDone ? "both" : redDone ? "red" : "blue";
+    }
+    if (redDone && blueDone) patchRoom.finish_deadline_at = Date.now();
+  }
+  const updated = await admin.entities.MatchRoom.update(room.id, patchRoom);
+
+  // 마지막 라운드에서 전원 제출 → 서버가 스스로 경기를 확정한다.
+  let autoFinished = false;
+  let decision = null;
+  let finalRoom = updated;
+  const bothDone = raceMode ? redDone && blueDone : roundComplete && isFinalRound(room, roundIndex);
+  if (bothDone && room.status !== "finished") {
+    const elapsed = elapsedByTeam(allRows, room);
+    const finalized = await finalizeRoom(base44, room, {
+      redScore: red,
+      blueScore: blue,
+      redElapsedMs: elapsed.red,
+      blueElapsedMs: elapsed.blue,
+    });
+    finalRoom = finalized.room;
+    decision = finalized.decision;
+    autoFinished = true;
+  }
+  return {
+    room: finalRoom,
+    red,
+    blue,
+    roundComplete,
+    expectedPlayers,
+    submittedPlayers,
+    autoFinished,
+    decision,
+    raceMode,
+    redDone,
+    blueDone,
+    finishDeadlineAt: Number(finalRoom?.finish_deadline_at) || 0,
+  };
+}
+
+export async function saveSoloScore(base44, user, data) {
+  return base44.asServiceRole.entities.GameScore.create({
+    player_email: user.email,
+    player_name: user.full_name || user.email,
+    team: "solo",
+    game_type: data.gameType,
+    round_index: 1,
+    score: Math.round(data.score),
+    accuracy: Math.round(data.accuracy),
+    combo_max: Math.round(data.combo),
+    language: data.language === "en" ? "en" : "ko",
+    difficulty: data.difficulty || "beginner",
+    mode: "solo",
+  });
+}
+
+async function advanceBracket(base44, tournamentId, matchId, winnerSide, room) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const bracket = (tournament.bracket || []).map((m) => ({ ...m }));
+  const match = bracket.find((m) => m.id === matchId);
+  if (!match) return tournament;
+
+  const winnerTeam = winnerSide === "red" ? match.team_a : match.team_b;
+  match.winner = winnerTeam;
+  match.status = "finished";
+  if (room) {
+    match.score_a = room.red_score || 0;
+    match.score_b = room.blue_score || 0;
+  }
+
+  if (match.next_match_id) {
+    const next = bracket.find((m) => m.id === match.next_match_id);
+    if (next) {
+      if (match.next_slot === "a") next.team_a = winnerTeam;
+      else next.team_b = winnerTeam;
+      if (next.team_a && next.team_b && next.status !== "live" && next.status !== "finished") {
+        Object.assign(next, await openRoom(base44, tournament, next));
+      }
+    }
+  }
+
+  const pendingRound = bracket.find((m) => m.status !== "finished");
+  const patch = {
+    bracket,
+    current_round: pendingRound ? pendingRound.round : Math.max(...bracket.map((m) => m.round)),
+  };
+  if (!pendingRound) {
+    patch.status = "finished";
+    patch.champion = winnerTeam;
+  }
+  return admin.entities.Tournament.update(tournament.id, patch);
+}
+
+// 마지막 라운드인가: 단판은 항상, 5게임 릴레이는 마지막 라운드에서만.
+function isFinalRound(room, roundIndex) {
+  if (room?.format !== "relay5") return true;
+  const total = Math.max(1, relayGamesOf(room).length || 5);
+  return Number(roundIndex) >= total;
+}
+
+// 팀 소요 시간 = 로스터 선수들의 제출 elapsed_ms 합. 미제출자는 최댓값으로 계산.
+function elapsedByTeam(rows, room) {
+  const list = rows || [];
+  const maxRow = list.reduce((max, row) => Math.max(max, Number(row?.elapsed_ms) || 0), 0);
+  const fallback = maxRow || 60000;
+  const sumOf = (emails) => {
+    const roster = (emails || []).filter(Boolean);
+    if (!roster.length) return 0;
+    return roster.reduce((total, email) => {
+      const own = list.filter(
+        (row) =>
+          String(row?.player_email || "").toLowerCase() === String(email).toLowerCase() &&
+          Number(row?.elapsed_ms) > 0,
+      );
+      return total + (own.length ? own.reduce((sum, row) => sum + Number(row.elapsed_ms), 0) : fallback);
+    }, 0);
+  };
+  return { red: sumOf(room.red_emails), blue: sumOf(room.blue_emails) };
+}
+
+// 승자 계산 + MatchRoom finished 저장 + 대회 브래킷 진출. 서버가 스스로 호출한다.
+async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 0, blueElapsedMs = 0, manualWinner = "" }) {
+  const admin = base44.asServiceRole;
+  // 동점 ㉢·㉣ 판정에 쓸 제출 시각은 점수 기록에서 읽는다.
+  const rowsPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 }).catch(() => ({ items: [] }));
+  const scoreRows = rowsPage.items || [];
+  const redAnswer = answerStatsFromScores(scoreRows, room.red_emails);
+  const blueAnswer = answerStatsFromScores(scoreRows, room.blue_emails);
+  const decision = decideWinner({
+    redScore,
+    blueScore,
+    redMs: redElapsedMs,
+    blueMs: blueElapsedMs,
+    redAnswerSum: redAnswer.sum,
+    blueAnswerSum: blueAnswer.sum,
+    redFastest: redAnswer.fastest,
+    blueFastest: blueAnswer.fastest,
+    final: true,
+  });
+  const winner = manualWinner || decision.side;
+  const winner_reason = manualWinner ? "manual" : decision.reason;
+  const updated = await admin.entities.MatchRoom.update(room.id, {
+    red_score: Math.max(0, Math.round(Number(redScore) || 0)),
+    blue_score: Math.max(0, Math.round(Number(blueScore) || 0)),
+    status: "finished",
+    winner,
+    winner_reason,
+    red_elapsed_ms: Math.max(0, Math.round(Number(redElapsedMs) || 0)),
+    blue_elapsed_ms: Math.max(0, Math.round(Number(blueElapsedMs) || 0)),
+    tiebreak: ["time", "answered", "sudden", "lottery"].includes(winner_reason),
+    finish_deadline_at: 0,
+  });
+  let tournament = null;
+  if (room.tournament_id && room.bracket_match_id) {
+    // 경기 결과를 BracketMatch 에 기록하고 다음 라운드를 자동으로 채운다.
+    // (관리자 수동 입력과 같은 경로 — 당일 수동 보정도 그대로 가능)
+    const rows = scoreRows;
+    const scoresFor = (emails) =>
+      (emails || []).map((email) =>
+        Math.round(
+          rows
+            .filter((row) => String(row.player_email || "").toLowerCase() === String(email || "").toLowerCase())
+            .reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+        ),
+      );
+    await recordMatchResultFor(
+      base44,
+      { email: "system" },
+      {
+        matchId: room.bracket_match_id,
+        // recordMatchResultFor 는 a/b 슬롯을 받는다(승자는 red/blue 로 계산됨).
+        winner: winner === "red" ? "a" : "b",
+        scoresA: scoresFor(room.red_emails),
+        scoresB: scoresFor(room.blue_emails),
+        teamScoreA: updated.red_score,
+        teamScoreB: updated.blue_score,
+        note: winner_reason === "manual" ? "경기방 수동 확정" : winner_reason === "lottery" ? `공개 추첨으로 결정됨 · ${decision.detail}` : winner_reason === "answered" || winner_reason === "sudden" ? `동점 ${winner_reason === "answered" ? "제출 시각" : "서든데스"} 판정 · ${decision.detail}` : "경기방 자동 확정",
+      },
+    ).catch((error) => {
+      console.warn("[bracket] auto advance failed:", error?.message || error);
+    });
+    tournament = await admin.entities.Tournament.get(room.tournament_id).catch(() => null);
+  } else if (room.tournament_id) {
+    tournament = await advanceBracket(base44, room.tournament_id, room.bracket_match_id, winner, updated).catch(
+      () => null,
+    );
+  }
+  return { room: updated, tournament, decision };
+}
+
+export async function finishRoomFor(base44, user, data) {
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId);
+  // 이미 종료된 방은 다시 확정하지 않는다(자동 종료 후 수동 확정 중복 방지).
+  if (String(room.status || "") === "finished") {
+    return {
+      room,
+      tournament: null,
+      decision: decideWinner({
+        redScore: room.red_score,
+        blueScore: room.blue_score,
+        redMs: room.red_elapsed_ms,
+        blueMs: room.blue_elapsed_ms,
+      }),
+    };
+  }
+  // 마감 60초가 지난 뒤에는 방의 로스터 선수 누구나 확정할 수 있다.
+  const email = String(user?.email || "").toLowerCase();
+  const onRoster = [...(room.red_emails || []), ...(room.blue_emails || [])]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase() === email);
+  if (!onRoster && user?.role !== "admin") {
+    throw Object.assign(new Error("이 방의 참가자만 경기를 확정할 수 있습니다."), { status: 403 });
+  }
+  // The score the host sees live (RTDB room, then broadcast, then the record) is
+  // the final score: a live 760:760 must never be saved as 0:0.
+  const pickScore = (live, stored) =>
+    Number.isFinite(Number(live)) ? Math.max(0, Math.round(Number(live))) : Number(stored) || 0;
+  const redScore = pickScore(data.redScore, room.red_score);
+  const blueScore = pickScore(data.blueScore, room.blue_score);
+  const redElapsedMs = Number(data.redElapsedMs ?? room.red_elapsed_ms) || 0;
+  const blueElapsedMs = Number(data.blueElapsedMs ?? room.blue_elapsed_ms) || 0;
+  return finalizeRoom(base44, room, {
+    redScore,
+    blueScore,
+    redElapsedMs: redElapsedMs || 0,
+    blueElapsedMs: blueElapsedMs || 0,
+    manualWinner: data.winner || "",
+  });
+}
+
+export async function createTournamentFor(base44, user, input) {
+  const admin = base44.asServiceRole;
+  const teams = (input.teams || []).map((t) => String(t).trim()).filter(Boolean);
+  if (teams.length !== input.size) {
+    throw Object.assign(new Error(`${input.size}개 팀 이름을 모두 입력해 주세요.`), { status: 400 });
+  }
+  return admin.entities.Tournament.create({
+    name: input.name,
+    description: input.description || "",
+    size: input.size,
+    status: "draft",
+    host_email: user.email,
+    host_name: user.full_name || user.email,
+    mode: input.mode || "3v3",
+    format: input.format || "single",
+    difficulty: roomDifficultyOf(input.difficulty),
+    questions_per_game: normalizeQuestionsPerGame(input.questionsPerGame, TOURNAMENT_QUESTIONS_PER_GAME),
+    language: input.language === "en" ? "en" : "ko",
+    relay_games: relayGamesOf(input),
+    teams,
+    bracket: buildBracket(input.size),
+    current_round: 0,
+    champion: "",
+  });
+}
+
+export async function startBracketFor(base44, tournamentId) {
+  const admin = base44.asServiceRole;
+  const tournament = await admin.entities.Tournament.get(tournamentId);
+  const teams = tournament.teams || [];
+  if (teams.length !== tournament.size) {
+    throw Object.assign(new Error("참가 팀 목록이 완성되지 않았습니다."), { status: 400 });
+  }
+
+  const bracket = (tournament.bracket || []).length
+    ? tournament.bracket.map((m) => ({ ...m }))
+    : buildBracket(tournament.size);
+
+  const firstRound = bracket.filter((m) => m.round === 1);
+  firstRound.forEach((match, index) => {
+    match.team_a = teams[index * 2] || "";
+    match.team_b = teams[index * 2 + 1] || "";
+    match.status = "ready";
+    match.winner = "";
+    match.score_a = 0;
+    match.score_b = 0;
+  });
+
+  for (const match of firstRound) {
+    if (match.team_a && match.team_b) {
+      Object.assign(match, await openRoom(base44, tournament, match));
+    }
+  }
+
+  return admin.entities.Tournament.update(tournament.id, {
+    bracket,
+    status: "live",
+    current_round: 1,
+    champion: "",
+  });
+}
+
+// 수동 호출 전용 데모 시드. ensureArenaSeed()를 비롯한 어떤 페이지 로드 경로에서도
+// 호출하지 않습니다 (자동 재생성 금지).
+export async function seedDemoTournament(base44) {
+  const admin = base44.asServiceRole;
+  const bracket = buildBracket(8);
+  const firstRound = bracket.filter((m) => m.round === 1);
+  firstRound.forEach((match, index) => {
+    match.team_a = DEMO_TEAMS[index * 2];
+    match.team_b = DEMO_TEAMS[index * 2 + 1];
+    match.status = "ready";
+  });
+
+  const tournament = await admin.entities.Tournament.create({
+    name: "월드컵 2026 · 배틀링고 오픈",
+    description: "8팀 자동 브래킷 데모. 8강이 진행 중이며 승자는 자동으로 4강에 진출합니다.",
+    size: 8,
+    status: "live",
+    host_email: "arena@battlelingo.kr",
+    host_name: "BATTLE LINGO",
+    mode: "3v3",
+    format: "single",
+    teams: DEMO_TEAMS,
+    bracket,
+    current_round: 1,
+    champion: "",
+  });
+
+  const settle = (id, winner, scoreA, scoreB) => {
+    const match = bracket.find((m) => m.id === id);
+    match.status = "finished";
+    match.winner = winner;
+    match.score_a = scoreA;
+    match.score_b = scoreB;
+  };
+  settle("R1-1", DEMO_TEAMS[0], 3240, 2810);
+  settle("R1-2", DEMO_TEAMS[2], 3015, 2985);
+
+  const semifinal = bracket.find((m) => m.id === "R2-1");
+  semifinal.team_a = DEMO_TEAMS[0];
+  semifinal.team_b = DEMO_TEAMS[2];
+  semifinal.status = "ready";
+
+  const liveMatches = [semifinal, bracket.find((m) => m.id === "R1-3"), bracket.find((m) => m.id === "R1-4")];
+  for (const match of liveMatches) {
+    Object.assign(match, await openRoom(base44, tournament, match));
+  }
+
+  const rows = [
+    { team: "red", player_name: "김하늘", player_email: "red1@demo.kr", score: 1180, accuracy: 94, combo_max: 12 },
+    { team: "red", player_name: "이도윤", player_email: "red2@demo.kr", score: 1020, accuracy: 88, combo_max: 9 },
+    { team: "red", player_name: "박서연", player_email: "red3@demo.kr", score: 980, accuracy: 91, combo_max: 11 },
+    { team: "blue", player_name: "최민준", player_email: "blue1@demo.kr", score: 1090, accuracy: 90, combo_max: 10 },
+    { team: "blue", player_name: "정하린", player_email: "blue2@demo.kr", score: 1010, accuracy: 86, combo_max: 8 },
+    { team: "blue", player_name: "강태오", player_email: "blue3@demo.kr", score: 870, accuracy: 82, combo_max: 7 },
+  ];
+
+  await admin.entities.MatchRoom.update(semifinal.room_id, {
+    red_names: rows.filter((r) => r.team === "red").map((r) => r.player_name),
+    red_emails: rows.filter((r) => r.team === "red").map((r) => r.player_email),
+    blue_names: rows.filter((r) => r.team === "blue").map((r) => r.player_name),
+    blue_emails: rows.filter((r) => r.team === "blue").map((r) => r.player_email),
+    status: "live",
+    game_type: "typing",
+    round_index: 3,
+  });
+
+  await admin.entities.GameScore.bulkCreate(
+    rows.map((row) => ({
+      ...row,
+      room_id: semifinal.room_id,
+      room_code: semifinal.room_code,
+      tournament_id: tournament.id,
+      game_type: "typing",
+      round_index: 3,
+      mode: "room",
+    })),
+  );
+
+  const redTotal = rows.filter((r) => r.team === "red").reduce((sum, r) => sum + r.score, 0);
+  const blueTotal = rows.filter((r) => r.team === "blue").reduce((sum, r) => sum + r.score, 0);
+  await admin.entities.MatchRoom.update(semifinal.room_id, { red_score: redTotal, blue_score: blueTotal });
+
+  await admin.entities.Tournament.update(tournament.id, { bracket });
+}
+
+async function seedBroadcastConfig(base44) {
+  const admin = base44.asServiceRole;
+  const page = await admin.entities.BroadcastConfig.list({ limit: 1 });
+  if ((page.items || []).length) return page.items[0];
+  const quiz = QUESTION_BANK.find((item) => item.game_type === "fill-blank");
+  return admin.entities.BroadcastConfig.create({
+    sponsor_text: DEFAULT_SPONSOR,
+    quiz_prompt: quiz?.prompt || "다음 빈칸에 알맞은 말은?",
+    quiz_choices: quiz?.choices || [],
+    quiz_answer: quiz?.answer || "",
+    quiz_open: true,
+    quiz_reveal: false,
+    quiz_streak: 0,
+  });
+}
+
+export async function ensureArenaSeed(base44) {
+  const admin = base44.asServiceRole;
+  const total = await admin.entities.Question.count({});
+  const english = await admin.entities.Question.count({ language: "en" });
+  if (total === 0 || total === english) {
+    await admin.entities.Question.bulkCreate(QUESTION_BANK);
+  }
+  await seedBroadcastConfig(base44);
+  // 데모 대회·데모 방은 자동 생성하지 않습니다. 시드가 필요하면 관리자가 직접
+  // seedDemoTournament()를 호출해야 하며, 페이지 로드 경로에서는 절대 실행되지 않습니다.
+}
+
+export async function ensureEnglishSeed(base44) {
+  const admin = base44.asServiceRole;
+  const existing = await admin.entities.Question.count({ language: "en" });
+  if (existing > 0) return;
+  await admin.entities.Question.bulkCreate(ENGLISH_BANK);
+}
+
+export async function ensureAnnouncementSeed(base44) {
+  const admin = base44.asServiceRole;
+  const existing = await admin.entities.Announcement.count({});
+  if (existing > 0) return;
+  const now = Date.now();
+  await admin.entities.Announcement.bulkCreate(
+    SEED_ANNOUNCEMENTS.map((item, index) => ({
+      ...item,
+      author: "BATTLE LINGO 운영팀",
+      published_at: new Date(now - index * 86400000).toISOString(),
+    })),
+  );
+}
+
+// --------------------------------------------------------------- test bots
+
+// 관리자 테스트 봇: 방장이 대기실에서 봇을 채운다. spectate면 방장 슬롯까지 비우고
+// 전 슬롯을 봇으로 채워 방장이 관전만 한다.
+export async function fillBotSeatsFor(base44, user, data) {
+  if (user?.role !== "admin") throw createClientError(403, "관리자만 테스트 봇을 채울 수 있습니다.");
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId);
+  if (!room) throw createClientError(404, "방을 찾을 수 없습니다.");
+  if (room.status === "finished") throw createClientError(400, "이미 종료된 방입니다.");
+  const hostEmail = String(room.host_email || "").toLowerCase();
+  if (!hostEmail || hostEmail !== String(user.email || "").toLowerCase()) {
+    throw createClientError(403, "방장만 테스트 봇을 채울 수 있습니다.");
+  }
+  const size = Number(room.team_size) || 1;
+  const spectate = data.mode === "spectate";
+  const entriesOf = (emails, names) => {
+    const list = [];
+    (emails || []).forEach((email, index) => {
+      if (spectate && String(email || "").toLowerCase() === hostEmail) return;
+      list.push({ email, name: (names || [])[index] || email });
+    });
+    return list;
+  };
+  const fillSide = (entries, team) => {
+    const list = [...entries];
+    for (let slot = 0; slot < size; slot += 1) {
+      if (list.length >= size) break;
+      const bot = botIdentity(team, slot);
+      if (list.some((entry) => String(entry.email || "").toLowerCase() === bot.email)) continue;
+      list.push({ email: bot.email, name: bot.name });
+    }
+    return list.slice(0, size);
+  };
+
+  const red = fillSide(entriesOf(room.red_emails, room.red_names), "red");
+  const blue = fillSide(entriesOf(room.blue_emails, room.blue_names), "blue");
+  const updated = await admin.entities.MatchRoom.update(room.id, {
+    red_emails: red.map((entry) => entry.email),
+    red_names: red.map((entry) => entry.name),
+    blue_emails: blue.map((entry) => entry.email),
+    blue_names: blue.map((entry) => entry.name),
+  });
+  const bots = [...red.map((entry) => ({ ...entry, team: "red" })), ...blue.map((entry) => ({ ...entry, team: "blue" }))]
+    .filter((entry) => isBotEmail(entry.email))
+    .map((entry) => ({ email: entry.email, name: entry.name, team: entry.team, uid: String(entry.email).split("@")[0] }));
+  return { room: updated, bots, mode: spectate ? "spectate" : "fill" };
+}
+
+// 봇의 라운드 점수를 기록한다. 한 라운드 한 선수 한 행(upsert)이며, 팀 총점은
+// 방 전체 합계로 다시 계산하고 relay5 전원 제출이면 다음 라운드로 넘긴다.
+export async function submitBotScoreFor(base44, user, data) {
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId);
+  if (!room) throw createClientError(404, "방을 찾을 수 없습니다.");
+  // 관리자 테스트 봇이거나, 일반 유저가 만든 AI 봇 연습 방(봇이 명단에 있는 1:1 방)이면
+  // 방장 화면이 직접 봇 점수를 기록할 수 있다. 봇 점수는 어차피 랭킹에서 빠진다.
+  const botPractice = isBotRoom(room) && !room.tournament_id;
+  if (user?.role !== "admin" && !botPractice) {
+    throw createClientError(403, "관리자만 테스트 봇 점수를 기록할 수 있습니다.");
+  }
+  if (room.status === "finished") throw createClientError(400, "이미 종료된 방입니다.");
+  const hostEmail = String(room.host_email || "").toLowerCase();
+  if (!hostEmail || hostEmail !== String(user.email || "").toLowerCase()) {
+    throw createClientError(403, "방장만 테스트 봇 점수를 기록할 수 있습니다.");
+  }
+  const email = String(data.botEmail || data.playerEmail || "").trim().toLowerCase();
+  const redEmails = (room.red_emails || []).map((value) => String(value || "").toLowerCase());
+  const blueEmails = (room.blue_emails || []).map((value) => String(value || "").toLowerCase());
+  const onRed = redEmails.includes(email);
+  const onBlue = blueEmails.includes(email);
+  if (!isBotEmail(email) || (!onRed && !onBlue)) {
+    throw createClientError(403, "이 방의 테스트 봇만 점수를 제출할 수 있습니다.");
+  }
+  const team = onRed ? "red" : "blue";
+  const roundIndex = data.roundIndex || room.round_index || 1;
+  const elapsedMs = Math.max(0, Math.round(Number(data.elapsedMs) || 0));
+  const teamEmails = onRed ? redEmails : blueEmails;
+  const teamNames = (onRed ? room.red_names : room.blue_names) || [];
+  const nameIndex = teamEmails.indexOf(email);
+  const playerName = teamNames[nameIndex] || data.botName || email;
+
+  const patch = {
+    room_code: room.code,
+    tournament_id: room.tournament_id || "",
+    player_name: playerName,
+    team,
+    game_type: data.gameType,
+    accuracy: Math.round(Number(data.accuracy) || 0),
+    combo_max: Math.round(Number(data.combo) || 0),
+    elapsed_ms: elapsedMs,
+    language: room.language === "en" ? "en" : "ko",
+    difficulty: ["beginner", "intermediate", "advanced"].includes(room.difficulty) ? room.difficulty : "intermediate",
+    mode: "room",
+  };
+  const nextScore = Math.round(Number(data.score) || 0);
+
+  // 같은 (방, 봇, 라운드) 행이 있으면 점수만 최댓값으로 올린다.
+  const existingPage = await admin.entities.GameScore.filter(
+    { room_id: room.id, player_email: email, round_index: roundIndex },
+    { limit: 1 },
+  );
+  const existing = existingPage.items?.[0] || null;
+  if (existing) {
+    await admin.entities.GameScore.update(existing.id, {
+      ...patch,
+      score: Math.max(Number(existing.score) || 0, nextScore),
+    });
+  } else {
+    await admin.entities.GameScore.create({
+      ...patch,
+      room_id: room.id,
+      player_email: email,
+      round_index: roundIndex,
+      score: nextScore,
+    });
+  }
+
+  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
+  const allRows = allPage.items || [];
+  const red = Math.round(
+    allRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+  );
+  const blue = Math.round(
+    allRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+  );
+  const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
+  const submittedPage = await admin.entities.GameScore.filter({ room_id: room.id, round_index: roundIndex }, { limit: 200 });
+  const submittedPlayers = new Set((submittedPage.items || []).map((row) => row.player_email)).size;
+  const expectedPlayers = roster.length;
+  const roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
+  // 대회 릴레이(무대기 직진 + 60초 마감)는 봇 경기도 사람 경기와 같은 규칙을 쓴다.
+  const raceMode = Boolean(room.tournament_id) && room.format === "relay5";
+  const totalRounds = Math.max(1, relayGamesOf(room).length || 5);
+  const sideDone = (emails) => {
+    const list = (emails || []).filter(Boolean);
+    if (!list.length) return false;
+    return list.every((member) => {
+      const done = new Set(
+        allRows
+          .filter((row) => String(row.player_email || "").toLowerCase() === String(member).toLowerCase())
+          .map((row) => Number(row.round_index) || 1),
+      );
+      for (let index = 1; index <= totalRounds; index += 1) if (!done.has(index)) return false;
+      return true;
+    });
+  };
+  const redDone = raceMode ? sideDone(room.red_emails) : false;
+  const blueDone = raceMode ? sideDone(room.blue_emails) : false;
+  const advanceRelay = !raceMode && room.format === "relay5" && roundComplete && roundIndex < totalRounds;
+  const patchRoom = {
+    red_score: red,
+    blue_score: blue,
+    round_index: advanceRelay ? roundIndex + 1 : Math.max(room.round_index || 1, roundIndex),
+  };
+  if (raceMode && room.status !== "finished") {
+    if ((redDone || blueDone) && !room.finish_deadline_at) {
+      patchRoom.finish_deadline_at = Date.now() + RELAY_FINISH_GRACE_MS;
+      patchRoom.finish_forced_by = redDone && blueDone ? "both" : redDone ? "red" : "blue";
+    }
+    if (redDone && blueDone) patchRoom.finish_deadline_at = Date.now();
+  }
+  const updated = await admin.entities.MatchRoom.update(room.id, patchRoom);
+
+  // 봇이 마지막 제출자여도 마지막 라운드 전원 제출이면 자동 종료.
+  let autoFinished = false;
+  let decision = null;
+  let finalRoom = updated;
+  const bothDone = raceMode ? redDone && blueDone : roundComplete && isFinalRound(room, roundIndex);
+  if (bothDone && room.status !== "finished") {
+    const elapsed = elapsedByTeam(allRows, room);
+    const finalized = await finalizeRoom(base44, room, {
+      redScore: red,
+      blueScore: blue,
+      redElapsedMs: elapsed.red,
+      blueElapsedMs: elapsed.blue,
+    });
+    finalRoom = finalized.room;
+    decision = finalized.decision;
+    autoFinished = true;
+  }
+  return { room: finalRoom, red, blue, roundComplete, expectedPlayers, submittedPlayers, autoFinished, decision };
+}
+
+export async function clearBotSeatsFor(base44, user, data) {
+  if (user?.role !== "admin") throw createClientError(403, "관리자만 테스트 봇을 내보낼 수 있습니다.");
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId);
+  if (!room) throw createClientError(404, "방을 찾을 수 없습니다.");
+  if (String(room.host_email || "").toLowerCase() !== String(user.email || "").toLowerCase()) {
+    throw createClientError(403, "방장만 테스트 봇을 내보낼 수 있습니다.");
+  }
+  const keep = (emails, names) => {
+    const outEmails = [];
+    const outNames = [];
+    (emails || []).forEach((email, index) => {
+      if (isBotEmail(email)) return;
+      outEmails.push(email);
+      outNames.push((names || [])[index] || email);
+    });
+    return { emails: outEmails, names: outNames };
+  };
+  const red = keep(room.red_emails, room.red_names);
+  const blue = keep(room.blue_emails, room.blue_names);
+  await admin.entities.MatchRoom.update(room.id, {
+    red_emails: red.emails, red_names: red.names,
+    blue_emails: blue.emails, blue_names: blue.names,
+  });
+  const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200 });
+  const botRows = (scorePage.items || []).filter((row) => isBotEmail(row.player_email));
+  for (const row of botRows) await admin.entities.GameScore.delete(row.id).catch(() => null);
+  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
+  const allRows = allPage.items || [];
+  const redTotal = Math.round(
+    allRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+  );
+  const blueTotal = Math.round(
+    allRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+  );
+  const updated = await admin.entities.MatchRoom.update(room.id, {
+    red_score: redTotal,
+    blue_score: blueTotal,
+  });
+  return { room: updated, removed: botRows.length };
+}
+
+// 오래된 오픈 방(로비 신호가 끊긴 유령 방)을 DB에서 정리한다.
+const STALE_ROOM_MS = 10 * 60 * 1000;
+const STALE_OPEN_STATUSES = ["waiting", "countdown", "live"];
+
+export async function reapStaleRoomFor(base44, user, data) {
+  const admin = base44.asServiceRole;
+  const room = await admin.entities.MatchRoom.get(data.roomId).catch(() => null);
+  if (!room) return { deleted: false };
+  if (room.tournament_id) return { deleted: false };
+  if (!STALE_OPEN_STATUSES.includes(String(room.status || "").trim().toLowerCase())) return { deleted: false };
+  const created = Date.parse(room.created_date || "");
+  if (!Number.isFinite(created) || Date.now() - created < STALE_ROOM_MS) return { deleted: false };
+  const isHost = String(room.host_email || "").toLowerCase() === String(user?.email || "").toLowerCase();
+  if (!isHost && user?.role !== "admin") return { deleted: false };
+  const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 1 });
+  if ((scorePage.items || []).length > 0) return { deleted: false };
+  await admin.entities.MatchRoom.delete(room.id);
+  return { deleted: true, code: room.code };
+}
