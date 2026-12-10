@@ -691,3 +691,44 @@ Object.assign(UI_EN_ONLY, {
 Object.assign(UI_EN_ONLY, {
   "문의": "On request",
 });
+
+// 게임 카드의 한국어 부제(게임 이름) — 영어 화면에서는 영어로 보이게 한다.
+Object.assign(UI_DICT, {
+  "영어 문장 타이핑": ["English sentence typing", "Pengetikan kalimat bahasa Inggris", "كتابة الجمل الانجليزية", "英語の文章入力", "英文句子打字", "အင်္ဂလိပ်ဝါကျစာရိုက်ခြင်း။", "gõ câu tiếng anh"],
+  "영어 단어 배열": ["English word arrangement", "Susunan kata bahasa inggris", "ترتيب الكلمات الانجليزية", "英語の単語の配列", "英语单词排列", "အင်္ဂလိပ်စကားလုံးအစီအစဉ်", "cách sắp xếp từ tiếng anh"],
+  "영어 동사 활용": ["English verb conjugation", "Konjugasi kata kerja bahasa Inggris", "تصريف الأفعال الإنجليزية", "英語動詞の活用", "英语动词变位", "အင်္ဂလိပ်ကြိယာ ပေါင်းစည်းခြင်း။", "Chia động từ tiếng Anh"],
+  "영어 빈칸 채우기": ["Fill in the blanks in English", "Isilah bagian yang kosong dalam bahasa Inggris", "املأ الفراغات باللغة الإنجليزية", "英語の空白を埋める", "用英语填空", "အင်္ဂလိပ်လို ကွက်လပ်ဖြည့်ပါ။", "Điền vào chỗ trống bằng tiếng Anh"],
+  "영어 듣기 객관식": ["English Listening Multiple Choice", "Mendengarkan Bahasa Inggris Pilihan Ganda", "الاستماع باللغة الإنجليزية الاختيار من متعدد", "英語を聴く選択式", "英语听力多项选择", "English Listening Multiple Choice", "Nghe tiếng Anh trắc nghiệm"],
+  "영어 받아쓰기": ["english dictation", "dikte bahasa inggris", "إملاء اللغة الإنجليزية", "英語を書き込む", "英语听写", "အင်္ဂလိပ်သတ်ပုံ", "chính tả tiếng anh"],
+  "영어 단어 카드": ["english word cards", "kartu kata bahasa inggris", "بطاقات الكلمات الانجليزية", "英語の単語カード", "英语单词卡", "အင်္ဂလိပ်စကားလုံးကတ်များ", "thẻ từ tiếng anh"],
+  "영어 상황 대화": ["english situation conversation", "percakapan situasi bahasa inggris", "محادثة الحالة الإنجليزية", "英語の状況会話", "英语情境对话", "အင်္ဂလိပ်စကားပြောအခြေအနေ", "hội thoại tình huống tiếng anh"],
+  "한국어 문장 타이핑": ["Korean sentence typing", "Pengetikan kalimat bahasa Korea", "كتابة الجمل الكورية", "韓国語文章タイピング", "韩语句子输入", "ကိုရီးယားစာကြောင်းရိုက်ခြင်း။", "gõ câu tiếng hàn"],
+  "한국어 단어 배열": ["Korean word arrangement", "Susunan kata bahasa Korea", "ترتيب الكلمات الكورية", "韓国語の単語配列", "韩语单词排列", "ကိုရီးယားစကားလုံးအစီအစဉ်", "Cách sắp xếp từ tiếng Hàn"],
+  "한국어 동사 활용": ["Korean verb conjugation", "Konjugasi kata kerja bahasa Korea", "تصريف الفعل الكوري", "韓国語動詞の活用", "韩语动词变位", "ကိုးရီးယားကြိယာ ပေါင်းစပ်ခြင်း။", "Chia động từ tiếng Hàn"],
+  "한국어 빈칸 채우기": ["Fill in the blanks in Korean", "Isilah bagian yang kosong dalam bahasa Korea", "املأ الفراغات باللغة الكورية", "韓国語の空白を埋める", "用韩语填空", "ကိုးရီးယားလို ကွက်လပ်ဖြည့်ပါ။", "Điền vào chỗ trống bằng tiếng Hàn"],
+  "한국어 듣기 객관식": ["Korean Listening Multiple Choice", "Pilihan Ganda Mendengarkan Bahasa Korea", "الاستماع الكورية الاختيار من متعدد", "韓国語を聞く客観式", "韩语听力多项选择", "Korean Listening Multiple Choice", "Luyện nghe tiếng Hàn trắc nghiệm"],
+  "한국어 받아쓰기": ["Korean dictation", "Dikte Korea", "الإملاء الكوري", "韓国語を書き込む", "韩语听写", "ကိုးရီးယားသတ်ပုံ", "chính tả tiếng Hàn"],
+  "한국어 단어 카드": ["Korean word cards", "Kartu kata Korea", "بطاقات الكلمات الكورية", "韓国語の単語カード", "韩语单词卡", "ကိုရီးယားစကားလုံးကတ်များ", "thẻ từ tiếng Hàn"],
+  "한국어 상황 대화": ["Korean situation conversation", "Percakapan situasi Korea", "محادثة الوضع الكورية", "韓国語の状況対話", "朝鲜局势对话", "ကိုရီးယား အခြေအနေ စကားဝိုင်း", "Trao đổi tình hình Hàn Quốc"],
+});
+
+Object.assign(UI_EN_ONLY, {
+  "영어 문장 타이핑": "Sentence typing",
+  "영어 단어 배열": "Word arrangement",
+  "영어 동사 활용": "Verb conjugation",
+  "영어 빈칸 채우기": "Fill in the blank",
+  "영어 듣기 객관식": "Listening (multiple choice)",
+  "영어 받아쓰기": "Dictation",
+  "영어 단어 카드": "Word cards",
+  "영어 상황 대화": "Everyday dialogue",
+  "한국어 문장 타이핑": "Sentence typing",
+  "한국어 단어 배열": "Word arrangement",
+  "한국어 동사 활용": "Verb conjugation",
+  "한국어 빈칸 채우기": "Fill in the blank",
+  "한국어 듣기 객관식": "Listening (multiple choice)",
+  "한국어 받아쓰기": "Dictation",
+  "한국어 단어 카드": "Word cards",
+  "한국어 상황 대화": "Everyday dialogue",
+  "명예 등록증을 준비하는 중…": "Preparing your honor certificate…",
+  "내 등록증을 준비하는 중…": "Preparing your certificate…",
+});
