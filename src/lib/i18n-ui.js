@@ -666,3 +666,17 @@ Object.assign(UI_EN_ONLY, {
   "받아쓰기": "Dictation",
   "Create test order (fixed amount)": "Create test order (fixed amount)",
 });
+
+Object.assign(UI_EN_ONLY, {
+  "내 기관의 로고와 대표색을 넣고, 우리 문제은행 또는 내 문제 CSV로 대회를 열 수 있습니다.":
+    "Add your organization's logo and brand color, then run the tournament with our question bank or your own questions from CSV.",
+  "첫 대여 대회를 만들어 보세요": "Create your first rental tournament",
+});
+
+Object.assign(UI_EN_ONLY, {
+  "명예 등록증": "Honor badge certificate",
+  "참가 등록증": "Participant certificate",
+  "랭킹 메달 등록증": "Ranking medal certificate",
+  "소속팀 미설정": "No team set",
+  "선호": "preferred",
+});

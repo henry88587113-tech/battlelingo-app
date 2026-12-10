@@ -141,7 +141,7 @@ function MyPage() {
         <div className="min-w-0">
           <p className="eyebrow">My Page</p>
           <h1 className="mt-1 flex items-center gap-2 text-2xl font-bold text-white">
-            <span className="truncate">{nickname}</span>
+            <span data-no-i18n className="truncate">{nickname}</span>
             <CountryFlag code={profileCountry(profile)} className="h-4 w-6" />
           </h1>
           <p className="mt-0.5 text-xs text-slate-500">

@@ -119,8 +119,8 @@ function PlayerCard({ name, photo, color, team }) {
     <div className="mb-2 flex items-center gap-2.5 rounded-xl border border-white/10 bg-white/[0.04] p-2.5">
       <ProfileAvatar name={name} photo={photo} color={color} className="h-8 w-8" textClassName="text-[12px]" />
       <div className="min-w-0 leading-tight">
-        <p className="truncate text-xs font-medium text-white">{name}</p>
-        <p className="truncate text-[10px] text-slate-500">{team || "PLAYER"}</p>
+        <p data-no-i18n className="truncate text-xs font-medium text-white">{name}</p>
+        <p data-no-i18n className="truncate text-[10px] text-slate-500">{team || "PLAYER"}</p>
       </div>
     </div>
   );
@@ -413,7 +413,7 @@ export default function AppShell({ children }) {
                     textClassName="text-[11px]"
                   />
                   <div className="hidden leading-tight sm:block">
-                    <p className="text-xs font-medium text-slate-100">{name}</p>
+                    <p data-no-i18n className="text-xs font-medium text-slate-100">{name}</p>
                     <p className="text-[10px] text-slate-500">{user?.role === "admin" ? "HOST" : "PLAYER"}</p>
                   </div>
                 </div>
