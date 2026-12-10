@@ -475,3 +475,41 @@ export const UI_EN_ONLY = {
   "요금제 보기": "See plans",
   "대회 대여 안내": "Tournament rental guide",
 };
+
+// 숫자 바로 뒤에 붙는 단위(예: {n}개)는 JSX에서 별도 텍스트 노드로 렌더된다.
+// 앞 노드가 숫자로 끝날 때만 이 표를 쓰고, 아니면 위 UI_DICT의 라벨을 쓴다. (앞 공백 포함)
+export const UNIT_SUFFIX = {
+  "개": [" items", " item", " عنصر", "件", " 个", " ခု", " mục"],
+  "팀": [" teams", " tim", " فريق", "チーム", " 队", " အသင်း", " đội"],
+  "명": [" people", " orang", " شخص", "人", " 人", " ဦး", " người"],
+  "점": [" pts", " poin", " نقطة", "点", " 分", " မှတ်", " điểm"],
+  "초": ["s", " dtk", " ث", "秒", " 秒", " စက္ကန့်", " giây"],
+  "분": [" min", " mnt", " دقيقة", "分", " 分钟", " မိနစ်", " phút"],
+  "회": [" times", " kali", " مرة", "回", " 次", " ကြိမ်", " lần"],
+  "위": [" place", " peringkat", " المركز", "位", " 名", " အဆင့်", " hạng"],
+  "일": [" days", " hari", " يوم", "日", " 天", " ရက်", " ngày"],
+  "판": [" games", " babak", " جولة", "試合", " 局", " ပွဲ", " ván"],
+  "문제": [" questions", " soal", " سؤالًا", "問", " 题", " မေးခွန်း", " câu"],
+  "문항": [" questions", " soal", " سؤالًا", "問", " 题", " မေးခွန်း", " câu"],
+  "조": [" groups", " grup", " مجموعة", "組", " 组", " အုပ်စု", " bảng"],
+  "원": [" KRW", " KRW", " وون", "ウォン", " 韩元", " ဝမ်", " won"],
+};
+
+// 관리자 메뉴·화면 제목 (기계번역이 "tournament Management"처럼 어색하게 만든 것들)
+Object.assign(UI_EN_ONLY, {
+  "컨트롤 타워": "Control Tower",
+  "대회 관리": "Tournaments",
+  "대여 관리": "Rentals",
+  "매치룸 관제": "Match Rooms",
+  "문제 은행": "Question Bank",
+  "방송 제어": "Broadcast",
+  "공지사항 관리": "Notices",
+  "회원관리": "Members",
+  "회원 게임이력": "Game Log",
+  "마케팅 통계": "Analytics",
+  "결제 테스트실(비공개)": "Payment Test Lab (private)",
+  "관리자 모드": "Admin Mode",
+  "결제 테스트실": "Payment Test Lab",
+  "결제 테스트 결과": "Payment Test Result",
+  "테스트 로그": "Test log",
+});

@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useEffect, useState } from "react";
 import { AUTO_DICT } from "./i18n-extra.js";
-import { UI_DICT, UI_PATTERNS, UI_EN_ONLY } from "./i18n-ui.js";
+import { UI_DICT, UI_PATTERNS, UI_EN_ONLY, UNIT_SUFFIX } from "./i18n-ui.js";
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs));
@@ -542,6 +542,18 @@ function parentIsSkipped(element) {
   return !!element.closest("[data-no-i18n], .notranslate-skip");
 }
 
+// 앞 텍스트가 숫자로 끝나면(예: {n}개) 단위 표를 쓴다.
+function prevEndsWithDigit(node) {
+  let prev = node.previousSibling;
+  while (prev && prev.nodeType === 3 && !prev.nodeValue.trim()) prev = prev.previousSibling;
+  let text = prev && prev.nodeType === 3 ? prev.nodeValue : "";
+  if (!text) {
+    const el = node.parentElement && node.parentElement.previousSibling;
+    if (el && el.nodeType === 1) text = el.textContent || "";
+  }
+  return /[\d,.]\s*$/.test(text);
+}
+
 function handleTextNode(node, lang) {
   const parent = node.parentElement;
   if (!parent) return;
@@ -553,7 +565,13 @@ function handleTextNode(node, lang) {
   if (!current) return;
   const record = textOrig.get(node);
   const base = record && current === record.translated ? record.ko : current;
-  const translated = translateText(base, lang);
+  let translated = null;
+  const unitRow = lang !== "ko" ? UNIT_SUFFIX[squeeze(base)] : null;
+  if (unitRow && prevEndsWithDigit(node)) {
+    const value = unitRow[LANG_ORDER.indexOf(lang)];
+    if (value) translated = value;
+  }
+  if (translated === null) translated = translateText(base, lang);
 
   if (translated === null) {
     if (record && current !== record.ko) node.nodeValue = record.ko;
