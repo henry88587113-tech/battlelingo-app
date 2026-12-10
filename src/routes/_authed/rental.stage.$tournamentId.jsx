@@ -56,10 +56,10 @@ function RentalStagePage() {
     } catch {
       stop = () => {};
     }
-    // 진행 중 점수는 10초마다 한 번만 다시 읽는다(관중 화면 부하를 낮춘다).
+    // 진행 중 점수는 20초에 한 번만 다시 읽는다(Spark 무료 한도·관중 화면 부하를 낮춘다).
     const timer = setInterval(() => {
       if (alive) load();
-    }, 10000);
+    }, 20000);
     return () => {
       alive = false;
       clearInterval(timer);

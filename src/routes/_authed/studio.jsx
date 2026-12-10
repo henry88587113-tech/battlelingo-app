@@ -199,7 +199,7 @@ function StudioPage() {
       pullRentalResults(selected, matches)
         .then((rows) => setMatches(rows))
         .catch(() => null);
-    }, 25000);
+    }, 45000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, selected?.status, matches.length]);
