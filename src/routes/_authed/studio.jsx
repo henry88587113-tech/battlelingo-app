@@ -195,11 +195,12 @@ function StudioPage() {
 
   useEffect(() => {
     if (selected?.status !== "live") return undefined;
+    if (!matches.some((row) => row.status === "live" && row.room_code)) return undefined;
     const timer = setInterval(() => {
       pullRentalResults(selected, matches)
         .then((rows) => setMatches(rows))
         .catch(() => null);
-    }, 45000);
+    }, 60000);
     return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected?.id, selected?.status, matches.length]);

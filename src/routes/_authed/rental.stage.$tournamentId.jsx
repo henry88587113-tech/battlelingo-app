@@ -26,9 +26,12 @@ function RentalStagePage() {
         const [teamRows, matchRows] = await Promise.all([listRentalTeams(tournamentId), listRentalMatches(tournamentId)]);
         setTeams(teamRows);
         setMatches(matchRows);
-        const codes = [...new Set(matchRows.map((row) => row.room_code).filter(Boolean))];
+        // 점수는 진행 중인 경기의 방만 읽는다(끝난 대회·대기 중에는 방 조회를 하지 않아 무료 읽기 한도를 아낀다).
+        const codes = record.status === "live"
+          ? [...new Set(matchRows.filter((row) => row.status === "live" && row.room_code).map((row) => row.room_code))]
+          : [];
         const live = {};
-        for (const code of codes.slice(0, 40)) {
+        for (const code of codes.slice(0, 16)) {
           const page = await base44.entities.MatchRoom.filter({ code }, { limit: 1 }).catch(() => null);
           const room = (Array.isArray(page) ? page : page?.items || [])[0];
           if (room) live[code] = room;
@@ -56,10 +59,10 @@ function RentalStagePage() {
     } catch {
       stop = () => {};
     }
-    // 진행 중 점수는 20초에 한 번만 다시 읽는다(Spark 무료 한도·관중 화면 부하를 낮춘다).
+    // 진행 중일 때만 30초에 한 번 점수를 다시 읽는다(Spark 무료 한도·관중 화면 부하를 낮춘다).
     const timer = setInterval(() => {
-      if (alive) load();
-    }, 20000);
+      if (alive && tournament?.status === "live") load();
+    }, 30000);
     return () => {
       alive = false;
       clearInterval(timer);
@@ -69,7 +72,7 @@ function RentalStagePage() {
         /* noop */
       }
     };
-  }, [load]);
+  }, [load, tournament?.status]);
 
   const rounds = useMemo(() => {
     const map = new Map();
