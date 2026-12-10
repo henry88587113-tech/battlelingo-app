@@ -340,14 +340,14 @@ export const UI_PATTERNS = [
     "အတည်ပြုပမာဏ {n} ဝမ်သည် မှာယူပမာဏ {n2} ဝမ်နှင့် မတူပါ။",
     "Số tiền phê duyệt {n} won khác với số tiền đơn hàng {n2} won.",
   ]],
-  [/^정상 (.+?) → 변조 요청 (.+?) 차단 결과: (.+)$/, [
-    "Normal {n} → tampered {n2} → blocked: {n3}",
-    "Normal {n} → diminta diubah {n2} → diblokir: {n3}",
-    "عادي {n} ← طلب معدّل {n2} ← محظور: {n3}",
-    "正常 {n} → 改ざん要求 {n2} → 遮断結果: {n3}",
-    "正常 {n} → 篡改请求 {n2} → 拦截结果: {n3}",
-    "ပုံမှန် {n} → ပြောင်းလဲတောင်းဆိုမှု {n2} → ပိတ်ဆို့ရလဒ်: {n3}",
-    "Bình thường {n} → yêu cầu sửa {n2} → đã chặn: {n3}",
+  [/^정상 ([\d,.]+)원 → 변조 요청 ([\d,.]+)원 차단 결과: (.+)$/, [
+    "Normal ₩{n} → tampered ₩{n2} → blocked: {n3}",
+    "Normal ₩{n} → diminta diubah ₩{n2} → diblokir: {n3}",
+    "عادي ₩{n} ← طلب معدّل ₩{n2} ← محظور: {n3}",
+    "正常 ₩{n} → 改ざん要求 ₩{n2} → 遮断結果: {n3}",
+    "正常 ₩{n} → 篡改请求 ₩{n2} → 拦截结果: {n3}",
+    "ပုံမှန် ₩{n} → ပြောင်းလဲတောင်းဆိုမှု ₩{n2} → ပိတ်ဆို့ရလဒ်: {n3}",
+    "Bình thường ₩{n} → yêu cầu sửa ₩{n2} → đã chặn: {n3}",
   ]],
   [/^현재 전체 ([\d,.]+)위 · ([\d,.]+)일 유지 \(메달 발급 완료\)$/, [
     "Rank {n} overall · {n2} days held (medal issued)",
@@ -376,6 +376,7 @@ export const UI_PATTERNS = [
     "အဆင့် {n} · ထိပ်တန်း ၃ ဦးရောက်မှ စတင်မည်",
     "Hạng {n} · bắt đầu tính khi vào top 3",
   ]],
+  [/^1차 (.+?) · 2차 (.+)$/, ["1st {n} · 2nd {n2}", "ke-1 {n} · ke-2 {n2}", "الأول {n} · الثاني {n2}", "1回目 {n} · 2回目 {n2}", "第 1 次 {n} · 第 2 次 {n2}", "ပထမ {n} · ဒုတိယ {n2}", "lần 1 {n} · lần 2 {n2}"]],
   [/^남은 대회 (.+?) · 최대 ([\d,.]+)팀$/, [
     "{n} runs left · up to {n2} teams",
     "{n} sisa · maks {n2} tim",
@@ -605,4 +606,54 @@ Object.assign(UI_EN_ONLY, {
     "Schools, academies and instructors apply for tournament rental, and the studio opens once we confirm it.",
   "대회 스튜디오": "Tournament Studio",
   "스튜디오를 여는 중…": "Opening the studio…",
+});
+
+Object.assign(UI_EN_ONLY, {
+  "대회 파이프라인": "Tournament pipeline",
+  "참가 신청 → 예선 → 16강 → 8강 → 4강 → 결승. 대회 카드를 누르면 아래 항목을 로그인 없이 볼 수 있습니다:":
+    "Apply → qualifier → round of 16 → quarterfinal → semifinal → final. Open a tournament card to see these without logging in:",
+  "대진표 · 예선 순위 · 일정": "Bracket · qualifier standings · schedule",
+  "1,000명 다국적 대회 시뮬레이션": "1,000-player international simulation",
+  "예선 → 32강 조별 자동 배정 → 결승까지 한 번에": "Qualifier → automatic draw into 32 → final, all in one run",
+  "1,000명 다국적 참가자(국기·닉네임)를 만들고 예선 5종목 점수를 합산해 상위 32명(팀)을 8개 조에 자동 배정합니다. 대진표 초 단위 카운트다운과 중계화면(녹화용)까지 이어집니다. 공식 랭킹·전적은 오염되지 않습니다.":
+    "It creates 1,000 international participants (flags and nicknames), adds up five qualifier events and draws the top 32 players (or teams) into eight groups automatically, then runs the bracket with a per-second countdown and a broadcast screen you can record. Official rankings and records are untouched.",
+  "개인전 1,000명": "1,000 solo players",
+  "3:3 팀전 1,002명": "1,002 in 3v3 teams",
+  "시뮬레이션 대회는 누구나 관전할 수 있습니다.": "Anyone can watch a simulation tournament.",
+  "3:3 팀전": "3v3 team",
+  "개인전 1v1": "Solo 1v1",
+  "시뮬레이션 대회를 만들지 못했습니다.": "Could not create the simulation tournament.",
+  "대회 개최": "Host a tournament",
+  "아직 대회가 없습니다.": "No tournaments yet.",
+});
+
+// 토스페이먼츠 SDK가 돌려주는 한국어 문구 + 결제 로그 문구
+Object.assign(UI_DICT, {
+  "취소되었습니다.": ["It was canceled.", "Dibatalkan.", "تم الإلغاء.", "キャンセルされました。", "已取消。", "ပယ်ဖျက်လိုက်သည်။", "Đã hủy."],
+  "카드 결제 정보를 선택해주세요.": ["Please select a card payment method.", "Pilih metode pembayaran kartu.", "يرجى اختيار وسيلة دفع بالبطاقة.", "カード決済情報を選択してください。", "请选择银行卡支付方式。", "ကတ်ဖြင့် ငွေပေးချေမှုကို ရွေးပါ။", "Vui lòng chọn phương thức thanh toán bằng thẻ."],
+  "알 수 없는 에러가 발생했습니다.": ["An unknown error occurred.", "Terjadi kesalahan yang tidak diketahui.", "حدث خطأ غير معروف.", "不明なエラーが発生しました。", "发生了未知错误。", "မသိသော အမှားတစ်ခု ဖြစ်ပွားခဲ့သည်။", "Đã xảy ra lỗi không xác định."],
+  "결제가 차단되었습니다.": ["The payment was blocked.", "Pembayaran diblokir.", "تم حظر الدفع.", "決済がブロックされました。", "支付已被拦截。", "ငွေပေးချေမှုကို ပိတ်ဆို့လိုက်သည်။", "Thanh toán đã bị chặn."],
+});
+Object.assign(UI_EN_ONLY, {
+  "주문에 100원을 보내 봅니다. 결제창 결과 검증과 승인 단계 모두에서 막혀야 합니다.": "Sends ₩100 against the order. It must be blocked both at the payment window result check and at approval.",
+  "Create test order (fixed amount)": "Create test order (fixed amount)",
+  "테스트 주문 생성(금액 고정)": "Create test order (fixed amount)",
+  "실제 Stripe 호출 없이 서버 검증 순서·차단 규칙만 확인합니다.": "Checks the server verification order and blocking rules without calling Stripe.",
+  "한 팀이 5게임을 먼저 마치면 상대에게 60초가 주어지고, 60초 뒤 그 시점 점수로 마감합니다.": "When one team finishes five games, the other gets 60 seconds and the score at that moment stands.",
+  "블록체인": "Blockchain",
+});
+
+Object.assign(UI_EN_ONLY, {
+  "운영할 대회가 없습니다.": "No tournaments to run.",
+  "아직 대会가 없습니다.": "No tournaments yet.",
+  "아직 대회가 없습니다.": "No tournaments yet.",
+  "아직 생성된 대회가 없습니다.": "No tournaments created yet.",
+  "아직 만든 대회가 없습니다.": "No tournaments created yet.",
+  "아직 개최된 대회가 없습니다.": "No tournaments hosted yet.",
+  "아직 열린 영어 배틀 대회가 없습니다.": "No English Battle tournaments are open yet.",
+  "진행 중인 팀 대회가 없습니다.": "No team tournament is running.",
+  "실제 대회·매치룸·문제·방송 데이터를 직접 운영합니다. 모든 변경은 아레나에 즉시 반영됩니다.":
+    "This operates the live tournament, match room, question and broadcast data. Every change shows up in the arena immediately.",
+  "받아쓰기": "Dictation",
+  "Create test order (fixed amount)": "Create test order (fixed amount)",
 });

@@ -650,8 +650,7 @@ function PaymentLabBody() {
               <div>
                 <p className="text-[12px] font-semibold text-white">금액 변조 시도 차단</p>
                 <p className="mt-0.5 text-[10.5px] leading-relaxed text-slate-400">
-                  정상 {won(plan?.price)} 주문에 100원을 보내 봅니다. 결제창 결과 검증과 승인 단계 모두에서
-                  막혀야 합니다.
+                  {`정상 ${won(plan?.price)} 주문에 100원을 보내 봅니다. 결제창 결과 검증과 승인 단계 모두에서 막혀야 합니다.`}
                 </p>
               </div>
               <ShieldX className="h-4 w-4 shrink-0 text-rose-300" />
