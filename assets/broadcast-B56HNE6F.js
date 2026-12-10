@@ -1,0 +1,1 @@
+import{t as e}from"./AuthGate-CEyx6_2D.js";var t=e;export{t as errorComponent};
