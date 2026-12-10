@@ -2,15 +2,17 @@
 // 디자인(로고·세종대왕·훈민정음 워터마크·메달·1ST/2ND/3RD PLACE)은 미리 만든
 // 블랭크 템플릿 이미지를 그대로 깔고, 그 위에 ① 사진 ② 소속 ③ 이름 ④ 고유 바코드만
 // 실제 사용자 값으로 그린다. PNG 로 바로 내려받을 수 있다.
+import { appPath } from "@/lib/basePath";
+
 export const EPIC_BADGE_W = 1086;
 export const EPIC_BADGE_H = 1448;
 
 // 템플릿(public/badges) — 원본 1086×1448 PNG 에서 예시 문구·회색 실루엣·바코드만 지운 판.
 export const EPIC_TEMPLATES = {
-  participant: "/badges/badge-sejong-epic-participant.webp",
-  rank1: "/badges/badge-sejong-epic-rank1.webp",
-  rank2: "/badges/badge-sejong-epic-rank2.webp",
-  rank3: "/badges/badge-sejong-epic-rank3.webp",
+  participant: appPath("/badges/badge-sejong-epic-participant.webp"),
+  rank1: appPath("/badges/badge-sejong-epic-rank1.webp"),
+  rank2: appPath("/badges/badge-sejong-epic-rank2.webp"),
+  rank3: appPath("/badges/badge-sejong-epic-rank3.webp"),
 };
 
 // 템플릿에서 비워 둔 바코드 자리(왼쪽, 위, 오른쪽, 아래). 메달 등록증은 메달 리본이
