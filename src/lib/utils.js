@@ -2,7 +2,7 @@ import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useEffect, useState } from "react";
 import { AUTO_DICT } from "./i18n-extra.js";
-import { UI_DICT, UI_PATTERNS } from "./i18n-ui.js";
+import { UI_DICT, UI_PATTERNS, UI_EN_ONLY } from "./i18n-ui.js";
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs));
@@ -464,6 +464,13 @@ const PATTERNS = [
 
 // 자동 생성 사전(화면에 실제로 나오는 문장 전체) → 손으로 쓴 사전 순으로 덮어쓴다.
 Object.assign(DICT, AUTO_DICT, UI_DICT);
+// 영어만 다듬은 문장(UI_EN_ONLY)은 기존 번역의 영어 칸만 바꾼다.
+Object.keys(UI_EN_ONLY).forEach((ko) => {
+  const en = UI_EN_ONLY[ko];
+  const row = DICT[ko];
+  if (row) row[0] = en;
+  else DICT[ko] = [en, en, en, en, en, en, en];
+});
 // JSX 줄바꿈·들여쓰기로 공백이 늘어난 문단도 같은 문구로 찾도록 공백을 하나로 접는다.
 function squeeze(text) {
   return text.replace(/\s+/g, " ").trim();
@@ -559,7 +566,7 @@ function handleTextNode(node, lang) {
   }
 }
 
-const TRANSLATED_ATTRS = ["placeholder", "aria-label", "title"];
+const TRANSLATED_ATTRS = ["placeholder", "aria-label", "title", "alt"];
 
 function handleAttributes(element, lang) {
   if (!element.getAttribute) return;

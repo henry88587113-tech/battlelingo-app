@@ -18,6 +18,7 @@ const CONTENT_FILES = new Set([
   "lib/categories.js",
   "lib/countries.js",
   "lib/ui/accordion.jsx",
+  "components/faq/faqStyles.js",
 ]);
 
 function walkDir(dir, out = []) {
@@ -74,8 +75,12 @@ function add(text, file, line, kind, dynamic = false) {
 }
 
 function extractString(raw, file, line, kind, dynamic) {
-  // 여러 줄 + 줄바꿈만 있는 문자열은 쪼개서 본다.
-  for (const part of raw.split(/\n+/)) add(part, file, line, kind, dynamic);
+  // JSX 줄바꿈으로 이어진 문단은 실제 DOM에서 한 노드로 합쳐지므로 합친 형태도 함께 본다.
+  add(raw, file, line, kind, dynamic);
+  if (/\n/.test(raw.trim())) {
+    // 여러 줄 + 줄바꿈만 있는 문자열은 줄 단위로도 본다.
+    for (const part of raw.split(/\n+/)) add(part, file, line, kind, dynamic);
+  }
 }
 
 const files = walkDir(ROOT);

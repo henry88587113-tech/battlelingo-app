@@ -284,6 +284,10 @@ export const UI_DICT = {
   "확인 필요": ["Needs review", "Perlu dicek", "يلزم التحقق", "確認が必要", "需确认", "စစ်ဆေးရန်လို", "Cần kiểm tra"],
   "토스(국내)": ["Toss (Korea)", "Toss (Korea)", "توس (كوريا)", "Toss（韓国）", "Toss（韩国）", "Toss (ကိုရီးယား)", "Toss (Hàn Quốc)"],
   "Stripe(해외)": ["Stripe (Global)", "Stripe (Global)", "Stripe (عالمي)", "Stripe（海外）", "Stripe（海外）", "Stripe (ကမ္ဘာ့)", "Stripe (Quốc tế)"],
+  "/ 회": ["/ run", "/ kali", "/ مرة", "/回", "/ 次", "/ ကြိမ်", "/ lần"],
+  "/ 월": ["/ mo", "/ bln", "/ شهر", "/月", "/ 月", "/ လ", "/ tháng"],
+  "회": ["times", "kali", "مرة", "回", "次", "ကြိမ်", "lần"],
+  "월": ["month", "bulan", "شهر", "月", "月", "လ", "tháng"],
   "가결과 상태입니다. 관리자 검토 후 확정됩니다.": [
     "This is a provisional result. It is confirmed after admin review.",
     "Ini hasil sementara. Dikonfirmasi setelah ditinjau admin.",
@@ -297,7 +301,7 @@ export const UI_DICT = {
 
 // 숫자+단위는 문장 전체가 한 텍스트 노드로 렌더되므로 패턴으로 바꾼다.
 export const UI_PATTERNS = [
-  [/^([\d,.]+)\s*팀$/, ["{n} teams", "{n} tim", "{n} فريق", "{n}チーム", "{n} 队", "အသင်း {n}", "{n} đội"]],
+  [/^([\d,.]+)\s*팀$/,["{n} teams", "{n} tim", "{n} فريق", "{n}チーム", "{n} 队", "အသင်း {n}", "{n} đội"]],
   [/^([\d,.]+)\s*명$/, ["{n} people", "{n} orang", "{n} لاعب", "{n}人", "{n} 人", "{n} ဦး", "{n} người"]],
   [/^([\d,.]+)\s*개$/, ["{n}", "{n} item", "{n}", "{n}件", "{n} 个", "{n} ခု", "{n} mục"]],
   [/^([\d,.]+)\s*점$/, ["{n} pts", "{n} poin", "{n} نقطة", "{n}点", "{n} 分", "{n} မှတ်", "{n} điểm"]],
@@ -314,3 +318,92 @@ export const UI_PATTERNS = [
   [/^([\d,.]+)\s*번$/, ["No.{n}", "No.{n}", "رقم {n}", "{n}番", "第 {n} 号", "နံပါတ် {n}", "Số {n}"]],
   [/^([\d,.]+)\s*일차$/, ["Day {n}", "Hari {n}", "اليوم {n}", "{n}日目", "第 {n} 天", "ရက် {n}", "Ngày {n}"]],
 ];
+
+// 영어 표현만 다듬고 싶은 문장 (기계번역이 어색한 곳). 다른 6개 언어는 자동 번역을 그대로 쓴다.
+export const UI_EN_ONLY = {
+  // 대회 대여 · 요금제
+  "무료 체험": "Free Trial",
+  "1회 무료": "1 free run",
+  "처음이면 부담 없이": "No risk for your first run",
+  "대회 1회": "1 tournament",
+  "최대 8팀": "Up to 8 teams",
+  "우리 문제은행 출제": "Questions from our bank",
+  "전용 초대 링크·QR": "Private invite link & QR",
+  "1회 대여권": "Single Pass",
+  "한 번의 학급·학원 대회": "One class or academy tournament",
+  "최대 32팀": "Up to 32 teams",
+  "내 문제 CSV 출제": "Your own questions (CSV)",
+  "성적 리포트": "Score report",
+  "강사·학원 월정액": "Instructor / Academy Monthly",
+  "월 4회": "4 runs a month",
+  "매주 돌리는 정기 대회": "A regular tournament every week",
+  "기관 로고·대표색": "Organization logo & brand color",
+  "학교·학원 프로": "School / Academy Pro",
+  "학기 내내 쓰는 학교 전용": "For schools using it all semester",
+  "대회 무제한": "Unlimited tournaments",
+  "최대 64팀": "Up to 64 teams",
+  "로고·중계 커스텀": "Custom logo & broadcast",
+  "성적 리포트 · 우선 지원": "Score report · priority support",
+  "행사 대행": "Event Agency",
+  "운영진이 직접 진행": "Run on site by our staff",
+  "전담 운영": "Dedicated staff",
+  "현장 진행·중계": "On-site hosting & broadcast",
+  "맞춤 문제 제작": "Custom question sets",
+  "리포트·시상 자료": "Reports & award materials",
+  "기관 구분": "Organization type",
+  "기관명 *": "Organization name *",
+  "담당자 *": "Contact person *",
+  "연락처 *": "Phone *",
+  "희망 플랜": "Preferred plan",
+  "세금계산서 발행이 필요합니다": "I need a tax invoice",
+  "문의 내용 (선택)": "Message (optional)",
+  "신청서 보내기": "Send application",
+  "운영 문의": "Support",
+  "대회 스튜디오": "Tournament Studio",
+  "학교·학원·강사를 위한 배틀링고 대회 대여. 전용 초대 링크, 기관 로고 중계, 내 문제 CSV 출제, 성적 리포트까지.":
+    "Run BATTLE LINGO tournaments for your school, academy or class. Private invite link, your logo on the broadcast, your own questions from CSV, and a score report.",
+  "기관 로고가 걸린 대회 화면, 전용 초대 링크와 QR, 우리가 만든 문제 CSV 출제, 끝나면 성적 리포트까지. 공식 배틀링고 대회와 100% 분리된 대여 대회로 진행됩니다.":
+    "A tournament screen with your logo, a private invite link and QR, your own questions from CSV, and a score report at the end. It runs completely separately from official BATTLE LINGO tournaments.",
+  "우리 학교·우리 학원만의": "A tournament just for your school",
+  "를 하루 만에": "or academy, in a single day",
+  "무료로 1회 체험": "Try it free once",
+  "🏫 대회 스튜디오 열기": "🏫 Open Tournament Studio",
+  "공식 대회·랭킹과 완전 분리": "Separate from official tournaments & rankings",
+  "한국어·영어 모두": "Both Korean and English",
+  "설치 없이 브라우저로 참가": "Join in a browser, no install",
+  "팀 수와 횟수만 다릅니다. 모든 플랜에 전용 초대 링크·QR·성적 리포트가 포함됩니다.":
+    "Plans differ only in team count and number of runs. Every plan includes a private invite link, QR and a score report.",
+  "첫 대회는 무료 체험으로": "Try your first tournament free",
+  "이 플랜 신청": "Choose this plan",
+  "* 결제는 본사 확인 후 안내드립니다. 세금계산서 발행이 가능하며, 행사 대행은 일정·규모에 따라 견적을 드립니다.":
+    "* We confirm every application before payment. Tax invoices are available; event agency work is quoted by schedule and size.",
+  "대여 신청": "Rental application",
+  "남겨 주시면 본사에서 확인하고 개최자 권한을 열어 드립니다. 영업일 기준 1일 이내 연락드립니다.":
+    "Leave your details and we will review it and open host access. We reply within one business day.",
+  "예: 한빛초등학교 · 김선생 국어학원": "e.g. Hanbit Elementary · Kim Korean Academy",
+  "예: 12월 19일 3학년 6개 반, 32팀, 한국어 퀴즈로 진행하고 싶습니다.":
+    "e.g. Dec 19, six 3rd-grade classes, 32 teams, Korean quiz",
+  "로그인하고 무료 체험 바로 시작": "Log in and start your free trial",
+  "무료 체험은 회원 1회·최대 8팀이며, 결제 없이 스튜디오에서 바로 대회를 열 수 있습니다.":
+    "The free trial is one per member and up to 8 teams — open a tournament in the studio with no payment.",
+  "로그인하면 신청 상태를 확인할 수 있습니다.": "Log in to check your application status.",
+  "아직 신청한 대여가 없습니다.": "You have no rental applications yet.",
+  "개최자 권한이 열려 있습니다 ·": "Host access is open ·",
+  "스튜디오로 이동": "Go to studio",
+  "학교 행사·축제·수업 시간 대회는 일정과 인원을 알려 주시면 맞춰 준비합니다.":
+    "For school events, festivals and class-time tournaments, tell us the date and headcount and we will prepare it.",
+  "2. 스튜디오에서 개설": "2. Set it up in the studio",
+  "3. 초대 링크로 참가": "3. Join by invite link",
+  "4. 중계·리포트": "4. Broadcast & report",
+  "기관 로고·대표색, 우리 문제은행 또는 내 문제 CSV로 대회를 만듭니다.":
+    "Build the tournament with your logo and brand color, our question bank, or your own questions from CSV.",
+  "학생은 링크·QR로 들어와 팀을 등록하고, 경기는 매치룸에서 진행됩니다.":
+    "Students join by link or QR, register a team, and play in match rooms.",
+  "기관 로고가 걸린 중계 화면과 종료 후 성적 리포트를 받습니다.":
+    "You get a broadcast screen with your logo and a score report after it ends.",
+  "기관과 플랜을 남기면 본사가 확인하고 개최자 권한을 열어 드립니다.":
+    "Leave your organization and plan, and we will review it and open host access.",
+  "1. 신청": "1. Apply",
+  "요금제 보기": "See plans",
+  "대회 대여 안내": "Tournament rental guide",
+};

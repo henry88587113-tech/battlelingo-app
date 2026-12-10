@@ -224,7 +224,7 @@ function RentalPage() {
                 </div>
                 <p className="mt-3 font-display text-xl font-bold text-white">
                   {item.priceLabel}
-                  {item.price !== null && <span className="ml-1 text-[10px] font-normal text-slate-500">/ {item.id === "monthly" || item.id === "pro" ? "월" : "회"}</span>}
+                  {item.price !== null && <span className="ml-1 text-[10px] font-normal text-slate-500">{item.id === "monthly" || item.id === "pro" ? "/ 월" : "/ 회"}</span>}
                 </p>
                 <p className="mt-0.5 text-[11px] text-slate-400">{item.tagline}</p>
                 <ul className="mt-3 flex-1 space-y-1.5">

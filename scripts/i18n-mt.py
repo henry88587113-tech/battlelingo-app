@@ -48,6 +48,9 @@ def pick(texts, path, out):
         # 아주 짧은 단위·라벨은 기계번역이 오역(개→dog)하므로 손으로 쓴다
         if len(key) <= 4 and " " not in key:
             continue
+        # 엔드포인트 URL 한계를 넘는 아주 긴 문단은 건너뛴다(따로 수작업)
+        if len(urllib.parse.quote(key)) > 1400:
+            continue
         rec = done.get(key)
         if rec and all(rec.get(l) for l in LANGS):
             continue
