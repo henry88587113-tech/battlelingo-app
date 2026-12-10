@@ -23,6 +23,7 @@ import {
 import { listTournaments } from "@/lib/tournament-fns";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { useTournamentScheduler } from "@/hooks/useTournamentScheduler";
+import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/tournaments/")({
   validateSearch: (search) => ({
@@ -507,7 +508,7 @@ function SimLeagueView({ leagueId }) {
                 {nextMatch.label} · {nextMatch.a.nickname} <span className="text-slate-500">vs</span> {nextMatch.b.nickname}
               </p>
               <div className="mt-0.5 flex flex-wrap items-center gap-2 text-[10px] text-slate-400">
-                <span>{new Date(nextMatch.scheduledAt).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })} KST</span>
+                <span>{new Date(nextMatch.scheduledAt).toLocaleTimeString(localeOf(), { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })} KST</span>
                 <LiveCountdown target={nextMatch.scheduledAt} />
               </div>
             </div>

@@ -35,7 +35,7 @@ import { useNotifyEngine } from "@/hooks/useNotifyEngine";
 import NotificationSettings from "@/components/notify/NotificationSettings";
 import { appPath } from "@/lib/basePath";
 import { useMyProfile } from "@/hooks/useMyProfile";
-import { cn, LANGS, setLang, useLang } from "@/lib/utils";
+import { cn, LANGS, setLang, useLang, localeOf } from "@/lib/utils";
 
 const NAV = [
   { to: "/", label: "홈", en: "Home", icon: LayoutDashboard },
@@ -379,7 +379,7 @@ export default function AppShell({ children }) {
                               <span className="block truncate text-[12px] font-medium text-slate-100">{item.title}</span>
                               <span className="mt-0.5 block text-[10px] text-slate-500">
                                 {item.published_at || item.created_date
-                                  ? new Date(item.published_at || item.created_date).toLocaleDateString("ko-KR", {
+                                  ? new Date(item.published_at || item.created_date).toLocaleDateString(localeOf(), {
                                       timeZone: "Asia/Seoul",
                                     })
                                   : "새 공지"}

@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { countryOf } from "@/lib/countries";
 import { GAME_MAP, gameTitleOf } from "@/lib/games";
 import { getMemberHistory } from "@/lib/server-fns";
+import { localeOf } from "@/lib/utils";
 
 const RESULT = {
   win: { label: "승", tone: "border-emerald-400/30 bg-emerald-400/10 text-emerald-200" },
@@ -15,7 +16,7 @@ const RESULT = {
 const fmtDate = (iso) => {
   const time = Date.parse(iso || "");
   if (!Number.isFinite(time)) return "-";
-  return new Date(time).toLocaleDateString("ko-KR", {
+  return new Date(time).toLocaleDateString(localeOf(), {
     timeZone: "Asia/Seoul",
     year: "2-digit",
     month: "2-digit",

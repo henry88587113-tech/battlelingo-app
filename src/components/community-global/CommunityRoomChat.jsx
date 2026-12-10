@@ -3,11 +3,12 @@ import { Loader2, Send } from "lucide-react";
 import { CountryFlag } from "@/components/profile/CountryFlag";
 import InviteCard from "@/components/community-global/InviteCard";
 import { sendCommunityMessage, subscribeRoomChat } from "@/lib/communityHub";
+import { localeOf } from "@/lib/utils";
 
 const clock = (at) => {
   const time = Number(at) || 0;
   if (!time) return "";
-  return new Date(time).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" });
+  return new Date(time).toLocaleTimeString(localeOf(), { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit" });
 };
 
 export default function CommunityRoomChat({ room, roomId, me }) {

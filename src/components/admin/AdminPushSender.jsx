@@ -5,7 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { appPath } from "@/lib/basePath";
-import { cn } from "@/lib/utils";
+import { cn, localeOf } from "@/lib/utils";
 
 const KINDS = [
   { id: "notice", label: "공지", icon: BellRing },
@@ -16,7 +16,7 @@ const KINDS = [
 const stamp = (value) => {
   const at = Date.parse(value || "");
   if (!Number.isFinite(at)) return "—";
-  return new Date(at).toLocaleString("ko-KR", {
+  return new Date(at).toLocaleString(localeOf(), {
     timeZone: "Asia/Seoul",
     month: "2-digit",
     day: "2-digit",

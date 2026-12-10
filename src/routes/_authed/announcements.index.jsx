@@ -6,6 +6,7 @@ import { CalendarAlertButton } from "@/components/tournaments/MatchBoard";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { tournamentCalendarFor } from "@/lib/matchSchedule";
 import { formatKst } from "@/lib/tournament";
+import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/announcements/")({
   head: () => ({
@@ -32,7 +33,7 @@ const CATEGORY_MAP = {
 
 function formatDate(value) {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+  return new Date(value).toLocaleDateString(localeOf(), { timeZone: "Asia/Seoul" });
 }
 
 function AnnouncementsPage() {

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowLeft, CheckCircle2, Loader2, Lock, ReceiptText, ShieldX } from "lucide-react";
 import AdminOnlyNotice from "@/components/admin/AdminOnlyNotice";
 import { useAuth } from "@/lib/AuthContext";
+import { localeOf } from "@/lib/utils";
 import {
   PAYMENT_LAB_BADGE,
   findTestOrder,
@@ -12,7 +13,10 @@ import {
   verifyTossResult,
 } from "@/lib/paymentTest";
 
-const won = (value) => `${Number(value || 0).toLocaleString("ko-KR")}원`;
+const won = (value) => {
+  const n = Number(value || 0).toLocaleString(localeOf());
+  return localeOf() === "ko-KR" ? `${n}원` : `₩${n}`;
+};
 
 // 리다이렉트가 두 번 와도 로그를 한 번만 남긴다(새로고침·재마운트 대비).
 const logged = new Set();

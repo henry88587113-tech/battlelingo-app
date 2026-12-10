@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, Megaphone, Pin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
+import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/announcements/$announcementId")({
   head: () => ({ meta: [{ title: "공지사항 · BATTLE LINGO" }] }),
@@ -78,7 +79,7 @@ function AnnouncementDetail() {
           <span className={`rounded-md border px-1.5 py-0.5 text-[9px] ${meta.tone}`}>{meta.ko}</span>
           <span className="ml-auto font-display text-[10px] tabular-nums text-slate-500">
             {item.published_at
-              ? new Date(item.published_at).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" })
+              ? new Date(item.published_at).toLocaleDateString(localeOf(), { timeZone: "Asia/Seoul" })
               : "—"}
           </span>
         </div>

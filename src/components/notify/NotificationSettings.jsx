@@ -18,7 +18,7 @@ import {
   tournamentNotification,
   updateNotifyPrefs,
 } from "@/lib/push";
-import { cn } from "@/lib/utils";
+import { cn, localeOf } from "@/lib/utils";
 
 const PERMISSION_TEXT = {
   granted: "이 기기에서 알림 허용됨",
@@ -256,7 +256,7 @@ export default function NotificationSettings({ variant = "panel", className = ""
             {log.slice(0, card ? 5 : 2).map((row) => (
               <li key={`${row.at}-${row.title}`} className="flex items-center gap-2 px-2.5 py-1 text-[10px]">
                 <span className="shrink-0 tabular-nums text-slate-500">
-                  {new Date(row.at).toLocaleTimeString("ko-KR", {
+                  {new Date(row.at).toLocaleTimeString(localeOf(), {
                     timeZone: "Asia/Seoul",
                     hour: "2-digit",
                     minute: "2-digit",

@@ -17,6 +17,7 @@ import {
 import { toast } from "sonner";
 import AdminOnlyNotice from "@/components/admin/AdminOnlyNotice";
 import { useAuth } from "@/lib/AuthContext";
+import { localeOf } from "@/lib/utils";
 import {
   PAYMENT_LAB_BADGE,
   STRIPE_SERVER_CONTRACT,
@@ -38,7 +39,10 @@ import {
   verifyTossResult,
 } from "@/lib/paymentTest";
 
-const won = (value) => `${Number(value || 0).toLocaleString("ko-KR")}원`;
+const won = (value) => {
+  const n = Number(value || 0).toLocaleString(localeOf());
+  return localeOf() === "ko-KR" ? `${n}원` : `₩${n}`;
+};
 
 const STATUS_UI = {
   passed: { label: "통과", tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-200" },
@@ -57,7 +61,7 @@ const timeLabel = (value) => {
   if (!value) return "";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "";
-  return date.toLocaleString("ko-KR", {
+  return date.toLocaleString(localeOf(), {
     timeZone: "Asia/Seoul",
     month: "2-digit",
     day: "2-digit",
@@ -380,7 +384,7 @@ function PaymentLabBody() {
                 <p className={`mt-1 font-display text-lg font-bold ${active ? "text-cyan-200" : "text-slate-200"}`}>
                   {row.priceLabel}
                 </p>
-                <p className="mt-0.5 text-[10.5px] text-slate-500">최대 {row.maxTeams}팀 · {row.en}</p>
+                <p className="mt-0.5 text-[10.5px] text-slate-500">{`최대 ${row.maxTeams}팀 · ${row.en}`}</p>
               </button>
             );
           })}

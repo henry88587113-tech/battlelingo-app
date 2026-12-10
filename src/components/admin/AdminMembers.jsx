@@ -16,6 +16,7 @@ import { CountryFlag } from "@/components/profile/CountryFlag";
 import { useAuth } from "@/lib/AuthContext";
 import { countryOf } from "@/lib/countries";
 import { getMemberInsights } from "@/lib/server-fns";
+import { localeOf } from "@/lib/utils";
 
 const SORTS = [
   { id: "winRate", label: "승률 높은 순" },
@@ -35,7 +36,7 @@ const kstDay = (iso) => {
 const fmtDate = (iso) => {
   const time = Date.parse(iso || "");
   if (!Number.isFinite(time)) return "-";
-  return new Date(time).toLocaleDateString("ko-KR", {
+  return new Date(time).toLocaleDateString(localeOf(), {
     timeZone: "Asia/Seoul",
     year: "2-digit",
     month: "2-digit",

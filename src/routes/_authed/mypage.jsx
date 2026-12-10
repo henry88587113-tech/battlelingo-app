@@ -14,6 +14,7 @@ import MyTeamCard from "@/components/tournaments/MyTeamCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
+import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/mypage")({
   head: () => ({
@@ -27,7 +28,7 @@ export const Route = createFileRoute("/_authed/mypage")({
 
 function formatTime(value) {
   if (!value) return "—";
-  return new Date(value).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
+  return new Date(value).toLocaleString(localeOf(), { timeZone: "Asia/Seoul", dateStyle: "short", timeStyle: "short" });
 }
 
 function MyPage() {
@@ -305,7 +306,7 @@ function SimNextMatchCard({ item }) {
             {target && (
               <>
                 <span>·</span>
-                <span>{new Date(target).toLocaleTimeString("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })} KST</span>
+                <span>{new Date(target).toLocaleTimeString(localeOf(), { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false })} KST</span>
                 <span className={over ? "font-display tabular-nums text-rose-300" : "font-display tabular-nums text-cyan-200"}>{label || "시작 대기"}</span>
               </>
             )}

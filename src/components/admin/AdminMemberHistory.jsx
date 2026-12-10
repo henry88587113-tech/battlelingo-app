@@ -5,6 +5,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { useAuth } from "@/lib/AuthContext";
 import { gameTitleOf } from "@/lib/games";
 import { getMemberGameDetail, getMemberGameHistory } from "@/lib/server-fns";
+import { localeOf } from "@/lib/utils";
 
 const SORTS = [
   { id: "recent", label: "최근 플레이순" },
@@ -24,7 +25,7 @@ const timeOf = (iso) => {
 const fmtDate = (iso) => {
   const time = timeOf(iso);
   if (!time) return "-";
-  return new Date(time).toLocaleDateString("ko-KR", {
+  return new Date(time).toLocaleDateString(localeOf(), {
     timeZone: "Asia/Seoul",
     year: "2-digit",
     month: "2-digit",
@@ -35,7 +36,7 @@ const fmtDate = (iso) => {
 const fmtDateTime = (iso) => {
   const time = timeOf(iso);
   if (!time) return "-";
-  return new Date(time).toLocaleString("ko-KR", {
+  return new Date(time).toLocaleString(localeOf(), {
     timeZone: "Asia/Seoul",
     month: "2-digit",
     day: "2-digit",

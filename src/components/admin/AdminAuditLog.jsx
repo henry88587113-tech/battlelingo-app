@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { Loader2, Search } from "lucide-react";
 import { listAuditLogs } from "@/lib/tournament-fns";
+import { localeOf } from "@/lib/utils";
 
 const ACTIONS = [
   { value: "", label: "전체 액션" },
@@ -94,7 +95,7 @@ export default function AdminAuditLog({ tournamentId = "" }) {
               {rows.map((row) => (
                 <tr key={row.id}>
                   <td className="whitespace-nowrap px-2 py-1.5 text-[10px] tabular-nums text-slate-500">
-                    {row.created_at ? new Date(row.created_at).toLocaleString("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-"}
+                    {row.created_at ? new Date(row.created_at).toLocaleString(localeOf(), { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit" }) : "-"}
                   </td>
                   <td className="whitespace-nowrap px-2 py-1.5 font-display text-[10px] text-cyan-200">{row.action}</td>
                   <td className="px-2 py-1.5 text-slate-200">{row.target}</td>

@@ -22,6 +22,7 @@ import { GAMES, gameTitleOf } from "@/lib/games";
 import { rtdbSubscribe } from "@/lib/firebase";
 import { getMemberInsights } from "@/lib/server-fns";
 import { VISITS_ROOT, sourceColor, sourceLabel } from "@/lib/visit-source";
+import { localeOf } from "@/lib/utils";
 
 const DONUT_COLORS = ["#22d3ee", "#fbbf24", "#a78bfa", "#34d399", "#fb7185", "#60a5fa", "#f472b6", "#94a3b8"];
 const DAYS = 14;
@@ -48,13 +49,13 @@ const dayKeys = (count = DAYS) => {
 const fmtDate = (iso) => {
   const time = Date.parse(iso || "");
   if (!Number.isFinite(time)) return "-";
-  return new Date(time).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul", year: "2-digit", month: "2-digit", day: "2-digit" });
+  return new Date(time).toLocaleDateString(localeOf(), { timeZone: "Asia/Seoul", year: "2-digit", month: "2-digit", day: "2-digit" });
 };
 
 const fmtClock = (ms) => {
   const time = Number(ms);
   if (!Number.isFinite(time) || !time) return "-";
-  return new Date(time).toLocaleTimeString("ko-KR", {
+  return new Date(time).toLocaleTimeString(localeOf(), {
     timeZone: "Asia/Seoul",
     hour: "2-digit",
     minute: "2-digit",

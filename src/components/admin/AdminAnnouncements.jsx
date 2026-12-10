@@ -5,6 +5,7 @@ import { useAuth } from "@/lib/AuthContext";
 import AdminPushSender from "@/components/admin/AdminPushSender";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { localeOf } from "@/lib/utils";
 
 const EMPTY = { id: "", title: "", body: "", category: "notice", pinned: false };
 
@@ -16,7 +17,7 @@ const CATEGORIES = [
 
 function formatDate(value) {
   if (!value) return "—";
-  return new Date(value).toLocaleDateString("ko-KR", { timeZone: "Asia/Seoul" });
+  return new Date(value).toLocaleDateString(localeOf(), { timeZone: "Asia/Seoul" });
 }
 
 export default function AdminAnnouncements() {

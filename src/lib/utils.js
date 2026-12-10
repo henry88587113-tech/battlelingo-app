@@ -429,6 +429,15 @@ export function getLang() {
   return currentLang;
 }
 
+// 현재 UI 언어에 맞는 날짜·숫자 로케일 (영어 화면에서 "12. 11. 오전" 이 나오지 않게)
+export function localeOf(code = getLang()) {
+  const map = {
+    ko: "ko-KR", en: "en-US", id: "id-ID", ar: "ar-EG",
+    ja: "ja-JP", zh: "zh-CN", my: "my-MM", vi: "vi-VN",
+  };
+  return map[normalizeLang(code)] || "en-US";
+}
+
 export function langLabel(code) {
   const found = LANGS.find((item) => item.code === code);
   return found ? found.label : "한국어";
