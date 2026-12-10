@@ -203,7 +203,7 @@ export default function HonorBadges() {
               }}
             />
             <p className="mt-2 text-[11px] leading-relaxed text-slate-400">
-              이름 <strong className="text-slate-200">{participant.name}</strong> · 소속{" "}
+              이름 <strong data-no-i18n className="text-slate-200">{participant.name}</strong> · 소속{" "}
               <strong className="text-slate-200">{participant.affiliation}</strong>
             </p>
             {participant.tournament?.name && (

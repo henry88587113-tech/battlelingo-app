@@ -115,7 +115,7 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
           textClassName="text-xl"
         />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-sm font-medium text-white">{form.nickname || "닉네임 미설정"}</p>
+          <p data-no-i18n className="truncate text-sm font-medium text-white">{form.nickname || "닉네임 미설정"}</p>
           <p className="mt-0.5 text-[11px] text-slate-500">{PHOTO_HINT}</p>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <button
