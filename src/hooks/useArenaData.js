@@ -41,7 +41,7 @@ export function useTournaments() {
   const load = useCallback(async () => {
     const page = await base44.entities.Tournament.list({ sort: "-created_date", limit: 30 });
     // 시뮬레이션 대회(pipeline "sim")는 공식 대회 현황에 섞이지 않게 뺀다.
-    setTournaments((page.items || []).filter((row) => row.pipeline !== "sim"));
+    setTournaments((page.items || []).filter((row) => row.pipeline !== "sim" && row.scope !== "rental"));
     setLoading(false);
   }, []);
 

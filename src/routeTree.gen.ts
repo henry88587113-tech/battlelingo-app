@@ -28,6 +28,7 @@ import { Route as AuthedMypageRouteImport } from './routes/_authed/mypage'
 import { Route as AuthedPracticeRouteImport } from './routes/_authed/practice'
 import { Route as AuthedQuizRouteImport } from './routes/_authed/quiz'
 import { Route as AuthedRankingsRouteImport } from './routes/_authed/rankings'
+import { Route as AuthedStudioRouteImport } from './routes/_authed/studio'
 import { Route as AuthedTeamRegisterRouteImport } from './routes/_authed/team-register'
 import { Route as ApiTournamentSchedulerRouteImport } from './routes/api/tournament-scheduler'
 import { Route as VerifyNumberRouteImport } from './routes/verify.$number'
@@ -38,6 +39,7 @@ import { Route as AuthedAdminControlRouteImport } from './routes/_authed/admin.c
 import { Route as AuthedAdminMemberHistoryRouteImport } from './routes/_authed/admin.member-history'
 import { Route as AuthedAdminMembersRouteImport } from './routes/_authed/admin.members'
 import { Route as AuthedAdminQuestionsRouteImport } from './routes/_authed/admin.questions'
+import { Route as AuthedAdminRentalRouteImport } from './routes/_authed/admin.rental'
 import { Route as AuthedAdminRoomsRouteImport } from './routes/_authed/admin.rooms'
 import { Route as AuthedAdminStatsRouteImport } from './routes/_authed/admin.stats'
 import { Route as AuthedAnnouncementsIndexRouteImport } from './routes/_authed/announcements.index'
@@ -57,6 +59,7 @@ import { Route as AuthedKoreanBattleIndexRouteImport } from './routes/_authed/ko
 import { Route as AuthedKoreanBattleGameIdRouteImport } from './routes/_authed/korean-battle.$gameId'
 import { Route as AuthedKoreanBattlePreliminaryRouteImport } from './routes/_authed/korean-battle.preliminary'
 import { Route as AuthedKoreanBattleRoomsRouteImport } from './routes/_authed/korean-battle.rooms'
+import { Route as AuthedRentalIndexRouteImport } from './routes/_authed/rental.index'
 import { Route as AuthedRoomsIndexRouteImport } from './routes/_authed/rooms.index'
 import { Route as AuthedRoomsCodeRouteImport } from './routes/_authed/rooms.$code'
 import { Route as AuthedTournamentsIndexRouteImport } from './routes/_authed/tournaments.index'
@@ -64,6 +67,8 @@ import { Route as AuthedTournamentsTournamentIdRouteImport } from './routes/_aut
 import { Route as AuthedCommunityRoomsRoomIdRouteImport } from './routes/_authed/community.rooms.$roomId'
 import { Route as AuthedEnglishBattleRoomsIndexRouteImport } from './routes/_authed/english-battle.rooms.index'
 import { Route as AuthedEnglishBattleRoomsCodeRouteImport } from './routes/_authed/english-battle.rooms.$code'
+import { Route as AuthedRentalJoinCodeRouteImport } from './routes/_authed/rental.join.$code'
+import { Route as AuthedRentalStageTournamentIdRouteImport } from './routes/_authed/rental.stage.$tournamentId'
 
 const R1219Route = R1219RouteImport.update({
   id: '/1219',
@@ -159,6 +164,11 @@ const AuthedRankingsRoute = AuthedRankingsRouteImport.update({
   path: '/rankings',
   getParentRoute: () => AuthedRoute,
 } as any)
+const AuthedStudioRoute = AuthedStudioRouteImport.update({
+  id: '/studio',
+  path: '/studio',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedTeamRegisterRoute = AuthedTeamRegisterRouteImport.update({
   id: '/team-register',
   path: '/team-register',
@@ -209,6 +219,11 @@ const AuthedAdminMembersRoute = AuthedAdminMembersRouteImport.update({
 const AuthedAdminQuestionsRoute = AuthedAdminQuestionsRouteImport.update({
   id: '/questions',
   path: '/questions',
+  getParentRoute: () => AuthedAdminRoute,
+} as any)
+const AuthedAdminRentalRoute = AuthedAdminRentalRouteImport.update({
+  id: '/rental',
+  path: '/rental',
   getParentRoute: () => AuthedAdminRoute,
 } as any)
 const AuthedAdminRoomsRoute = AuthedAdminRoomsRouteImport.update({
@@ -315,6 +330,11 @@ const AuthedKoreanBattleRoomsRoute = AuthedKoreanBattleRoomsRouteImport.update({
   path: '/rooms',
   getParentRoute: () => AuthedKoreanBattleRoute,
 } as any)
+const AuthedRentalIndexRoute = AuthedRentalIndexRouteImport.update({
+  id: '/rental/',
+  path: '/rental/',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedRoomsIndexRoute = AuthedRoomsIndexRouteImport.update({
   id: '/rooms/',
   path: '/rooms/',
@@ -354,6 +374,17 @@ const AuthedEnglishBattleRoomsCodeRoute =
     path: '/rooms/$code',
     getParentRoute: () => AuthedEnglishBattleRoute,
   } as any)
+const AuthedRentalJoinCodeRoute = AuthedRentalJoinCodeRouteImport.update({
+  id: '/rental/join/$code',
+  path: '/rental/join/$code',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedRentalStageTournamentIdRoute =
+  AuthedRentalStageTournamentIdRouteImport.update({
+    id: '/rental/stage/$tournamentId',
+    path: '/rental/stage/$tournamentId',
+    getParentRoute: () => AuthedRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/1219': typeof R1219Route
@@ -374,6 +405,7 @@ export interface FileRoutesByFullPath {
   '/practice': typeof AuthedPracticeRoute
   '/quiz': typeof AuthedQuizRoute
   '/rankings': typeof AuthedRankingsRoute
+  '/studio': typeof AuthedStudioRoute
   '/team-register': typeof AuthedTeamRegisterRoute
   '/api/tournament-scheduler': typeof ApiTournamentSchedulerRoute
   '/verify/$number': typeof VerifyNumberRoute
@@ -383,6 +415,7 @@ export interface FileRoutesByFullPath {
   '/admin/member-history': typeof AuthedAdminMemberHistoryRoute
   '/admin/members': typeof AuthedAdminMembersRoute
   '/admin/questions': typeof AuthedAdminQuestionsRoute
+  '/admin/rental': typeof AuthedAdminRentalRoute
   '/admin/rooms': typeof AuthedAdminRoomsRoute
   '/admin/stats': typeof AuthedAdminStatsRoute
   '/announcements/$announcementId': typeof AuthedAnnouncementsAnnouncementIdRoute
@@ -405,10 +438,13 @@ export interface FileRoutesByFullPath {
   '/english-battle/': typeof AuthedEnglishBattleIndexRoute
   '/games/': typeof AuthedGamesIndexRoute
   '/korean-battle/': typeof AuthedKoreanBattleIndexRoute
+  '/rental/': typeof AuthedRentalIndexRoute
   '/rooms/': typeof AuthedRoomsIndexRoute
   '/tournaments/': typeof AuthedTournamentsIndexRoute
   '/community/rooms/$roomId': typeof AuthedCommunityRoomsRoomIdRoute
   '/english-battle/rooms/$code': typeof AuthedEnglishBattleRoomsCodeRoute
+  '/rental/join/$code': typeof AuthedRentalJoinCodeRoute
+  '/rental/stage/$tournamentId': typeof AuthedRentalStageTournamentIdRoute
   '/english-battle/rooms/': typeof AuthedEnglishBattleRoomsIndexRoute
 }
 export interface FileRoutesByTo {
@@ -425,6 +461,7 @@ export interface FileRoutesByTo {
   '/practice': typeof AuthedPracticeRoute
   '/quiz': typeof AuthedQuizRoute
   '/rankings': typeof AuthedRankingsRoute
+  '/studio': typeof AuthedStudioRoute
   '/team-register': typeof AuthedTeamRegisterRoute
   '/api/tournament-scheduler': typeof ApiTournamentSchedulerRoute
   '/verify/$number': typeof VerifyNumberRoute
@@ -435,6 +472,7 @@ export interface FileRoutesByTo {
   '/admin/member-history': typeof AuthedAdminMemberHistoryRoute
   '/admin/members': typeof AuthedAdminMembersRoute
   '/admin/questions': typeof AuthedAdminQuestionsRoute
+  '/admin/rental': typeof AuthedAdminRentalRoute
   '/admin/rooms': typeof AuthedAdminRoomsRoute
   '/admin/stats': typeof AuthedAdminStatsRoute
   '/announcements/$announcementId': typeof AuthedAnnouncementsAnnouncementIdRoute
@@ -457,10 +495,13 @@ export interface FileRoutesByTo {
   '/english-battle': typeof AuthedEnglishBattleIndexRoute
   '/games': typeof AuthedGamesIndexRoute
   '/korean-battle': typeof AuthedKoreanBattleIndexRoute
+  '/rental': typeof AuthedRentalIndexRoute
   '/rooms': typeof AuthedRoomsIndexRoute
   '/tournaments': typeof AuthedTournamentsIndexRoute
   '/community/rooms/$roomId': typeof AuthedCommunityRoomsRoomIdRoute
   '/english-battle/rooms/$code': typeof AuthedEnglishBattleRoomsCodeRoute
+  '/rental/join/$code': typeof AuthedRentalJoinCodeRoute
+  '/rental/stage/$tournamentId': typeof AuthedRentalStageTournamentIdRoute
   '/english-battle/rooms': typeof AuthedEnglishBattleRoomsIndexRoute
 }
 export interface FileRoutesById {
@@ -483,6 +524,7 @@ export interface FileRoutesById {
   '/_authed/practice': typeof AuthedPracticeRoute
   '/_authed/quiz': typeof AuthedQuizRoute
   '/_authed/rankings': typeof AuthedRankingsRoute
+  '/_authed/studio': typeof AuthedStudioRoute
   '/_authed/team-register': typeof AuthedTeamRegisterRoute
   '/api/tournament-scheduler': typeof ApiTournamentSchedulerRoute
   '/verify/$number': typeof VerifyNumberRoute
@@ -493,6 +535,7 @@ export interface FileRoutesById {
   '/_authed/admin/member-history': typeof AuthedAdminMemberHistoryRoute
   '/_authed/admin/members': typeof AuthedAdminMembersRoute
   '/_authed/admin/questions': typeof AuthedAdminQuestionsRoute
+  '/_authed/admin/rental': typeof AuthedAdminRentalRoute
   '/_authed/admin/rooms': typeof AuthedAdminRoomsRoute
   '/_authed/admin/stats': typeof AuthedAdminStatsRoute
   '/_authed/announcements/$announcementId': typeof AuthedAnnouncementsAnnouncementIdRoute
@@ -515,10 +558,13 @@ export interface FileRoutesById {
   '/_authed/english-battle/': typeof AuthedEnglishBattleIndexRoute
   '/_authed/games/': typeof AuthedGamesIndexRoute
   '/_authed/korean-battle/': typeof AuthedKoreanBattleIndexRoute
+  '/_authed/rental/': typeof AuthedRentalIndexRoute
   '/_authed/rooms/': typeof AuthedRoomsIndexRoute
   '/_authed/tournaments/': typeof AuthedTournamentsIndexRoute
   '/_authed/community/rooms/$roomId': typeof AuthedCommunityRoomsRoomIdRoute
   '/_authed/english-battle/rooms/$code': typeof AuthedEnglishBattleRoomsCodeRoute
+  '/_authed/rental/join/$code': typeof AuthedRentalJoinCodeRoute
+  '/_authed/rental/stage/$tournamentId': typeof AuthedRentalStageTournamentIdRoute
   '/_authed/english-battle/rooms/': typeof AuthedEnglishBattleRoomsIndexRoute
 }
 export interface FileRouteTypes {
@@ -542,6 +588,7 @@ export interface FileRouteTypes {
     | '/practice'
     | '/quiz'
     | '/rankings'
+    | '/studio'
     | '/team-register'
     | '/api/tournament-scheduler'
     | '/verify/$number'
@@ -551,6 +598,7 @@ export interface FileRouteTypes {
     | '/admin/member-history'
     | '/admin/members'
     | '/admin/questions'
+    | '/admin/rental'
     | '/admin/rooms'
     | '/admin/stats'
     | '/announcements/$announcementId'
@@ -573,10 +621,13 @@ export interface FileRouteTypes {
     | '/english-battle/'
     | '/games/'
     | '/korean-battle/'
+    | '/rental/'
     | '/rooms/'
     | '/tournaments/'
     | '/community/rooms/$roomId'
     | '/english-battle/rooms/$code'
+    | '/rental/join/$code'
+    | '/rental/stage/$tournamentId'
     | '/english-battle/rooms/'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -593,6 +644,7 @@ export interface FileRouteTypes {
     | '/practice'
     | '/quiz'
     | '/rankings'
+    | '/studio'
     | '/team-register'
     | '/api/tournament-scheduler'
     | '/verify/$number'
@@ -603,6 +655,7 @@ export interface FileRouteTypes {
     | '/admin/member-history'
     | '/admin/members'
     | '/admin/questions'
+    | '/admin/rental'
     | '/admin/rooms'
     | '/admin/stats'
     | '/announcements/$announcementId'
@@ -625,10 +678,13 @@ export interface FileRouteTypes {
     | '/english-battle'
     | '/games'
     | '/korean-battle'
+    | '/rental'
     | '/rooms'
     | '/tournaments'
     | '/community/rooms/$roomId'
     | '/english-battle/rooms/$code'
+    | '/rental/join/$code'
+    | '/rental/stage/$tournamentId'
     | '/english-battle/rooms'
   id:
     | '__root__'
@@ -650,6 +706,7 @@ export interface FileRouteTypes {
     | '/_authed/practice'
     | '/_authed/quiz'
     | '/_authed/rankings'
+    | '/_authed/studio'
     | '/_authed/team-register'
     | '/api/tournament-scheduler'
     | '/verify/$number'
@@ -660,6 +717,7 @@ export interface FileRouteTypes {
     | '/_authed/admin/member-history'
     | '/_authed/admin/members'
     | '/_authed/admin/questions'
+    | '/_authed/admin/rental'
     | '/_authed/admin/rooms'
     | '/_authed/admin/stats'
     | '/_authed/announcements/$announcementId'
@@ -682,10 +740,13 @@ export interface FileRouteTypes {
     | '/_authed/english-battle/'
     | '/_authed/games/'
     | '/_authed/korean-battle/'
+    | '/_authed/rental/'
     | '/_authed/rooms/'
     | '/_authed/tournaments/'
     | '/_authed/community/rooms/$roomId'
     | '/_authed/english-battle/rooms/$code'
+    | '/_authed/rental/join/$code'
+    | '/_authed/rental/stage/$tournamentId'
     | '/_authed/english-battle/rooms/'
   fileRoutesById: FileRoutesById
 }
@@ -838,6 +899,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedRankingsRouteImport
       parentRoute: typeof AuthedRoute
     }
+    '/_authed/studio': {
+      id: '/_authed/studio'
+      path: '/studio'
+      fullPath: '/studio'
+      preLoaderRoute: typeof AuthedStudioRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/team-register': {
       id: '/_authed/team-register'
       path: '/team-register'
@@ -906,6 +974,13 @@ declare module '@tanstack/react-router' {
       path: '/questions'
       fullPath: '/admin/questions'
       preLoaderRoute: typeof AuthedAdminQuestionsRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
+    '/_authed/admin/rental': {
+      id: '/_authed/admin/rental'
+      path: '/rental'
+      fullPath: '/admin/rental'
+      preLoaderRoute: typeof AuthedAdminRentalRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
     '/_authed/admin/rooms': {
@@ -1041,6 +1116,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedKoreanBattleRoomsRouteImport
       parentRoute: typeof AuthedKoreanBattleRoute
     }
+    '/_authed/rental/': {
+      id: '/_authed/rental/'
+      path: '/rental'
+      fullPath: '/rental/'
+      preLoaderRoute: typeof AuthedRentalIndexRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/rooms/': {
       id: '/_authed/rooms/'
       path: '/rooms'
@@ -1090,6 +1172,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedEnglishBattleRoomsCodeRouteImport
       parentRoute: typeof AuthedEnglishBattleRoute
     }
+    '/_authed/rental/join/$code': {
+      id: '/_authed/rental/join/$code'
+      path: '/rental/join/$code'
+      fullPath: '/rental/join/$code'
+      preLoaderRoute: typeof AuthedRentalJoinCodeRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/rental/stage/$tournamentId': {
+      id: '/_authed/rental/stage/$tournamentId'
+      path: '/rental/stage/$tournamentId'
+      fullPath: '/rental/stage/$tournamentId'
+      preLoaderRoute: typeof AuthedRentalStageTournamentIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
   }
 }
 
@@ -1100,6 +1196,7 @@ interface AuthedAdminRouteChildren {
   AuthedAdminMemberHistoryRoute: typeof AuthedAdminMemberHistoryRoute
   AuthedAdminMembersRoute: typeof AuthedAdminMembersRoute
   AuthedAdminQuestionsRoute: typeof AuthedAdminQuestionsRoute
+  AuthedAdminRentalRoute: typeof AuthedAdminRentalRoute
   AuthedAdminRoomsRoute: typeof AuthedAdminRoomsRoute
   AuthedAdminStatsRoute: typeof AuthedAdminStatsRoute
   AuthedAdminIndexRoute: typeof AuthedAdminIndexRoute
@@ -1112,6 +1209,7 @@ const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
   AuthedAdminMemberHistoryRoute: AuthedAdminMemberHistoryRoute,
   AuthedAdminMembersRoute: AuthedAdminMembersRoute,
   AuthedAdminQuestionsRoute: AuthedAdminQuestionsRoute,
+  AuthedAdminRentalRoute: AuthedAdminRentalRoute,
   AuthedAdminRoomsRoute: AuthedAdminRoomsRoute,
   AuthedAdminStatsRoute: AuthedAdminStatsRoute,
   AuthedAdminIndexRoute: AuthedAdminIndexRoute,
@@ -1191,6 +1289,7 @@ interface AuthedRouteChildren {
   AuthedPracticeRoute: typeof AuthedPracticeRoute
   AuthedQuizRoute: typeof AuthedQuizRoute
   AuthedRankingsRoute: typeof AuthedRankingsRoute
+  AuthedStudioRoute: typeof AuthedStudioRoute
   AuthedTeamRegisterRoute: typeof AuthedTeamRegisterRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedAnnouncementsAnnouncementIdRoute: typeof AuthedAnnouncementsAnnouncementIdRoute
@@ -1199,8 +1298,11 @@ interface AuthedRouteChildren {
   AuthedTournamentsTournamentIdRoute: typeof AuthedTournamentsTournamentIdRoute
   AuthedAnnouncementsIndexRoute: typeof AuthedAnnouncementsIndexRoute
   AuthedGamesIndexRoute: typeof AuthedGamesIndexRoute
+  AuthedRentalIndexRoute: typeof AuthedRentalIndexRoute
   AuthedRoomsIndexRoute: typeof AuthedRoomsIndexRoute
   AuthedTournamentsIndexRoute: typeof AuthedTournamentsIndexRoute
+  AuthedRentalJoinCodeRoute: typeof AuthedRentalJoinCodeRoute
+  AuthedRentalStageTournamentIdRoute: typeof AuthedRentalStageTournamentIdRoute
 }
 
 const AuthedRouteChildren: AuthedRouteChildren = {
@@ -1213,6 +1315,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedPracticeRoute: AuthedPracticeRoute,
   AuthedQuizRoute: AuthedQuizRoute,
   AuthedRankingsRoute: AuthedRankingsRoute,
+  AuthedStudioRoute: AuthedStudioRoute,
   AuthedTeamRegisterRoute: AuthedTeamRegisterRoute,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedAnnouncementsAnnouncementIdRoute:
@@ -1222,8 +1325,11 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedTournamentsTournamentIdRoute: AuthedTournamentsTournamentIdRoute,
   AuthedAnnouncementsIndexRoute: AuthedAnnouncementsIndexRoute,
   AuthedGamesIndexRoute: AuthedGamesIndexRoute,
+  AuthedRentalIndexRoute: AuthedRentalIndexRoute,
   AuthedRoomsIndexRoute: AuthedRoomsIndexRoute,
   AuthedTournamentsIndexRoute: AuthedTournamentsIndexRoute,
+  AuthedRentalJoinCodeRoute: AuthedRentalJoinCodeRoute,
+  AuthedRentalStageTournamentIdRoute: AuthedRentalStageTournamentIdRoute,
 }
 
 const AuthedRouteWithChildren =

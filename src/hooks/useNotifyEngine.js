@@ -197,7 +197,7 @@ export function useNotifyEngine() {
 
       for (const tournament of rows) {
         if (!tournament?.id) continue;
-        if (tournament.pipeline === "sim" || tournament.status === "finished") continue;
+        if (tournament.pipeline === "sim" || tournament.scope === "rental" || tournament.status === "finished") continue;
         const startAt = Date.parse(
           tournament.starts_at || tournament.scheduled_start || tournament.start_time || tournament.stageRows?.[0]?.open_at || "",
         );

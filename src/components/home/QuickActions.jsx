@@ -1,5 +1,5 @@
 import { Link } from "@tanstack/react-router";
-import { Gamepad2, Swords, Trophy, Radio, ArrowRight, FileText } from "lucide-react";
+import { Gamepad2, Swords, Trophy, Radio, ArrowRight, FileText, School } from "lucide-react";
 import { BotBattleLauncher } from "@/components/rooms/CreateRoomDialog";
 import { useAuth } from "@/lib/AuthContext";
 
@@ -37,6 +37,14 @@ const ACTIONS = [
     en: "Bracket",
     desc: "4~32팀 · TOP100 파이프라인",
     tone: "from-amber-400/20 text-amber-300 border-amber-400/25",
+  },
+  {
+    to: "/rental",
+    icon: School,
+    ko: "대회 대여",
+    en: "School Rental",
+    desc: "학교·학원 전용 대회 개설",
+    tone: "from-emerald-500/20 text-emerald-300 border-emerald-400/25",
   },
   {
     to: "/broadcast",

@@ -25,7 +25,7 @@ function EnglishTournament() {
 
   useEffect(() => {
     base44.entities.Tournament.list({ sort: "-created_date", limit: 30 }).then((page) => {
-      setTournaments((page.items || []).filter((item) => item.language === "en"));
+      setTournaments((page.items || []).filter((item) => item.language === "en" && item.scope !== "rental"));
       setLoading(false);
     });
   }, []);

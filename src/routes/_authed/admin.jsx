@@ -1,6 +1,6 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { BarChart3, BookOpen, History, Megaphone, MonitorCheck, Radio, Shield, Swords, Trophy, Users } from "lucide-react";
+import { BarChart3, BookOpen, History, Megaphone, MonitorCheck, Radio, School, Shield, Swords, Trophy, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/admin")({
@@ -16,6 +16,7 @@ export const Route = createFileRoute("/_authed/admin")({
 const TABS = [
   { to: "/admin/control", label: "컨트롤 타워", en: "Control", icon: MonitorCheck },
   { to: "/admin", label: "대회 관리", en: "Tournaments", icon: Trophy },
+  { to: "/admin/rental", label: "대여 관리", en: "Rental", icon: School },
   { to: "/admin/rooms", label: "매치룸 관제", en: "Rooms", icon: Swords },
   { to: "/admin/questions", label: "문제 은행", en: "Questions", icon: BookOpen },
   { to: "/admin/broadcast", label: "방송 제어", en: "Broadcast", icon: Radio },

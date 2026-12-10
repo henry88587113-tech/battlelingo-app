@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import {
   ArrowUpRight,
+  Sparkles,
   BarChart3,
   Bell,
   CheckCheck,
@@ -15,6 +16,7 @@ import {
   Menu,
   MessagesSquare,
   Radio,
+  School,
   Shield,
   Trophy,
   UserRound,
@@ -39,6 +41,8 @@ const NAV = [
   { to: "/", label: "홈", en: "Home", icon: LayoutDashboard },
   { to: "/broadcast", label: "중계화면", en: "Broadcast", icon: Radio, adminOnly: true },
   { to: "/tournaments", label: "대회", en: "Tournament", icon: Trophy },
+  { to: "/rental", label: "대회 대여", en: "Rental", icon: School },
+  { to: "/studio", label: "대회 스튜디오", en: "Studio", icon: Sparkles, memberOnly: true },
   { to: "/korean-battle", label: "한국어 배틀", en: "Korean", icon: Gamepad2 },
   { to: "/english-battle", label: "영어 배틀", en: "English", icon: Languages },
   { to: "/rankings", label: "랭킹", en: "Ranking", icon: BarChart3 },
@@ -63,13 +67,13 @@ function Brand() {
   );
 }
 
-function NavList({ onNavigate, unread, isAdmin }) {
+function NavList({ onNavigate, unread, isAdmin, hasUser }) {
   const [lang] = useLang();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
 
   return (
     <nav className="flex flex-col gap-1">
-      {NAV.filter((item) => !item.adminOnly || isAdmin).map((item) => {
+      {NAV.filter((item) => (!item.adminOnly || isAdmin) && (!item.memberOnly || hasUser)).map((item) => {
         const Icon = item.icon;
         const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
         return (
@@ -261,7 +265,7 @@ export default function AppShell({ children }) {
         <Brand />
         <div className="mt-7 flex-1 overflow-y-auto pr-1">
           <p className="mb-3 px-3 font-display text-[9px] uppercase tracking-[0.3em] text-slate-600">Arena</p>
-          <NavList unread={unread} isAdmin={user?.role === "admin"} />
+          <NavList unread={unread} isAdmin={user?.role === "admin"} hasUser={Boolean(user)} />
         </div>
                 {user ? (
           <PlayerCard name={name} photo={photo} color={avatarColor} team={profile?.team} />
@@ -301,7 +305,7 @@ export default function AppShell({ children }) {
               <SheetTitle className="sr-only">아레나 메뉴</SheetTitle>
               <Brand />
               <div className="mt-6 flex-1 overflow-y-auto pr-1">
-                <NavList onNavigate={() => setMenuOpen(false)} unread={unread} isAdmin={user?.role === "admin"} />
+                <NavList onNavigate={() => setMenuOpen(false)} unread={unread} isAdmin={user?.role === "admin"} hasUser={Boolean(user)} />
               </div>
               <InstallAppButton onDone={() => setMenuOpen(false)} onInstall={handleInstall} />
             </SheetContent>

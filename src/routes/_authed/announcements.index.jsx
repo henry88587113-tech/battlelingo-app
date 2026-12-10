@@ -49,7 +49,7 @@ function AnnouncementsPage() {
         const now = Date.now();
         setUpcoming(
           (page?.items || [])
-            .filter((item) => item.starts_at && Date.parse(item.starts_at) > now && item.status !== "finished")
+            .filter((item) => item.scope !== "rental" && item.starts_at && Date.parse(item.starts_at) > now && item.status !== "finished")
             .sort((a, b) => Date.parse(a.starts_at) - Date.parse(b.starts_at))
             .slice(0, 3),
         );

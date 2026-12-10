@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { base44 } from "@/api/base44Client";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import RoomArena from "@/components/rooms/RoomArena";
@@ -27,6 +28,28 @@ function RoomRoute() {
   const navigate = useNavigate();
   const hadRoomRef = useRef(false);
   const [gone, setGone] = useState(false);
+  // 🏫 대여 대회의 "내 문제"는 그 대회 문서에만 있다. 방이 대여 대회에 속하면 그 문항만 출제한다.
+  const [rentalQuestions, setRentalQuestions] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    if (!room?.rental_id) {
+      setRentalQuestions(null);
+      return () => {
+        alive = false;
+      };
+    }
+    base44.entities.Tournament.get(room.rental_id)
+      .then((record) => {
+        if (alive && record?.question_source === "custom" && Array.isArray(record.custom_questions)) {
+          setRentalQuestions(record.custom_questions);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      alive = false;
+    };
+  }, [room?.rental_id]);
 
   // The room row vanishing while we are inside means it was deleted (host left).
   useEffect(() => {
@@ -66,11 +89,14 @@ function RoomRoute() {
     );
   }
 
+  const bankPool = room.language === "en" ? enQuestions : questions;
+  const pool = rentalQuestions && rentalQuestions.length ? rentalQuestions : bankPool;
+
   return (
     <RoomArena
       room={room}
       scores={scores}
-      questions={room.language === "en" ? enQuestions : questions}
+      questions={pool}
       user={user}
       onChanged={reload}
     />

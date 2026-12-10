@@ -1460,6 +1460,23 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       )}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
+          {room.rental_org && (
+            <div className="mb-1.5 flex items-center gap-2">
+              {room.rental_logo ? (
+                <img src={room.rental_logo} alt={room.rental_org} className="h-7 w-7 rounded-lg border border-white/15 bg-white object-contain p-0.5" />
+              ) : (
+                <span
+                  className="grid h-7 w-7 place-items-center rounded-lg font-display text-[11px] font-bold text-[#04101a]"
+                  style={{ background: room.rental_color || "#22d3ee" }}
+                >
+                  {String(room.rental_org).slice(0, 1)}
+                </span>
+              )}
+              <span className="font-display text-[10px] uppercase tracking-[0.16em] text-slate-300">
+                {room.rental_org} · 기관 대회
+              </span>
+            </div>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-slate-400">
               {room.mode} · {isRelay ? "5판 릴레이" : "단판"}

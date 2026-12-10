@@ -256,7 +256,8 @@ export async function joinRoomFor(base44, user, input) {
   const rostered = [...emailsOf("red"), ...emailsOf("blue")].filter(Boolean).length > 0 || rosterNames;
   let nameSide = "";
   const playerName = await nicknameOf(admin, user);
-  if (room.tournament_id && rostered) {
+  // 🏫 대여 대회 방은 사전 명단 없이 초대 코드를 아는 학생이 자유석으로 입장한다.
+  if (room.tournament_id && rostered && !room.rental_id) {
     const nameKey = String(playerName || "").trim().toLowerCase();
     const matchesName = (side) =>
       nameKey && (namesOf(side) || []).some((value) => String(value || "").trim().toLowerCase() === nameKey);
@@ -314,7 +315,7 @@ export async function leaveRoomFor(base44, user, code) {
   // A spectator (or a rostered name that never joined) has no slot to free.
   if (!onRed && !onBlue) return { room };
   // 대회 방: 좌석은 등록 명단이므로 나가도 명단에서 빼지 않는다(외부인 재입장 방지).
-  if (room.tournament_id) return { room };
+  if (room.tournament_id && !room.rental_id) return { room };
 
   const patch = {};
   if (onRed) {
@@ -684,7 +685,14 @@ export async function finishRoomFor(base44, user, data) {
     .filter(Boolean)
     .some((value) => String(value).toLowerCase() === email);
   if (!onRoster && user?.role !== "admin") {
-    throw Object.assign(new Error("이 방의 참가자만 경기를 확정할 수 있습니다."), { status: 403 });
+    // 🏫 대여 대회는 개최자(기관 담당자)가 현장에서 결과를 확정할 수 있다.
+    const rental = room.rental_id
+      ? await admin.entities.Tournament.get(room.rental_id).catch(() => null)
+      : null;
+    const isOrganizer = rental && String(rental.organizer_email || "").toLowerCase() === email;
+    if (!isOrganizer) {
+      throw Object.assign(new Error("이 방의 참가자만 경기를 확정할 수 있습니다."), { status: 403 });
+    }
   }
   // The score the host sees live (RTDB room, then broadcast, then the record) is
   // the final score: a live 760:760 must never be saved as 0:0.

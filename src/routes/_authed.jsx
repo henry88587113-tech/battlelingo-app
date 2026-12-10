@@ -12,6 +12,8 @@ const GUEST_PAGES = ["/korean-battle", "/english-battle", "/rankings", "/tournam
 function isGuestPage(pathname) {
   const path = String(pathname || "/");
   if (path === "/") return true;
+  // 대회 대여 안내·초대·중계는 로그인 없이 볼 수 있다(팀 등록·경기 입장은 그 화면에서 로그인).
+  if (path === "/rental" || path.startsWith("/rental/join") || path.startsWith("/rental/stage")) return true;
   return GUEST_PAGES.some((base) => path === base || path.startsWith(base + "/"));
 }
 
