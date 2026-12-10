@@ -376,7 +376,7 @@ export const UI_PATTERNS = [
     "အဆင့် {n} · ထိပ်တန်း ၃ ဦးရောက်မှ စတင်မည်",
     "Hạng {n} · bắt đầu tính khi vào top 3",
   ]],
-  [/^정상 ([\d,.]+)원 주문에 100원을 보내 봅니다\. 결제창 결과 검증과 승인 단계 모두에서 막혀야 합니다\.$/, [
+  [/^정상 (?:₩|KRW )?([\d,.]+)원? ?주문에 100원을 보내 봅니다\. 결제창 결과 검증과 승인 단계 모두에서 막혀야 합니다\.$/, [
     "Sends ₩100 against a ₩{n} order. It must be blocked both at the payment window result check and at approval.",
     "Mengirim ₩100 pada pesanan ₩{n}. Harus diblokir di pemeriksaan hasil jendela pembayaran dan di tahap persetujuan.",
     "يرسل 100 وون على طلب بقيمة {n} وون. يجب حظره في تحقق نتيجة نافذة الدفع وفي مرحلة الموافقة.",
