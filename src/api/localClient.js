@@ -15,6 +15,7 @@
  * 실시간(subscribe)은 Firestore onSnapshot, 로컬 모드는 창 이벤트/ storage 이벤트로 처리한다.
  */
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
+import { appPath } from "@/lib/basePath";
 
 const GEN_ID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)))
@@ -593,7 +594,7 @@ const auth = {
   },
 
   redirectToLogin(returnTo) {
-    const url = new URL("/login", window.location.origin);
+    const url = new URL(appPath("/login"), window.location.origin);
     if (returnTo) url.searchParams.set("returnTo", returnTo);
     window.location.assign(url.href);
   },

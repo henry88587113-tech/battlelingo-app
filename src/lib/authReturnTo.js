@@ -11,37 +11,44 @@
 // would carry a live one-time credential through the login round-trip (and,
 // via Google, into the provider's OAuth state), and the other three would just
 // loop. `/oauth/consent` is a legitimate destination and is not in this set.
+import { BASE_PATH, appPath } from "@/lib/basePath";
+
 const AUTH_PAGES = new Set(["/login", "/register", "/forgot-password", "/reset-password"]);
 
 export function safeReturnTo(search) {
-  if (typeof window === "undefined") return "/";
+  if (typeof window === "undefined") return appPath("/");
   const params = new URLSearchParams(search ?? window.location.search);
   return sanitizeReturnTo(params.get("returnTo") || params.get("from_url"));
 }
 
+function withoutBase(pathname) {
+  if (BASE_PATH && pathname.startsWith(BASE_PATH)) return pathname.slice(BASE_PATH.length) || "/";
+  return pathname;
+}
+
 export function sanitizeReturnTo(raw) {
-  if (!raw || typeof window === "undefined") return "/";
+  if (!raw || typeof window === "undefined") return appPath("/");
   try {
     const url = new URL(raw, window.location.origin);
-    if (url.origin !== window.location.origin) return "/";
+    if (url.origin !== window.location.origin) return appPath("/");
     // Bootstrap params must never ride through a login round-trip and get
     // persisted into the fresh session. App-flow params (e.g. the consent ctx) stay.
     for (const p of ["access_token", "clear_access_token", "app_id", "app_base_url", "functions_version", "from_url", "returnTo"]) {
       url.searchParams.delete(p);
     }
-    if (AUTH_PAGES.has(url.pathname.replace(/\/+$/, "") || "/")) return "/";
+    if (AUTH_PAGES.has(withoutBase(url.pathname).replace(/\/+$/, "") || "/")) return appPath("/");
     const path = url.pathname + url.search;
-    if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return "/";
+    if (!path.startsWith("/") || path.startsWith("//") || path.includes("\\")) return appPath("/");
     return path;
   } catch {
-    return "/";
+    return appPath("/");
   }
 }
 
 // The current page as a returnTo value: same rules as any other destination, so
 // an auth page or a bootstrap param never becomes the way back.
 export function currentPath() {
-  if (typeof window === "undefined") return "/";
+  if (typeof window === "undefined") return appPath("/");
   return sanitizeReturnTo(window.location.pathname + window.location.search);
 }
 
@@ -53,5 +60,5 @@ export function currentUrl() {
 
 // `search` for a <Link> to an auth page that should come back to `returnTo`.
 export function returnToSearch(returnTo) {
-  return returnTo && returnTo !== "/" ? { returnTo } : {};
+  return returnTo && returnTo !== "/" && returnTo !== appPath("/") ? { returnTo } : {};
 }

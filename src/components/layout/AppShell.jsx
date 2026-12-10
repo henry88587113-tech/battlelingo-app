@@ -30,6 +30,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 import PushToggle from "@/components/layout/PushToggle";
+import { appPath } from "@/lib/basePath";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { cn, LANGS, setLang, useLang } from "@/lib/utils";
 
@@ -263,7 +264,7 @@ export default function AppShell({ children }) {
         ) : (
           // 비로그인 방문자: 프로필 대신 로그인 카드. 언제든 3초 로그인으로 기록을 남길 수 있다.
           <a
-            href="/login"
+            href={appPath("/login")}
             className="mb-2 flex w-full items-center gap-2.5 rounded-xl border border-cyan-400/30 bg-cyan-400/10 p-2.5 text-left transition hover:bg-cyan-400/20"
           >
             <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-cyan-400/20 text-base">🔑</span>
@@ -420,7 +421,7 @@ export default function AppShell({ children }) {
             ) : (
               // 비로그인 방문자: 헤더 오른쪽에 로그인 버튼만 둔다(로그인 창을 강제하지 않는다).
               <a
-                href="/login"
+                href={appPath("/login")}
                 className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-cyan-400 px-3 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300"
               >
                 🔑 로그인
