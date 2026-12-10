@@ -1,6 +1,8 @@
 import { clsx } from "clsx";
 import { twMerge } from "tailwind-merge";
 import { useEffect, useState } from "react";
+import { AUTO_DICT } from "./i18n-extra.js";
+import { UI_DICT, UI_PATTERNS } from "./i18n-ui.js";
 
 export function cn(...inputs) {
   return twMerge(clsx(inputs));
@@ -443,7 +445,9 @@ export const ROOM_TITLE_PRESETS = [
 ];
 
 // 숫자가 들어가는 라벨은 패턴으로 바꾼다. (예: 5문항으로 진행, 36문제 수록)
+// 사람이 쓴 패턴(src/lib/i18n-ui.js)이 먼저 걸리도록 앞에 붙인다.
 const PATTERNS = [
+  ...UI_PATTERNS,
   [/^(\d+)문항으로 진행$/, ["{n} questions", "{n} soal", "{n} أسئلة", "{n}問で進行", "{n} 题", "မေးခွန်း {n} ခု", "{n} câu"]],
   [/^(\d+)문제 수록$/, ["{n} questions", "{n} soal", "{n} أسئلة", "{n}問収録", "{n} 题", "မေးခွန်း {n} ခု", "{n} câu"]],
   [/^(\d+)회 기록$/, ["{n} runs", "{n} kali", "{n} سجل", "{n}回", "{n} 次记录", "{n} ကြိမ်", "{n} lần"]],
@@ -457,6 +461,9 @@ const PATTERNS = [
   [/^릴레이 라운드 (\d+) \/ (\d+)$/, ["Relay round {n} / {n2}", "Ronde estafet {n} / {n2}", "جولة التتابع {n} / {n2}", "リレーラウンド {n} / {n2}", "接力回合 {n} / {n2}", "တွဲပွဲ အလှည့် {n} / {n2}", "Vòng tiếp sức {n} / {n2}"]],
   [/^(.+?)의 (1v1|2v2|3v3) 룸$/, ["{n}'s {n2} room", "Ruang {n2} milik {n}", "غرفة {n2} لـ{n}", "{n}の{n2}ルーム", "{n}的 {n2} 房间", "{n}၏ {n2} အခန်း", "Phòng {n2} của {n}"]],
 ];
+
+// 자동 생성 사전(화면에 실제로 나오는 문장 전체) → 손으로 쓴 사전 순으로 덮어쓴다.
+Object.assign(DICT, AUTO_DICT, UI_DICT);
 // JSX 줄바꿈·들여쓰기로 공백이 늘어난 문단도 같은 문구로 찾도록 공백을 하나로 접는다.
 function squeeze(text) {
   return text.replace(/\s+/g, " ").trim();
