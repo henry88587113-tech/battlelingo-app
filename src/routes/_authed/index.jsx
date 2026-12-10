@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AdBannerSlot } from "@/components/layout/AppShell";
 import HeroBanner from "@/components/home/HeroBanner";
+import InstallBanner from "@/components/home/InstallBanner";
 import QuickActions from "@/components/home/QuickActions";
 import LiveNow from "@/components/home/LiveNow";
 import StageStrip from "@/components/home/StageStrip";
@@ -24,6 +25,7 @@ function LobbyPage() {
   return (
     <div className="space-y-12 pb-16 sm:space-y-16">
       <HeroBanner />
+      <InstallBanner />
       <AdBannerSlot placement="home" />
       <QuickActions />
       <LiveNow />

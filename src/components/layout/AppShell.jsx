@@ -29,7 +29,8 @@ import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { useAuth } from "@/lib/AuthContext";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
-import PushToggle from "@/components/layout/PushToggle";
+import { useNotifyEngine } from "@/hooks/useNotifyEngine";
+import NotificationSettings from "@/components/notify/NotificationSettings";
 import { appPath } from "@/lib/basePath";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { cn, LANGS, setLang, useLang } from "@/lib/utils";
@@ -207,6 +208,9 @@ export default function AppShell({ children }) {
   const [guideOpen, setGuideOpen] = useState(false);
   const { promptInstall } = useInstallPrompt();
 
+  // 공지·대회 시작 알림 엔진: 화면을 열어 둔 동안 실시간으로 알림을 울린다.
+  useNotifyEngine();
+
   // Native sheet when the browser offers it; otherwise (or if it throws) the guide.
   // guideOpen lives here, so closing the drawer first never removes the modal.
   const handleInstall = async () => {
@@ -334,7 +338,7 @@ export default function AppShell({ children }) {
                     onClick={() => setBellOpen(false)}
                     className="fixed inset-0 z-40 cursor-default"
                   />
-                  <div className="absolute right-0 top-11 z-50 w-[min(92vw,340px)] overflow-hidden rounded-2xl border border-white/10 bg-[#070d24] shadow-2xl">
+                  <div className="fixed left-1/2 top-[4.2rem] z-50 max-h-[calc(100vh-5.5rem)] w-[min(94vw,360px)] -translate-x-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[#070d24] shadow-2xl sm:absolute sm:left-auto sm:right-0 sm:top-11 sm:translate-x-0">
                     <div className="flex items-center justify-between gap-2 border-b border-white/10 px-3.5 py-2.5">
                       <p className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-white">
                         공지 알림 {unread > 0 ? `· ${unread}` : ""}
@@ -351,7 +355,7 @@ export default function AppShell({ children }) {
                         <span className="text-[10px] text-slate-500">모두 읽음</span>
                       )}
                     </div>
-                    <div className="max-h-[320px] overflow-y-auto">
+                    <div className="max-h-[220px] overflow-y-auto">
                       {unreadItems.length === 0 ? (
                         <p className="px-3.5 py-7 text-center text-[11px] text-slate-500">새로 올라온 공지가 없습니다.</p>
                       ) : (
@@ -381,7 +385,7 @@ export default function AppShell({ children }) {
                         ))
                       )}
                     </div>
-                    <PushToggle />
+                    <NotificationSettings />
                     <Link
                       to="/announcements"
                       onClick={() => setBellOpen(false)}

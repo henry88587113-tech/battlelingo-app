@@ -19,6 +19,7 @@ import {
   X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import AdminPushSender from "@/components/admin/AdminPushSender";
 import { getControlBoard, getControlMatchDetail, listControlTournaments } from "@/lib/control-fns";
 import { playAlertSound, playAlertTest, unlockAlertSound } from "@/lib/controlAlertSound";
 import { adminForfeit, adminOpenMatchRoom, adminReopenMatch, adminReportMatch } from "@/lib/tournament-fns";
@@ -219,6 +220,7 @@ export default function ControlTower({ tournamentId, onSelect }) {
   const [actionNote, setActionNote] = useState("");
   const [recoveryBusy, setRecoveryBusy] = useState("");
   const [recoveryConfirm, setRecoveryConfirm] = useState("");
+  const [pushOpen, setPushOpen] = useState(false);
   const lastSoundRef = useRef({});
   const firstAlertRef = useRef(true);
 
@@ -670,6 +672,15 @@ export default function ControlTower({ tournamentId, onSelect }) {
             {loading ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RotateCcw className="h-3.5 w-3.5" />}
             새로고침
           </button>
+          <button
+            type="button"
+            onClick={() => setPushOpen((open) => !open)}
+            aria-expanded={pushOpen}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-2.5 py-2 text-[11px] text-amber-100 transition hover:bg-amber-400/20"
+            title="공지·대회 푸시 발송"
+          >
+            🔔 푸시 발송
+          </button>
         </div>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-[10px] text-slate-500">
           <span>{selected?.name || board?.tournament?.name || "대회를 선택하세요"}</span>
@@ -695,6 +706,13 @@ export default function ControlTower({ tournamentId, onSelect }) {
           )}
         </div>
       </div>
+
+      {pushOpen && (
+        <AdminPushSender
+          tournament={selected || board?.tournament || null}
+          onSent={() => setPushOpen(false)}
+        />
+      )}
 
       {boardError && (
         <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{boardError}</p>

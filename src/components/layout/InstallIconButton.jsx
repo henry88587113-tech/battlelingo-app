@@ -1,8 +1,8 @@
-import { Download } from "lucide-react";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
 import { cn } from "@/lib/utils";
 
-// Compact install trigger for the mobile header.
+// Compact install trigger for the mobile header: the 📲 mark reads as "install"
+// even when the label is hidden on very narrow phones (≈360px and below).
 export default function InstallIconButton({ className, onInstall }) {
   const { installed } = useInstallPrompt();
 
@@ -12,14 +12,17 @@ export default function InstallIconButton({ className, onInstall }) {
     <button
       type="button"
       onClick={() => onInstall?.()}
-      aria-label="앱 설치"
-      title="앱 설치"
+      aria-label="📲 앱 설치"
+      title="📲 앱 설치"
       className={cn(
-        "grid h-9 w-9 place-items-center rounded-lg border border-cyan-400/25 text-cyan-300 transition hover:border-cyan-400/50 hover:text-cyan-200",
+        "inline-flex h-9 shrink-0 items-center gap-1 rounded-lg border border-cyan-400/25 px-2 text-cyan-300 transition hover:border-cyan-400/50 hover:text-cyan-200",
         className,
       )}
     >
-      <Download className="h-4 w-4" />
+      <span aria-hidden="true" className="text-[14px] leading-none">
+        📲
+      </span>
+      <span className="hidden text-[11px] font-semibold min-[380px]:inline">앱 설치</span>
     </button>
   );
 }

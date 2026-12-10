@@ -13,6 +13,7 @@ import { SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } fr
 import MyTeamCard from "@/components/tournaments/MyTeamCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
+import NotificationSettings from "@/components/notify/NotificationSettings";
 
 export const Route = createFileRoute("/_authed/mypage")({
   head: () => ({
@@ -189,6 +190,9 @@ function MyPage() {
       {simNext.map((item) => (
         <SimNextMatchCard key={item.id} item={item} />
       ))}
+
+      {/* 공지·대회 시작 알림 설정(공지 종 드롭다운과 같은 설정을 공유한다). */}
+      <NotificationSettings variant="card" />
 
       {loading ? (
         <div className="panel px-5 py-12 text-center text-sm text-slate-500">내 기록을 불러오는 중…</div>

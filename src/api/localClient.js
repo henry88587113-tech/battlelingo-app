@@ -411,6 +411,11 @@ function createEntityApi(name) {
       return patchOne(name, id, data);
     },
 
+    // Base44 SDK 와 같은 이름. 관리자 화면·커뮤니티가 엔티티를 하나씩 지을 때 쓴다.
+    async delete(id) {
+      return deleteOne(name, id);
+    },
+
     async bulkUpdate(list) {
       const out = [];
       for (const item of list || []) {
