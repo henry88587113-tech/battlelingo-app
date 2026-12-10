@@ -1,0 +1,509 @@
+[
+  {
+    "route": "/",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/",
+    "title": "BATTLE LINGO · 배틀링고 아레나",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": []
+  },
+  {
+    "route": "/tournaments",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/tournaments?sim=",
+    "title": "토너먼트 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/tournaments",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/korean-battle",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle",
+    "title": "한국어 배틀 · 8종 게임 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/korean-battle",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/korean-battle/topik",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/topik",
+    "title": "TOPIK 실전 모드 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/korean-battle/topik",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/korean-battle/preliminary",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/preliminary",
+    "title": "예선 5종 연속 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/korean-battle/preliminary",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/korean-battle/rooms",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/rooms",
+    "title": "매치룸 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/korean-battle/rooms",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/english-battle",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/english-battle",
+    "title": "English Practice · 영어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/english-battle",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/english-battle/preliminary",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/english-battle/preliminary",
+    "title": "Preliminary · 영어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/english-battle/preliminary",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/english-battle/rooms",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/english-battle/rooms",
+    "title": "Match Rooms · 영어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/english-battle/rooms",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/english-battle/tournament",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/english-battle/tournament",
+    "title": "Tournament · 영어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/english-battle/tournament",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle",
+    "title": "한국어 배틀 · 8종 게임 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/typing",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/typing",
+    "title": "한글 타자 배틀 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/typing",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/sentence-order",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/sentence-order",
+    "title": "문장 배열 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/sentence-order",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/verb-typing",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/verb-typing",
+    "title": "동사 활용 타이핑 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/verb-typing",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/fill-blank",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/fill-blank",
+    "title": "빈칸 채우기 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/fill-blank",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/listening",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/listening",
+    "title": "듣기 객관식 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/listening",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/listening-dictation",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/listening-dictation",
+    "title": "듣기 받아쓰기 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/listening-dictation",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/image-click",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/image-click",
+    "title": "이미지 클릭 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/image-click",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/games/tikkitaka",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/korean-battle/tikkitaka",
+    "title": "한국어 티키타카 · 한국어 배틀",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/games/tikkitaka",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/practice",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/practice",
+    "title": "예선 5종 연습 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/practice",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/rankings",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/rankings",
+    "title": "랭킹 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/rankings",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/rooms",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/rooms",
+    "title": "매치룸 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/rooms",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/team-register",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/team-register?tournament=",
+    "title": "팀 참가 신청 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/team-register",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/quiz",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/quiz",
+    "title": "관전자 퀴즈 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | A | admin | PLAYER | 앱 설치 | APP",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/quiz",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/mypage",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/mypage",
+    "title": "마이페이지 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/mypage",
+      "[console] Failed to load resource: the server responded with a status of 404 ()",
+      "[http 404] https://henry88587113-tech.github.io/badges/badge-sejong-epic-participant.webp",
+      "[http 404] https://henry88587113-tech.github.io/badges/badge-sejong-epic-rank1.webp",
+      "[http 404] https://henry88587113-tech.github.io/badges/badge-sejong-epic-rank2.webp",
+      "[http 404] https://henry88587113-tech.github.io/badges/badge-sejong-epic-rank3.webp"
+    ]
+  },
+  {
+    "route": "/community",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/community",
+    "title": "글로벌 커뮤니티 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/community",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/community/board",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/community/board",
+    "title": "자유게시판 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/community/board",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/community/challenges",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/community/challenges",
+    "title": "커뮤니티 챌린지 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/community/challenges",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/community/chat",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/community/chat",
+    "title": "채팅 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/community/chat",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/community/rooms",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/community/rooms",
+    "title": "게시글 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/community/rooms",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/announcements",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/announcements",
+    "title": "공지사항 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/announcements",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin",
+    "title": "대회 관리 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/members",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/members",
+    "title": "회원관리 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/members",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/rooms",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/rooms",
+    "title": "매치룸 관제 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/rooms",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/questions",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/questions",
+    "title": "문제 은행 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/questions",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/announcements",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/announcements",
+    "title": "공지사항 관리 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/announcements",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/broadcast",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/broadcast",
+    "title": "방송 제어 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/broadcast",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/control",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/control?tournament=",
+    "title": "컨트롤 타워 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/control",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/stats",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/stats",
+    "title": "마케팅 통계 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/stats",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/admin/member-history",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/admin/member-history",
+    "title": "회원 게임이력 · 관리자 모드",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/admin/member-history",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/1219",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/1219",
+    "title": "3명만 모이면 출전! · 배틀링고 3:3 영어 배틀 대회",
+    "text": "BATTLE LINGO | 배틀링고 · KOREA | battlelingo.com | 배틀링고 3:3 영어 배틀 대회 | 테스트 대회 · 문제 아주 쉬워요 | 3명만 모이면 | 출전! | 영어 기초만 알면 누구나 | 잘하는 사람이 아니라, | 재미있게 해보고 싶은 사람이 이기는 대회 | 왕초보 OK | 중고생·외국인 환영 | 폰 하나로 30분 | 12월 19일 (토) 저녁 8시 | 2026년 · 온라인, 집에서 폰으로 편하게 · ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/1219",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/q",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/q",
+    "title": "90% of learners fail this Korean quiz · BATTLE LINGO",
+    "text": "BATTLE LINGO | FREE · NO SIGNUP | KOREAN QUIZ | 90% of learners fail this Korean quiz | Q1/3 | 7.1s | Fill in the blank | 저는 아침마다 커피를 . | 마셔요 | drink | 먹어요 | eat | 자요 | sleep | 가요 | go | ⚡ | 8 seconds | per question | 🌏 | Korean ↔ English battles | 🏆 | 3 pl",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/q",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/faq",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/faq",
+    "title": "자주 묻는 질문 · BATTLE LINGO",
+    "text": "BL | BATTLE LINGO | 배틀링고 · KOREA | ARENA | 홈 | HOME | 중계화면 | BROADCAST | 대회 | TOURNAMENT | 한국어 배틀 | KOREAN | 영어 배틀 | ENGLISH | 랭킹 | RANKING | 글로벌 커뮤니티 | GLOBAL COMMUNITY | 공지사항 | 3 | NOTICE | 자주 묻는 질문 | FAQ | 마이페이지 | MY PAGE | 관리자 모드 | ADMIN | 운 | 운영진 | PLAYER | 앱 설치 | APP | ",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/faq",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/login",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/login",
+    "title": "배틀링고",
+    "text": "🌐 | 한국어 | Welcome back | Log in to your account | Continue with Google | OR | Email | Password | Forgot password? | Log in | Don't have an account? Create one",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/login",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/register",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/register",
+    "title": "배틀링고",
+    "text": "🌐 | 한국어 | Create your account | Sign up to get started | Continue with Google | OR | Email | Password | Confirm password | Create account | Already have an account? Log in",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/register",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "route": "/forgot-password",
+    "url": "https://henry88587113-tech.github.io/battlelingo-app/forgot-password",
+    "title": "배틀링고",
+    "text": "🌐 | 한국어 | Reset password | We'll send you a link to reset it | Email address | Send reset link | Back to log in",
+    "hasError": false,
+    "errors": [
+      "[http 404] https://henry88587113-tech.github.io/battlelingo-app/forgot-password",
+      "[console] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  }
+]
