@@ -2,6 +2,7 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BadgeCheck, Building2, Check, CircleSlash, Loader2, Mail, Phone, Plus, RefreshCw, School, Users, X } from "lucide-react";
 import { toast } from "sonner";
+import AdminOnlyNotice from "@/components/admin/AdminOnlyNotice";
 import { useAuth } from "@/lib/AuthContext";
 import { RENTAL_PLANS, planOf, teamCapOf } from "@/lib/rental";
 import {
@@ -90,6 +91,8 @@ function AdminRentalPage() {
       setBusy("");
     }
   };
+
+  if (user?.role !== "admin") return <AdminOnlyNotice />;
 
   if (loading) {
     return (
