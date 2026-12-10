@@ -468,6 +468,17 @@ export async function setRentalMatchWinner(match, winnerId, matches) {
     if (room) {
       patch.score_a = Number(room.red_score) || 0;
       patch.score_b = Number(room.blue_score) || 0;
+      // 방이 아직 열려 있으면 개최자가 고른 승자로 방도 함께 확정해 둔다.
+      if (room.status !== "finished") {
+        await finishRoom({
+          data: {
+            roomId: room.id,
+            winner: winnerId === match.team_a_id ? "red" : "blue",
+            redScore: patch.score_a,
+            blueScore: patch.score_b,
+          },
+        }).catch(() => null);
+      }
     }
   }
   await saveRentalMatch(match, patch);

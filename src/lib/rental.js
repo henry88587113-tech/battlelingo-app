@@ -307,6 +307,8 @@ export function parseRentalQuestions(text, { language = "ko" } = {}) {
     answer: row.answer,
     explanation: "",
     points: 10,
+    // 방 화면은 대회 문항을 round: "final"(본선 세트)로 걸러 쓴다. 대여 대회는 전부 본선 세트.
+    round: "final",
   }));
 
   return { questions, errors, rows: rows.length };

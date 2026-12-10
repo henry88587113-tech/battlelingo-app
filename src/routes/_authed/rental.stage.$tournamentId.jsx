@@ -207,8 +207,8 @@ function RentalStagePage() {
                 </p>
                 {round.rows.map((match) => {
                   const room = match.room_code ? rooms[match.room_code] : null;
-                  const live = room?.status === "live" || match.status === "live";
                   const done = match.status === "done";
+                  const live = !done && (room?.status === "live" || match.status === "live");
                   return (
                     <article
                       key={match.id}
