@@ -6,6 +6,8 @@ const base = `https://firestore.googleapis.com/v1/projects/${PROJECT}/databases/
 const TEST_EMAILS = new Set(["hanbit-test@battlelingo.app", "live-school@battlelingo.app", "trial-test@battlelingo.app"]);
 const TEST_NAMES = ["한빛초 한국어 배틀", "라이브 검증 배틀", "라이브 검증 배틀 2"];
 const KNOWN_ROOMS = ["7H8L7M", "SK9KW3", "G9K94N"];
+// 대회 문서를 이미 지운 뒤에도 남은 팀·대진을 찾기 위한 검증 대회 ID.
+const KNOWN_TOURNAMENT_IDS = ["ffe5ec27db49fe34471505b6", "ad021b311c12c62f61dff61e", "ceb4afa6c3146495a54b5b91"];
 
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function listAll(collection, attempt = 0) {
@@ -60,7 +62,7 @@ const testTournaments = tournaments.filter((doc) => {
   const name = field(doc, "name") || "";
   return scope === "rental" || TEST_EMAILS.has(organizer) || TEST_NAMES.includes(name);
 });
-const testIds = new Set(testTournaments.map(idOf));
+const testIds = new Set([...testTournaments.map(idOf), ...KNOWN_TOURNAMENT_IDS]);
 testTournaments.forEach(add);
 console.log("rental tournaments:", testTournaments.map((d) => field(d, "name")));
 
@@ -68,7 +70,12 @@ console.log("rental tournaments:", testTournaments.map((d) => field(d, "name")))
 for (const collection of ["RentalTeam", "RentalMatch"]) {
   await sleep(400);
   const docs = await listAll(collection);
-  const hit = docs.filter((doc) => testIds.has(field(doc, "tournament_id")) || TEST_NAMES.some((name) => String(field(doc, "name") || "").includes(name)));
+  const hit = docs.filter(
+    (doc) =>
+      testIds.has(field(doc, "tournament_id")) ||
+      TEST_EMAILS.has(String(field(doc, "captain_email") || "").toLowerCase()) ||
+      TEST_NAMES.some((name) => String(field(doc, "name") || "").includes(name)),
+  );
   hit.forEach(add);
   console.log(collection, hit.length);
 }
@@ -138,6 +145,17 @@ await sleep(400);
 const auths = await listAll("_Auth");
 const testAuths = auths.filter((doc) => TEST_EMAILS.has(String(field(doc, "email") || idOf(doc)).toLowerCase()));
 testAuths.forEach(add);
+
+const ONLY = process.env.ONLY || "all";
+if (ONLY === "core") {
+  let n = 0;
+  for (const doc of toDelete.values()) {
+    if (await remove(doc)) n += 1;
+    await sleep(100);
+  }
+  console.log(`deleted ${n}/${toDelete.size} (core)`);
+  process.exit(0);
+}
 
 // 7) 실시간(_rt) — 테스트 방·채팅 경로만
 await sleep(400);
