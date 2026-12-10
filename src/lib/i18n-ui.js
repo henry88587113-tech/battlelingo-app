@@ -376,6 +376,15 @@ export const UI_PATTERNS = [
     "အဆင့် {n} · ထိပ်တန်း ၃ ဦးရောက်မှ စတင်မည်",
     "Hạng {n} · bắt đầu tính khi vào top 3",
   ]],
+  [/^정상 ([\d,.]+)원 주문에 100원을 보내 봅니다\. 결제창 결과 검증과 승인 단계 모두에서 막혀야 합니다\.$/, [
+    "Sends ₩100 against a ₩{n} order. It must be blocked both at the payment window result check and at approval.",
+    "Mengirim ₩100 pada pesanan ₩{n}. Harus diblokir di pemeriksaan hasil jendela pembayaran dan di tahap persetujuan.",
+    "يرسل 100 وون على طلب بقيمة {n} وون. يجب حظره في تحقق نتيجة نافذة الدفع وفي مرحلة الموافقة.",
+    "₩{n}の注文に100ウォンを送ります。決済ウィンドウの結果検証と承認の両方で遮断される必要があります。",
+    "向 ₩{n} 的订单发送 100 韩元，必须在支付窗口结果校验和批准两个阶段都被拦截。",
+    "₩{n} မှာယူမှုအပေါ် 100 ဝမ် ပို့ကြည့်သည်။ ငွေပေးချေမှုရလဒ်စစ်ဆေးမှုနှင့် အတည်ပြုအဆင့် နှစ်ခုစလုံးတွင် ပိတ်ဆို့ရမည်။",
+    "Gửi 100 won vào đơn ₩{n}. Phải bị chặn ở cả bước kiểm tra kết quả cửa sổ thanh toán và bước phê duyệt.",
+  ]],
   [/^1차 (.+?) · 2차 (.+)$/, ["1st {n} · 2nd {n2}", "ke-1 {n} · ke-2 {n2}", "الأول {n} · الثاني {n2}", "1回目 {n} · 2回目 {n2}", "第 1 次 {n} · 第 2 次 {n2}", "ပထမ {n} · ဒုတိယ {n2}", "lần 1 {n} · lần 2 {n2}"]],
   [/^남은 대회 (.+?) · 최대 ([\d,.]+)팀$/, [
     "{n} runs left · up to {n2} teams",
