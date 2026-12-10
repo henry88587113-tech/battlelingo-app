@@ -1,6 +1,7 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
 import { useEffect, useRef } from "react";
-import { BarChart3, BookOpen, History, Megaphone, MonitorCheck, Radio, School, Shield, Swords, Trophy, Users } from "lucide-react";
+import { BarChart3, BookOpen, FlaskConical, History, Megaphone, MonitorCheck, Radio, School, Shield, Swords, Trophy, Users } from "lucide-react";
+import { useAuth } from "@/lib/AuthContext";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/admin")({
@@ -26,9 +27,16 @@ const TABS = [
   { to: "/admin/stats", label: "마케팅 통계", en: "Analytics", icon: BarChart3 },
 ];
 
+// 본사 관리자에게만 보이는 탭. 일반 회원·방문자에게는 탭 자체가 그려지지 않는다.
+const ADMIN_ONLY_TABS = [
+  { to: "/admin/payment-lab", label: "결제 테스트실(비공개)", en: "PayLab", icon: FlaskConical },
+];
+
 function AdminLayout() {
+  const { user } = useAuth();
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const activeRef = useRef(null);
+  const tabs = user?.role === "admin" ? [...TABS, ...ADMIN_ONLY_TABS] : TABS;
 
   // 모바일에서 탭 줄이 가로로 넘칠 때, 지금 보고 있는 탭이 보이도록 그 탭으로 옮긴다.
   useEffect(() => {
@@ -48,7 +56,7 @@ function AdminLayout() {
       </header>
 
       <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
-        {TABS.map((tab) => {
+        {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = tab.to === "/admin" ? pathname === "/admin" : pathname.startsWith(tab.to);          return (
             <Link

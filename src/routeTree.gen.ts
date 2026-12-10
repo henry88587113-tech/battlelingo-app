@@ -38,6 +38,8 @@ import { Route as AuthedAdminBroadcastRouteImport } from './routes/_authed/admin
 import { Route as AuthedAdminControlRouteImport } from './routes/_authed/admin.control'
 import { Route as AuthedAdminMemberHistoryRouteImport } from './routes/_authed/admin.member-history'
 import { Route as AuthedAdminMembersRouteImport } from './routes/_authed/admin.members'
+import { Route as AuthedAdminPaymentLabRouteImport } from './routes/_authed/admin.payment-lab'
+import { Route as AuthedAdminPaymentLabResultRouteImport } from './routes/_authed/admin.payment-lab-result'
 import { Route as AuthedAdminQuestionsRouteImport } from './routes/_authed/admin.questions'
 import { Route as AuthedAdminRentalRouteImport } from './routes/_authed/admin.rental'
 import { Route as AuthedAdminRoomsRouteImport } from './routes/_authed/admin.rooms'
@@ -216,6 +218,17 @@ const AuthedAdminMembersRoute = AuthedAdminMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AuthedAdminRoute,
 } as any)
+const AuthedAdminPaymentLabRoute = AuthedAdminPaymentLabRouteImport.update({
+  id: '/payment-lab',
+  path: '/payment-lab',
+  getParentRoute: () => AuthedAdminRoute,
+} as any)
+const AuthedAdminPaymentLabResultRoute =
+  AuthedAdminPaymentLabResultRouteImport.update({
+    id: '/payment-lab-result',
+    path: '/payment-lab-result',
+    getParentRoute: () => AuthedAdminRoute,
+  } as any)
 const AuthedAdminQuestionsRoute = AuthedAdminQuestionsRouteImport.update({
   id: '/questions',
   path: '/questions',
@@ -414,6 +427,8 @@ export interface FileRoutesByFullPath {
   '/admin/control': typeof AuthedAdminControlRoute
   '/admin/member-history': typeof AuthedAdminMemberHistoryRoute
   '/admin/members': typeof AuthedAdminMembersRoute
+  '/admin/payment-lab': typeof AuthedAdminPaymentLabRoute
+  '/admin/payment-lab-result': typeof AuthedAdminPaymentLabResultRoute
   '/admin/questions': typeof AuthedAdminQuestionsRoute
   '/admin/rental': typeof AuthedAdminRentalRoute
   '/admin/rooms': typeof AuthedAdminRoomsRoute
@@ -471,6 +486,8 @@ export interface FileRoutesByTo {
   '/admin/control': typeof AuthedAdminControlRoute
   '/admin/member-history': typeof AuthedAdminMemberHistoryRoute
   '/admin/members': typeof AuthedAdminMembersRoute
+  '/admin/payment-lab': typeof AuthedAdminPaymentLabRoute
+  '/admin/payment-lab-result': typeof AuthedAdminPaymentLabResultRoute
   '/admin/questions': typeof AuthedAdminQuestionsRoute
   '/admin/rental': typeof AuthedAdminRentalRoute
   '/admin/rooms': typeof AuthedAdminRoomsRoute
@@ -534,6 +551,8 @@ export interface FileRoutesById {
   '/_authed/admin/control': typeof AuthedAdminControlRoute
   '/_authed/admin/member-history': typeof AuthedAdminMemberHistoryRoute
   '/_authed/admin/members': typeof AuthedAdminMembersRoute
+  '/_authed/admin/payment-lab': typeof AuthedAdminPaymentLabRoute
+  '/_authed/admin/payment-lab-result': typeof AuthedAdminPaymentLabResultRoute
   '/_authed/admin/questions': typeof AuthedAdminQuestionsRoute
   '/_authed/admin/rental': typeof AuthedAdminRentalRoute
   '/_authed/admin/rooms': typeof AuthedAdminRoomsRoute
@@ -597,6 +616,8 @@ export interface FileRouteTypes {
     | '/admin/control'
     | '/admin/member-history'
     | '/admin/members'
+    | '/admin/payment-lab'
+    | '/admin/payment-lab-result'
     | '/admin/questions'
     | '/admin/rental'
     | '/admin/rooms'
@@ -654,6 +675,8 @@ export interface FileRouteTypes {
     | '/admin/control'
     | '/admin/member-history'
     | '/admin/members'
+    | '/admin/payment-lab'
+    | '/admin/payment-lab-result'
     | '/admin/questions'
     | '/admin/rental'
     | '/admin/rooms'
@@ -716,6 +739,8 @@ export interface FileRouteTypes {
     | '/_authed/admin/control'
     | '/_authed/admin/member-history'
     | '/_authed/admin/members'
+    | '/_authed/admin/payment-lab'
+    | '/_authed/admin/payment-lab-result'
     | '/_authed/admin/questions'
     | '/_authed/admin/rental'
     | '/_authed/admin/rooms'
@@ -969,6 +994,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedAdminMembersRouteImport
       parentRoute: typeof AuthedAdminRoute
     }
+    '/_authed/admin/payment-lab': {
+      id: '/_authed/admin/payment-lab'
+      path: '/payment-lab'
+      fullPath: '/admin/payment-lab'
+      preLoaderRoute: typeof AuthedAdminPaymentLabRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
+    '/_authed/admin/payment-lab-result': {
+      id: '/_authed/admin/payment-lab-result'
+      path: '/payment-lab-result'
+      fullPath: '/admin/payment-lab-result'
+      preLoaderRoute: typeof AuthedAdminPaymentLabResultRouteImport
+      parentRoute: typeof AuthedAdminRoute
+    }
     '/_authed/admin/questions': {
       id: '/_authed/admin/questions'
       path: '/questions'
@@ -1195,6 +1234,8 @@ interface AuthedAdminRouteChildren {
   AuthedAdminControlRoute: typeof AuthedAdminControlRoute
   AuthedAdminMemberHistoryRoute: typeof AuthedAdminMemberHistoryRoute
   AuthedAdminMembersRoute: typeof AuthedAdminMembersRoute
+  AuthedAdminPaymentLabRoute: typeof AuthedAdminPaymentLabRoute
+  AuthedAdminPaymentLabResultRoute: typeof AuthedAdminPaymentLabResultRoute
   AuthedAdminQuestionsRoute: typeof AuthedAdminQuestionsRoute
   AuthedAdminRentalRoute: typeof AuthedAdminRentalRoute
   AuthedAdminRoomsRoute: typeof AuthedAdminRoomsRoute
@@ -1208,6 +1249,8 @@ const AuthedAdminRouteChildren: AuthedAdminRouteChildren = {
   AuthedAdminControlRoute: AuthedAdminControlRoute,
   AuthedAdminMemberHistoryRoute: AuthedAdminMemberHistoryRoute,
   AuthedAdminMembersRoute: AuthedAdminMembersRoute,
+  AuthedAdminPaymentLabRoute: AuthedAdminPaymentLabRoute,
+  AuthedAdminPaymentLabResultRoute: AuthedAdminPaymentLabResultRoute,
   AuthedAdminQuestionsRoute: AuthedAdminQuestionsRoute,
   AuthedAdminRentalRoute: AuthedAdminRentalRoute,
   AuthedAdminRoomsRoute: AuthedAdminRoomsRoute,
