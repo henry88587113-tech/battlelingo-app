@@ -2,6 +2,7 @@ import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createContext, useContext, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { currentUrl } from "@/lib/authReturnTo";
+import { appUrl } from "@/lib/basePath";
 
 /**
  * The visitor, resolved once per page load and cached in the router's QueryClient:
@@ -50,7 +51,8 @@ export function AuthProvider({ children }) {
       refresh: () => queryClient.fetchQuery({ ...authQuery, staleTime: 0 }),
       logout: () => {
         queryClient.setQueryData(authQuery.queryKey, { user: null, error: null });
-        base44.auth.logout(window.location.origin);
+        // 하위 경로(/battlelingo-app)로 서비스되는 배포판이라 오리진 루트가 아니라 앱 홈으로 보낸다.
+        base44.auth.logout(appUrl("/"));
       },
       // Full-page sign-in: /login with the current page as the way back. A hard
       // navigation on purpose — on an app served behind the platform login the
