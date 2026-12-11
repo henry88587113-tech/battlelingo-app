@@ -191,10 +191,44 @@ async function loadCollection(name, { force = false } = {}) {
   return p;
 }
 
+// 예전 패치 방식(닷 표기를 updateDoc 으로 직접)이 배열 필드를 숫자 키를 가진
+// 맵으로 바꿔 놓은 문서가 있다. 목록 필드는 읽을 때 배열로 되돌려 화면이 깨지지 않게 한다.
+const LIST_FIELDS = new Set([
+  "members",
+  "reserve_history",
+  "scores_a",
+  "scores_b",
+  "players_a",
+  "players_b",
+  "teams",
+  "team_rosters",
+  "relay_games",
+  "custom_questions",
+  "red_emails",
+  "red_names",
+  "blue_emails",
+  "blue_names",
+  "live_players",
+]);
+
+function coerceLists(record) {
+  LIST_FIELDS.forEach((field) => {
+    const value = record[field];
+    if (!value || Array.isArray(value) || typeof value !== "object") return;
+    const keys = Object.keys(value);
+    if (!keys.length || !keys.every((key) => /^\d+$/.test(key))) return;
+    record[field] = keys
+      .map(Number)
+      .sort((a, b) => a - b)
+      .map((index) => value[index]);
+  });
+  return record;
+}
+
 function normalizeRecord(record) {
   if (!record) return record;
   if (!record.id) record.id = GEN_ID();
-  return record;
+  return coerceLists(record);
 }
 
 /* ------------------------------------------------------------------ *
@@ -321,14 +355,54 @@ async function insertOne(name, data, { asService = false } = {}) {
   return record;
 }
 
+// 'members.0.joined' 같은 닷 표기 패치를 현재 문서에 정확히 반영한다.
+// Firestore 의 updateDoc 은 배열 인덱스 닷 경로를 배열이 아닌 맵으로 바꿔 버려
+// 팀 명단 배열이 통째로 깨진다. 그래서 문서를 읽어 배열까지 직접 고친 뒤
+// 바뀐 최상위 필드만 다시 쓴다.
+function applyDotted(target, path, value) {
+  const parts = String(path).split(".");
+  let node = target;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    const key = parts[i];
+    const nextIsIndex = /^\d+$/.test(parts[i + 1] || "");
+    if (node[key] === undefined || node[key] === null) node[key] = nextIsIndex ? [] : {};
+    node = node[key];
+  }
+  const last = parts[parts.length - 1];
+  if (Array.isArray(node) && /^\d+$/.test(last)) node[Number(last)] = value;
+  else node[last] = value;
+}
+
 async function patchOne(name, id, data) {
   await initStore();
   const patch = stripUndefined(data);
   let record;
   if (mode === "firestore") {
-    const { doc, getDoc, setDoc, updateDoc } = fbFns;
-    await updateDoc(doc(fbDb, name, id), patch);
-    const snap = await getDoc(doc(fbDb, name, id));
+    const { doc, getDoc, setDoc } = fbFns;
+    const ref = doc(fbDb, name, id);
+    const dotted = Object.keys(patch).filter((key) => key.includes("."));
+    if (dotted.length) {
+      const current = await getDoc(ref);
+      const base = current.exists() ? current.data() : {};
+      const touched = new Set();
+      dotted.forEach((key) => {
+        applyDotted(base, key, patch[key]);
+        touched.add(key.split(".")[0]);
+      });
+      const write = {};
+      touched.forEach((field) => {
+        write[field] = base[field];
+      });
+      Object.keys(patch)
+        .filter((key) => !key.includes("."))
+        .forEach((key) => {
+          write[key] = patch[key];
+        });
+      await setDoc(ref, stripUndefined(write), { merge: true });
+    } else {
+      await setDoc(ref, patch, { merge: true });
+    }
+    const snap = await getDoc(ref);
     record = snap.exists() ? normalizeRecord({ ...snap.data(), id: snap.id }) : null;
   } else {
     const db = readLocalDb();
