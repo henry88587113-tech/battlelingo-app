@@ -134,11 +134,31 @@ export async function logAudit(base44, actor, { action, target, reason = "", bef
   });
 }
 
+// 단계 상태의 진행 순서 — 중복 행을 정리할 때 더 앞선 상태를 남긴다.
+const STAGE_RANK = { LOCKED: 0, OPEN: 1, IN_PROGRESS: 2, PROVISIONAL: 3, CONFIRMED: 4 };
+
 export async function ensureStages(base44, tournament) {
   const admin = base44.asServiceRole;
   const plan = stagePlanFor(tournament);
-  const page = await admin.entities.TournamentStage.filter({ tournament_id: tournament.id }, { sort: "order", limit: 20 });
-  let rows = (page.items || []).filter((row) => plan.includes(row.key));
+  // 단계 행은 접속자(스케줄러)·신청·운영진 화면이 동시에 만들 수 있다. 같은 키의 행이
+  // 두 개 이상 생기면 화면·잠금 판정이 엇갈리므로, 읽을 때 한 단계 = 한 행으로 정리한다
+  // (가장 진행된 상태의 행을 남기고 나머지는 지운다).
+  const page = await admin.entities.TournamentStage.filter({ tournament_id: tournament.id }, { sort: "order", limit: 100 });
+  const picked = new Map();
+  const duplicates = [];
+  for (const row of (page.items || []).filter((item) => plan.includes(item.key))) {
+    const prev = picked.get(row.key);
+    if (!prev) {
+      picked.set(row.key, row);
+      continue;
+    }
+    const rank = (status) => STAGE_RANK[String(status || "")] ?? 0;
+    const keep = rank(row.status) > rank(prev.status) ? row : prev;
+    duplicates.push((keep === row ? prev : row).id);
+    picked.set(row.key, keep);
+  }
+  for (const id of duplicates) await admin.entities.TournamentStage.delete(id).catch(() => null);
+  let rows = [...picked.values()];
   const missing = plan.filter((key) => !rows.some((row) => row.key === key));
 
   if (missing.length) {
