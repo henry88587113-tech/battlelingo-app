@@ -1,0 +1,1 @@
+import{a as e,n as t}from"./jsx-runtime-BiX_BIZ9.js";var n=e(t(),1),r=n.createContext(null);function i(e){return n.useContext(r)}export{r as n,i as t};
