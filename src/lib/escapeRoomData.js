@@ -1,0 +1,436 @@
+// 방탈출 대회 저장소 — 방(실시간 경주)과 예선 기록전(1회 제출)을 나눠 담는다.
+//
+// 비용 원칙(Blaze 폭탄 방지):
+//  - 방: 문을 열 때만 내 기록을 한 번 쓰고, 순위표는 3초에 한 번만 화면에 반영한다.
+//  - 예선 기록전(최대 1,000명+): 참가자는 완주 후 결과 1건만 쓴다. 순위표는 필요할 때
+//    직접 읽고(rtdbGet) 30초 자동 새로고침 옵션을 둔다. 1,000명이면 새로고침 1회당
+//    문서 1,000건 읽기 ≈ 미화 0.01달러 수준이다.
+import { rtdbGet, rtdbRemove, rtdbSet, rtdbSubscribe, rtdbTransaction, rtdbUpdate } from "@/lib/firebase";
+import { base44 } from "@/api/base44Client";
+import { ESCAPE_DOORS, attachQuestionsToDoors, buildEscapeMap } from "@/lib/escapeRoom";
+import { escapePoolFor, packEscapeSelection, resolveEscapeQuestionSet } from "@/lib/escapePool";
+
+export const ESCAPE_ROOT = "arenaV5/escape";
+export const escapeRoomPath = (code) => `${ESCAPE_ROOT}/rooms/${String(code || "").toUpperCase()}`;
+export const escapeLobbyPath = (code) => `${ESCAPE_ROOT}/lobby/${String(code || "").toUpperCase()}`;
+export const escapeResultsPath = (code) => `${ESCAPE_ROOT}/results/${String(code || "").toUpperCase()}`;
+
+const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+
+export function normalizeEscapeCode(code) {
+  return String(code || "")
+    .trim()
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, "")
+    .slice(0, 8);
+}
+
+export function makeEscapeCode(length = 6) {
+  let out = "";
+  for (let i = 0; i < length; i += 1) out += CODE_ALPHABET[Math.floor(Math.random() * CODE_ALPHABET.length)];
+  return out;
+}
+
+export function makeEscapeSeed() {
+  return Math.floor(Math.random() * 900000) + 1000;
+}
+
+/* ------------------------------ 참가자 신원 ------------------------------ */
+
+const GUEST_KEY = "bl.escape.guest.v1";
+
+// 로그인 사용자는 계정 uid, 비로그인은 브라우저에 남는 게스트 uid를 쓴다.
+export function escapePlayerOf(user) {
+  if (user?.id) {
+    return {
+      uid: String(user.id),
+      name: user.nickname || user.display_name || user.full_name || user.email || "PLAYER",
+      email: user.email || "",
+      guest: false,
+    };
+  }
+  let uid = "";
+  try {
+    uid = window.sessionStorage.getItem(GUEST_KEY) || "";
+    if (!uid) {
+      uid = `guest-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(GUEST_KEY, uid);
+    }
+  } catch {
+    uid = `guest-${Math.random().toString(36).slice(2, 10)}`;
+  }
+  return { uid, name: "게스트", email: "", guest: true };
+}
+
+/* ------------------------------ 방(실시간) ------------------------------ */
+
+export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId }) {
+  const now = Date.now();
+  return {
+    kind: "room",
+    code,
+    title: title || "25문항 방탈출 대회",
+    language: language === "en" ? "en" : "ko",
+    maxPlayers: Math.max(1, Math.min(1000, Number(maxPlayers) || 16)),
+    hostUid: host?.uid || "",
+    hostName: host?.name || "",
+    hostEmail: host?.email || "",
+    status: "waiting",
+    mapSeed: Number(mapSeed) || 1,
+    tierCounts: tierCounts || null,
+    questionSet: questionSet || [],
+    eventId: eventId || "",
+    playerCount: 0,
+    countdownEndsAt: 0,
+    startedAt: 0,
+    createdAt: now,
+    updatedAt: now,
+    players: {},
+  };
+}
+
+export async function createEscapeRoom(record) {
+  const code = normalizeEscapeCode(record.code) || makeEscapeCode();
+  const room = { ...record, code };
+  await rtdbSet(escapeRoomPath(code), room);
+  await rtdbSet(escapeLobbyPath(code), lobbySummaryOf(room));
+  return room;
+}
+
+export function lobbySummaryOf(room) {
+  return {
+    code: room.code,
+    title: room.title,
+    language: room.language,
+    maxPlayers: room.maxPlayers,
+    playerCount: Number(room.playerCount) || Object.keys(room.players || {}).length,
+    status: room.status || "waiting",
+    hostName: room.hostName || "",
+    tierCounts: room.tierCounts || null,
+    updatedAt: Date.now(),
+    createdAt: room.createdAt || Date.now(),
+  };
+}
+
+export async function getEscapeRoom(code) {
+  return rtdbGet(escapeRoomPath(code));
+}
+
+export function subscribeEscapeRoom(code, callback) {
+  return rtdbSubscribe(escapeRoomPath(code), callback, () => {});
+}
+
+export function subscribeEscapeLobby(callback) {
+  return rtdbSubscribe(`${ESCAPE_ROOT}/lobby`, (value) => {
+    const rows = Object.entries(value || {})
+      .map(([code, entry]) => ({ code, ...entry }))
+      .sort((a, b) => (b.createdAt || 0) - (a.createdAt || 0));
+    callback(rows);
+  });
+}
+
+export async function joinEscapeRoom(code, player) {
+  if (!code || !player?.uid) return null;
+  const path = `${escapeRoomPath(code)}/players/${player.uid}`;
+  const base = {
+    name: player.name || "PLAYER",
+    email: player.email || "",
+    guest: Boolean(player.guest),
+    doors: 0,
+    penalties: 0,
+    opened: [],
+    escapedMs: null,
+    pos: null,
+    activeDoor: "",
+    finishedAt: 0,
+    joinedAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  const result = await rtdbTransaction(path, (current) => {
+    if (!current) return base;
+    return { ...current, name: base.name, updatedAt: Date.now() };
+  });
+  const room = await rtdbGet(escapeRoomPath(code));
+  const count = Object.keys(room?.players || {}).length;
+  await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
+  await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
+  return result;
+}
+
+// 문을 열었을 때만 호출 — 참가자당 최대 25회 쓰기.
+export async function publishEscapeDoor(code, uid, { doors, penalties, opened }) {
+  if (!code || !uid) return;
+  await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, {
+    doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(doors) || 0)),
+    penalties: Math.max(0, Number(penalties) || 0),
+    opened: Array.isArray(opened) ? opened : [],
+    updatedAt: Date.now(),
+  });
+}
+
+// 중계용 위치·상태 스냅샷 — 실시간 방에서만, 참가자당 3초에 한 번(문 앞에서는 즉시).
+export async function publishEscapePresence(code, uid, { pos, activeDoor, doors, penalties }) {
+  if (!code || !uid) return;
+  await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, {
+    pos: pos ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
+    activeDoor: activeDoor || "",
+    doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(doors) || 0)),
+    penalties: Math.max(0, Number(penalties) || 0),
+    seenAt: Date.now(),
+  });
+}
+
+// 완주했을 때 한 번 — 탈출 기록은 덮어쓰지 않는다(먼저 기록이 최종).
+export async function publishEscapeFinish(code, uid, { escapedMs, doors, penalties, opened, score }) {
+  if (!code || !uid) return;
+  await rtdbTransaction(`${escapeRoomPath(code)}/players/${uid}`, (current) => {
+    if (!current) return current;
+    if (current.escapedMs != null) return current;
+    return {
+      ...current,
+      escapedMs: Math.max(0, Math.round(Number(escapedMs) || 0)),
+      doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(doors) || ESCAPE_DOORS)),
+      penalties: Math.max(0, Number(penalties) || 0),
+      score: Number(score) || 0,
+      opened: Array.isArray(opened) ? opened : current.opened || [],
+      activeDoor: "",
+      finishedAt: Date.now(),
+      updatedAt: Date.now(),
+    };
+  });
+}
+
+export async function leaveEscapeRoom(code, uid) {
+  if (!code || !uid) return;
+  await rtdbRemove(`${escapeRoomPath(code)}/players/${uid}`);
+  const room = await rtdbGet(escapeRoomPath(code));
+  const count = Object.keys(room?.players || {}).length;
+  await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
+  await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
+}
+
+// 방장 시작: 전원이 같은 절대 시각(countdownEndsAt)으로 출발한다.
+export async function startEscapeRoom(code, leadMs = 3200) {
+  const now = Date.now();
+  const countdownEndsAt = now + leadMs;
+  await rtdbUpdate(escapeRoomPath(code), {
+    status: "countdown",
+    countdownEndsAt,
+    startedAt: countdownEndsAt,
+    updatedAt: now,
+  });
+  await rtdbUpdate(escapeLobbyPath(code), { status: "countdown", updatedAt: now });
+  return countdownEndsAt;
+}
+
+// 출발 시각이 지나면 방장 화면이 상태를 live로 바꾼다(참가자 전원이 같은 상태를 본다).
+export async function markEscapeRoomLive(code) {
+  await rtdbUpdate(escapeRoomPath(code), { status: "live", updatedAt: Date.now() });
+  await rtdbUpdate(escapeLobbyPath(code), { status: "live", updatedAt: Date.now() });
+}
+
+export async function closeEscapeRoom(code) {
+  await rtdbUpdate(escapeRoomPath(code), { status: "closed", closedAt: Date.now(), updatedAt: Date.now() });
+  await rtdbUpdate(escapeLobbyPath(code), { status: "closed", updatedAt: Date.now() });
+}
+
+export async function removeEscapeRoom(code) {
+  await Promise.all([rtdbRemove(escapeRoomPath(code)), rtdbRemove(escapeLobbyPath(code))]);
+}
+
+/* ------------------------------ 예선 기록전 ------------------------------ */
+
+export async function getEscapeResult(code, uid) {
+  if (!code || !uid) return null;
+  return rtdbGet(`${escapeResultsPath(code)}/${uid}`);
+}
+
+export function subscribeEscapeResults(code, callback) {
+  return rtdbSubscribe(escapeResultsPath(code), callback, () => {});
+}
+
+export async function fetchEscapeResults(code) {
+  const value = await rtdbGet(escapeResultsPath(code));
+  return Object.entries(value || {}).map(([uid, result]) => ({ uid, ...result }));
+}
+
+// 1회만 제출 — 이미 있으면 덮어쓰지 않고 기존 기록을 돌려준다.
+export async function submitEscapeResult(code, player, result) {
+  const path = `${escapeResultsPath(code)}/${player.uid}`;
+  const existing = await rtdbGet(path);
+  if (existing) return { ok: false, duplicate: true, result: existing };
+  const payload = {
+    name: player.name || "PLAYER",
+    email: player.email || "",
+    guest: Boolean(player.guest),
+    doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(result.doors) || 0)),
+    escapedMs: result.escapedMs == null ? null : Math.max(0, Math.round(Number(result.escapedMs) || 0)),
+    penalties: Math.max(0, Number(result.penalties) || 0),
+    score: Math.max(0, Number(result.score) || 0),
+    correct: Math.max(0, Number(result.correct) || Number(result.doors) || 0),
+    submittedAt: Date.now(),
+  };
+  await rtdbSet(path, payload);
+  return { ok: true, result: payload };
+}
+
+/* ------------------------------ 예선/대회 레코드(EscapeEvent) ------------------------------ */
+
+export async function createEscapeEvent(payload) {
+  return base44.entities.EscapeEvent.create(payload);
+}
+
+export async function listEscapeEvents(limit = 50) {
+  const page = await base44.entities.EscapeEvent.list({ sort: "-created_date", limit });
+  return page.items || [];
+}
+
+export async function getEscapeEvent(id) {
+  return base44.entities.EscapeEvent.get(id);
+}
+
+export async function findEscapeEventByCode(code) {
+  const normalized = normalizeEscapeCode(code);
+  if (!normalized) return null;
+  const page = await base44.entities.EscapeEvent.filter({ code: normalized }, { limit: 1 });
+  return (page.items || [])[0] || null;
+}
+
+export async function updateEscapeEvent(id, patch) {
+  return base44.entities.EscapeEvent.update(id, patch);
+}
+
+/* ------------------------------ 생성 도우미 ------------------------------ */
+
+// 미로 seed와 25문항을 확정해 방을 연다(참가자 전원이 같은 미로·같은 문항).
+export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code }) {
+  const mapSeed = makeEscapeSeed();
+  const map = buildEscapeMap(mapSeed, tierCounts);
+  const pool = escapePoolFor(language);
+  const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts);
+  const questionSet = attachQuestionsToDoors(map, resolved).filter(Boolean);
+  const record = newEscapeRoomRecord({
+    code: code || makeEscapeCode(),
+    title: name,
+    language,
+    maxPlayers: capacity,
+    host,
+    mapSeed,
+    tierCounts,
+    questionSet,
+    eventId,
+  });
+  return createEscapeRoom(record);
+}
+
+// 예선/대회 레코드(EscapeEvent) — 문항은 key만 저장하고 방을 열 때 다시 편다.
+export async function createEscapeEventFor(payload, host) {
+  const code = normalizeEscapeCode(payload.code) || makeEscapeCode();
+  const tierCounts = payload.tierCounts;
+  return base44.entities.EscapeEvent.create({
+    code,
+    name: payload.name,
+    mode: payload.mode === "qualifier" ? "qualifier" : "room",
+    language: payload.language === "en" ? "en" : "ko",
+    capacity: Math.max(1, Math.min(2000, Number(payload.capacity) || 100)),
+    starts_at: payload.startsAt ? new Date(payload.startsAt).toISOString() : "",
+    status: "open",
+    map_seed: Number(payload.mapSeed) || makeEscapeSeed(),
+    tier_counts: tierCounts,
+    selection: packEscapeSelection(payload.selection),
+    selection_mode: payload.questionMode || "auto",
+    question_count: ESCAPE_DOORS,
+    host_email: String(host?.email || "").toLowerCase(),
+    host_name: host?.name || "",
+    qualified: [],
+    qualified_count: 0,
+    main_tournament_id: "",
+  });
+}
+
+// 예선 순위표에서 상위 N명을 확정 저장(주최자 승인 동작).
+export async function qualifyEscapeEvent(event, qualified) {
+  const list = (qualified || []).map((row, index) => ({
+    rank: index + 1,
+    uid: row.uid || "",
+    name: row.name || "",
+    doors: Number(row.doors) || 0,
+    escaped_ms: row.escapedMs == null ? null : Number(row.escapedMs),
+    penalties: Number(row.penalties) || 0,
+    score: Number(row.score) || 0,
+    correct: Number(row.correct) || Number(row.doors) || 0,
+  }));
+  return updateEscapeEvent(event.id, {
+    qualified: list,
+    qualified_count: list.length,
+    status: list.length ? "qualified" : event.status,
+    qualified_at: new Date().toISOString(),
+  });
+}
+
+// 본선 대진표 — arena.server.js의 buildBracket과 같은 모양(id·next_match_id)을 클라이언트에서 만든다.
+// (서버 모듈을 브라우저로 끌어오지 않도록 순수 함수로 둔다.)
+export function buildEscapeBracket(size) {
+  const matches = [];
+  let teams = size;
+  let round = 1;
+  const label = (n) => (n <= 2 ? "결승" : `${n}강`);
+  while (teams >= 2) {
+    const count = teams / 2;
+    for (let i = 0; i < count; i += 1) {
+      const isFinal = teams === 2;
+      matches.push({
+        id: `R${round}-${i + 1}`,
+        round,
+        round_label: label(teams),
+        slot: i + 1,
+        team_a: "",
+        team_b: "",
+        score_a: 0,
+        score_b: 0,
+        winner: "",
+        status: "pending",
+        room_id: "",
+        room_code: "",
+        next_match_id: isFinal ? "" : `R${round + 1}-${Math.floor(i / 2) + 1}`,
+        next_slot: i % 2 === 0 ? "a" : "b",
+      });
+    }
+    teams /= 2;
+    round += 1;
+  }
+  return matches;
+}
+
+// 선발된 N명으로 본선 토너먼트(Tournament)를 만든다. 8/16/32명만 대진표가 바로 선다.
+export async function createEscapeMainTournament(event, qualified, host) {
+  const teams = (qualified || []).map((row) => String(row.name || "플레이어").slice(0, 40));
+  const size = teams.length;
+  if (![8, 16, 32].includes(size)) {
+    throw Object.assign(new Error("본선 대회는 8명·16명·32명 선발에서만 만들 수 있습니다."), { status: 400 });
+  }
+  const { RELAY_DEFAULT } = await import("@/lib/relay");
+  return base44.entities.Tournament.create({
+    name: `${event.name} 본선`,
+    description: `방탈출 예선 상위 ${size}명 · 본선 5게임 릴레이`,
+    size,
+    status: "draft",
+    host_email: String(host?.email || "").toLowerCase(),
+    host_name: host?.name || "",
+    mode: "1v1",
+    format: "relay5",
+    difficulty: "intermediate",
+    questions_per_game: 10,
+    language: event.language === "en" ? "en" : "ko",
+    relay_games: RELAY_DEFAULT,
+    teams,
+    bracket: buildEscapeBracket(size),
+    current_round: 0,
+    champion: "",
+    escape_event_id: event.id,
+  });
+}
+
+export async function deleteEscapeEvent(id) {
+  return base44.entities.EscapeEvent.delete(id);
+}

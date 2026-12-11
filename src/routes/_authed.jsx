@@ -7,7 +7,7 @@ import { useGlobalTournamentScheduler } from "@/hooks/useGlobalTournamentSchedul
 
 // 로그인 없이 바로 체험하는 페이지(홈·배틀·랭킹·대회). 나머지(매치룸·커뮤니티·마이페이지·관리자)는
 // 예전처럼 로그인 화면으로 안내한다. 기록 저장·참가 신청 같은 개인 기능은 각 화면에서 로그인을 요구한다.
-const GUEST_PAGES = ["/korean-battle", "/english-battle", "/rankings", "/tournaments", "/team-register", "/faq"];
+const GUEST_PAGES = ["/korean-battle", "/english-battle", "/rankings", "/tournaments", "/team-register", "/faq", "/escape"];
 
 function isGuestPage(pathname) {
   const path = String(pathname || "/");

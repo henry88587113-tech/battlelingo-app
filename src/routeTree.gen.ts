@@ -22,6 +22,7 @@ import { Route as AuthedIndexRouteImport } from './routes/_authed/index'
 import { Route as AuthedAdminRouteImport } from './routes/_authed/admin'
 import { Route as AuthedCommunityRouteImport } from './routes/_authed/community'
 import { Route as AuthedEnglishBattleRouteImport } from './routes/_authed/english-battle'
+import { Route as AuthedEscapeRouteImport } from './routes/_authed/escape'
 import { Route as AuthedFaqRouteImport } from './routes/_authed/faq'
 import { Route as AuthedKoreanBattleRouteImport } from './routes/_authed/korean-battle'
 import { Route as AuthedMypageRouteImport } from './routes/_authed/mypage'
@@ -55,6 +56,9 @@ import { Route as AuthedEnglishBattleIndexRouteImport } from './routes/_authed/e
 import { Route as AuthedEnglishBattleGameIdRouteImport } from './routes/_authed/english-battle.$gameId'
 import { Route as AuthedEnglishBattlePreliminaryRouteImport } from './routes/_authed/english-battle.preliminary'
 import { Route as AuthedEnglishBattleTournamentRouteImport } from './routes/_authed/english-battle.tournament'
+import { Route as AuthedEscapeIndexRouteImport } from './routes/_authed/escape.index'
+import { Route as AuthedEscapeManageRouteImport } from './routes/_authed/escape.manage'
+import { Route as AuthedEscapePracticeRouteImport } from './routes/_authed/escape.practice'
 import { Route as AuthedGamesIndexRouteImport } from './routes/_authed/games.index'
 import { Route as AuthedGamesGameIdRouteImport } from './routes/_authed/games.$gameId'
 import { Route as AuthedKoreanBattleIndexRouteImport } from './routes/_authed/korean-battle.index'
@@ -69,6 +73,8 @@ import { Route as AuthedTournamentsTournamentIdRouteImport } from './routes/_aut
 import { Route as AuthedCommunityRoomsRoomIdRouteImport } from './routes/_authed/community.rooms.$roomId'
 import { Route as AuthedEnglishBattleRoomsIndexRouteImport } from './routes/_authed/english-battle.rooms.index'
 import { Route as AuthedEnglishBattleRoomsCodeRouteImport } from './routes/_authed/english-battle.rooms.$code'
+import { Route as AuthedEscapeQCodeRouteImport } from './routes/_authed/escape.q.$code'
+import { Route as AuthedEscapeRoomCodeRouteImport } from './routes/_authed/escape.room.$code'
 import { Route as AuthedRentalJoinCodeRouteImport } from './routes/_authed/rental.join.$code'
 import { Route as AuthedRentalStageTournamentIdRouteImport } from './routes/_authed/rental.stage.$tournamentId'
 
@@ -134,6 +140,11 @@ const AuthedCommunityRoute = AuthedCommunityRouteImport.update({
 const AuthedEnglishBattleRoute = AuthedEnglishBattleRouteImport.update({
   id: '/english-battle',
   path: '/english-battle',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedEscapeRoute = AuthedEscapeRouteImport.update({
+  id: '/escape',
+  path: '/escape',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedFaqRoute = AuthedFaqRouteImport.update({
@@ -311,6 +322,21 @@ const AuthedEnglishBattleTournamentRoute =
     path: '/tournament',
     getParentRoute: () => AuthedEnglishBattleRoute,
   } as any)
+const AuthedEscapeIndexRoute = AuthedEscapeIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AuthedEscapeRoute,
+} as any)
+const AuthedEscapeManageRoute = AuthedEscapeManageRouteImport.update({
+  id: '/manage',
+  path: '/manage',
+  getParentRoute: () => AuthedEscapeRoute,
+} as any)
+const AuthedEscapePracticeRoute = AuthedEscapePracticeRouteImport.update({
+  id: '/practice',
+  path: '/practice',
+  getParentRoute: () => AuthedEscapeRoute,
+} as any)
 const AuthedGamesIndexRoute = AuthedGamesIndexRouteImport.update({
   id: '/games/',
   path: '/games/',
@@ -387,6 +413,16 @@ const AuthedEnglishBattleRoomsCodeRoute =
     path: '/rooms/$code',
     getParentRoute: () => AuthedEnglishBattleRoute,
   } as any)
+const AuthedEscapeQCodeRoute = AuthedEscapeQCodeRouteImport.update({
+  id: '/q/$code',
+  path: '/q/$code',
+  getParentRoute: () => AuthedEscapeRoute,
+} as any)
+const AuthedEscapeRoomCodeRoute = AuthedEscapeRoomCodeRouteImport.update({
+  id: '/room/$code',
+  path: '/room/$code',
+  getParentRoute: () => AuthedEscapeRoute,
+} as any)
 const AuthedRentalJoinCodeRoute = AuthedRentalJoinCodeRouteImport.update({
   id: '/rental/join/$code',
   path: '/rental/join/$code',
@@ -412,6 +448,7 @@ export interface FileRoutesByFullPath {
   '/admin': typeof AuthedAdminRouteWithChildren
   '/community': typeof AuthedCommunityRouteWithChildren
   '/english-battle': typeof AuthedEnglishBattleRouteWithChildren
+  '/escape': typeof AuthedEscapeRouteWithChildren
   '/faq': typeof AuthedFaqRoute
   '/korean-battle': typeof AuthedKoreanBattleRouteWithChildren
   '/mypage': typeof AuthedMypageRoute
@@ -441,6 +478,8 @@ export interface FileRoutesByFullPath {
   '/english-battle/$gameId': typeof AuthedEnglishBattleGameIdRoute
   '/english-battle/preliminary': typeof AuthedEnglishBattlePreliminaryRoute
   '/english-battle/tournament': typeof AuthedEnglishBattleTournamentRoute
+  '/escape/manage': typeof AuthedEscapeManageRoute
+  '/escape/practice': typeof AuthedEscapePracticeRoute
   '/games/$gameId': typeof AuthedGamesGameIdRoute
   '/korean-battle/$gameId': typeof AuthedKoreanBattleGameIdRoute
   '/korean-battle/preliminary': typeof AuthedKoreanBattlePreliminaryRoute
@@ -451,6 +490,7 @@ export interface FileRoutesByFullPath {
   '/announcements/': typeof AuthedAnnouncementsIndexRoute
   '/community/': typeof AuthedCommunityIndexRoute
   '/english-battle/': typeof AuthedEnglishBattleIndexRoute
+  '/escape/': typeof AuthedEscapeIndexRoute
   '/games/': typeof AuthedGamesIndexRoute
   '/korean-battle/': typeof AuthedKoreanBattleIndexRoute
   '/rental/': typeof AuthedRentalIndexRoute
@@ -458,6 +498,8 @@ export interface FileRoutesByFullPath {
   '/tournaments/': typeof AuthedTournamentsIndexRoute
   '/community/rooms/$roomId': typeof AuthedCommunityRoomsRoomIdRoute
   '/english-battle/rooms/$code': typeof AuthedEnglishBattleRoomsCodeRoute
+  '/escape/q/$code': typeof AuthedEscapeQCodeRoute
+  '/escape/room/$code': typeof AuthedEscapeRoomCodeRoute
   '/rental/join/$code': typeof AuthedRentalJoinCodeRoute
   '/rental/stage/$tournamentId': typeof AuthedRentalStageTournamentIdRoute
   '/english-battle/rooms/': typeof AuthedEnglishBattleRoomsIndexRoute
@@ -500,6 +542,8 @@ export interface FileRoutesByTo {
   '/english-battle/$gameId': typeof AuthedEnglishBattleGameIdRoute
   '/english-battle/preliminary': typeof AuthedEnglishBattlePreliminaryRoute
   '/english-battle/tournament': typeof AuthedEnglishBattleTournamentRoute
+  '/escape/manage': typeof AuthedEscapeManageRoute
+  '/escape/practice': typeof AuthedEscapePracticeRoute
   '/games/$gameId': typeof AuthedGamesGameIdRoute
   '/korean-battle/$gameId': typeof AuthedKoreanBattleGameIdRoute
   '/korean-battle/preliminary': typeof AuthedKoreanBattlePreliminaryRoute
@@ -510,6 +554,7 @@ export interface FileRoutesByTo {
   '/announcements': typeof AuthedAnnouncementsIndexRoute
   '/community': typeof AuthedCommunityIndexRoute
   '/english-battle': typeof AuthedEnglishBattleIndexRoute
+  '/escape': typeof AuthedEscapeIndexRoute
   '/games': typeof AuthedGamesIndexRoute
   '/korean-battle': typeof AuthedKoreanBattleIndexRoute
   '/rental': typeof AuthedRentalIndexRoute
@@ -517,6 +562,8 @@ export interface FileRoutesByTo {
   '/tournaments': typeof AuthedTournamentsIndexRoute
   '/community/rooms/$roomId': typeof AuthedCommunityRoomsRoomIdRoute
   '/english-battle/rooms/$code': typeof AuthedEnglishBattleRoomsCodeRoute
+  '/escape/q/$code': typeof AuthedEscapeQCodeRoute
+  '/escape/room/$code': typeof AuthedEscapeRoomCodeRoute
   '/rental/join/$code': typeof AuthedRentalJoinCodeRoute
   '/rental/stage/$tournamentId': typeof AuthedRentalStageTournamentIdRoute
   '/english-battle/rooms': typeof AuthedEnglishBattleRoomsIndexRoute
@@ -535,6 +582,7 @@ export interface FileRoutesById {
   '/_authed/admin': typeof AuthedAdminRouteWithChildren
   '/_authed/community': typeof AuthedCommunityRouteWithChildren
   '/_authed/english-battle': typeof AuthedEnglishBattleRouteWithChildren
+  '/_authed/escape': typeof AuthedEscapeRouteWithChildren
   '/_authed/faq': typeof AuthedFaqRoute
   '/_authed/korean-battle': typeof AuthedKoreanBattleRouteWithChildren
   '/_authed/mypage': typeof AuthedMypageRoute
@@ -565,6 +613,8 @@ export interface FileRoutesById {
   '/_authed/english-battle/$gameId': typeof AuthedEnglishBattleGameIdRoute
   '/_authed/english-battle/preliminary': typeof AuthedEnglishBattlePreliminaryRoute
   '/_authed/english-battle/tournament': typeof AuthedEnglishBattleTournamentRoute
+  '/_authed/escape/manage': typeof AuthedEscapeManageRoute
+  '/_authed/escape/practice': typeof AuthedEscapePracticeRoute
   '/_authed/games/$gameId': typeof AuthedGamesGameIdRoute
   '/_authed/korean-battle/$gameId': typeof AuthedKoreanBattleGameIdRoute
   '/_authed/korean-battle/preliminary': typeof AuthedKoreanBattlePreliminaryRoute
@@ -575,6 +625,7 @@ export interface FileRoutesById {
   '/_authed/announcements/': typeof AuthedAnnouncementsIndexRoute
   '/_authed/community/': typeof AuthedCommunityIndexRoute
   '/_authed/english-battle/': typeof AuthedEnglishBattleIndexRoute
+  '/_authed/escape/': typeof AuthedEscapeIndexRoute
   '/_authed/games/': typeof AuthedGamesIndexRoute
   '/_authed/korean-battle/': typeof AuthedKoreanBattleIndexRoute
   '/_authed/rental/': typeof AuthedRentalIndexRoute
@@ -582,6 +633,8 @@ export interface FileRoutesById {
   '/_authed/tournaments/': typeof AuthedTournamentsIndexRoute
   '/_authed/community/rooms/$roomId': typeof AuthedCommunityRoomsRoomIdRoute
   '/_authed/english-battle/rooms/$code': typeof AuthedEnglishBattleRoomsCodeRoute
+  '/_authed/escape/q/$code': typeof AuthedEscapeQCodeRoute
+  '/_authed/escape/room/$code': typeof AuthedEscapeRoomCodeRoute
   '/_authed/rental/join/$code': typeof AuthedRentalJoinCodeRoute
   '/_authed/rental/stage/$tournamentId': typeof AuthedRentalStageTournamentIdRoute
   '/_authed/english-battle/rooms/': typeof AuthedEnglishBattleRoomsIndexRoute
@@ -601,6 +654,7 @@ export interface FileRouteTypes {
     | '/admin'
     | '/community'
     | '/english-battle'
+    | '/escape'
     | '/faq'
     | '/korean-battle'
     | '/mypage'
@@ -630,6 +684,8 @@ export interface FileRouteTypes {
     | '/english-battle/$gameId'
     | '/english-battle/preliminary'
     | '/english-battle/tournament'
+    | '/escape/manage'
+    | '/escape/practice'
     | '/games/$gameId'
     | '/korean-battle/$gameId'
     | '/korean-battle/preliminary'
@@ -640,6 +696,7 @@ export interface FileRouteTypes {
     | '/announcements/'
     | '/community/'
     | '/english-battle/'
+    | '/escape/'
     | '/games/'
     | '/korean-battle/'
     | '/rental/'
@@ -647,6 +704,8 @@ export interface FileRouteTypes {
     | '/tournaments/'
     | '/community/rooms/$roomId'
     | '/english-battle/rooms/$code'
+    | '/escape/q/$code'
+    | '/escape/room/$code'
     | '/rental/join/$code'
     | '/rental/stage/$tournamentId'
     | '/english-battle/rooms/'
@@ -689,6 +748,8 @@ export interface FileRouteTypes {
     | '/english-battle/$gameId'
     | '/english-battle/preliminary'
     | '/english-battle/tournament'
+    | '/escape/manage'
+    | '/escape/practice'
     | '/games/$gameId'
     | '/korean-battle/$gameId'
     | '/korean-battle/preliminary'
@@ -699,6 +760,7 @@ export interface FileRouteTypes {
     | '/announcements'
     | '/community'
     | '/english-battle'
+    | '/escape'
     | '/games'
     | '/korean-battle'
     | '/rental'
@@ -706,6 +768,8 @@ export interface FileRouteTypes {
     | '/tournaments'
     | '/community/rooms/$roomId'
     | '/english-battle/rooms/$code'
+    | '/escape/q/$code'
+    | '/escape/room/$code'
     | '/rental/join/$code'
     | '/rental/stage/$tournamentId'
     | '/english-battle/rooms'
@@ -723,6 +787,7 @@ export interface FileRouteTypes {
     | '/_authed/admin'
     | '/_authed/community'
     | '/_authed/english-battle'
+    | '/_authed/escape'
     | '/_authed/faq'
     | '/_authed/korean-battle'
     | '/_authed/mypage'
@@ -753,6 +818,8 @@ export interface FileRouteTypes {
     | '/_authed/english-battle/$gameId'
     | '/_authed/english-battle/preliminary'
     | '/_authed/english-battle/tournament'
+    | '/_authed/escape/manage'
+    | '/_authed/escape/practice'
     | '/_authed/games/$gameId'
     | '/_authed/korean-battle/$gameId'
     | '/_authed/korean-battle/preliminary'
@@ -763,6 +830,7 @@ export interface FileRouteTypes {
     | '/_authed/announcements/'
     | '/_authed/community/'
     | '/_authed/english-battle/'
+    | '/_authed/escape/'
     | '/_authed/games/'
     | '/_authed/korean-battle/'
     | '/_authed/rental/'
@@ -770,6 +838,8 @@ export interface FileRouteTypes {
     | '/_authed/tournaments/'
     | '/_authed/community/rooms/$roomId'
     | '/_authed/english-battle/rooms/$code'
+    | '/_authed/escape/q/$code'
+    | '/_authed/escape/room/$code'
     | '/_authed/rental/join/$code'
     | '/_authed/rental/stage/$tournamentId'
     | '/_authed/english-battle/rooms/'
@@ -880,6 +950,13 @@ declare module '@tanstack/react-router' {
       path: '/english-battle'
       fullPath: '/english-battle'
       preLoaderRoute: typeof AuthedEnglishBattleRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/escape': {
+      id: '/_authed/escape'
+      path: '/escape'
+      fullPath: '/escape'
+      preLoaderRoute: typeof AuthedEscapeRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/faq': {
@@ -1113,6 +1190,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedEnglishBattleTournamentRouteImport
       parentRoute: typeof AuthedEnglishBattleRoute
     }
+    '/_authed/escape/': {
+      id: '/_authed/escape/'
+      path: '/'
+      fullPath: '/escape/'
+      preLoaderRoute: typeof AuthedEscapeIndexRouteImport
+      parentRoute: typeof AuthedEscapeRoute
+    }
+    '/_authed/escape/manage': {
+      id: '/_authed/escape/manage'
+      path: '/manage'
+      fullPath: '/escape/manage'
+      preLoaderRoute: typeof AuthedEscapeManageRouteImport
+      parentRoute: typeof AuthedEscapeRoute
+    }
+    '/_authed/escape/practice': {
+      id: '/_authed/escape/practice'
+      path: '/practice'
+      fullPath: '/escape/practice'
+      preLoaderRoute: typeof AuthedEscapePracticeRouteImport
+      parentRoute: typeof AuthedEscapeRoute
+    }
     '/_authed/games/': {
       id: '/_authed/games/'
       path: '/games'
@@ -1211,6 +1309,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedEnglishBattleRoomsCodeRouteImport
       parentRoute: typeof AuthedEnglishBattleRoute
     }
+    '/_authed/escape/q/$code': {
+      id: '/_authed/escape/q/$code'
+      path: '/q/$code'
+      fullPath: '/escape/q/$code'
+      preLoaderRoute: typeof AuthedEscapeQCodeRouteImport
+      parentRoute: typeof AuthedEscapeRoute
+    }
+    '/_authed/escape/room/$code': {
+      id: '/_authed/escape/room/$code'
+      path: '/room/$code'
+      fullPath: '/escape/room/$code'
+      preLoaderRoute: typeof AuthedEscapeRoomCodeRouteImport
+      parentRoute: typeof AuthedEscapeRoute
+    }
     '/_authed/rental/join/$code': {
       id: '/_authed/rental/join/$code'
       path: '/rental/join/$code'
@@ -1305,6 +1417,26 @@ const AuthedEnglishBattleRouteChildren: AuthedEnglishBattleRouteChildren = {
 const AuthedEnglishBattleRouteWithChildren =
   AuthedEnglishBattleRoute._addFileChildren(AuthedEnglishBattleRouteChildren)
 
+interface AuthedEscapeRouteChildren {
+  AuthedEscapeManageRoute: typeof AuthedEscapeManageRoute
+  AuthedEscapePracticeRoute: typeof AuthedEscapePracticeRoute
+  AuthedEscapeIndexRoute: typeof AuthedEscapeIndexRoute
+  AuthedEscapeQCodeRoute: typeof AuthedEscapeQCodeRoute
+  AuthedEscapeRoomCodeRoute: typeof AuthedEscapeRoomCodeRoute
+}
+
+const AuthedEscapeRouteChildren: AuthedEscapeRouteChildren = {
+  AuthedEscapeManageRoute: AuthedEscapeManageRoute,
+  AuthedEscapePracticeRoute: AuthedEscapePracticeRoute,
+  AuthedEscapeIndexRoute: AuthedEscapeIndexRoute,
+  AuthedEscapeQCodeRoute: AuthedEscapeQCodeRoute,
+  AuthedEscapeRoomCodeRoute: AuthedEscapeRoomCodeRoute,
+}
+
+const AuthedEscapeRouteWithChildren = AuthedEscapeRoute._addFileChildren(
+  AuthedEscapeRouteChildren,
+)
+
 interface AuthedKoreanBattleRouteChildren {
   AuthedKoreanBattleGameIdRoute: typeof AuthedKoreanBattleGameIdRoute
   AuthedKoreanBattlePreliminaryRoute: typeof AuthedKoreanBattlePreliminaryRoute
@@ -1326,6 +1458,7 @@ interface AuthedRouteChildren {
   AuthedAdminRoute: typeof AuthedAdminRouteWithChildren
   AuthedCommunityRoute: typeof AuthedCommunityRouteWithChildren
   AuthedEnglishBattleRoute: typeof AuthedEnglishBattleRouteWithChildren
+  AuthedEscapeRoute: typeof AuthedEscapeRouteWithChildren
   AuthedFaqRoute: typeof AuthedFaqRoute
   AuthedKoreanBattleRoute: typeof AuthedKoreanBattleRouteWithChildren
   AuthedMypageRoute: typeof AuthedMypageRoute
@@ -1352,6 +1485,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedAdminRoute: AuthedAdminRouteWithChildren,
   AuthedCommunityRoute: AuthedCommunityRouteWithChildren,
   AuthedEnglishBattleRoute: AuthedEnglishBattleRouteWithChildren,
+  AuthedEscapeRoute: AuthedEscapeRouteWithChildren,
   AuthedFaqRoute: AuthedFaqRoute,
   AuthedKoreanBattleRoute: AuthedKoreanBattleRouteWithChildren,
   AuthedMypageRoute: AuthedMypageRoute,

@@ -1,0 +1,343 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { ArrowRight, Copy, DoorOpen, Gamepad2, Hash, Loader2, RefreshCw, Rocket, Trophy, Users } from "lucide-react";
+import EscapeEventForm from "@/components/escape/EscapeEventForm";
+import { useAuth } from "@/lib/AuthContext";
+import { ESCAPE_DOORS, formatEscapeTime } from "@/lib/escapeRoom";
+import {
+  escapePlayerOf,
+  findEscapeEventByCode,
+  getEscapeRoom,
+  listEscapeEvents,
+  normalizeEscapeCode,
+  openEscapeRoomFor,
+  subscribeEscapeLobby,
+} from "@/lib/escapeRoomData";
+import { appUrl } from "@/lib/basePath";
+import { formatKst } from "@/lib/tournament";
+
+export const Route = createFileRoute("/_authed/escape/")({
+  head: () => ({
+    meta: [
+      { title: "25문항 방탈출 대회 · BATTLE LINGO" },
+      { name: "description", content: "미로에서 잠긴 문 25개를 풀고 탈출하세요. 연습 모드, 실시간 대회 방, 예선 기록전." },
+    ],
+  }),
+  component: EscapeHub,
+});
+
+const STATUS_LABEL = {
+  waiting: "대기 중",
+  countdown: "곧 시작",
+  live: "진행 중",
+  closed: "종료",
+  open: "참가 접수",
+  qualified: "선발 확정",
+};
+
+function EscapeHub() {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const player = useMemo(() => escapePlayerOf(user), [user]);
+
+  const [rooms, setRooms] = useState([]);
+  const [events, setEvents] = useState([]);
+  const [loadingEvents, setLoadingEvents] = useState(true);
+  const [code, setCode] = useState("");
+  const [codeError, setCodeError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [formError, setFormError] = useState("");
+  const [showCreate, setShowCreate] = useState(false);
+  const [copied, setCopied] = useState("");
+
+  useEffect(() => subscribeEscapeLobby(setRooms), []);
+
+  const loadEvents = useCallback(async () => {
+    setLoadingEvents(true);
+    try {
+      const list = await listEscapeEvents(30);
+      setEvents(list.filter((event) => event?.code && event.status !== "closed"));
+    } catch {
+      setEvents([]);
+    } finally {
+      setLoadingEvents(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadEvents();
+  }, [loadEvents]);
+
+  const joinByCode = async () => {
+    const normalized = normalizeEscapeCode(code);
+    if (!normalized) {
+      setCodeError("초대 코드를 입력해 주세요.");
+      return;
+    }
+    setBusy(true);
+    setCodeError("");
+    try {
+      const event = await findEscapeEventByCode(normalized);
+      if (event) {
+        navigate({ to: event.mode === "qualifier" ? "/escape/q/$code" : "/escape/room/$code", params: { code: normalized } });
+        return;
+      }
+      const room = await getEscapeRoom(normalized);
+      if (room?.code) {
+        navigate({ to: "/escape/room/$code", params: { code: normalized } });
+        return;
+      }
+      setCodeError("그 코드의 방탈출 대회를 찾지 못했습니다.");
+    } catch (error) {
+      setCodeError(error?.message || "코드를 확인하지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createRoom = async (payload) => {
+    setBusy(true);
+    setFormError("");
+    try {
+      const room = await openEscapeRoomFor({ ...payload, host: player });
+      navigate({ to: "/escape/room/$code", params: { code: room.code } });
+    } catch (error) {
+      setFormError(error?.message || "방을 만들지 못했습니다.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const copyLink = async (path) => {
+    const url = appUrl(path);
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(path);
+      setTimeout(() => setCopied(""), 1600);
+    } catch {
+      setCopied("");
+    }
+  };
+
+  const openRooms = rooms.filter((room) => room.status !== "closed");
+
+  return (
+    <div className="space-y-5">
+      <div className="grid gap-3 sm:grid-cols-3">
+        <button
+          type="button"
+          onClick={() => navigate({ to: "/escape/practice" })}
+          className="panel group flex items-center gap-3 border-cyan-400/25 bg-gradient-to-br from-cyan-500/10 to-transparent p-4 text-left transition hover:border-cyan-400/50"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-400/15 text-cyan-200">
+            <Gamepad2 className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-white">연습 모드</span>
+            <span className="block text-[11px] text-slate-400">혼자 바로 체험 · 문 25개 · 5초 페널티</span>
+          </span>
+          <ArrowRight className="h-4 w-4 text-cyan-300/70 transition group-hover:translate-x-0.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setShowCreate((value) => !value)}
+          className="panel group flex items-center gap-3 border-violet-400/25 bg-gradient-to-br from-violet-500/10 to-transparent p-4 text-left transition hover:border-violet-400/50"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-400/15 text-violet-200">
+            <DoorOpen className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-white">방 만들기</span>
+            <span className="block text-[11px] text-slate-400">인원 설정 · 대기실 · 3·2·1 동시 출발</span>
+          </span>
+          <ArrowRight className="h-4 w-4 text-violet-300/70 transition group-hover:translate-x-0.5" />
+        </button>
+
+        <button
+          type="button"
+          onClick={() => navigate({ to: "/escape/manage" })}
+          className="panel group flex items-center gap-3 border-amber-400/25 bg-gradient-to-br from-amber-500/10 to-transparent p-4 text-left transition hover:border-amber-400/50"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-amber-400/15 text-amber-200">
+            <Trophy className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-white">주최자 화면</span>
+            <span className="block text-[11px] text-slate-400">예선 기록전 개최 · 25문항 선택 · 상위 N명 선발</span>
+          </span>
+          <ArrowRight className="h-4 w-4 text-amber-300/70 transition group-hover:translate-x-0.5" />
+        </button>
+      </div>
+
+      {showCreate ? (
+        <section className="panel space-y-3 p-4 sm:p-5">
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="eyebrow">Host a room</p>
+              <h2 className="mt-1 text-base font-semibold text-white">방탈출 방 만들기</h2>
+            </div>
+            <button type="button" onClick={() => setShowCreate(false)} className="text-[11px] text-slate-400 hover:text-white">
+              닫기
+            </button>
+          </div>
+          <EscapeEventForm defaultMode="room" busy={busy} error={formError} onSubmit={createRoom} submitLabel="방 만들고 대기실 열기" />
+        </section>
+      ) : null}
+
+      <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
+        <section className="panel p-4 sm:p-5">
+          <div className="flex items-center gap-2">
+            <Hash className="h-4 w-4 text-cyan-300" />
+            <h2 className="text-sm font-semibold text-white">초대 코드로 입장</h2>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">주최자에게 받은 6자리 코드를 넣으면 대기실(또는 예선 기록전)로 들어갑니다.</p>
+          <div className="mt-3 flex gap-2">
+            <input
+              value={code}
+              onChange={(event) => setCode(event.target.value.toUpperCase())}
+              maxLength={8}
+              placeholder="예: K7QF2M"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2.5 font-display text-sm tracking-[0.2em] text-white outline-none placeholder:text-slate-600 focus:border-cyan-400/50"
+            />
+            <button
+              type="button"
+              onClick={joinByCode}
+              disabled={busy}
+              className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-50"
+            >
+              {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <DoorOpen className="h-4 w-4" />} 입장
+            </button>
+          </div>
+          {codeError ? <p className="mt-2 text-[11px] text-rose-400">{codeError}</p> : null}
+
+          <div className="mt-4 space-y-1.5">
+            <p className="flex items-center gap-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+              <Users className="h-3.5 w-3.5" /> 열린 방 {openRooms.length}개
+            </p>
+            {openRooms.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-slate-500">
+                열린 방이 없습니다. 첫 방을 만들어 보세요.
+              </p>
+            ) : (
+              openRooms.slice(0, 6).map((room) => (
+                <button
+                  key={room.code}
+                  type="button"
+                  onClick={() => navigate({ to: "/escape/room/$code", params: { code: room.code } })}
+                  className="flex w-full items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-left transition hover:border-cyan-400/35"
+                >
+                  <span className="grid h-8 w-8 place-items-center rounded-lg bg-cyan-400/10 font-display text-[10px] font-bold text-cyan-200">
+                    {room.code.slice(0, 2)}
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span data-no-i18n className="block truncate text-[12px] text-white">
+                      {room.title}
+                    </span>
+                    <span className="block text-[10px] text-slate-500">
+                      {room.code} · {room.playerCount || 0}/{room.maxPlayers}명 · {STATUS_LABEL[room.status] || room.status}
+                    </span>
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
+                </button>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="panel p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Trophy className="h-4 w-4 text-amber-300" />
+              <h2 className="text-sm font-semibold text-white">예선 · 대회</h2>
+            </div>
+            <button type="button" onClick={loadEvents} className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-white">
+              <RefreshCw className={`h-3.5 w-3.5 ${loadingEvents ? "animate-spin" : ""}`} /> 새로고침
+            </button>
+          </div>
+          <p className="mt-1 text-[11px] text-slate-500">
+            방탈출 예선 기록전은 1회 도전한 기록으로 순위를 매기고, 주최자가 상위 N명을 선발합니다.
+          </p>
+          <div className="mt-3 space-y-1.5">
+            {events.length === 0 ? (
+              <p className="rounded-xl border border-dashed border-white/10 px-3 py-4 text-center text-[11px] text-slate-500">
+                {loadingEvents ? "불러오는 중..." : "열린 예선 대회가 없습니다. 주최자 화면에서 만들 수 있습니다."}
+              </p>
+            ) : (
+              events.slice(0, 8).map((event) => (
+                <div key={event.id} className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
+                  <div className="flex items-center gap-2">
+                    <span
+                      className={`rounded px-1.5 py-0.5 font-display text-[9px] font-bold uppercase ${
+                        event.mode === "qualifier" ? "bg-amber-400/15 text-amber-200" : "bg-cyan-400/15 text-cyan-200"
+                      }`}
+                    >
+                      {event.mode === "qualifier" ? "예선" : "방"}
+                    </span>
+                    <p data-no-i18n className="min-w-0 flex-1 truncate text-[12px] text-white">
+                      {event.name}
+                    </p>
+                    <span className="shrink-0 text-[10px] text-slate-500">{STATUS_LABEL[event.status] || event.status}</span>
+                  </div>
+                  <div className="mt-1 flex items-center justify-between gap-2">
+                    <p className="text-[10px] text-slate-500">
+                      {event.code} · 정원 {event.capacity}명
+                      {event.starts_at ? ` · ${formatKst(event.starts_at)}` : ""}
+                      {event.qualified_count ? ` · 선발 ${event.qualified_count}명` : ""}
+                    </p>
+                    <div className="flex gap-1">
+                      <button
+                        type="button"
+                        onClick={() => copyLink(event.mode === "qualifier" ? `/escape/q/${event.code}` : `/escape/room/${event.code}`)}
+                        className="rounded-lg border border-white/10 px-1.5 py-1 text-[10px] text-slate-400 hover:border-white/30 hover:text-white"
+                      >
+                        {copied === (event.mode === "qualifier" ? `/escape/q/${event.code}` : `/escape/room/${event.code}`) ? (
+                          "복사됨"
+                        ) : (
+                          <Copy className="h-3 w-3" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          navigate({
+                            to: event.mode === "qualifier" ? "/escape/q/$code" : "/escape/room/$code",
+                            params: { code: event.code },
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-lg bg-cyan-400/15 px-2 py-1 text-[10px] font-medium text-cyan-100 hover:bg-cyan-400/25"
+                      >
+                        {event.mode === "qualifier" ? "도전" : "입장"} <ArrowRight className="h-3 w-3" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+      </div>
+
+      <section className="panel border-white/10 p-4 sm:p-5">
+        <p className="eyebrow">Rules</p>
+        <h2 className="mt-1 text-sm font-semibold text-white">방탈출 규칙</h2>
+        <div className="mt-3 grid gap-2 text-[11px] leading-relaxed text-slate-400 sm:grid-cols-3">
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+            <p className="font-semibold text-slate-200">잠긴 문 {ESCAPE_DOORS}개</p>
+            <p className="mt-1">문에 닿으면 퀴즈가 뜹니다. 정답이면 열리고, 오답이면 5초 동안 잠깁니다.</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+            <p className="font-semibold text-slate-200">전원 같은 조건</p>
+            <p className="mt-1">같은 미로·같은 25문, 3·2·1 동시 출발. 이동 경로와 문 순서는 자유롭게 고르세요.</p>
+          </div>
+          <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+            <p className="font-semibold text-slate-200">1/1000초 기록</p>
+            <p className="mt-1">
+              탈출 시간({formatEscapeTime(83421)}) → 통과 문 수 → 오답 수 순으로 순위를 가립니다.
+            </p>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
+}

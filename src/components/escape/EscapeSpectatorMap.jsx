@@ -1,0 +1,196 @@
+import { useEffect, useMemo, useRef } from "react";
+import { Radio, Timer } from "lucide-react";
+import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
+
+const keyAt = (x, y) => `${x},${y}`;
+
+/**
+ * 중계용 미로 화면 — 선택한 선수의 아바타 위치·열린 문·현재 푼 문제 상태를 보여 준다.
+ * 실제 플레이 화면이 아니라 방 DB에 동기화된 스냅샷(3초/문 통과 시)을 그린다.
+ */
+export default function EscapeSpectatorMap({ map, player, language = "ko", startedAt = 0, now = Date.now() }) {
+  const ko = language !== "en";
+  const canvasRef = useRef(null);
+  const wrapRef = useRef(null);
+  const opened = useMemo(() => new Set(player?.opened || []), [player?.opened]);
+  const activeDoor = player?.activeDoor || "";
+  const escaped = player?.escapedMs != null;
+  const elapsed = escaped ? Number(player.escapedMs) : startedAt ? Math.max(0, now - startedAt) : 0;
+
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const wrap = wrapRef.current;
+    if (!canvas || !wrap || !map) return undefined;
+    const ctx = canvas.getContext("2d");
+    let raf = 0;
+    let size = { w: 320, h: 240 };
+
+    const resize = () => {
+      const rect = wrap.getBoundingClientRect();
+      const dpr = Math.min(2.5, window.devicePixelRatio || 1);
+      size = { w: Math.max(220, Math.floor(rect.width)), h: Math.max(160, Math.floor(rect.height)) };
+      canvas.width = Math.floor(size.w * dpr);
+      canvas.height = Math.floor(size.h * dpr);
+      canvas.style.width = `${size.w}px`;
+      canvas.style.height = `${size.h}px`;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    };
+    resize();
+    const observer = new ResizeObserver(resize);
+    observer.observe(wrap);
+
+    const draw = (time) => {
+      const { w, h } = size;
+      const tile = Math.max(4, Math.min(w / map.cols, h / map.rows));
+      const offsetX = (w - tile * map.cols) / 2;
+      const offsetY = (h - tile * map.rows) / 2;
+      ctx.clearRect(0, 0, w, h);
+      const bg = ctx.createLinearGradient(0, 0, 0, h);
+      bg.addColorStop(0, "#050a16");
+      bg.addColorStop(1, "#03060f");
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, w, h);
+
+      for (let y = 0; y < map.rows; y += 1) {
+        for (let x = 0; x < map.cols; x += 1) {
+          if (map.walls[y][x] !== 0) continue;
+          ctx.fillStyle = "#081124";
+          ctx.fillRect(offsetX + x * tile, offsetY + y * tile, tile + 0.4, tile + 0.4);
+        }
+      }
+      ctx.fillStyle = "rgba(30, 48, 92, 0.95)";
+      for (let y = 0; y < map.rows; y += 1) {
+        for (let x = 0; x < map.cols; x += 1) {
+          if (map.walls[y][x] === 0) continue;
+          ctx.fillRect(offsetX + x * tile, offsetY + y * tile, Math.max(1, tile - 0.5), Math.max(1, tile - 0.5));
+        }
+      }
+
+      // 문
+      for (const door of map.doors) {
+        const tier = ESCAPE_TIERS[door.tier] || ESCAPE_TIERS.normal;
+        const px = offsetX + door.x * tile;
+        const py = offsetY + door.y * tile;
+        const isOpen = opened.has(door.id);
+        if (isOpen) {
+          ctx.fillStyle = "rgba(52, 211, 153, 0.35)";
+          ctx.fillRect(px + tile * 0.1, py + tile * 0.1, tile * 0.8, tile * 0.8);
+        } else {
+          ctx.fillStyle = tier.soft;
+          ctx.fillRect(px + tile * 0.08, py + tile * 0.08, tile * 0.84, tile * 0.84);
+          ctx.strokeStyle = tier.color;
+          ctx.lineWidth = Math.max(1, tile * 0.09);
+          ctx.strokeRect(px + tile * 0.08, py + tile * 0.08, tile * 0.84, tile * 0.84);
+        }
+        if (door.id === activeDoor) {
+          const pulse = 0.55 + 0.45 * Math.sin(time / 260);
+          ctx.strokeStyle = `rgba(255, 255, 255, ${pulse})`;
+          ctx.lineWidth = Math.max(1.5, tile * 0.14);
+          ctx.strokeRect(px - tile * 0.1, py - tile * 0.1, tile * 1.2, tile * 1.2);
+        }
+      }
+
+      // 탈출구
+      const ex = offsetX + (map.exit.x + 0.5) * tile;
+      const ey = offsetY + (map.exit.y + 0.5) * tile;
+      const allOpen = opened.size >= ESCAPE_DOORS;
+      ctx.strokeStyle = allOpen ? "#34d399" : "#f43f5e";
+      ctx.lineWidth = Math.max(1.5, tile * 0.14);
+      ctx.beginPath();
+      ctx.arc(ex, ey, tile * 0.42, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 아바타
+      const pos = player?.pos || map.start;
+      const ax = offsetX + (pos.x + 0.5) * tile;
+      const ay = offsetY + (pos.y + 0.5) * tile;
+      const pulse = 0.35 + 0.3 * Math.sin(time / 320);
+      ctx.fillStyle = `rgba(34, 211, 238, ${pulse})`;
+      ctx.beginPath();
+      ctx.arc(ax, ay, tile * 1.1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#a5f3fc";
+      ctx.beginPath();
+      ctx.arc(ax, ay, Math.max(2.4, tile * 0.42), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = Math.max(1, tile * 0.1);
+      ctx.stroke();
+
+      raf = requestAnimationFrame(draw);
+    };
+    raf = requestAnimationFrame(draw);
+    return () => {
+      cancelAnimationFrame(raf);
+      observer.disconnect();
+    };
+  }, [map, opened, activeDoor, player?.pos]);
+
+  const name = player?.name || (ko ? "선수" : "Player");
+  const status = escaped
+    ? ko
+      ? "탈출 완료"
+      : "Escaped"
+    : player
+      ? ko
+        ? "탈출 중"
+        : "Escaping"
+      : ko
+        ? "대기"
+        : "Waiting";
+
+  return (
+    <div
+      data-escape-cast={player?.uid || ""}
+      className="overflow-hidden rounded-2xl border border-cyan-400/25 bg-[#040814]"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#050b18]/80 px-3 py-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 font-display text-[9px] font-bold uppercase tracking-[0.14em] text-rose-200">
+            <Radio className="h-2.5 w-2.5" /> LIVE
+          </span>
+          <p data-no-i18n className="min-w-0 truncate text-[12px] font-semibold text-white">
+            {name}
+          </p>
+          <span
+            className={`rounded px-1.5 py-0.5 font-display text-[9px] font-bold ${
+              escaped ? "bg-emerald-400/20 text-emerald-200" : "bg-cyan-400/15 text-cyan-200"
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+        <div className="flex items-center gap-2.5 text-[11px] text-slate-300">
+          <span className="font-display tabular-nums">
+            {ko ? "문" : "Doors"} <span className="text-cyan-200">{player?.doors || 0}</span>/{ESCAPE_DOORS}
+          </span>
+          <span className="inline-flex items-center gap-1 font-display tabular-nums text-slate-200">
+            <Timer className="h-3 w-3 text-cyan-300" /> {formatEscapeTime(elapsed)}
+          </span>
+          {activeDoor ? (
+            <span className="rounded bg-white/10 px-1.5 py-0.5 font-display text-[9px] text-white">{activeDoor} {ko ? "퀴즈" : "quiz"}</span>
+          ) : null}
+        </div>
+      </div>
+      <div ref={wrapRef} className="relative h-[300px] w-full sm:h-[380px]">
+        <canvas ref={canvasRef} className="block h-full w-full" />
+        {!player ? (
+          <div className="absolute inset-0 grid place-items-center bg-[#040814]/70">
+            <p className="text-[11px] text-slate-400">{ko ? "오른쪽 현황판에서 선수를 선택하세요." : "Pick a player on the right."}</p>
+          </div>
+        ) : null}
+      </div>
+      <div className="flex flex-wrap items-center gap-3 border-t border-white/10 bg-[#050b18]/80 px-3 py-1.5 text-[9px] text-slate-500">
+        <span className="inline-flex items-center gap-1">
+          <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> {ko ? "연 문" : "opened"}
+        </span>
+        {["easy", "normal", "boss"].map((tier) => (
+          <span key={tier} className="inline-flex items-center gap-1">
+            <span className="h-1.5 w-1.5 rounded-full" style={{ background: ESCAPE_TIERS[tier].color }} /> {ESCAPE_TIERS[tier].ko}
+          </span>
+        ))}
+        <span className="ml-auto">{ko ? "위치·상태는 3초/문 통과 시 동기화" : "synced every 3s / on door"}</span>
+      </div>
+    </div>
+  );
+}

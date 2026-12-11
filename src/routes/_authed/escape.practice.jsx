@@ -1,0 +1,166 @@
+import { useMemo, useState } from "react";
+import { createFileRoute, Link } from "@tanstack/react-router";
+import { Gamepad2, RotateCcw, Sparkles } from "lucide-react";
+import EscapeArena from "@/components/escape/EscapeArena";
+import { DEFAULT_TIER_COUNTS, ESCAPE_DOORS, attachQuestionsToDoors, buildEscapeMap } from "@/lib/escapeRoom";
+import { autoEscapeSelection, escapePoolFor, resolveEscapeQuestionSet } from "@/lib/escapePool";
+import { useLang } from "@/lib/utils";
+
+export const Route = createFileRoute("/_authed/escape/practice")({
+  head: () => ({
+    meta: [
+      { title: "방탈출 연습 모드 · 25문항 · BATTLE LINGO" },
+      { name: "description", content: "로그인 없이 바로 체험하는 25문항 방탈출 연습 모드. 같은 미로 규칙으로 혼자 기록을 재 보세요." },
+    ],
+  }),
+  component: EscapePractice,
+});
+
+const PRESETS = [
+  { id: "easy", label: "쉬움 위주", en: "Easy", counts: { easy: 15, normal: 8, boss: 2 } },
+  { id: "standard", label: "표준", en: "Standard", counts: DEFAULT_TIER_COUNTS },
+  { id: "boss", label: "보스 위주", en: "Boss", counts: { easy: 9, normal: 11, boss: 5 } },
+];
+
+function EscapePractice() {
+  const [uiLang] = useLang();
+  const ko = uiLang !== "en";
+  const [language, setLanguage] = useState("ko");
+  const [preset, setPreset] = useState("standard");
+  const [run, setRun] = useState(null);
+  const [lastResult, setLastResult] = useState(null);
+
+  const counts = useMemo(() => PRESETS.find((item) => item.id === preset)?.counts || DEFAULT_TIER_COUNTS, [preset]);
+
+  const start = () => {
+    const seed = Math.floor(Math.random() * 900000) + 1000;
+    const map = buildEscapeMap(seed, counts);
+    const pool = escapePoolFor(language);
+    const selection = autoEscapeSelection(pool, counts, seed);
+    const resolved = resolveEscapeQuestionSet(pool, selection, counts);
+    const questions = attachQuestionsToDoors(map, resolved);
+    setLastResult(null);
+    setRun({ map, questions, seed, startAt: Date.now() + 3200 });
+  };
+
+  return (
+    <div className="space-y-4">
+      {!run ? (
+        <section className="panel space-y-4 p-4 sm:p-5">
+          <div className="flex items-center gap-2">
+            <Gamepad2 className="h-4 w-4 text-cyan-300" />
+            <h2 className="text-sm font-semibold text-white">{ko ? "연습 모드 설정" : "Practice setup"}</h2>
+          </div>
+          <p className="text-[11px] leading-relaxed text-slate-400">
+            {ko
+              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 기록은 저장되지 않습니다.`
+              : `Same rules as the real event (${ESCAPE_DOORS} doors · 5s lock · same maze), solo. Records are not stored.`}
+          </p>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">{ko ? "문제 언어" : "Question language"}</p>
+              <div className="flex gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                {[
+                  { id: "ko", label: ko ? "한국어" : "Korean" },
+                  { id: "en", label: "English" },
+                ].map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setLanguage(option.id)}
+                    className={`flex-1 rounded-lg py-2 text-[11px] transition ${
+                      language === option.id ? "bg-cyan-400 text-[#04101a]" : "text-slate-400 hover:bg-white/5"
+                    }`}
+                  >
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div>
+              <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">{ko ? "난이도" : "Difficulty"}</p>
+              <div className="flex gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+                {PRESETS.map((item) => (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => setPreset(item.id)}
+                    className={`flex-1 rounded-lg py-2 text-[11px] transition ${
+                      preset === item.id ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/5"
+                    }`}
+                  >
+                    {ko ? item.label : item.en}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] text-slate-400">
+            <Sparkles className="h-3.5 w-3.5 text-cyan-300" />
+            {ko ? "이번 판 구성" : "This run"} · {ko ? "쉬움" : "Easy"} {counts.easy} · {ko ? "보통" : "Normal"} {counts.normal} ·{" "}
+            {ko ? "보스" : "Boss"} {counts.boss}
+          </div>
+
+          <button
+            type="button"
+            onClick={start}
+            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-display text-sm font-semibold text-[#04101a] transition hover:bg-cyan-300"
+          >
+            <Gamepad2 className="h-4 w-4" /> {ko ? "연습 시작" : "Start practice"}
+          </button>
+
+          <div className="grid gap-2 text-[11px] text-slate-500 sm:grid-cols-2">
+            <p>· PC: 방향키 / WASD · 모바일: 화면 왼쪽 조이스틱</p>
+            <p>· 문에 닿으면 퀴즈 · 정답이면 열리고 오답이면 5초 잠금</p>
+            <p>· 미니맵(오른쪽 아래)과 가까운 문 화살표를 보세요</p>
+            <p>· 문 25개를 모두 열어야 EXIT가 열립니다</p>
+          </div>
+        </section>
+      ) : (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-display text-[11px] uppercase tracking-[0.2em] text-cyan-300/80">
+              {ko ? "연습 모드" : "Practice"} · #{run.seed}
+            </p>
+            <div className="flex gap-1.5">
+              <button
+                type="button"
+                onClick={start}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-300 transition hover:border-cyan-400/40"
+              >
+                <RotateCcw className="h-3.5 w-3.5" /> {ko ? "새 미로" : "New maze"}
+              </button>
+              <button
+                type="button"
+                onClick={() => setRun(null)}
+                className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-400 transition hover:border-white/35"
+              >
+                {ko ? "설정으로" : "Settings"}
+              </button>
+            </div>
+          </div>
+
+          <EscapeArena
+            key={run.seed}
+            map={run.map}
+            questions={run.questions}
+            startAt={run.startAt}
+            language="ko"
+            onFinish={(payload) => setLastResult(payload)}
+          />
+
+          {lastResult ? (
+            <p className="text-center text-[11px] text-slate-500">
+              {ko ? "다음엔 더 빠르게! 새 미로로 다시 도전해 보세요." : "Faster next time — try a new maze."}{" "}
+              <Link to="/escape" className="text-cyan-300 hover:underline">
+                {ko ? "대회 방 만들기" : "Host a room"}
+              </Link>
+            </p>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}

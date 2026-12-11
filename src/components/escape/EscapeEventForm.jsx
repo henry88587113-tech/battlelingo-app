@@ -1,0 +1,287 @@
+import { useEffect, useMemo, useState } from "react";
+import { Loader2, Minus, Plus, Rocket, Timer, Trophy, Users } from "lucide-react";
+import EscapeQuestionPicker from "@/components/escape/EscapeQuestionPicker";
+import {
+  DEFAULT_TIER_COUNTS,
+  ESCAPE_DOORS,
+  ESCAPE_TIER_ORDER,
+  ESCAPE_TIERS,
+  normalizeTierCounts,
+} from "@/lib/escapeRoom";
+import { autoEscapeSelection, escapePoolFor, escapeSelectionStatus } from "@/lib/escapePool";
+import { useLang } from "@/lib/utils";
+
+const PRESETS = [
+  { id: "standard", ko: "표준 12·10·3", en: "Standard", counts: { easy: 12, normal: 10, boss: 3 } },
+  { id: "easy", ko: "쉬움 위주 15·8·2", en: "Easy", counts: { easy: 15, normal: 8, boss: 2 } },
+  { id: "boss", ko: "보스 위주 9·11·5", en: "Boss", counts: { easy: 9, normal: 11, boss: 5 } },
+];
+
+/**
+ * 방탈출 대회 만들기 — 방(실시간 경주)/예선 기록전 공통 폼.
+ * 주최자가 25문항을 난이도별로 자동 배분하거나 직접 고른다.
+ */
+export default function EscapeEventForm({
+  defaultMode = "room",
+  busy = false,
+  error = "",
+  submitLabel,
+  onSubmit,
+  showStartsAt = true,
+}) {
+  const [mode, setMode] = useState(defaultMode);
+  const [name, setName] = useState("");
+  const [language, setLanguage] = useState("ko");
+  const [capacity, setCapacity] = useState(defaultMode === "qualifier" ? 100 : 8);
+  const [startsAt, setStartsAt] = useState("");
+  const [tierCounts, setTierCounts] = useState(DEFAULT_TIER_COUNTS);
+  const [questionMode, setQuestionMode] = useState("auto");
+  const [selection, setSelection] = useState([]);
+  // 자동 배분은 폼을 열 때마다 다른 25문을 뽑는다(같은 문항 재사용 방지).
+  const [autoSeed] = useState(() => Math.floor(Math.random() * 900000) + 1000);
+
+  const [uiLang] = useLang();
+  const ko = uiLang !== "en";
+  const pool = useMemo(() => escapePoolFor(language), [language]);
+  const status = useMemo(() => escapeSelectionStatus(pool, selection, tierCounts), [pool, selection, tierCounts]);
+  const tierCheck = normalizeTierCounts(tierCounts);
+
+  useEffect(() => {
+    if (questionMode === "auto") setSelection(autoEscapeSelection(pool, tierCounts, autoSeed));
+  }, [pool, tierCounts, questionMode, autoSeed]);
+
+  useEffect(() => {
+    // 언어를 바꾸면 문항 키가 달라진다 → 다시 고르게 한다.
+    setSelection((current) => current.filter((item) => pool.some((question) => question.key === item.key)));
+  }, [pool]);
+
+  const changeMode = (next) => {
+    setMode(next);
+    setCapacity(next === "qualifier" ? 100 : 8);
+  };
+
+  const changeTier = (tier, delta) => {
+    const next = { ...tierCounts, [tier]: Math.max(0, Math.min(25, (tierCounts[tier] || 0) + delta)) };
+    if (normalizeTierCounts(next).total > ESCAPE_DOORS) return;
+    setTierCounts(next);
+  };
+
+  const submit = () => {
+    if (busy) return;
+    const payload = {
+      mode,
+      name: name.trim() || (mode === "qualifier" ? (ko ? "방탈출 예선 기록전" : "Escape Qualifier") : ko ? "25문항 방탈출 대회" : "25-Door Escape"),
+      language,
+      capacity: Math.max(1, Math.min(2000, Math.round(Number(capacity) || 8))),
+      startsAt,
+      tierCounts,
+      selection,
+      questionMode,
+    };
+    onSubmit?.(payload);
+  };
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+        {[
+          { id: "room", ko: "지금 방 열기", en: "Open room", icon: Users },
+          { id: "qualifier", ko: "예선 기록전", en: "Qualifier", icon: Trophy },
+        ].map((option) => {
+          const Icon = option.icon;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => changeMode(option.id)}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-medium transition ${
+                mode === option.id ? "bg-cyan-400 text-[#04101a]" : "text-slate-400 hover:bg-white/5"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" /> {ko ? option.ko : option.en}
+            </button>
+          );
+        })}
+      </div>
+
+      <p className="text-[11px] leading-relaxed text-slate-500">
+        {mode === "room"
+          ? ko
+            ? "대기실에서 3·2·1 동시 출발 후 각자 같은 미로·같은 25문으로 겨루고, 탈출 기록으로 순위를 정합니다."
+            : "Everyone starts on 3·2·1 with the same maze and same 25 doors; escape time decides the ranking."
+          : ko
+            ? "참가자는 각자 1회 도전해 완주 기록(문 25개 + 1/1000초)만 제출합니다. 최대 1,000명+ 규모의 예선에 맞춘 경량 구조입니다."
+            : "Each player runs once and submits one record. Built for qualifiers of 1,000+ players."}
+      </p>
+
+      <div className="grid gap-2 sm:grid-cols-2">
+        <div>
+          <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">{ko ? "대회 이름" : "Name"}</p>
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={60}
+            placeholder={ko ? "예: 배틀링고 방탈출 예선" : "e.g. BattleLingo Escape Qualifier"}
+            className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none placeholder:text-slate-600 focus:border-cyan-400/50"
+          />
+        </div>
+        <div>
+          <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">{ko ? "언어" : "Language"}</p>
+          <div className="flex gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+            {[
+              { id: "ko", label: ko ? "한국어" : "Korean" },
+              { id: "en", label: "English" },
+            ].map((option) => (
+              <button
+                key={option.id}
+                type="button"
+                onClick={() => setLanguage(option.id)}
+                className={`flex-1 rounded-lg py-1.5 text-[11px] transition ${
+                  language === option.id ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/5"
+                }`}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div>
+          <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+            {mode === "qualifier" ? (ko ? "정원 (최대 2,000)" : "Capacity (max 2,000)") : ko ? "방 인원" : "Room size"}
+          </p>
+          <div className="flex items-center gap-1.5">
+            <input
+              type="number"
+              min={1}
+              max={mode === "qualifier" ? 2000 : 100}
+              value={capacity}
+              onChange={(event) => setCapacity(Number(event.target.value))}
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/50"
+            />
+            <span className="shrink-0 text-[11px] text-slate-500">{ko ? "명" : "players"}</span>
+          </div>
+        </div>
+        {showStartsAt ? (
+          <div>
+            <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+              {ko ? "시작 일시 (선택)" : "Starts at (optional)"}
+            </p>
+            <input
+              type="datetime-local"
+              value={startsAt}
+              onChange={(event) => setStartsAt(event.target.value)}
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-[12px] text-white outline-none focus:border-cyan-400/50"
+            />
+          </div>
+        ) : null}
+      </div>
+
+      <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+            {ko ? "난이도 배분" : "Difficulty mix"} · {tierCheck.total}/{ESCAPE_DOORS}
+          </p>
+          <div className="flex flex-wrap gap-1">
+            {PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() => setTierCounts(preset.counts)}
+                className="rounded-lg border border-white/10 px-2 py-1 text-[10px] text-slate-400 transition hover:border-cyan-400/40 hover:text-cyan-100"
+              >
+                {ko ? preset.ko : preset.en}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="mt-2 grid grid-cols-3 gap-1.5">
+          {ESCAPE_TIER_ORDER.map((tier) => {
+            const meta = ESCAPE_TIERS[tier];
+            return (
+              <div key={tier} className="rounded-xl border px-2 py-1.5" style={{ borderColor: `${meta.color}44`, background: meta.soft }}>
+                <p className="font-display text-[9px] uppercase tracking-[0.14em]" style={{ color: meta.color }}>
+                  {ko ? meta.ko : meta.en}
+                </p>
+                <div className="mt-1 flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => changeTier(tier, -1)}
+                    className="grid h-6 w-6 place-items-center rounded-md border border-white/15 text-slate-300 hover:bg-white/10"
+                    aria-label={`${meta.ko} 줄이기`}
+                  >
+                    <Minus className="h-3 w-3" />
+                  </button>
+                  <span className="font-display text-base font-bold tabular-nums text-white">{tierCounts[tier] || 0}</span>
+                  <button
+                    type="button"
+                    onClick={() => changeTier(tier, 1)}
+                    className="grid h-6 w-6 place-items-center rounded-md border border-white/15 text-slate-300 hover:bg-white/10"
+                    aria-label={`${meta.ko} 늘리기`}
+                  >
+                    <Plus className="h-3 w-3" />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+        {!tierCheck.ok ? (
+          <p className="mt-2 text-[11px] text-amber-300">
+            {ko ? `총 25문이 되어야 합니다 (보스 1문 이상). 지금 ${tierCheck.total}문.` : `Total must be 25 with at least 1 boss door (now ${tierCheck.total}).`}
+          </p>
+        ) : null}
+      </div>
+
+      <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+        {[
+          { id: "auto", ko: "난이도 자동 배분", en: "Auto by level", icon: Timer },
+          { id: "manual", ko: "25문 직접 선택", en: "Pick 25", icon: Trophy },
+        ].map((option) => {
+          const Icon = option.icon;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              onClick={() => setQuestionMode(option.id)}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] transition ${
+                questionMode === option.id ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/5"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" /> {ko ? option.ko : option.en}
+            </button>
+          );
+        })}
+      </div>
+
+      {questionMode === "manual" ? (
+        <EscapeQuestionPicker
+          language={language}
+          tierCounts={tierCounts}
+          selection={selection}
+          onChange={setSelection}
+        />
+      ) : (
+        <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-[11px] text-slate-400">
+          {ko
+            ? `자동 배분: 쉬움 ${tierCounts.easy} · 보통 ${tierCounts.normal} · 보스 ${tierCounts.boss} 문항을 문제은행에서 무작위로 고르고, 참가자 전원에게 같은 문항이 출제됩니다.`
+            : `Auto: ${tierCounts.easy} easy · ${tierCounts.normal} normal · ${tierCounts.boss} boss questions drawn once and shared by every player.`}
+          {status.complete ? (
+            <span className="ml-1 text-emerald-300">{ko ? ` (${status.total}문 준비 완료)` : ` (${status.total} ready)`}</span>
+          ) : null}
+        </div>
+      )}
+
+      {error ? <p className="text-[11px] text-rose-400">{error}</p> : null}
+
+      <button
+        type="button"
+        onClick={submit}
+        disabled={busy || !tierCheck.ok || !status.complete}
+        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-display text-sm font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-50"
+      >
+        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}
+        {submitLabel || (mode === "qualifier" ? (ko ? "예선 대회 만들기" : "Create qualifier") : ko ? "방 만들기" : "Open room")}
+      </button>
+    </div>
+  );
+}
