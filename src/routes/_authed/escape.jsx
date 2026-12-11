@@ -40,7 +40,7 @@ function EscapeLayout() {
         </div>
       </header>
 
-      <div className="no-scrollbar flex gap-1.5 overflow-x-auto">
+      <div className="flex flex-wrap gap-1.5">
         {TABS.map((tab) => {
           const active = tab.exact ? pathname === tab.to || pathname === `${tab.to}/` : pathname.startsWith(tab.to);
           return (
