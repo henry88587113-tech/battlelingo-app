@@ -15,7 +15,7 @@
  * 실시간(subscribe)은 Firestore onSnapshot, 로컬 모드는 창 이벤트/ storage 이벤트로 처리한다.
  */
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
-import { appPath } from "@/lib/basePath";
+import { appPath, appUrl } from "@/lib/basePath";
 
 const GEN_ID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)))
@@ -601,7 +601,12 @@ function createEntitiesProxy() {
 }
 
 /* ------------------------------------------------------------------ *
- * 인증
+ * 인증 — Firebase Authentication (battlelingo-app-gh)
+ *
+ * 정적 배포판에는 서버가 없으므로 Base44 의 /api/apps/... 인증 라우트를 쓰지 않는다.
+ * 이메일·비밀번호 로그인/가입, Google 로그인, 비밀번호 재설정 메일을 모두
+ * Firebase Authentication 으로 처리한다. 저장소가 Firestore 모드가 아닐 때(로컬 모드)만
+ * 예전처럼 localStorage 로 흉내 낸다.
  * ------------------------------------------------------------------ */
 
 function setSession(session) {
@@ -612,6 +617,47 @@ function setSession(session) {
 function isOwner(email) {
   return OWNER_EMAILS.includes(String(email || "").toLowerCase());
 }
+
+function fbAuthHandle() {
+  return mode === "firestore" && fbAuth && authFns ? { auth: fbAuth, fns: authFns } : null;
+}
+
+// Firebase 오류 코드를 화면에 그대로 보여 줄 수 있는 문장으로 바꾼다.
+const FIREBASE_ERRORS = {
+  "auth/invalid-email": "That email address doesn't look right.",
+  "auth/missing-password": "Enter your password.",
+  "auth/weak-password": "Use at least 6 characters for the password.",
+  "auth/email-already-in-use": "That email already has an account. Try logging in instead.",
+  "auth/user-not-found": "Invalid email or password",
+  "auth/wrong-password": "Invalid email or password",
+  "auth/invalid-credential": "Invalid email or password",
+  "auth/invalid-login-credentials": "Invalid email or password",
+  "auth/user-disabled": "This account has been disabled.",
+  "auth/too-many-requests": "Too many attempts. Please wait a minute and try again.",
+  "auth/network-request-failed": "Network error. Check your connection and try again.",
+  "auth/operation-not-allowed": "This sign-in method is turned off in Firebase Authentication. Turn it on in the Firebase console.",
+  "auth/unauthorized-domain": "This domain is not in Firebase's authorized domains (Authentication → Settings → Authorized domains).",
+  "auth/account-exists-with-different-credential": "That email is already registered with another sign-in method. Use that method instead.",
+  "auth/popup-blocked": "The Google sign-in popup was blocked by the browser.",
+  "auth/popup-closed-by-user": "Sign-in was cancelled.",
+  "auth/cancelled-popup-request": "Sign-in was cancelled.",
+  "auth/expired-action-code": "This password reset link has expired. Request a new one.",
+  "auth/invalid-action-code": "This password reset link is invalid or has already been used.",
+};
+
+function fbError(err, fallback = "Sign-in failed. Please try again.") {
+  const code = err?.code || "";
+  return Object.assign(new Error(FIREBASE_ERRORS[code] || err?.message || fallback), { code, status: 400 });
+}
+
+// 팝업을 아예 열 수 없는 환경(모바일 인앱 브라우저, 팝업 차단)에서만 리다이렉트로 넘어간다.
+const POPUP_FALLBACK_CODES = new Set([
+  "auth/popup-blocked",
+  "auth/operation-not-supported-in-this-environment",
+  "auth/web-storage-unsupported",
+]);
+
+const REDIRECT_RETURN_KEY = "bl.auth.redirectReturnTo";
 
 async function findUserByEmail(email) {
   const items = await loadCollection("User", { force: true });
@@ -627,10 +673,41 @@ async function createUser({ email, full_name, role }) {
   });
 }
 
+// 운영진 이메일이면 로그인할 때마다 User 문서의 role 을 admin 으로 맞춘다(예전 계정 포함).
+async function ensureOwnerRole(user) {
+  if (!user) return user;
+  if (!isOwner(user.email)) return user;
+  if (user.role === "admin") return user;
+  try {
+    const updated = await patchOne("User", user.id, { role: "admin" });
+    return updated || { ...user, role: "admin" };
+  } catch (error) {
+    console.warn("[auth] 관리자 권한 저장 실패:", error?.message || error);
+    return { ...user, role: "admin" };
+  }
+}
+
 async function signInUser(user) {
   const token = `${TOKEN_PREFIX}${GEN_ID()}`;
-  setSession({ token, userId: user.id, email: user.email, role: user.role || "user" });
-  return { access_token: token, user };
+  const role = user.role || (isOwner(user.email) ? "admin" : "user");
+  const signedUser = { ...user, role };
+  setSession({ token, userId: user.id, email: user.email, role });
+  return { access_token: token, user: signedUser };
+}
+
+// Firebase 사용자 → 앱의 User 문서. 없으면 만들고, 운영진이면 관리자로 올린다.
+async function userForFirebaseUser(fbUser) {
+  const email = String(fbUser?.email || "").toLowerCase();
+  if (!email) throw new Error("We couldn't read the email address from that account.");
+  let user = null;
+  try {
+    user = await findUserByEmail(email);
+  } catch (error) {
+    console.warn("[auth] 회원 조회 실패:", error?.message || error);
+  }
+  if (!user) user = await createUser({ email, full_name: fbUser.displayName || "" });
+  if (!user.full_name && fbUser.displayName) user = { ...user, full_name: fbUser.displayName };
+  return ensureOwnerRole(user);
 }
 
 const auth = {
@@ -659,7 +736,7 @@ const auth = {
     if (!user) {
       user = { id: session.userId, email: session.email, full_name: session.email?.split("@")[0], role: session.role || "user" };
     }
-    return user;
+    return ensureOwnerRole(user);
   },
 
   async logout(redirectUrl) {
@@ -678,19 +755,48 @@ const auth = {
     window.location.assign(url.href);
   },
 
-  async register({ email, password }) {
-    if (!email || !password) throw new Error("이메일과 비밀번호를 입력해 주세요.");
-    const existing = await findUserByEmail(email);
-    if (existing) throw new Error("이미 가입된 이메일입니다.");
-    localStorage.setItem(PENDING_KEY, JSON.stringify({ email: String(email).toLowerCase(), password }));
-    return { ok: true, email };
+  // 회원가입 — Firebase createUserWithEmailAndPassword. 가입 즉시 로그인 상태가 된다.
+  async register({ email, password, full_name }) {
+    const normalized = String(email || "").trim().toLowerCase();
+    if (!normalized || !password) throw new Error("Enter your email and password.");
+    if (String(password).length < 6) throw new Error("Use at least 6 characters for the password.");
+    localStorage.removeItem(PENDING_KEY);
+    const fb = fbAuthHandle();
+    if (fb) {
+      let cred;
+      try {
+        cred = await fb.fns.createUserWithEmailAndPassword(fb.auth, normalized, password);
+      } catch (err) {
+        throw fbError(err, "Could not create your account.");
+      }
+      if (full_name) {
+        try {
+          await fb.fns.updateProfile(cred.user, { displayName: full_name });
+        } catch {
+          /* noop */
+        }
+      }
+      // 인증 메일은 보내되 가입을 막지 않는다(정적 배포판에는 인증 강제 서버가 없다).
+      try {
+        await fb.fns.sendEmailVerification(cred.user, { url: appUrl("/") });
+      } catch (err) {
+        console.warn("[auth] 인증 메일 발송 실패:", err?.code || err?.message);
+      }
+      const user = await userForFirebaseUser(cred.user);
+      return { ok: true, email: normalized, ...(await signInUser(user)) };
+    }
+    const existing = await findUserByEmail(normalized).catch(() => null);
+    if (existing) throw new Error("That email already has an account. Try logging in instead.");
+    const user = await ensureOwnerRole(await createUser({ email: normalized, full_name }));
+    await insertOne("_Auth", { id: normalized, password });
+    return { ok: true, email: normalized, ...(await signInUser(user)) };
   },
 
   async resendOtp() {
     return { ok: true };
   },
 
-  // 메일 발송 없이 바로 인증 처리한다(정적 배포판). 어떤 6자리든 통과하되, 형식은 검사한다.
+  // 예전 OTP 화면 호환용. 지금은 가입이 즉시 로그인되므로 쓰지 않는다.
   async verifyOtp({ email, otpCode }) {
     let pending = null;
     try {
@@ -699,48 +805,53 @@ const auth = {
       pending = null;
     }
     if (!pending || String(pending.email) !== String(email).toLowerCase()) {
-      throw new Error("인증 대기 중인 가입이 없습니다. 다시 가입해 주세요.");
+      throw new Error("There is no sign-up waiting for a code. Please register again.");
     }
     if (otpCode && !/^\d{6}$/.test(String(otpCode).trim())) {
-      throw new Error("6자리 인증번호를 입력해 주세요.");
+      throw new Error("Enter the 6-digit code.");
     }
-    const user = await createUser({ email: pending.email });
+    const user = await ensureOwnerRole(await createUser({ email: pending.email }));
     await insertOne("_Auth", { id: pending.email, password: pending.password });
     localStorage.removeItem(PENDING_KEY);
     return signInUser(user);
   },
 
   async loginViaEmailPassword(email, password) {
-    const normalized = String(email || "").toLowerCase();
-    if (!normalized || !password) throw new Error("이메일과 비밀번호를 입력해 주세요.");
+    const normalized = String(email || "").trim().toLowerCase();
+    if (!normalized || !password) throw new Error("Enter your email and password.");
+    const fb = fbAuthHandle();
+    let firebaseSaid = null;
+    if (fb) {
+      try {
+        const cred = await fb.fns.signInWithEmailAndPassword(fb.auth, normalized, password);
+        const user = await userForFirebaseUser(cred.user);
+        return signInUser(user);
+      } catch (err) {
+        firebaseSaid = fbError(err, "Invalid email or password");
+      }
+    }
+    // 예전(정적 배포 초기) 계정은 Firebase 에 없고 _Auth 기록에만 있다.
     let stored = null;
     try {
       stored = await loadCollection("_Auth", { force: true }).then((items) => items.find((r) => r.id === normalized || r.email === normalized));
     } catch {
       stored = null;
     }
-    if (!stored) {
-      // Firebase Auth 로 가입한 계정이면 이메일 로그인을 시도한다.
-      if (mode === "firestore" && fbAuth) {
-        try {
-          const cred = await authFns.signInWithEmailAndPassword(fbAuth, normalized, password);
-          let user = await findUserByEmail(normalized);
-          if (!user) user = await createUser({ email: normalized, full_name: cred.user.displayName || "" });
-          return signInUser(user);
-        } catch {
-          throw new Error("등록된 계정을 찾을 수 없습니다. 회원가입을 먼저 해 주세요.");
-        }
-      }
-      throw new Error("등록된 계정을 찾을 수 없습니다. 회원가입을 먼저 해 주세요.");
+    if (stored && String(stored.password) === String(password)) {
+      let user = await findUserByEmail(normalized).catch(() => null);
+      if (!user) user = await createUser({ email: normalized });
+      return signInUser(await ensureOwnerRole(user));
     }
-    if (String(stored.password) !== String(password)) throw new Error("비밀번호가 올바르지 않습니다.");
-    let user = await findUserByEmail(normalized);
-    if (!user) user = await createUser({ email: normalized });
-    return signInUser(user);
+    if (fb) throw firebaseSaid || new Error("Invalid email or password");
+    if (stored) throw new Error("Invalid email or password");
+    throw new Error("No account found for that email. Create one first.");
   },
 
+  // Google 로그인 — signInWithPopup, 팝업이 막히면 signInWithRedirect 로 넘어간다.
+  // 리다이렉트 뒤 결과는 completeRedirectSignIn() 이 받는다.
   async loginWithProvider(provider, returnTo) {
-    if (mode !== "firestore" || !fbAuth) throw new Error("소셜 로그인은 Firebase 연결 후 사용할 수 있습니다.");
+    const fb = fbAuthHandle();
+    if (!fb) throw new Error("Google sign-in needs the Firebase connection. Please sign in with your email and password.");
     const providerMap = {
       google: () => new authFns.GoogleAuthProvider(),
       facebook: () => new authFns.FacebookAuthProvider(),
@@ -748,31 +859,109 @@ const auth = {
       microsoft: () => new authFns.OAuthProvider("microsoft.com"),
     };
     const make = providerMap[provider];
-    if (!make) throw new Error("지원하지 않는 로그인 방식입니다.");
-    const cred = await authFns.signInWithPopup(fbAuth, make());
-    const email = cred.user.email;
-    if (!email) throw new Error("이메일 정보를 받지 못했습니다.");
-    let user = await findUserByEmail(email);
-    if (!user) user = await createUser({ email, full_name: cred.user.displayName || "" });
+    if (!make) throw new Error("That sign-in method isn't supported here.");
+    let cred;
+    try {
+      cred = await fb.fns.signInWithPopup(fb.auth, make());
+    } catch (err) {
+      if (POPUP_FALLBACK_CODES.has(err?.code || "")) {
+        try {
+          sessionStorage.setItem(REDIRECT_RETURN_KEY, returnTo || appPath("/"));
+        } catch {
+          /* noop */
+        }
+        // 이 호출이 페이지를 떠나 Google 로 보낸다. 돌아오면 completeRedirectSignIn() 이 잇는다.
+        await fb.fns.signInWithRedirect(fb.auth, make());
+        return { redirecting: true };
+      }
+      throw fbError(err, "Could not sign in with Google.");
+    }
+    const user = await userForFirebaseUser(cred.user);
     const result = await signInUser(user);
     if (returnTo) window.location.href = returnTo;
     return result;
   },
 
+  // 리다이렉트 로그인(팝업 폴백)으로 돌아온 페이지에서 결과를 받아 세션을 만든다.
+  // 로그인한 적이 없으면 null 을 돌려준다.
+  async completeRedirectSignIn() {
+    const fb = fbAuthHandle();
+    if (!fb) return null;
+    let result;
+    try {
+      result = await fb.fns.getRedirectResult(fb.auth);
+    } catch (err) {
+      console.warn("[auth] 리다이렉트 로그인 실패:", err?.code || err?.message);
+      return null;
+    }
+    if (!result?.user) return null;
+    const user = await userForFirebaseUser(result.user);
+    const signed = await signInUser(user);
+    let returnTo = appPath("/");
+    try {
+      returnTo = sessionStorage.getItem(REDIRECT_RETURN_KEY) || returnTo;
+      sessionStorage.removeItem(REDIRECT_RETURN_KEY);
+    } catch {
+      /* noop */
+    }
+    return { ...signed, returnTo };
+  },
+
+  // 비밀번호 재설정 메일 — Firebase sendPasswordResetEmail. 링크는 이 앱의 /reset-password 로 온다.
   async resetPasswordRequest(email) {
-    const user = await findUserByEmail(email);
-    if (!user) throw new Error("등록된 계정을 찾을 수 없습니다.");
+    const normalized = String(email || "").trim().toLowerCase();
+    if (!normalized) throw new Error("Enter your email address.");
+    const fb = fbAuthHandle();
+    if (fb) {
+      try {
+        await fb.fns.sendPasswordResetEmail(fb.auth, normalized, {
+          url: appUrl("/reset-password"),
+          handleCodeInApp: true,
+        });
+      } catch (err) {
+        // 등록되지 않은 주소여도 화면은 같은 안내를 보여 준다(계정 존재 여부를 드러내지 않는다).
+        if (err?.code === "auth/user-not-found") return { ok: true };
+        throw fbError(err, "Could not send the reset email.");
+      }
+      return { ok: true, firebase: true };
+    }
+    const user = await findUserByEmail(normalized).catch(() => null);
+    if (!user) throw new Error("No account found for that email.");
     const token = GEN_ID();
-    localStorage.setItem(`bl.reset.${token}`, String(email).toLowerCase());
-    // 메일 발송 대신 화면에서 바로 재설정 링크를 쓸 수 있게 토큰을 돌려준다.
+    localStorage.setItem(`bl.reset.${token}`, normalized);
     return { ok: true, reset_token: token };
   },
 
-  async resetPassword({ resetToken, newPassword }) {
-    const email = localStorage.getItem(`bl.reset.${resetToken}`);
-    if (!email) throw new Error("재설정 링크가 만료되었습니다.");
+  // 재설정 링크의 oobCode 가 아직 쓸 수 있는지 확인하고 그 계정 이메일을 돌려준다.
+  async verifyResetCode(oobCode) {
+    const fb = fbAuthHandle();
+    if (!fb) throw new Error("This password reset link isn't valid here.");
+    try {
+      const email = await fb.fns.verifyPasswordResetCode(fb.auth, oobCode);
+      return { email };
+    } catch (err) {
+      throw fbError(err, "This password reset link is invalid or has expired. Request a new one.");
+    }
+  },
+
+  // 새 비밀번호 저장 — Firebase confirmPasswordReset(oobCode) / 로컬 모드는 예전 토큰.
+  async resetPassword({ resetToken, newPassword, oobCode }) {
+    if (!newPassword) throw new Error("Enter a new password.");
+    if (String(newPassword).length < 6) throw new Error("Use at least 6 characters for the password.");
+    const code = oobCode || resetToken;
+    const fb = fbAuthHandle();
+    if (fb && code) {
+      try {
+        await fb.fns.confirmPasswordReset(fb.auth, code, newPassword);
+      } catch (err) {
+        throw fbError(err, "This password reset link is invalid or has expired. Request a new one.");
+      }
+      return { ok: true };
+    }
+    const email = localStorage.getItem(`bl.reset.${code}`);
+    if (!email) throw new Error("This password reset link has expired.");
     await insertOne("_Auth", { id: email, password: newPassword });
-    localStorage.removeItem(`bl.reset.${resetToken}`);
+    localStorage.removeItem(`bl.reset.${code}`);
     return { ok: true };
   },
 

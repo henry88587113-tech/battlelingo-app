@@ -1,5 +1,5 @@
 import { queryOptions, useQuery, useQueryClient } from "@tanstack/react-query";
-import { createContext, useContext, useMemo } from "react";
+import { createContext, useContext, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { currentUrl } from "@/lib/authReturnTo";
 import { appUrl } from "@/lib/basePath";
@@ -42,6 +42,22 @@ export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const { data, error, isPending } = useQuery(authQuery);
 
+  // Google 로그인이 리다이렉트(팝업 차단 폴백)로 돌아온 경우, 그 결과로 세션을 만든 뒤
+  // 원래 가려던 페이지로 새로 이동한다. 돌아온 로그인 결과가 없으면 아무 일도 하지 않는다.
+  useEffect(() => {
+    let cancelled = false;
+    base44.auth
+      .completeRedirectSignIn?.()
+      .then((result) => {
+        if (cancelled || !result?.access_token) return;
+        window.location.replace(result.returnTo || appUrl("/"));
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const value = useMemo(
     () => ({
       user: data?.user ?? null,
@@ -54,6 +70,7 @@ export function AuthProvider({ children }) {
         // 하위 경로(/battlelingo-app)로 서비스되는 배포판이라 오리진 루트가 아니라 앱 홈으로 보낸다.
         base44.auth.logout(appUrl("/"));
       },
+      // Firebase 로그아웃은 위 logout 이 함께 처리한다.
       // Full-page sign-in: /login with the current page as the way back. A hard
       // navigation on purpose — on an app served behind the platform login the
       // platform answers /login itself; an app with its own auth pages serves its /login route.

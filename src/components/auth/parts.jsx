@@ -1,5 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
+import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "./GoogleIcon";
 import { signInWithProvider } from "@/lib/authMfaFlow";
@@ -32,15 +33,31 @@ export function SubmitButton({ busy, busyLabel, children, ...props }) {
 }
 
 export function GoogleButton({ returnTo, onError }) {
+  const [busy, setBusy] = useState(false);
+
+  async function signIn() {
+    if (busy) return;
+    setBusy(true);
+    try {
+      // Firebase 팝업 로그인. 팝업이 막히면 리다이렉트로 넘어가고 이 페이지를 떠난다.
+      await signInWithProvider("google", returnTo);
+      if (!document.hidden) setBusy(false);
+    } catch (err) {
+      onError(err?.message || "Unable to sign in with Google");
+      setBusy(false);
+    }
+  }
+
   return (
     <Button
       type="button"
       variant="outline"
       className="mb-6 h-12 w-full text-sm font-medium"
-      onClick={() => signInWithProvider("google", returnTo).catch((err) => onError(err.message || "Unable to sign in with Google"))}
+      disabled={busy}
+      onClick={signIn}
     >
-      <GoogleIcon className="mr-2 h-5 w-5" />
-      Continue with Google
+      {busy ? <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
+      {busy ? "Opening Google..." : "Continue with Google"}
     </Button>
   );
 }
