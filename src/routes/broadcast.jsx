@@ -501,6 +501,9 @@ function BroadcastHub({ user, data, search }) {
       const blues = players.filter((player) => player.team === "blue").map((player) => player.name);
       // 10분 넘게 갱신이 없는 피드는 끝난 경기다 — LIVE로 보여 주지 않는다.
       const stale = nowTick - updated > 10 * 60 * 1000;
+      const totalScore = (Number(live.redScore) || 0) + (Number(live.blueScore) || 0);
+      // 오래된 0:0 피드(빈 검수 방)는 기록으로 남기지 않는다.
+      if (stale && totalScore === 0) return;
       list.push({
         key: `record:${normalized}`,
         kind: "record",
