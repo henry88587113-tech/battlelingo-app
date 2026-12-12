@@ -3,12 +3,10 @@ import { Link } from "@tanstack/react-router";
 import { Radio, ArrowRight, Trophy } from "lucide-react";
 import { useRooms } from "@/hooks/useArenaData";
 import { useRtdbLobby } from "@/hooks/useRtdbLobby";
-import { useAuth } from "@/lib/AuthContext";
 import { openRoomsOf } from "@/lib/openRooms";
 
 export default function LiveNow() {
   const { rooms, loading } = useRooms();
-  const { user } = useAuth();
   const { entries, synced } = useRtdbLobby();
   const [nowTick, setNowTick] = useState(Date.now());
   useEffect(() => {
@@ -51,21 +49,20 @@ export default function LiveNow() {
         ))}
       </div>
 
-      {user?.role === "admin" ? (
+      <div className="mt-2 flex flex-wrap items-center gap-3">
         <Link
           to="/broadcast"
-          className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-rose-300 hover:text-rose-200"
+          className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-rose-300 hover:text-rose-200"
         >
-          <Radio className="h-3 w-3" /> 라이브 방송 화면으로 보기
+          <Radio className="h-3 w-3" /> 통합 중계 화면으로 보기 →
         </Link>
-      ) : (
         <Link
           to="/tournaments"
-          className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-amber-300 hover:text-amber-200"
+          className="inline-flex items-center gap-1.5 text-[11px] text-amber-300 hover:text-amber-200"
         >
-          <Trophy className="h-3 w-3" /> 대진표·실시간 결과 보기 →
+          <Trophy className="h-3 w-3" /> 대진표·실시간 결과 보기
         </Link>
-      )}
+      </div>
     </section>
   );
 }

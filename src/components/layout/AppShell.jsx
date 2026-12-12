@@ -41,7 +41,8 @@ import { startInstall } from "@/lib/openInstall";
 
 const NAV = [
   { to: "/", label: "홈", en: "Home", icon: LayoutDashboard },
-  { to: "/broadcast", label: "중계화면", en: "Broadcast", icon: Radio, adminOnly: true },
+  // 중계화면은 공개 카테고리다. 로그인하지 않은 관중도 열린 대회·경기를 볼 수 있다.
+  { to: "/broadcast", label: "중계화면", en: "Broadcast", icon: Radio, highlight: true },
   { to: "/tournaments", label: "대회", en: "Tournament", icon: Trophy },
   { to: "/rental", label: "대회 대여", en: "Rental", icon: School },
   { to: "/studio", label: "대회 스튜디오", en: "Studio", icon: Sparkles, memberOnly: true },
@@ -79,36 +80,53 @@ function NavList({ onNavigate, unread, isAdmin, hasUser }) {
       {NAV.filter((item) => (!item.adminOnly || isAdmin) && (!item.memberOnly || hasUser)).map((item) => {
         const Icon = item.icon;
         const active = item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
+        // 중계화면은 사이드바에서 가장 눈에 띄는 LIVE 카테고리로 그린다.
+        const live = Boolean(item.highlight);
         return (
           <Link
             key={item.to}
             to={item.to}
             onClick={onNavigate}
+            data-nav={live ? "broadcast" : undefined}
             className={cn(
               "group relative flex items-center gap-3 rounded-xl px-3 py-2.5 transition-all duration-200",
-              active ? "bg-white/[0.07] text-white" : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-100",
+              live && "border border-rose-400/35 bg-gradient-to-r from-rose-500/20 via-rose-500/8 to-transparent shadow-[0_0_24px_-12px_rgba(244,63,94,0.9)]",
+              active
+                ? live
+                  ? "border-rose-400/70 bg-rose-500/25 text-white"
+                  : "bg-white/[0.07] text-white"
+                : live
+                  ? "text-rose-50 hover:border-rose-300/60 hover:bg-rose-500/25"
+                  : "text-slate-400 hover:bg-white/[0.04] hover:text-slate-100",
             )}
           >
             <span
               className={cn(
                 "absolute left-0 top-1/2 h-6 w-[3px] -translate-y-1/2 rounded-full bg-cyan-400 transition-all",
+                live && "bg-rose-400",
                 active ? "opacity-100" : "opacity-0",
               )}
             />
             <Icon
               className={cn(
                 "h-4 w-4 transition-colors",
-                active ? "text-cyan-300" : "text-slate-500 group-hover:text-cyan-300/80",
+                live ? "text-rose-300" : active ? "text-cyan-300" : "text-slate-500 group-hover:text-cyan-300/80",
               )}
             />
-            <span className="flex-1 text-sm font-medium">{item.label}</span>
+            <span className={cn("flex-1 text-sm font-medium", live && "font-semibold text-white")}>{item.label}</span>
             {item.to === "/announcements" && unread > 0 && (
               <span className="grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 font-display text-[10px] font-bold text-white">
                 {unread > 99 ? "99+" : unread}
               </span>
             )}
-            {lang !== "en" && (
-              <span className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-600">{item.en}</span>
+            {live ? (
+              <span className="inline-flex items-center gap-1 rounded-full bg-rose-500 px-1.5 py-0.5 font-display text-[8px] font-bold uppercase tracking-[0.12em] text-white">
+                <span className="h-1 w-1 animate-pulse rounded-full bg-white" /> LIVE
+              </span>
+            ) : (
+              lang !== "en" && (
+                <span className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-600">{item.en}</span>
+              )
             )}
           </Link>
         );

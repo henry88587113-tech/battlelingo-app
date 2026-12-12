@@ -126,14 +126,12 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
           새 방과 인원 수가 새로고침 없이 갱신됩니다.
         </p>
         <div className="flex flex-wrap gap-2">
-          {user?.role === "admin" && (
-            <Link
-              to="/broadcast"
-              className="inline-flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 font-display text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
-            >
-              <Radio className="h-4 w-4" /> 방송 보기
-            </Link>
-          )}
+          <Link
+            to="/broadcast"
+            className="inline-flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 font-display text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
+          >
+            <Radio className="h-4 w-4" /> 중계 보기
+          </Link>
           <BotBattleLauncher language={language === "en" ? "en" : "ko"} basePath={basePath} />
           <CreateRoomDialog language={language === "en" ? "en" : "ko"} basePath={basePath} />
         </div>

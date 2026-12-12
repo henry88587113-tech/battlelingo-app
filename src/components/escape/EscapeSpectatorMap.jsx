@@ -8,7 +8,16 @@ const keyAt = (x, y) => `${x},${y}`;
  * 중계용 미로 화면 — 선택한 선수의 아바타 위치·열린 문·현재 푼 문제 상태를 보여 준다.
  * 실제 플레이 화면이 아니라 방 DB에 동기화된 스냅샷(3초/문 통과 시)을 그린다.
  */
-export default function EscapeSpectatorMap({ map, player, language = "ko", startedAt = 0, now = Date.now() }) {
+export default function EscapeSpectatorMap({
+  map,
+  player,
+  language = "ko",
+  startedAt = 0,
+  now = Date.now(),
+  heightClass = "h-[300px] w-full sm:h-[380px]",
+  showLive = true,
+  bare = false,
+}) {
   const ko = language !== "en";
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
@@ -144,11 +153,14 @@ export default function EscapeSpectatorMap({ map, player, language = "ko", start
       data-escape-cast={player?.uid || ""}
       className="overflow-hidden rounded-2xl border border-cyan-400/25 bg-[#040814]"
     >
+      {!bare && (
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#050b18]/80 px-3 py-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 font-display text-[9px] font-bold uppercase tracking-[0.14em] text-rose-200">
-            <Radio className="h-2.5 w-2.5" /> LIVE
-          </span>
+          {showLive && (
+            <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 font-display text-[9px] font-bold uppercase tracking-[0.14em] text-rose-200">
+              <Radio className="h-2.5 w-2.5" /> LIVE
+            </span>
+          )}
           <p data-no-i18n className="min-w-0 truncate text-[12px] font-semibold text-white">
             {name}
           </p>
@@ -172,7 +184,8 @@ export default function EscapeSpectatorMap({ map, player, language = "ko", start
           ) : null}
         </div>
       </div>
-      <div ref={wrapRef} className="relative h-[300px] w-full sm:h-[380px]">
+      )}
+      <div ref={wrapRef} className={`relative ${heightClass}`}>
         <canvas ref={canvasRef} className="block h-full w-full" />
         {!player ? (
           <div className="absolute inset-0 grid place-items-center bg-[#040814]/70">
@@ -180,6 +193,7 @@ export default function EscapeSpectatorMap({ map, player, language = "ko", start
           </div>
         ) : null}
       </div>
+      {!bare && (
       <div className="flex flex-wrap items-center gap-3 border-t border-white/10 bg-[#050b18]/80 px-3 py-1.5 text-[9px] text-slate-500">
         <span className="inline-flex items-center gap-1">
           <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" /> {ko ? "연 문" : "opened"}
@@ -191,6 +205,7 @@ export default function EscapeSpectatorMap({ map, player, language = "ko", start
         ))}
         <span className="ml-auto">{ko ? "위치·상태는 3초/문 통과 시 동기화" : "synced every 3s / on door"}</span>
       </div>
+      )}
     </div>
   );
 }

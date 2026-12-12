@@ -635,7 +635,7 @@ const FIREBASE_ERRORS = {
   "auth/user-disabled": "This account has been disabled.",
   "auth/too-many-requests": "Too many attempts. Please wait a minute and try again.",
   "auth/network-request-failed": "Network error. Check your connection and try again.",
-  "auth/operation-not-allowed": "This sign-in method is turned off in Firebase Authentication. Turn it on in the Firebase console.",
+  "auth/operation-not-allowed": "Email sign-in isn't available right now. Please continue with Google.",
   "auth/unauthorized-domain": "This domain is not in Firebase's authorized domains (Authentication → Settings → Authorized domains).",
   "auth/account-exists-with-different-credential": "That email is already registered with another sign-in method. Use that method instead.",
   "auth/popup-blocked": "The Google sign-in popup was blocked by the browser.",
@@ -647,6 +647,10 @@ const FIREBASE_ERRORS = {
 
 function fbError(err, fallback = "Sign-in failed. Please try again.") {
   const code = err?.code || "";
+  // 설정 문제(제공업체 꺼짐 등)는 화면 문구와 별개로 개발자 콘솔에 정확히 남긴다.
+  if (code === "auth/operation-not-allowed") {
+    console.warn("[auth] Firebase Authentication 에서 이 로그인 방식이 꺼져 있습니다. Firebase 콘솔 → Authentication → Sign-in method 에서 켜 주세요.");
+  }
   return Object.assign(new Error(FIREBASE_ERRORS[code] || err?.message || fallback), { code, status: 400 });
 }
 

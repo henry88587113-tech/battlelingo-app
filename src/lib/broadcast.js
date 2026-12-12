@@ -316,9 +316,10 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const rows = demo ? DEMO_SCORES : scores || [];
   const relay = source.format === "relay5";
   const lineup = relay ? (source.relay_games || []).slice(0, 5) : [source.game_type || "typing"];
-  const total = demo ? 7 : relay ? Math.max(1, lineup.length) : 1;
+  // 라이브 피드에서 되살린 경기 기록은 실제 문항 수(total_rounds)를 그대로 보여 준다.
+  const total = demo ? 7 : Math.max(1, Number(source.total_rounds) || (relay ? Math.max(1, lineup.length) : 1));
   const scoreRound = source.round_index || 1;
-  const round = demo ? 5 : relay ? Math.min(Math.max(scoreRound, 1), total) : 1;
+  const round = demo ? 5 : Math.min(Math.max(scoreRound, 1), total);
   const gameId = relay ? lineup[round - 1] || source.game_type || "typing" : source.game_type || "typing";
   const game = GAME_MAP[gameId] || GAME_MAP.typing;
   const family = familyOf(gameId);

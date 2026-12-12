@@ -121,19 +121,13 @@ function TournamentDetail() {
               <Users className="h-3.5 w-3.5" /> 팀 참가 신청
             </Link>
           )}
-          {user?.role === "admin" ? (
-            <Link
-              to="/broadcast"
-              search={{ tournament: tournament.id }}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 font-display text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20"
-            >
-              <Radio className="h-3.5 w-3.5" /> 전체 경기 중계
-            </Link>
-          ) : (
-            <span className="max-w-[300px] rounded-xl border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[11px] leading-relaxed text-slate-400">
-              실시간 중계는 운영진 전용 화면입니다. 대진표와 경기 결과는 이 화면에서 확인하세요.
-            </span>
-          )}
+          <Link
+            to="/broadcast"
+            search={{ channel: "tournament", tournament: tournament.id }}
+            className="inline-flex items-center gap-1.5 rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-1.5 font-display text-[11px] font-semibold text-rose-200 transition hover:bg-rose-500/20"
+          >
+            <Radio className="h-3.5 w-3.5" /> 전체 경기 중계
+          </Link>
         </div>
       </div>
 

@@ -3,16 +3,16 @@ import { base44 } from "@/api/base44Client";
 import { rtdbSubscribe } from "@/lib/firebase";
 import { mergeLiveRoom, roomPath } from "@/lib/rtdbArena";
 
-export function useRooms() {
+export function useRooms(limit = 30) {
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
   const timerRef = useRef(0);
 
   const load = useCallback(async () => {
-    const page = await base44.entities.MatchRoom.list({ sort: "-created_date", limit: 30 });
+    const page = await base44.entities.MatchRoom.list({ sort: "-created_date", limit });
     setRooms(page.items || []);
     setLoading(false);
-  }, []);
+  }, [limit]);
 
   useEffect(() => {
     load();

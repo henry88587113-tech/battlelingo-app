@@ -1,12 +1,29 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, Home, Loader2, Lock, MonitorPlay, Radio, RotateCw } from "lucide-react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Castle,
+  ChevronLeft,
+  ChevronRight,
+  Gamepad2,
+  History,
+  Home,
+  Loader2,
+  MonitorPlay,
+  Radio,
+  RotateCw,
+  Trophy,
+  Users,
+  Volume2,
+  VolumeX,
+} from "lucide-react";
 import { base44 } from "@/api/base44Client";
-import { AuthGateError, requireSignedIn } from "@/components/auth/AuthGate";
+import { authQuery } from "@/lib/AuthContext";
 import BroadcastBoundary from "@/components/broadcast/BroadcastBoundary";
 import BroadcastStage from "@/components/broadcast/BroadcastStage";
-import ProfileAvatar from "@/components/profile/ProfileAvatar";
-import { CountryFlag } from "@/components/profile/CountryFlag";
+import BroadcastChannelRail, { BROADCAST_CHANNELS, StatusPill } from "@/components/broadcast/BroadcastChannelRail";
+import EscapeBroadcastBoard from "@/components/broadcast/EscapeBroadcastBoard";
 import { useRoom, useRooms, useTournaments } from "@/hooks/useArenaData";
 import { useRtdbLobby } from "@/hooks/useRtdbLobby";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
@@ -14,62 +31,45 @@ import { isAudioReady, playTestSound, unlockAudio } from "@/lib/fanfare";
 import { rtdbSubscribe } from "@/lib/firebase";
 import { BROADCAST_ROOT } from "@/lib/rtdbBroadcast";
 import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
+import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
+import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
-import { questionsPerGameOf, roomDifficultyLabel } from "@/lib/relay";
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
 const SOUND_KEY = "bl-broadcast-sound";
 const FINISHED_FRESH_MS = 15 * 60 * 1000;
+const FINISHED_ITEM_MS = 60 * 60 * 1000;
+const RECORD_FRESH_MS = 24 * 60 * 60 * 1000;
 
-const STATUS_UI = {
-  live: {
-    text: "LIVE",
-    tone: "border-rose-400/50 bg-rose-500/15 text-rose-100",
-    dot: "bg-rose-500",
-    pulse: true,
-  },
-  countdown: {
-    text: "카운트다운",
-    tone: "border-amber-400/50 bg-amber-400/15 text-amber-100",
-    dot: "bg-amber-400",
-  },
-  waiting: {
-    text: "대기 중",
-    tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100",
-    dot: "bg-emerald-400",
-  },
-  finished: {
-    text: "방금 종료",
-    tone: "border-white/15 bg-white/[0.06] text-slate-300",
-    dot: "bg-slate-400",
-  },
-};
+const upper = (value) => String(value || "").trim().toUpperCase();
+
+const STATUS_RANK = { live: 0, countdown: 1, waiting: 2, finished: 3, closed: 4, void: 5 };
 
 export const Route = createFileRoute("/broadcast")({
   ssr: false,
   validateSearch: (search) => ({
-    code: typeof search?.code === "string" ? search.code.trim().toUpperCase() : "",
+    code: typeof search?.code === "string" ? upper(search.code) : "",
     sim: typeof search?.sim === "string" ? search.sim.trim() : "",
     match: typeof search?.match === "string" ? search.match.trim() : "",
     tournament: typeof search?.tournament === "string" ? search.tournament.trim() : "",
+    channel: ["all", "tournament", "escape", "practice"].includes(search?.channel) ? search.channel : "all",
   }),
-  beforeLoad: requireSignedIn,
-  errorComponent: AuthGateError,
-  head: () => ({
-    meta: [
-      { title: "라이브 방송 · BATTLE LINGO" },
-      {
-        name: "description",
-        content: "RED vs BLUE 스코어보드, 선수 폰 카드, 스폰서·관중 참여가 담긴 16:9 이스포츠 중계 화면.",
-      },
-    ],
-  }),
+  // 중계화면은 공개 화면이다. 로그인하지 않은 관중도 볼 수 있고, 운영진에게만 전체 방·연습경기
+  // 필터와 질문·스폰서 설정이 더 열린다. 그래서 로그인으로 튕기지 않고 방문자 정보만 읽는다.
+  beforeLoad: async ({ context }) => {
+    try {
+      const { user } = await context.queryClient.ensureQueryData(authQuery);
+      return { user: user || null };
+    } catch {
+      return { user: null };
+    }
+  },
   loader: async ({ context }) => {
-    // A non-admin visitor never triggers the question/config reads.
-    if (context.user?.role !== "admin") return { questions: [], enQuestions: [], config: null, locked: true };
+    // 문항·방송 설정은 운영진만 읽는다(비로그인 관중에게 문제은행을 내려 주지 않는다).
+    if (context.user?.role !== "admin") return { questions: [], enQuestions: [], config: null };
     const [questions, enQuestions, config] = await Promise.all([
       getQuestions(),
       getEnglishQuestions(),
@@ -77,88 +77,141 @@ export const Route = createFileRoute("/broadcast")({
     ]);
     return { questions, enQuestions, config };
   },
+  head: () => ({
+    meta: [
+      { title: "통합 중계 · BATTLE LINGO" },
+      {
+        name: "description",
+        content: "대회 경기·방탈출 대회·연습경기를 한 화면에서 보는 16:9 이스포츠 통합 중계 센터.",
+      },
+    ],
+  }),
   component: BroadcastPage,
 });
 
 function BroadcastPage() {
   const { user } = Route.useRouteContext();
   const search = Route.useSearch();
-  const { questions, config } = Route.useLoaderData();
-  if (user?.role !== "admin") return <BroadcastLocked />;
-  // 대진표에서 넘긴 1,000명 시뮬레이션 경기는 목록 없이 바로 재생한다.
-  if (search?.sim) {
-    return <SimBroadcastScreen leagueId={search.sim} matchKey={search.match} questions={questions || []} config={config} />;
+  const data = Route.useLoaderData();
+  // 대진표의 1,000명 시뮬레이션 경기는 중계 목록 없이 바로 재생한다(운영진 녹화용).
+  if (search?.sim && user?.role === "admin") {
+    return <SimBroadcastScreen leagueId={search.sim} matchKey={search.match} questions={data.questions || []} config={data.config} />;
   }
-  return <AdminBroadcastPage />;
+  return <BroadcastHub user={user} data={data} search={search} />;
 }
 
-// The broadcast board owns RTDB listeners, so only the admin page below mounts it.
-function AdminBroadcastPage() {
-  const { questions, enQuestions, config: initialConfig } = Route.useLoaderData();
-  const search = Route.useSearch();
+const sortItems = (list) => list.slice().sort(byStatus);
+
+function byStatus(a, b) {
+  const diff = (STATUS_RANK[a.status] ?? 9) - (STATUS_RANK[b.status] ?? 9);
+  if (diff !== 0) return diff;
+  return String(a.title || "").localeCompare(String(b.title || ""));
+}
+
+const pickStatus = (...values) => {
+  for (const value of values) {
+    const raw = String(value || "").trim();
+    if (!raw) continue;
+    const status = normalizeRoomStatus(raw);
+    if (status) return status;
+  }
+  return "";
+};
+
+// 라이브 피드만 남아 있는 지난 경기 → 중계 보드가 읽는 방 모양으로 되살린다.
+function roomFromLive(code, live, item) {
+  if (!live) return null;
+  const players = (live.players || []).filter((player) => player && player.name);
+  const reds = players.filter((player) => player.team === "red");
+  const blues = players.filter((player) => player.team === "blue");
+  const size = Math.max(1, reds.length, blues.length);
+  const gameId = live.currentQuestion?.gameId || item?.match?.game_type || "listening";
+  const total = Math.max(1, Number(live.currentQuestion?.total) || 1);
+  const index = Math.max(1, Number(live.currentQuestion?.index) || 1);
+  return {
+    code,
+    title: item?.title || `매치룸 ${code}`,
+    status: live.status || "finished",
+    mode: `${size}v${size}`,
+    team_size: size,
+    format: total > 1 ? "relay5" : "single",
+    total_rounds: total,
+    relay_games: [gameId],
+    round_index: index,
+    game_type: gameId,
+    language: item?.match?.language || "ko",
+    red_score: Number(live.redScore) || 0,
+    blue_score: Number(live.blueScore) || 0,
+    red_label: live.redTeamName || "",
+    blue_label: live.blueTeamName || "",
+    red_names: reds.map((player) => player.name),
+    red_emails: reds.map((player) => player.email || ""),
+    blue_names: blues.map((player) => player.name),
+    blue_emails: blues.map((player) => player.email || ""),
+    tournament_id: item?.match?.tournament_id || "",
+    created_date: new Date(Number(live.updatedAt) || Date.now()).toISOString(),
+  };
+}
+
+function useIsDesktop() {
+  const [isDesktop, setIsDesktop] = useState(() =>
+    typeof window !== "undefined" ? window.matchMedia("(min-width: 1024px)").matches : true,
+  );
+  useEffect(() => {
+    const mq = window.matchMedia("(min-width: 1024px)");
+    const onChange = () => setIsDesktop(mq.matches);
+    mq.addEventListener?.("change", onChange);
+    return () => mq.removeEventListener?.("change", onChange);
+  }, []);
+  return isDesktop;
+}
+
+function BroadcastHub({ user, data, search }) {
+  const isAdmin = user?.role === "admin";
+  const isDesktop = useIsDesktop();
   const navigate = Route.useNavigate();
-  const initialCode = String(search?.code || "").toUpperCase();
-  const tournamentId = String(search?.tournament || "").trim();
-  // 목록을 먼저 보여 주고, 방을 골라야 중계 화면으로 들어간다.
-  // 매치룸의 방송 버튼처럼 ?code=로 들어오면 그 방으로 바로 입장한다.
-  const [view, setView] = useState(initialCode ? "board" : "list");
-  const [selected, setSelected] = useState(initialCode);
-  const [config, setConfig] = useState(initialConfig);
-  const { rooms, loading: roomsLoading, reload: reloadRooms } = useRooms();
-  const { entries: lobbyEntries, synced: lobbySynced, failed: lobbyFailed } = useRtdbLobby();
-  const { tournaments } = useTournaments();
   const directory = useProfileDirectory();
-  const [scale, setScale] = useState(1);
-  const [lobbyWaitOver, setLobbyWaitOver] = useState(false);
+
+  const [channel, setChannel] = useState(search?.tournament ? "tournament" : search?.channel || "all");
+  const [selection, setSelection] = useState(search?.code ? `room:${upper(search.code)}` : "");
+  const [tournamentFilter, setTournamentFilter] = useState(search?.tournament || "");
+  const [roundFilter, setRoundFilter] = useState("");
+  const [showAll, setShowAll] = useState(isAdmin);
+  const [autoRotate, setAutoRotate] = useState(isAdmin);
+  const [mobileOpen, setMobileOpen] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
   const [soundOn, setSoundOn] = useState(true);
   const [audioReady, setAudioReady] = useState(false);
-  const wrapRef = useRef(null);
-
-  // ── 대회 중계 모드 (?tournament=<id>) ────────────────────────────────
-  // 16강 8경기가 동시에 돌 때 운영진이 모든 경기를 볼 수 있어야 한다.
-  // 대진표의 경기 목록을 띄우고, 클릭 전환 + 10초 자동 순환을 제공한다.
-  const [tournament, setTournament] = useState(null);
+  const [liveByCode, setLiveByCode] = useState({});
   const [matches, setMatches] = useState([]);
-  const [roundFilter, setRoundFilter] = useState("");
-  const [autoRotate, setAutoRotate] = useState(true);
+  const [matchesLoading, setMatchesLoading] = useState(true);
+  const [escapeRows, setEscapeRows] = useState([]);
+  const [escapeLoading, setEscapeLoading] = useState(true);
+  const [escapeRoom, setEscapeRoom] = useState(null);
+  const [focusUids, setFocusUids] = useState([]);
+  const [lobbyWaitOver, setLobbyWaitOver] = useState(false);
+  const [origin, setOrigin] = useState("");
+
+  const { rooms, loading: roomsLoading, reload: reloadRooms } = useRooms(80);
+  const { entries: lobbyEntries, synced: lobbySynced, failed: lobbyFailed } = useRtdbLobby();
+  const { tournaments } = useTournaments();
 
   useEffect(() => {
-    if (!tournamentId) {
-      setTournament(null);
-      setMatches([]);
-      return undefined;
-    }
-    let alive = true;
-    const loadMatches = async () => {
-      const [record, page] = await Promise.all([
-        base44.entities.Tournament.get(tournamentId).catch(() => null),
-        base44.entities.BracketMatch.filter({ tournament_id: tournamentId }, { sort: "round", limit: 200 }).catch(() => ({ items: [] })),
-      ]);
-      if (!alive) return;
-      setTournament(record);
-      setMatches(
-        (page.items || []).slice().sort((a, b) => (a.round || 0) - (b.round || 0) || String(a.match_key).localeCompare(String(b.match_key))),
-      );
-    };
-    loadMatches();
-    const unsubscribe = base44.entities.BracketMatch.subscribe(() => loadMatches());
+    setOrigin(window.location.origin);
+    const timer = setInterval(() => setNowTick(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+
+  // 중계 화면은 전체 뷰포트를 쓴다(페이지 스크롤 없음).
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     return () => {
-      alive = false;
-      unsubscribe();
+      document.body.style.overflow = previous;
     };
-  }, [tournamentId]);
+  }, []);
 
-  const tournamentRounds = useMemo(() => {
-    const keys = [];
-    matches.forEach((row) => {
-      const label = row.round_label || row.stage_key || "";
-      if (label && !keys.includes(label)) keys.push(label);
-    });
-    return keys;
-  }, [matches]);
-
-  // 중계 효과음 설정(기본 켜짐)과 브라우저 자동재생 정책 해제.
+  // 효과음 설정(기본 켜짐) — 브라우저 자동재생 정책은 첫 클릭에서 풀린다.
   useEffect(() => {
     setSoundOn(window.localStorage.getItem(SOUND_KEY) !== "0");
     unlockAudio();
@@ -185,15 +238,7 @@ function AdminBroadcastPage() {
     }
   };
 
-  useEffect(() => {
-    const unsubscribe = base44.entities.BroadcastConfig.subscribe(async () => {
-      const fresh = await getBroadcastConfig();
-      setConfig(fresh);
-    });
-    return unsubscribe;
-  }, []);
-
-  // RTDB 로비 응답이 늦거나 끊겨도 화면이 멈춰 있지 않게.
+  // RTDB 로비가 늦어도 화면이 멈추지 않게.
   useEffect(() => {
     const timer = setTimeout(() => setLobbyWaitOver(true), 4000);
     return () => clearTimeout(timer);
@@ -201,93 +246,83 @@ function AdminBroadcastPage() {
   const lobbyReady = lobbySynced || lobbyFailed || lobbyWaitOver;
   useEffect(() => {
     if (lobbyReady) reloadRooms();
-  }, [lobbyReady]);
+  }, [lobbyReady, reloadRooms]);
 
-  // The broadcast owns the whole viewport: no page scrollbar while it is mounted.
+  // 대회 대진(BracketMatch) 전체 — 16강처럼 여러 경기가 동시에 돌 때 한 목록으로 본다.
   useEffect(() => {
-    const previous = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
+    let alive = true;
+    const load = async () => {
+      const page = await base44.entities.BracketMatch.list({ sort: "round", limit: 400 }).catch(() => ({ items: [] }));
+      if (!alive) return;
+      setMatches(page.items || []);
+      setMatchesLoading(false);
+    };
+    load();
+    const unsubscribe = base44.entities.BracketMatch.subscribe(() => load());
     return () => {
-      document.body.style.overflow = previous;
+      alive = false;
+      unsubscribe();
     };
   }, []);
 
-  // Fit the 1920x1080 board into the available area by transform only.
-  useLayoutEffect(() => {
-    const node = wrapRef.current;
-    if (!node) return undefined;
-    const fit = () => {
-      const { width, height } = node.getBoundingClientRect();
-      if (width > 0 && height > 0) setScale(Math.min(width / BOARD_W, height / BOARD_H));
-    };
-    fit();
-    const observer = new ResizeObserver(fit);
-    observer.observe(node);
-    window.addEventListener("resize", fit);
-    return () => {
-      observer.disconnect();
-      window.removeEventListener("resize", fit);
-    };
-  }, [view, selected]);
+  // 방탈출 대회 실시간 방(로비 요약) — 방을 고르면 그 방의 전체 상태를 따로 구독한다.
+  useEffect(() => {
+    let stop = null;
+    try {
+      stop = subscribeEscapeLobby((rows) => {
+        setEscapeRows(rows || []);
+        setEscapeLoading(false);
+      });
+    } catch {
+      setEscapeLoading(false);
+    }
+    return () => stop?.();
+  }, []);
 
-  const openRooms = useMemo(
-    () => openRoomsOf(rooms, lobbyEntries, lobbySynced, nowTick),
-    [rooms, lobbyEntries, lobbySynced, nowTick],
+  // 매치룸 라이브 피드(arenaV5/broadcast/{코드}) — 목록 카드와 보드가 같은 값을 쓴다.
+  useEffect(
+    () =>
+      rtdbSubscribe(
+        BROADCAST_ROOT,
+        (value) => setLiveByCode(value && typeof value === "object" ? value : {}),
+        () => setLiveByCode({}),
+      ),
+    [],
   );
-  useEffect(() => {
-    const timer = setInterval(() => setNowTick(Date.now()), 30000);
-    return () => clearInterval(timer);
-  }, []);
-  // RTDB 로비 노드(코드 → 엔트리): 종료 여부와 생존 여부를 DB와 함께 판정한다.
+
+  const roomByCode = useMemo(() => {
+    const map = new Map();
+    (rooms || []).forEach((room) => {
+      const code = upper(room.code);
+      if (code) map.set(code, room);
+    });
+    return map;
+  }, [rooms]);
+
   const lobbyByCode = useMemo(() => {
     const map = new Map();
     (lobbyEntries || []).forEach((entry) => {
-      const code = String(entry?.code || "").trim().toUpperCase();
+      const code = upper(entry?.code);
       if (code) map.set(code, entry);
     });
     return map;
   }, [lobbyEntries]);
 
-  // 대회 경기 → 방 상태·점수 (DB 방 + RTDB 라이브 + 대진표 기록을 합쳐서 본다).
-  const roomOfMatch = (match) => {
-    const code = String(match?.room_code || "").trim().toUpperCase();
-    if (!code) return null;
-    return rooms.find((item) => String(item.code || "").trim().toUpperCase() === code) || null;
-  };
-  const statusOfMatch = (match) => {
-    const code = String(match?.room_code || "").trim().toUpperCase();
-    const room = roomOfMatch(match);
-    const lobby = code ? lobbyByCode.get(code) : null;
-    const liveStatus = normalizeRoomStatus(room?.status) || normalizeRoomStatus(lobby?.status);
-    if (["live", "countdown", "waiting", "finished"].includes(liveStatus)) return liveStatus;
-    return match?.status === "finished" ? "finished" : match?.status === "void" ? "void" : "waiting";
-  };
-  const scoreOfMatch = (match) => {
-    const code = String(match?.room_code || "").trim().toUpperCase();
-    const room = roomOfMatch(match);
-    const liveRow = code ? liveByCode[code] || null : null;
-    return {
-      red: Math.max(Number(match?.team_score_a) || 0, Number(room?.red_score) || 0, Number(liveRow?.redScore) || 0),
-      blue: Math.max(Number(match?.team_score_b) || 0, Number(room?.blue_score) || 0, Number(liveRow?.blueScore) || 0),
-    };
-  };
-  const visibleMatches = useMemo(
-    () => (roundFilter ? matches.filter((row) => (row.round_label || row.stage_key) === roundFilter) : matches),
-    [matches, roundFilter],
+  const openRooms = useMemo(
+    () => openRoomsOf(rooms, lobbyEntries, lobbySynced, nowTick),
+    [rooms, lobbyEntries, lobbySynced, nowTick],
   );
 
-  // 종료된 방도 최근 15분 이내면 목록에 남겨 결과 보드와 승리 세리머니를 확인할 수 있게 한다.
-  // DB status(finished/completed)와 RTDB lobby status 둘 다 종료로 인정한다.
+  // 종료된 방도 최근 15분은 보드와 승리 세리머니를 확인할 수 있게 남긴다.
   const finishedRooms = useMemo(
     () =>
-      rooms
-        .map((item) => ({ ...item, code: String(item.code || "").trim().toUpperCase() }))
+      (rooms || [])
+        .map((item) => ({ ...item, code: upper(item.code) }))
         .filter((item) => item.code)
         .map((item) => {
           const lobby = lobbyByCode.get(item.code);
           const finished =
-            normalizeRoomStatus(item.status) === "finished" ||
-            normalizeRoomStatus(lobby?.status) === "finished";
+            normalizeRoomStatus(item.status) === "finished" || normalizeRoomStatus(lobby?.status) === "finished";
           if (!finished) return null;
           const dbAt = Date.parse(item.updated_date || item.created_date || "");
           const at = Math.max(Number.isFinite(dbAt) ? dbAt : 0, Number(lobby?.updatedAt) || 0);
@@ -299,108 +334,385 @@ function AdminBroadcastPage() {
     [rooms, lobbyByCode, nowTick],
   );
 
-  const stripRooms = useMemo(() => {
-    const codes = new Set(openRooms.map((item) => item.code));
-    return [...openRooms, ...finishedRooms.filter((item) => !codes.has(item.code))];
-  }, [openRooms, finishedRooms]);
-
-  // 선택한 방이 종료되어 목록에서 빠져도, 방장이 남아 lobby 노드가 살아 있으면
-  // 종료 보드와 승리 세리머니를 계속 보여준다.
-  const selectedAlive = useMemo(() => {
-    if (!selected) return false;
-    if (stripRooms.some((item) => item.code === selected)) return true;
-    const lobby = lobbyByCode.get(selected);
-    const seen = Number(lobby?.updatedAt) || 0;
-    if (lobby && seen > 0 && nowTick - seen <= OPEN_FRESH_MS) return true;
-    const db = rooms.find((item) => String(item.code || "").trim().toUpperCase() === selected);
-    if (db) {
-      const dbStatus = normalizeRoomStatus(db.status);
-      // 대회 방은 RTDB 로비 노드가 없어도 DB 에 방이 있으면 유효하다.
-      if (!["finished", "closed", "deleted"].includes(dbStatus)) return true;
-      const at = Date.parse(db.updated_date || db.created_date || "");
-      if (Number.isFinite(at) && nowTick - at <= FINISHED_FRESH_MS) return true;
-    }
-    return false;
-  }, [selected, stripRooms, lobbyByCode, rooms, nowTick]);
-
-  const showList = () => {
-    setSelected("");
-    setView("list");
-    navigate({ to: "/broadcast", search: tournamentId ? { tournament: tournamentId } : {}, replace: true });
+  const statusOfMatch = (match) => {
+    const code = upper(match?.room_code);
+    const live = code ? liveByCode[code] : null;
+    const status = pickStatus(roomByCode.get(code)?.status, lobbyByCode.get(code)?.status, live?.status);
+    if (["live", "countdown", "waiting"].includes(status)) return status;
+    if (status === "finished") return "finished";
+    if (match?.status === "finished") return "finished";
+    if (match?.status === "void") return "void";
+    return "waiting";
   };
 
-  // 고른 방의 풀스크린 중계화면으로 입장한다.
-  const enterRoom = (code) => {
-    const next = String(code || "").trim().toUpperCase();
-    if (!next) return;
-    setSelected(next);
-    setView("board");
-    navigate({ to: "/broadcast", search: tournamentId ? { code: next, tournament: tournamentId } : { code: next }, replace: true });
+  const scoreOfMatch = (match) => {
+    const code = upper(match?.room_code);
+    const room = code ? roomByCode.get(code) : null;
+    const live = code ? liveByCode[code] : null;
+    return {
+      red: Math.max(Number(match?.team_score_a) || 0, Number(room?.red_score) || 0, Number(live?.redScore) || 0),
+      blue: Math.max(Number(match?.team_score_b) || 0, Number(room?.blue_score) || 0, Number(live?.blueScore) || 0),
+    };
   };
 
-  // 진행 중인 경기 자동 순환 — 10초마다 다음 경기로 넘어간다.
-  // 라이브 경기가 있으면 그 안에서 돌고, 없으면 방이 열린 경기 전체를 돈다.
-  useEffect(() => {
-    if (!tournamentId || !autoRotate || view !== "board") return undefined;
-    const pool = matches.filter((row) => row.room_code && row.team_a && row.team_b && row.status !== "void");
-    if (pool.length < 2) return undefined;
-    const timer = setInterval(() => {
-      const liveOnes = pool.filter((row) => statusOfMatch(row) === "live");
-      const list = liveOnes.length ? liveOnes : pool;
-      const index = list.findIndex((row) => String(row.room_code).toUpperCase() === selected);
-      const next = list[(index + 1) % list.length];
-      const code = String(next?.room_code || "").toUpperCase();
-      if (code && code !== selected) enterRoom(code);
-    }, 10000);
-    return () => clearInterval(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tournamentId, autoRotate, view, matches, selected, rooms]);
+  const tournamentById = useMemo(() => {
+    const map = new Map();
+    (tournaments || []).forEach((row) => map.set(row.id, row));
+    return map;
+  }, [tournaments]);
 
-  // 실제로 삭제된 방(lobby·DB 모두 사라짐)이면 목록으로 돌려보낸다.
-  // 방 목록이 아직 로드되기 전에는 판단하지 않는다(입장 직후 목록으로 튕기지 않게).
-  useEffect(() => {
-    if (view !== "board") return;
-    if (!selected) {
-      setView("list");
-      return;
+  // ── 대회 경기 ─────────────────────────────────────────────────────
+  const tournamentItems = useMemo(() => {
+    const list = [];
+    (matches || []).forEach((match) => {
+      const tournament = tournamentById.get(match.tournament_id);
+      if (!tournament) return; // 시뮬레이션·대여 대회 제외
+      if (tournamentFilter && tournament.id !== tournamentFilter) return;
+      const round = match.round_label || match.stage_key || "";
+      if (roundFilter && round !== roundFilter) return;
+      const code = upper(match.room_code);
+      const status = statusOfMatch(match);
+      if (!isAdmin && !code && status !== "finished") return; // 공개: 방이 열린 경기·결과만
+      const score = scoreOfMatch(match);
+      const players = [...(match.players_a || []), ...(match.players_b || [])].filter(Boolean);
+      const teamSize = Math.max(1, (match.players_a || []).filter(Boolean).length, (match.players_b || []).filter(Boolean).length);
+      list.push({
+        key: `match:${match.id || match.match_key}`,
+        kind: "match",
+        code,
+        match,
+        status,
+        statusLabel: status === "finished" && match.winner ? `${match.winner} 승` : "",
+        badge: [round, match.match_key].filter(Boolean).join(" · "),
+        title: `${match.team_a || "미정"} vs ${match.team_b || "미정"}`,
+        subtitle: players.length ? players.slice(0, 4).join(" · ") : `${teamSize}v${teamSize} · 팀원 미정`,
+        score: `${score.red} : ${score.blue}`,
+        enterable: Boolean(code),
+      });
+    });
+    return list.sort(byStatus);
+  }, [matches, tournamentById, tournamentFilter, roundFilter, isAdmin, roomByCode, liveByCode, lobbyByCode]);
+
+  const roundOptions = useMemo(() => {
+    const counts = new Map();
+    (matches || []).forEach((match) => {
+      if (tournamentFilter && match.tournament_id !== tournamentFilter) return;
+      if (!tournamentById.get(match.tournament_id)) return;
+      const round = match.round_label || match.stage_key || "";
+      if (!round) return;
+      counts.set(round, (counts.get(round) || 0) + 1);
+    });
+    return [...counts.entries()].map(([key, count]) => ({ key, label: `${key} ${count}` }));
+  }, [matches, tournamentById, tournamentFilter]);
+
+  // ── 방탈출 대회 ───────────────────────────────────────────────────
+  const escapeItems = useMemo(() => {
+    const list = [];
+    (escapeRows || []).forEach((row) => {
+      const code = upper(row?.code);
+      if (!code) return;
+      const status = row.status || "waiting";
+      const updated = Number(row.updatedAt) || 0;
+      const age = updated ? nowTick - updated : 0;
+      if (!isAdmin) {
+        if (!["live", "countdown", "waiting"].includes(status)) return;
+        if (updated && age > 3 * 60 * 60 * 1000) return;
+      } else if (!showAll) {
+        if (!["live", "countdown", "waiting"].includes(status)) return;
+      } else if (updated && age > RECORD_FRESH_MS) {
+        return;
+      }
+      list.push({
+        key: `escape:${code}`,
+        kind: "escape",
+        code,
+        status,
+        badge: `CODE ${code}`,
+        title: row.title || "25문항 방탈출 대회",
+        subtitle: `${Number(row.playerCount) || 0}/${Number(row.maxPlayers) || 16}명 · 방장 ${row.hostName || "-"}`,
+        enterable: true,
+      });
+    });
+    return list.sort(byStatus);
+  }, [escapeRows, isAdmin, showAll, nowTick]);
+
+  // ── 연습경기(대회에 속하지 않은 매치룸) ───────────────────────────
+  const practiceItems = useMemo(() => {
+    const seen = new Set();
+    const list = [];
+    const push = (room, status) => {
+      const code = upper(room.code);
+      if (!code || seen.has(code)) return;
+      seen.add(code);
+      const live = liveByCode[code] || null;
+      const teamSize = Number(room.team_size) || Number(String(room.mode || "1v1").charAt(0)) || 1;
+      const reds = (room.red_names || []).filter(Boolean);
+      const blues = (room.blue_names || []).filter(Boolean);
+      list.push({
+        key: `room:${code}`,
+        kind: "room",
+        code,
+        status,
+        badge: `${room.language === "en" ? "ENGLISH" : "한국어"} · ${teamSize}v${teamSize} · CODE ${code}`,
+        title: room.title || `${teamSize}v${teamSize} 매치룸`,
+        subtitle: [...reds, ...blues].slice(0, 4).join(" · ") || "선수 입장 대기 중",
+        score: `${Math.max(Number(room.red_score) || 0, Number(live?.redScore) || 0)} : ${Math.max(Number(room.blue_score) || 0, Number(live?.blueScore) || 0)}`,
+        enterable: true,
+      });
+    };
+
+    if (showAll && isAdmin) {
+      (rooms || []).forEach((room) => {
+        if (room.tournament_id && !room.rental_id) return; // 대회 경기는 대회 채널에서
+        push(room, pickStatus(room.status) || "waiting");
+      });
+    } else {
+      openRooms.forEach((room) => {
+        if (room.tournament_id && !room.rental_id) return;
+        push(room, room.liveStatus);
+      });
+      finishedRooms.forEach((room) => {
+        if (room.tournament_id && !room.rental_id) return;
+        push(room, "finished");
+      });
     }
-    if (roomsLoading || !lobbyReady) return;
-    // 대회 중계 모드에서는 목록으로 자동 복귀하지 않는다(운영진이 고른 경기를 유지).
-    if (tournamentId) return;
-    if (!selectedAlive) showList();
-  }, [view, selected, selectedAlive, roomsLoading, lobbyReady]);
+    return list.sort(byStatus);
+  }, [rooms, openRooms, finishedRooms, liveByCode, isAdmin, showAll]);
 
-  const activeCode = view === "board" ? selected : "";
-  const activeAlive = Boolean(selected) && selectedAlive;
-  const { room, scores, reload: reloadRoom } = useRoom(activeCode);
+  // ── 최근 중계(방 기록이 지워져도 남아 있는 라이브 피드) ───────────
+  const historyItems = useMemo(() => {
+    const list = [];
+    Object.entries(liveByCode || {}).forEach(([code, live]) => {
+      if (!live || typeof live !== "object") return;
+      const normalized = upper(code);
+      if (!normalized) return;
+      if (roomByCode.has(normalized)) return;
+      if ((escapeRows || []).some((row) => upper(row.code) === normalized)) return;
+      const status = pickStatus(live.status);
+      if (!["live", "countdown", "waiting", "finished"].includes(status)) return;
+      const updated = Number(live.updatedAt) || 0;
+      if (!updated) return;
+      if (nowTick - updated > RECORD_FRESH_MS) return;
+      const players = (live.players || []).filter((player) => player && player.name);
+      const reds = players.filter((player) => player.team === "red").map((player) => player.name);
+      const blues = players.filter((player) => player.team === "blue").map((player) => player.name);
+      list.push({
+        key: `record:${normalized}`,
+        kind: "record",
+        code: normalized,
+        status,
+        badge: `CODE ${normalized}`,
+        title: `${live.redTeamName || "RED"} vs ${live.blueTeamName || "BLUE"}`,
+        subtitle: [...reds, ...blues].slice(0, 4).join(" · ") || "라이브 피드",
+        score: `${Number(live.redScore) || 0} : ${Number(live.blueScore) || 0}`,
+        updatedAt: updated,
+        enterable: true,
+      });
+    });
+    return list.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 12);
+  }, [liveByCode, roomByCode, escapeRows, nowTick]);
 
-  const roomReady = Boolean(room) && String(room.code || "").toUpperCase() === String(activeCode).toUpperCase();
+  const counts = {
+    tournament: tournamentItems.length,
+    escape: escapeItems.length,
+    practice: practiceItems.length,
+    all: tournamentItems.length + escapeItems.length + practiceItems.length + historyItems.length,
+    live: [...tournamentItems, ...escapeItems, ...practiceItems].filter((item) => item.status === "live").length,
+  };
 
-  // 방을 새로 고르거나 갱신되는 찰나에 보드가 사라져 빈 화면이 되지 않도록,
-  // 같은 방의 마지막 정상 스냅샷을 그대로 유지한다.
+  const sections = useMemo(() => {
+    const slice = (list) => (channel === "all" ? list.slice(0, 8) : list);
+    if (channel === "tournament") {
+      return [{ id: "tournament", label: tournamentFilter ? "선택한 대회" : "대회 경기", icon: Trophy, items: slice(tournamentItems) }];
+    }
+    if (channel === "escape") {
+      return [{ id: "escape", label: "방탈출 대회", icon: Castle, items: sortItems(escapeItems) }];
+    }
+    if (channel === "practice") {
+      return [{ id: "practice", label: "연습경기", icon: Gamepad2, items: sortItems(practiceItems) }];
+    }
+    return [
+      { id: "tournament", label: "대회 경기", icon: Trophy, items: slice(sortItems(tournamentItems)) },
+      { id: "escape", label: "방탈출 대회", icon: Castle, items: slice(sortItems(escapeItems)) },
+      { id: "practice", label: "연습경기", icon: Gamepad2, items: slice(sortItems(practiceItems)) },
+      { id: "history", label: "최근 중계", icon: History, items: historyItems.slice(0, 6) },
+    ];
+  }, [channel, tournamentItems, escapeItems, practiceItems, historyItems, tournamentFilter]);
+
+  const channelItems = useMemo(() => sections.flatMap((section) => section.items), [sections]);
+
+  const adhocItem = useMemo(() => {
+    if (!selection.startsWith("room:")) return null;
+    const code = selection.slice(5);
+    if (!code) return null;
+    const room = roomByCode.get(code);
+    if (room) {
+      const status = pickStatus(room.status, lobbyByCode.get(code)?.status) || "waiting";
+      return {
+        key: `room:${code}`,
+        kind: "room",
+        code,
+        status,
+        badge: `CODE ${code}`,
+        title: room.title || `매치룸 ${code}`,
+        subtitle: "직접 선택한 방",
+        enterable: true,
+      };
+    }
+    const live = liveByCode[code];
+    if (live) {
+      return {
+        key: `record:${code}`,
+        kind: "record",
+        code,
+        status: pickStatus(live.status) || "finished",
+        badge: `CODE ${code}`,
+        title: `${live.redTeamName || "RED"} vs ${live.blueTeamName || "BLUE"}`,
+        subtitle: "라이브 피드",
+        enterable: true,
+      };
+    }
+    return null;
+  }, [selection, roomByCode, lobbyByCode, liveByCode]);
+
+  const activeItem = useMemo(
+    () => channelItems.find((item) => item.key === selection) || null,
+    [channelItems, selection],
+  );
+  const selectedItem = activeItem || adhocItem;
+
+  // 고른 경기가 목록에서 사라졌으면 선택을 비우고, 새 채널에서는 진행 중인 경기를 자동 선택한다.
+  useEffect(() => {
+    if (!selection) return;
+    if (selectedItem) return;
+    setSelection("");
+  }, [selection, selectedItem]);
+
+  useEffect(() => {
+    if (selection) return;
+    const pool = channelItems.filter((item) => item.enterable);
+    // 화면에 들어오자마자 보여 줄 것은 "지금 진행 중"인 경기뿐이다. 없으면 데모 보드.
+    const first = pool.find((item) => item.status === "live") || pool.find((item) => item.status === "countdown");
+    if (first) setSelection(first.key);
+  }, [channelItems, selection]);
+
+  const activeCode = selectedItem && selectedItem.kind !== "escape" ? selectedItem.code : "";
+  const liveActive = activeCode ? liveByCode[activeCode] || null : null;
+  const { room: dbRoom, scores, reload: reloadRoom } = useRoom(activeCode);
+
+  const roomReady = Boolean(dbRoom) && upper(dbRoom.code) === upper(activeCode);
   const lastGoodRef = useRef({ code: "", room: null });
-  if (roomReady) lastGoodRef.current = { code: activeCode, room };
-  const stageRoom = roomReady
-    ? room
+  if (roomReady) lastGoodRef.current = { code: activeCode, room: dbRoom };
+  const baseRoom = roomReady
+    ? dbRoom
     : lastGoodRef.current.code === activeCode
       ? lastGoodRef.current.room
       : null;
-  const stageQuestions = (stageRoom?.language || "ko") === "en" ? enQuestions : questions;
-  const boardState = activeAlive && stageRoom ? "board" : "waiting";
+  const stageRoom =
+    baseRoom || (selectedItem && liveActive ? roomFromLive(activeCode, liveActive, selectedItem) : null);
+  const stageQuestions = (stageRoom?.language || "ko") === "en" ? data.enQuestions || [] : data.questions || [];
+  const stageTournaments = useMemo(() => {
+    const list = [...(tournaments || [])];
+    const tournament = selectedItem?.match ? tournamentById.get(selectedItem.match.tournament_id) : null;
+    if (tournament && !list.some((row) => row.id === tournament.id)) list.push(tournament);
+    return list;
+  }, [tournaments, selectedItem, tournamentById]);
 
-  // Live broadcast feed written by the room (arenaV5/broadcast/{code}).
-  // 목록 카드의 실시간 점수까지 한 번에 받으려고 루트를 구독한다.
-  const [liveByCode, setLiveByCode] = useState({});
-  useEffect(
-    () =>
-      rtdbSubscribe(
-        BROADCAST_ROOT,
-        (value) => setLiveByCode(value && typeof value === "object" ? value : {}),
-        () => setLiveByCode({}),
-      ),
-    [],
+  // 방탈출 방 전체 구독(선택했을 때만).
+  useEffect(() => {
+    if (selectedItem?.kind !== "escape") {
+      setEscapeRoom(null);
+      return undefined;
+    }
+    let alive = true;
+    const stop = subscribeEscapeRoom(selectedItem.code, (value) => {
+      if (!alive) return;
+      setEscapeRoom(value && value.code ? value : null);
+    });
+    return () => {
+      alive = false;
+      stop?.();
+    };
+  }, [selectedItem?.kind, selectedItem?.code]);
+
+  const escapePlayers = useMemo(
+    () => Object.entries(escapeRoom?.players || {}).map(([uid, value]) => ({ uid, ...value })),
+    [escapeRoom],
   );
-  const live = activeCode ? liveByCode[activeCode] || null : null;
+  const escapeMap = useMemo(() => {
+    if (!escapeRoom) return null;
+    try {
+      return buildEscapeMap(escapeRoom.mapSeed, escapeRoom.tierCounts || undefined);
+    } catch {
+      return null;
+    }
+  }, [escapeRoom]);
+
+  // 2분할 집중 선수: 순위 상위 2명을 기본으로 잡고, 순위표에서 바꿀 수 있다.
+  useEffect(() => {
+    if (!escapeRoom) return;
+    const ranked = rankEscapePlayers(escapeRoom.players || {}).map((row) => row.uid);
+    setFocusUids((prev) => {
+      const keep = prev.filter((uid) => ranked.includes(uid));
+      if (keep.length >= 2) return keep.slice(0, 2);
+      const add = ranked.filter((uid) => !keep.includes(uid)).slice(0, 2 - keep.length);
+      return [...keep, ...add];
+    });
+  }, [escapeRoom]);
+
+  const focusEscape = (uid) => {
+    if (!uid) return;
+    setFocusUids((prev) => {
+      if (prev.includes(uid)) return prev;
+      if (prev.length < 2) return [...prev, uid];
+      return [prev[1], uid];
+    });
+  };
+
+  const switchChannel = (id) => {
+    setChannel(id);
+    setSelection("");
+    setMobileOpen(false);
+    setRoundFilter("");
+    navigate({
+      to: "/broadcast",
+      search: { channel: id, tournament: id === "tournament" ? tournamentFilter : "" },
+      replace: true,
+    });
+  };
+
+  const selectItem = (item) => {
+    if (!item?.enterable) return;
+    setSelection(item.key);
+    if (!isDesktop) setMobileOpen(true);
+    navigate({
+      to: "/broadcast",
+      search: { channel, code: item.code || "", tournament: tournamentFilter || "" },
+      replace: true,
+    });
+  };
+
+  const clearTournament = () => {
+    setTournamentFilter("");
+    setRoundFilter("");
+    setSelection("");
+    navigate({ to: "/broadcast", search: { channel }, replace: true });
+  };
+
+  // 진행 중인 경기 자동 순환(10초) — 운영진이 16강 전체를 돌려 볼 때 쓴다.
+  useEffect(() => {
+    if (!autoRotate || channelItems.length < 2) return undefined;
+    const timer = setInterval(() => {
+      const liveOnes = channelItems.filter((item) => item.enterable && item.status === "live");
+      if (liveOnes.length < 2) return;
+      setSelection((current) => {
+        const index = liveOnes.findIndex((item) => item.key === current);
+        const next = liveOnes[(index + 1) % liveOnes.length];
+        return next ? next.key : current;
+      });
+    }, 10000);
+    return () => clearInterval(timer);
+  }, [autoRotate, channelItems]);
 
   const refresh = () => {
     reloadRooms();
@@ -408,555 +720,413 @@ function AdminBroadcastPage() {
     setNowTick(Date.now());
   };
 
-  if (view === "list") {
-    const listLoading = roomsLoading || !lobbyReady;
-    return (
-      <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#060b1e] text-slate-100">
-        <div className="flex h-14 shrink-0 items-center gap-3 border-b border-white/10 px-4">
-          <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-cyan-400/35 bg-cyan-400/10">
-            <Radio className="h-4 w-4 text-cyan-300" />
-          </span>
-          <div className="min-w-0">
-            <h1 className="font-display text-[15px] font-bold leading-tight tracking-[0.08em] text-white">중계 화면</h1>
-            <p className="text-[11px] leading-tight text-slate-400">중계할 방을 골라 입장하세요</p>
-          </div>
+  const channelDef = BROADCAST_CHANNELS.find((entry) => entry.id === channel) || BROADCAST_CHANNELS[0];
+  const tournamentName = tournamentFilter ? tournamentById.get(tournamentFilter)?.name || "" : "";
+  const activeIndex = channelItems.findIndex((item) => item.key === selection);
 
-          <div className="ml-auto flex items-center gap-2">
-            {!listLoading && (
-              <span className="hidden rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-display text-[12px] text-slate-300 sm:inline-block">
-                중계 가능 <span className="font-bold text-cyan-200">{stripRooms.length}</span>개
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={refresh}
-              aria-label="새로고침"
-              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
-            >
-              <RotateCw className="h-4 w-4" />
-            </button>
-            <Link
-              to="/"
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 text-[13px] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
-            >
-              <Home className="h-4 w-4" /> 로비
-            </Link>
-          </div>
-        </div>
+  const stepSelection = (delta) => {
+    const pool = channelItems.filter((item) => item.enterable);
+    if (!pool.length) return;
+    const index = pool.findIndex((item) => item.key === selection);
+    const next = pool[((index < 0 ? 0 : index + delta) + pool.length) % pool.length];
+    if (next) selectItem(next);
+  };
 
-        <div className="min-h-0 flex-1 overflow-y-auto">
-          {tournamentId ? (
-            <div className="mx-auto w-full max-w-[1600px] px-4 py-5">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="min-w-0">
-                  <p className="font-display text-[10px] uppercase tracking-[0.2em] text-cyan-300">Tournament Broadcast</p>
-                  <h2 className="mt-1 truncate text-[20px] font-bold text-white">{tournament?.name || "대회 중계"}</h2>
-                  <p className="mt-0.5 text-[11px] text-slate-400">
-                    경기를 누르면 그 방 중계로 전환됩니다 · 진행 중인 경기는 10초마다 자동으로 순환합니다
-                  </p>
-                </div>
-                <label className="inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[12px] text-slate-200">
-                  <input type="checkbox" checked={autoRotate} onChange={(event) => setAutoRotate(event.target.checked)} className="h-3.5 w-3.5 accent-cyan-400" />
-                  자동 순환 (10초)
-                </label>
-              </div>
+  const siteUrl = origin || "";
 
-              <div className="mt-3 flex flex-wrap gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => setRoundFilter("")}
-                  className={`rounded-lg border px-3 py-1 font-display text-[11px] font-semibold transition ${roundFilter === "" ? "border-cyan-400/70 bg-cyan-400/15 text-cyan-100" : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25"}`}
-                >
-                  전체 {matches.length}
-                </button>
-                {tournamentRounds.map((round) => (
-                  <button
-                    key={round}
-                    type="button"
-                    onClick={() => setRoundFilter(round)}
-                    className={`rounded-lg border px-3 py-1 font-display text-[11px] font-semibold transition ${roundFilter === round ? "border-cyan-400/70 bg-cyan-400/15 text-cyan-100" : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25"}`}
-                  >
-                    {round} {matches.filter((row) => (row.round_label || row.stage_key) === round).length}
-                  </button>
-                ))}
-              </div>
-
-              {matches.length === 0 ? (
-                <p className="mt-10 rounded-2xl border border-white/10 bg-white/[0.03] px-6 py-10 text-center text-[13px] text-slate-400">
-                  아직 생성된 대진이 없습니다. 예선이 확정되면 본선 경기가 여기에 나타납니다.
-                </p>
-              ) : (
-                <div className="mt-4 grid gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
-                  {visibleMatches.map((match) => (
-                    <TournamentMatchCard
-                      key={match.id || match.match_key}
-                      match={match}
-                      liveStatus={statusOfMatch(match)}
-                      score={scoreOfMatch(match)}
-                      active={false}
-                      onEnter={enterRoom}
-                    />
-                  ))}
-                </div>
-              )}
-            </div>
-          ) : listLoading ? (
-            <BroadcastListLoading />
-          ) : stripRooms.length === 0 ? (
-            <BroadcastListEmpty onRefresh={refresh} />
-          ) : (
-            <div className="mx-auto w-full max-w-[1600px] px-4 py-5">
-              <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                {stripRooms.map((item) => (
-                  <BroadcastRoomCard
-                    key={item.id || item.code}
-                    room={item}
-                    live={liveByCode[item.code] || null}
-                    directory={directory}
-                    onEnter={enterRoom}
-                  />
-                ))}
-              </div>
-              <p className="mt-6 pb-4 text-center text-[12px] text-slate-500">
-                대기·카운트다운 중인 방과 경기 중인 방이 실시간으로 여기에 나타납니다.
-              </p>
-            </div>
-          )}
-        </div>
-      </div>
+  // 보드 내용 — 방탈출은 2분할 미로, 나머지는 기존 16:9 이스포츠 보드.
+  let boardContent = null;
+  let boardNote = "";
+  if (selectedItem?.kind === "escape") {
+    if (escapeRoom) {
+      boardContent = (
+        <EscapeBroadcastBoard
+          room={escapeRoom}
+          map={escapeMap}
+          players={escapePlayers}
+          focusUids={focusUids}
+          onFocus={focusEscape}
+          siteUrl={siteUrl}
+          eventName={tournamentName || escapeRoom.title}
+        />
+      );
+    } else {
+      boardNote = "방탈출 방 정보를 불러오는 중…";
+    }
+  } else if (selectedItem && !stageRoom) {
+    boardNote = "경기 정보를 불러오는 중…";
+  } else {
+    if (!selectedItem) boardNote = "";
+    boardContent = (
+      <BroadcastBoundary resetKey={`${activeCode}:${liveActive?.status || stageRoom?.status || ""}`}>
+        <BroadcastStage
+          room={stageRoom}
+          scores={scores}
+          config={data.config}
+          questions={stageQuestions}
+          tournaments={stageTournaments}
+          live={liveActive}
+          soundOn={soundOn}
+        />
+      </BroadcastBoundary>
     );
   }
+  const isDemo = !selectedItem;
+
+  const statusText = selectedItem
+    ? selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
+    : "미리보기";
 
   return (
     <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#060b1e] text-slate-100">
-      <div className="flex h-12 shrink-0 items-center gap-3 border-b border-white/10 px-4">
-        <button
-          type="button"
-          onClick={showList}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-[13px] font-semibold text-cyan-100 transition hover:border-cyan-300/70 hover:bg-cyan-400/20 hover:text-white"
+      <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-white/10 bg-[#050a1c] px-3 sm:px-4">
+        <Link
+          to="/"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[12px] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
         >
-          <ArrowLeft className="h-4 w-4" /> 중계 목록으로
-        </button>
-
-        <div className="no-scrollbar ml-auto flex items-center gap-2 overflow-x-auto">
-          {stripRooms.map((item) => {
-            const active = activeCode === item.code;
-            const statusText =
-              item.liveStatus === "live"
-                ? "LIVE"
-                : item.liveStatus === "countdown"
-                  ? "카운트다운"
-                  : item.liveStatus === "finished"
-                    ? "종료"
-                    : "대기";
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => enterRoom(item.code)}
-                className={`shrink-0 rounded-lg border px-3 py-1 text-left transition ${
-                  active
-                    ? "border-cyan-400/70 bg-cyan-400/10 text-cyan-100 shadow-[0_0_18px_-4px_rgba(34,211,238,0.85)]"
-                    : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25"
-                }`}
-              >
-                <span className="block font-display text-[13px] font-bold tracking-[0.1em]">{item.code}</span>
-                <span className="block text-[11px] opacity-70">
-                  {item.mode} · {statusText}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <button
-          type="button"
-          onClick={toggleSound}
-          className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-display text-[12px] text-slate-300 transition hover:border-amber-400/40 hover:text-white"
-        >
-          {!soundOn ? "🔇 음소거" : audioReady ? "🔊 중계 효과음 켜짐" : "🔊 효과음 · 클릭해서 활성화"}
-        </button>
-
-        <button
-          type="button"
-          onClick={refresh}
-          aria-label="새로고침"
-          className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
-        >
-          <RotateCw className="h-4 w-4" />
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 overflow-hidden">
-        {tournamentId && (
-          <aside className="hidden w-[320px] shrink-0 flex-col border-r border-white/10 bg-[#070d20] xl:flex">
-            <div className="shrink-0 border-b border-white/10 px-3 py-2">
-              <p className="truncate font-display text-[10px] uppercase tracking-[0.18em] text-cyan-300">
-                {tournament?.name || "대회 중계"}
-              </p>
-              <div className="mt-1.5 flex items-center justify-between gap-2">
-                <span className="font-display text-[11px] text-slate-400">{visibleMatches.length}경기</span>
-                <label className="inline-flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300">
-                  <input type="checkbox" checked={autoRotate} onChange={(event) => setAutoRotate(event.target.checked)} className="h-3 w-3 accent-cyan-400" />
-                  자동 순환
-                </label>
-              </div>
-              <div className="mt-1.5 flex flex-wrap gap-1">
-                <button
-                  type="button"
-                  onClick={() => setRoundFilter("")}
-                  className={`rounded border px-1.5 py-0.5 font-display text-[10px] ${roundFilter === "" ? "border-cyan-400/70 bg-cyan-400/15 text-cyan-100" : "border-white/10 text-slate-400"}`}
-                >
-                  전체
-                </button>
-                {tournamentRounds.map((round) => (
-                  <button
-                    key={round}
-                    type="button"
-                    onClick={() => setRoundFilter(round)}
-                    className={`rounded border px-1.5 py-0.5 font-display text-[10px] ${roundFilter === round ? "border-cyan-400/70 bg-cyan-400/15 text-cyan-100" : "border-white/10 text-slate-400"}`}
-                  >
-                    {round}
-                  </button>
-                ))}
-              </div>
-            </div>
-            <div className="min-h-0 flex-1 space-y-1.5 overflow-y-auto p-2">
-              {visibleMatches.map((match) => (
-                <TournamentMatchCard
-                  key={match.id || match.match_key}
-                  match={match}
-                  liveStatus={statusOfMatch(match)}
-                  score={scoreOfMatch(match)}
-                  active={activeCode === String(match.room_code || "").toUpperCase()}
-                  compact
-                  onEnter={enterRoom}
-                />
-              ))}
-            </div>
-          </aside>
-        )}
-        <div ref={wrapRef} className="relative min-h-0 flex-1 overflow-hidden">
-        {boardState === "board" ? (
-          <div
-            className="absolute left-1/2 top-1/2"
-            style={{
-              width: BOARD_W,
-              height: BOARD_H,
-              transform: `translate(-50%, -50%) scale(${scale})`,
-              transformOrigin: "center center",
-            }}
-          >
-            <BroadcastBoundary resetKey={`${activeCode}:${live?.status || stageRoom?.status || ""}`}>
-              <BroadcastStage
-                room={stageRoom}
-                scores={scores}
-                config={config}
-                questions={stageQuestions}
-                tournaments={tournaments}
-                live={live}
-                soundOn={soundOn}
-              />
-            </BroadcastBoundary>
-          </div>
-        ) : (
-          <BroadcastWaiting />
-        )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// 대회 경기 한 줄 — 팀명 + 팀원 3명 + 상태 + 점수. 누르면 그 방 중계로 전환.
-function TournamentMatchCard({ match, liveStatus, score, active, compact = false, onEnter }) {
-  const ui = {
-    live: { text: "진행 중", tone: "border-rose-400/50 bg-rose-500/15 text-rose-100" },
-    countdown: { text: "카운트다운", tone: "border-amber-400/40 bg-amber-400/10 text-amber-100" },
-    waiting: { text: "대기", tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-100" },
-    finished: { text: match.winner ? `종료 · ${match.winner} 승` : "종료", tone: "border-white/15 bg-white/[0.06] text-slate-300" },
-    void: { text: "무효", tone: "border-slate-500/30 bg-slate-500/10 text-slate-400" },
-  }[liveStatus] || { text: "대기", tone: "border-white/15 bg-white/[0.06] text-slate-300" };
-  const canEnter = Boolean(match.room_code) && liveStatus !== "void";
-  return (
-    <button
-      type="button"
-      disabled={!canEnter}
-      onClick={() => canEnter && onEnter(match.room_code)}
-      className={`w-full rounded-xl border p-2.5 text-left transition ${
-        active
-          ? "border-cyan-400/70 bg-cyan-400/10 shadow-[0_0_18px_-6px_rgba(34,211,238,0.9)]"
-          : "border-white/10 bg-white/[0.03] hover:border-cyan-400/40 hover:bg-cyan-400/[0.06]"
-      } ${canEnter ? "" : "cursor-default opacity-70"}`}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-display text-[10px] tracking-[0.14em] text-slate-500">
-          {match.match_key}
-          {match.round_label ? ` · ${match.round_label}` : ""}
+          <Home className="h-4 w-4" /> <span className="hidden sm:inline">로비</span>
+        </Link>
+        <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl border border-rose-400/35 bg-rose-500/15">
+          <Radio className="h-4 w-4 text-rose-300" />
         </span>
-        <span className={`shrink-0 rounded-full border px-2 py-0.5 font-display text-[9px] font-bold ${ui.tone}`}>{ui.text}</span>
-      </div>
-      <div className="mt-1.5 flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="truncate text-[13px] font-bold leading-tight text-rose-100">{match.team_a || "미정"}</p>
-          <p className="truncate text-[10px] leading-tight text-slate-400">
-            {(match.players_a || []).filter(Boolean).join(" · ") || "팀원 미정"}
+        <div className="min-w-0">
+          <p className="font-display text-[14px] font-bold leading-tight tracking-[0.1em] text-white">
+            중계 센터 <span className="hidden text-[11px] font-semibold text-rose-300 sm:inline">BROADCAST</span>
+          </p>
+          <p className="truncate text-[10.5px] leading-tight text-slate-400">
+            대회 · 방탈출 · 연습경기 통합 중계 {isAdmin ? "· 운영진 전체 보기" : "· 공개 경기"}
           </p>
         </div>
-        <div className="shrink-0 rounded-md border border-white/10 bg-black/30 px-2 py-0.5 text-center font-display text-[15px] font-bold tabular-nums text-white">
-          {score.red} : {score.blue}
-        </div>
-        <div className="min-w-0 flex-1 text-right">
-          <p className="truncate text-[13px] font-bold leading-tight text-cyan-100">{match.team_b || "미정"}</p>
-          <p className="truncate text-[10px] leading-tight text-slate-400">
-            {(match.players_b || []).filter(Boolean).join(" · ") || "팀원 미정"}
-          </p>
-        </div>
-      </div>
-      {!compact && (
-        <p className="mt-1.5 text-[10px] text-slate-500">
-          {match.room_code ? `방 ${match.room_code} · 눌러서 중계 입장` : "방 열리기 전"}
-        </p>
-      )}
-    </button>
-  );
-}
 
-// 중계 가능한 방 하나 — 제목·코드·종목·규모·상태·선수 프로필/국기/닉네임·실시간 점수.
-function BroadcastRoomCard({ room, live, directory, onEnter }) {
-  const code = room.code;
-  const status = room.liveStatus || normalizeRoomStatus(room.status);
-  const ui = STATUS_UI[status] || STATUS_UI.waiting;
-  const teamSize = Number(room.team_size) || Number(String(room.mode || "1v1").charAt(0)) || 1;
-  const sizeLabel = `${teamSize}v${teamSize}`;
-  const modeLabel = room.format === "relay5" ? "5게임 릴레이" : "단판";
-  const levelLabel = room.difficulty ? roomDifficultyLabel(room.difficulty) : "";
-  const perGame = questionsPerGameOf(room);
-  const redScore = Math.max(Number(room.red_score) || 0, Number(live?.redScore) || 0);
-  const blueScore = Math.max(Number(room.blue_score) || 0, Number(live?.blueScore) || 0);
-  const redSeats = seatsOf(room, "red", teamSize, directory);
-  const blueSeats = seatsOf(room, "blue", teamSize, directory);
-
-  return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-gradient-to-br from-white/[0.07] via-white/[0.03] to-transparent p-4 shadow-[0_24px_70px_-50px_rgba(34,211,238,0.9)] transition hover:border-cyan-400/40">
-      <div className="flex items-center justify-between gap-2">
-        <span
-          className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 font-display text-[11px] font-bold tracking-[0.14em] ${ui.tone}`}
-        >
-          <span className="relative flex h-1.5 w-1.5">
-            {ui.pulse && <span className={`absolute inline-flex h-full w-full animate-ping rounded-full ${ui.dot} opacity-70`} />}
-            <span className={`relative inline-flex h-1.5 w-1.5 rounded-full ${ui.dot}`} />
+        <div className="ml-auto flex items-center gap-1.5">
+          <span className="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-display text-[11px] text-slate-300 md:inline-flex">
+            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
+            LIVE <span className="font-bold text-rose-200">{counts.live}</span>
           </span>
-          {ui.text}
-        </span>
-
-        <div className="flex items-center gap-1.5 font-display text-[10px] tracking-[0.14em] text-slate-400">
-          <span className={room.language === "en" ? "text-violet-300" : "text-cyan-300"}>
-            {room.language === "en" ? "ENGLISH" : "한국어"}
-          </span>
-          <span className="text-slate-600">·</span>
-          <span>{sizeLabel}</span>
-          <span className="text-slate-600">·</span>
-          <span>{modeLabel}</span>
-          {levelLabel && (
-            <>
-              <span className="text-slate-600">·</span>
-              <span className="text-violet-300">{levelLabel}</span>
-            </>
+          {isAdmin && (
+            <Link
+              to="/admin/broadcast"
+              className="hidden items-center gap-1.5 rounded-lg border border-violet-400/30 bg-violet-500/10 px-2.5 py-1.5 text-[11px] text-violet-100 transition hover:bg-violet-500/20 lg:inline-flex"
+            >
+              <MonitorPlay className="h-3.5 w-3.5" /> 방송 제어
+            </Link>
           )}
-          {perGame > 0 && (
-            <>
-              <span className="text-slate-600">·</span>
-              <span className="text-emerald-300">게임당 {perGame}문제</span>
-            </>
-          )}
-        </div>
-      </div>
-
-      <h3 className="mt-2 truncate text-[18px] font-bold leading-tight text-white">
-        {room.title || `${sizeLabel} ${modeLabel} 매치룸`}
-      </h3>
-      <p className="mt-0.5 font-display text-[11px] tracking-[0.18em] text-cyan-300/70">CODE {code}</p>
-
-      <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-black/25 px-3 py-2.5">
-        <TeamSeats seats={redSeats} side="red" label={teamSize > 1 ? room.red_label : ""} />
-        <div className="flex shrink-0 items-baseline gap-1 px-1 font-display">
-          <span className="text-[24px] font-bold leading-none tabular-nums text-rose-200">{redScore}</span>
-          <span className="text-[14px] leading-none text-slate-500">:</span>
-          <span className="text-[24px] font-bold leading-none tabular-nums text-cyan-200">{blueScore}</span>
-        </div>
-        <TeamSeats seats={blueSeats} side="blue" label={teamSize > 1 ? room.blue_label : ""} />
-      </div>
-
-      <button
-        type="button"
-        onClick={() => onEnter(code)}
-        className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-400/45 bg-cyan-400/15 py-2.5 text-[13px] font-bold text-cyan-100 transition hover:border-cyan-300/70 hover:bg-cyan-400/25 hover:text-white"
-      >
-        <MonitorPlay className="h-4 w-4" /> 중계 입장하기
-        <ArrowRight className="h-3.5 w-3.5 opacity-70 transition group-hover:translate-x-0.5" />
-      </button>
-    </article>
-  );
-}
-
-// 방 하나의 한 팀 자리 — 팀명 + 팀원 사진·국기·닉네임 묶음.
-function TeamSeats({ seats, side, label = "" }) {
-  const red = side === "red";
-  if (!seats.length) {
-    return (
-      <div className={`flex min-w-0 flex-1 ${red ? "" : "justify-end"}`}>
-        <span className="text-[11px] text-slate-500">선수 대기 중</span>
-      </div>
-    );
-  }
-  return (
-    <div
-      className={`flex min-w-0 flex-1 flex-col gap-0.5 ${red ? "items-start" : "items-end"}`}
-    >
-      {label && (
-        <p className={`w-full truncate text-[11px] font-bold ${red ? "text-left text-rose-100" : "text-right text-cyan-100"}`} title={label}>
-          {label}
-        </p>
-      )}
-    <div
-      className={`flex w-full min-w-0 items-center gap-1 overflow-hidden ${
-        red ? "justify-start" : "justify-end flex-row-reverse"
-      }`}
-    >
-      {seats.map((player, index) => (
-        <div key={`${side}-${index}`} className="flex min-w-0 max-w-[58px] flex-1 flex-col items-center gap-1">
-          <div className="relative">
-            <ProfileAvatar
-              name={player.name}
-              photo={player.photo}
-              color={red ? "rose" : "cyan"}
-              className="h-9 w-9 border border-white/25"
-              textClassName="text-[12px]"
-            />
-            <span className="absolute -bottom-1 -right-1 overflow-hidden rounded-[2px] ring-2 ring-[#0a1228]">
-              <CountryFlag code={player.country} className="h-3 w-4" />
-            </span>
-          </div>
-          <p className="w-full truncate text-center text-[10px] font-semibold leading-none text-white/85">
-            {player.name || "—"}
-          </p>
-        </div>
-      ))}
-    </div>
-    </div>
-  );
-}
-
-function seatsOf(room, side, teamSize, directory) {
-  const emails = (side === "red" ? room.red_emails : room.blue_emails) || [];
-  const names = (side === "red" ? room.red_names : room.blue_names) || [];
-  return Array.from({ length: Math.max(1, teamSize) }, (_, index) => {
-    const email = String(emails[index] || "");
-    const listed = String(names[index] || "");
-    if (!email && !listed) return null;
-    const profile = email ? directory.forEmail(email) : directory.forName(listed);
-    return {
-      name: profile?.name || listed || email.split("@")[0],
-      photo: profile?.photo || "",
-      country: profile?.country || "KR",
-    };
-  }).filter(Boolean);
-}
-
-function BroadcastListLoading() {
-  return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 text-slate-500">
-      <span className="h-5 w-5 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-300" />
-      <p className="text-sm">중계 가능한 방 목록을 불러오는 중…</p>
-    </div>
-  );
-}
-
-function BroadcastListEmpty({ onRefresh }) {
-  return (
-    <div className="flex h-full items-center justify-center px-6 py-10">
-      <div className="w-full max-w-[600px] rounded-3xl border border-white/10 bg-white/[0.03] px-10 py-12 text-center shadow-[0_40px_90px_-50px_rgba(34,211,238,0.55)]">
-        <div className="mx-auto grid h-16 w-16 place-items-center rounded-2xl border border-cyan-400/30 bg-cyan-400/10">
-          <Radio className="h-7 w-7 text-cyan-300" />
-        </div>
-
-        <h2 className="mt-6 text-[26px] font-bold leading-tight text-white">
-          현재 진행 중이거나 오픈된 중계 방이 없습니다
-        </h2>
-        <p className="mt-3 text-[15px] leading-relaxed text-slate-400">
-          대기실에서 새 방을 만들면 이 중계 목록에 바로 나타납니다.
-          <br />
-          대기·카운트다운·경기 진행·종료 직후까지 실시간으로 중계됩니다.
-        </p>
-        <div className="mt-8 flex flex-wrap items-center justify-center gap-2">
-          <Link
-            to="/rooms"
-            className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/15 px-5 py-2.5 text-[13px] font-semibold text-cyan-100 transition hover:bg-cyan-400/25"
-          >
-            <MonitorPlay className="h-4 w-4" /> 대기실로 이동
-          </Link>
           <button
             type="button"
-            onClick={onRefresh}
-            className="inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-5 py-2.5 text-[13px] text-slate-300 transition hover:border-white/25 hover:text-white"
+            onClick={toggleSound}
+            className="hidden h-9 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 font-display text-[11px] text-slate-300 transition hover:border-amber-400/40 hover:text-white sm:inline-flex"
           >
-            <RotateCw className="h-4 w-4" /> 새로고침
+            {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
+            {soundOn ? (audioReady ? "효과음" : "효과음 · 클릭") : "음소거"}
+          </button>
+          <button
+            type="button"
+            onClick={refresh}
+            aria-label="새로고침"
+            className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
+          >
+            <RotateCw className="h-4 w-4" />
           </button>
         </div>
+      </header>
+
+      <div className="flex min-h-0 flex-1">
+        {isDesktop && (
+          <BroadcastChannelRail
+            channel={channel}
+            onChannel={switchChannel}
+            counts={counts}
+            sections={sections}
+            selectionKey={selection}
+            onSelect={selectItem}
+            isAdmin={isAdmin}
+            showAll={showAll}
+            onToggleAll={setShowAll}
+            rounds={roundOptions}
+            roundFilter={roundFilter}
+            onRound={(value) => {
+              setRoundFilter(value);
+              setSelection("");
+            }}
+            tournamentName={tournamentName}
+            onClearTournament={clearTournament}
+            loading={(roomsLoading && !lobbyReady) || (channel === "escape" ? escapeLoading : matchesLoading && !matches.length)}
+          />
+        )}
+
+        <main className="flex min-w-0 flex-1 flex-col">
+          {/* 보드 위 얇은 상태 바 — 채널·경기·라운드·다음 경기 */}
+          <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 bg-[#070d20] px-2.5">
+            <span className="shrink-0 rounded-md border border-cyan-400/35 bg-cyan-400/10 px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.14em] text-cyan-200">
+              {channelDef.label}
+            </span>
+            <p data-no-i18n className="min-w-0 truncate text-[12px] font-semibold text-white">
+              {selectedItem?.title || "16:9 통합 중계 프리뷰"}
+            </p>
+            {selectedItem?.badge && (
+              <span className="hidden shrink-0 rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-display text-[10px] text-slate-400 sm:inline">
+                {selectedItem.badge}
+              </span>
+            )}
+            <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
+            {isDemo && (
+              <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-200">
+                DEMO 미리보기
+              </span>
+            )}
+
+            <div className="ml-auto flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={() => stepSelection(-1)}
+                aria-label="이전 경기"
+                className="grid h-7 w-7 place-items-center rounded-md border border-white/10 text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[44px] text-center font-display text-[10px] tabular-nums text-slate-400">
+                {activeIndex >= 0 ? `${activeIndex + 1} / ${channelItems.length}` : `- / ${channelItems.length}`}
+              </span>
+              <button
+                type="button"
+                onClick={() => stepSelection(1)}
+                aria-label="다음 경기"
+                className="grid h-7 w-7 place-items-center rounded-md border border-white/10 text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+              <label className="ml-1 hidden cursor-pointer items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-[10.5px] text-slate-300 lg:inline-flex">
+                <input type="checkbox" checked={autoRotate} onChange={(event) => setAutoRotate(event.target.checked)} className="h-3 w-3 accent-cyan-400" />
+                자동 순환 10초
+              </label>
+            </div>
+          </div>
+
+          {/* 데스크톱 보드 */}
+          {isDesktop && (
+          <div className="flex min-h-0 flex-1 overflow-hidden p-3 lg:flex-col">
+            <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#050a18]">
+              {boardContent ? <BoardFit>{boardContent}</BoardFit> : <BoardLoading text={boardNote} />}
+            </div>
+            <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2 text-[11px] text-slate-500">
+              <span className="inline-flex items-center gap-1">
+                <Users className="h-3.5 w-3.5" /> {escapePlayers.length ? `${escapePlayers.length}명 참가` : selectedItem?.subtitle || "관중 공개 중계"}
+              </span>
+              {selectedItem?.code && <span className="font-display tracking-[0.12em]">CODE {selectedItem.code}</span>}
+              {selectedItem?.kind === "match" && (
+                <Link
+                  to="/tournaments/$tournamentId"
+                  params={{ tournamentId: selectedItem.match.tournament_id }}
+                  className="ml-auto inline-flex items-center gap-1 text-cyan-300 transition hover:text-cyan-200"
+                >
+                  <Trophy className="h-3.5 w-3.5" /> 대진표에서 보기
+                </Link>
+              )}
+              {selectedItem?.kind === "escape" && (
+                <Link
+                  to="/escape/room/$code"
+                  params={{ code: selectedItem.code }}
+                  className="ml-auto inline-flex items-center gap-1 text-cyan-300 transition hover:text-cyan-200"
+                >
+                  <Castle className="h-3.5 w-3.5" /> 방탈출 방 입장
+                </Link>
+              )}
+              {selectedItem?.kind === "room" && (
+                <Link
+                  to="/rooms/$code"
+                  params={{ code: selectedItem.code }}
+                  className="ml-auto inline-flex items-center gap-1 text-cyan-300 transition hover:text-cyan-200"
+                >
+                  <ArrowRight className="h-3.5 w-3.5" /> 매치룸으로 이동
+                </Link>
+              )}
+            </div>
+          </div>
+          )}
+
+          {/* 모바일 — 채널 탭 + 경기 목록 */}
+          {!isDesktop && (
+          <div className="flex min-h-0 flex-1 flex-col">
+            <div className="no-scrollbar flex shrink-0 gap-1.5 overflow-x-auto border-b border-white/10 bg-[#070d20] px-2.5 py-2">
+              {BROADCAST_CHANNELS.map((entry) => {
+                const Icon = entry.icon;
+                const active = channel === entry.id;
+                return (
+                  <button
+                    key={entry.id}
+                    type="button"
+                    onClick={() => switchChannel(entry.id)}
+                    className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-[11.5px] font-semibold transition ${
+                      active ? "border-cyan-400/70 bg-cyan-400/12 text-cyan-100" : "border-white/10 bg-white/[0.03] text-slate-400"
+                    }`}
+                  >
+                    <Icon className="h-3.5 w-3.5" /> {entry.label}
+                    {counts[entry.id] > 0 && <span className="rounded-full bg-white/10 px-1 font-display text-[9px] text-slate-200">{counts[entry.id]}</span>}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto px-3 py-3">
+              {isAdmin && (
+                <label className="mb-2 flex cursor-pointer items-center justify-between gap-2 rounded-lg border border-violet-400/25 bg-violet-500/10 px-2.5 py-2 text-[11px] text-violet-100">
+                  <span>운영진 전체 보기 (대기·종료 포함)</span>
+                  <input type="checkbox" checked={Boolean(showAll)} onChange={(event) => setShowAll(event.target.checked)} className="h-3.5 w-3.5 accent-violet-400" />
+                </label>
+              )}
+              {sections.map((section) =>
+                section.items.length === 0 ? null : (
+                  <div key={section.id} className="mb-3">
+                    <p className="mb-1.5 font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                      {section.label} · {section.items.length}
+                    </p>
+                    <div className="space-y-1.5">
+                      {section.items.map((item) => (
+                        <button
+                          key={item.key}
+                          type="button"
+                          onClick={() => selectItem(item)}
+                          className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+                            selection === item.key ? "border-cyan-400/70 bg-cyan-400/10" : "border-white/10 bg-white/[0.03]"
+                          } ${item.enterable ? "" : "opacity-60"}`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <StatusPill status={item.status} label={item.statusLabel} />
+                            <span className="truncate font-display text-[10px] text-slate-500">{item.badge}</span>
+                          </div>
+                          <p data-no-i18n className="mt-1 truncate text-[14px] font-bold text-white">{item.title}</p>
+                          <div className="mt-0.5 flex items-center justify-between gap-2">
+                            <p data-no-i18n className="min-w-0 truncate text-[11px] text-slate-400">{item.subtitle}</p>
+                            {item.score && <span className="shrink-0 font-display text-[13px] font-bold tabular-nums text-white">{item.score}</span>}
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                ),
+              )}
+              {sections.every((section) => section.items.length === 0) && (
+                <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-10 text-center">
+                  <Radio className="mx-auto h-7 w-7 text-cyan-300/70" />
+                  <p className="mt-3 text-[14px] font-semibold text-white">지금 중계할 경기가 없습니다</p>
+                  <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
+                    대회·방탈출·연습경기 방이 열리면 실시간으로 여기에 나타납니다.
+                  </p>
+                </div>
+              )}
+            </div>
+          </div>
+          )}
+        </main>
+      </div>
+
+      {/* 모바일 전체화면 보드 */}
+      {!isDesktop && mobileOpen && (
+        <div className="fixed inset-0 z-[60] flex flex-col bg-[#060b1e] text-slate-100">
+          <div className="flex h-12 shrink-0 items-center gap-2 border-b border-white/10 px-2.5">
+            <button
+              type="button"
+              onClick={() => setMobileOpen(false)}
+              className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[12px] text-slate-300"
+            >
+              <ArrowLeft className="h-4 w-4" /> 목록
+            </button>
+            <p data-no-i18n className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">
+              {selectedItem?.title || "통합 중계"}
+            </p>
+            <button
+              type="button"
+              onClick={() => stepSelection(-1)}
+              aria-label="이전 경기"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-white/10 text-slate-300"
+            >
+              <ChevronLeft className="h-4 w-4" />
+            </button>
+            <button
+              type="button"
+              onClick={() => stepSelection(1)}
+              aria-label="다음 경기"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-md border border-white/10 text-slate-300"
+            >
+              <ChevronRight className="h-4 w-4" />
+            </button>
+          </div>
+          <div className="w-full shrink-0 border-b border-white/10 bg-black/40" style={{ aspectRatio: "16 / 9" }}>
+            {boardContent ? <BoardFit fit="width">{boardContent}</BoardFit> : <BoardLoading text={boardNote} />}
+          </div>
+          <div className="min-h-0 flex-1 overflow-y-auto p-3">
+            <div className="flex items-center gap-2">
+              <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
+              {selectedItem?.badge && <span className="truncate font-display text-[10px] text-slate-500">{selectedItem.badge}</span>}
+            </div>
+            <p data-no-i18n className="mt-2 text-[14px] font-semibold text-white">{selectedItem?.title || "16:9 통합 중계 프리뷰"}</p>
+            <p data-no-i18n className="mt-1 text-[12px] leading-relaxed text-slate-400">{selectedItem?.subtitle || "경기를 고르면 이 화면에서 16:9 중계로 전환됩니다."}</p>
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+              모바일에서는 16:9 보드를 화면 폭에 맞춰 축소해 보여 줍니다. 가로로 돌리면 더 크게 볼 수 있습니다.
+            </p>
+            {isDemo && (
+              <p className="mt-2 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-2 text-[11px] text-amber-100">
+                지금은 진행 중인 경기가 없어 데모 보드를 보여 주고 있습니다.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// 1920x1080 보드를 잘림·스크롤 없이 영역에 맞춰 축소한다(transform만 사용).
+function BoardFit({ children, fit = "contain" }) {
+  const ref = useRef(null);
+  const [scale, setScale] = useState(0.5);
+
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const calc = () => {
+      const rect = node.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const next = fit === "width" ? rect.width / BOARD_W : Math.min(rect.width / BOARD_W, rect.height / BOARD_H);
+      if (next > 0) setScale(next);
+    };
+    calc();
+    const observer = new ResizeObserver(calc);
+    observer.observe(node);
+    window.addEventListener("resize", calc);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("resize", calc);
+    };
+  }, [fit]);
+
+  return (
+    <div ref={ref} className="relative h-full w-full overflow-hidden">
+      <div
+        className="absolute left-1/2 top-1/2"
+        style={{
+          width: BOARD_W,
+          height: BOARD_H,
+          transform: `translate(-50%, -50%) scale(${scale})`,
+          transformOrigin: "center center",
+        }}
+      >
+        {children}
       </div>
     </div>
   );
 }
 
-function BroadcastWaiting() {
+function BoardLoading({ text = "중계 화면을 준비하는 중…" }) {
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-4 text-slate-500">
-      <span className="h-5 w-5 animate-spin rounded-full border-2 border-cyan-400/30 border-t-cyan-300" />
-      <p className="text-sm">중계 화면을 준비하는 중…</p>
-    </div>
-  );
-}
-
-function BroadcastLocked() {
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-[#060b1e] px-4 py-10 text-slate-100">
-      <div className="panel w-full max-w-lg p-8 text-center">
-        <div className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-rose-400/30 bg-rose-500/10">
-          <Lock className="h-6 w-6 text-rose-300" />
-        </div>
-        <h1 className="mt-5 text-xl font-bold text-white">운영진 전용 방송 송출 화면입니다</h1>
-        <p className="mt-3 text-sm leading-relaxed text-slate-400">
-          시청자는 공식 방송(유튜브) 및 대진표·랭킹을 이용해 주세요.
-        </p>
-        <div className="mt-6 flex flex-wrap items-center justify-center gap-2">
-          <Link
-            to="/tournaments"
-            className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-4 py-2 font-display text-[11px] font-semibold text-amber-200 transition hover:bg-amber-400/20"
-          >
-            대진표
-          </Link>
-          <Link
-            to="/rankings"
-            className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-2 font-display text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
-          >
-            랭킹
-          </Link>
-          <Link
-            to="/"
-            className="rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2 font-display text-[11px] font-semibold text-slate-200 transition hover:border-cyan-400/40"
-          >
-            홈
-          </Link>
-        </div>
-      </div>
+    <div className="flex h-full flex-col items-center justify-center gap-3 text-slate-500">
+      <Loader2 className="h-5 w-5 animate-spin text-cyan-300" />
+      <p className="text-[13px]">{text || "중계 화면을 준비하는 중…"}</p>
     </div>
   );
 }
 
 // ---------------------------------------------------------------- 1,000명 시뮬레이션 경기 중계
 // 대진표의 "이 경기 중계 보기"가 넘긴 경기 하나를 기존 16:9 중계 보드 그대로 재생한다(녹화용).
-// 다국적 닉네임·국기·폰 카드·실시간 점수·우승 팡파레까지 실제 중계와 같은 화면을 쓴다.
 function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
   const [record, setRecord] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -964,8 +1134,8 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
   const [speed, setSpeed] = useState(1);
   const [replayKey, setReplayKey] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
-  const [scale, setScale] = useState(1);
   const wrapRef = useRef(null);
+  const [scale, setScale] = useState(1);
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -1014,7 +1184,6 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
   const match = useMemo(() => (sim ? simMatchOf(sim, matchKey) : null), [sim, matchKey]);
   const length = useMemo(() => (record ? simPlaybackLength(simLeagueOf(record)) : 0), [record]);
 
-  // 재생 시계: 실제 경과 시간 x 배속. 처음부터 버튼이 replayKey로 다시 시작한다.
   useEffect(() => {
     if (!match) return undefined;
     const start = Date.now();
