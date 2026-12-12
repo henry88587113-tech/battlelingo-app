@@ -391,13 +391,15 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
             )}
           </div>
 
-          <div className="bt-gold flex h-[104px] shrink-0 flex-col justify-center px-3">
+          <div className="bt-gold flex h-[116px] shrink-0 flex-col justify-center px-3">
             <p className="inline-flex items-center gap-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-200">
               <Radio className="h-4 w-4" /> 방탈출 대회 정보
             </p>
             <p data-no-i18n className="mt-1.5 line-clamp-1 text-[16px] font-bold leading-snug text-white">{room?.title || "25문항 방탈출 대회"}</p>
             <p data-no-i18n className="mt-0.5 line-clamp-1 text-[12px] text-slate-400">
-              {eventName || `${room?.maxPlayers || 16}명 정원 · 방 코드 ${room?.code || "-"}`}
+              {eventName && eventName !== (room?.title || "")
+                ? eventName
+                : `${room?.maxPlayers || 16}명 정원 · 방 코드 ${room?.code || "-"}`}
             </p>
           </div>
         </div>
