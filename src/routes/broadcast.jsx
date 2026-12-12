@@ -909,7 +909,7 @@ function BroadcastHub({ user, data, search }) {
             )}
             <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
             {isDemo && (
-              <span className="shrink-0 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-200">
+              <span className="hidden shrink-0 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-200 sm:inline-block">
                 DEMO 미리보기
               </span>
             )}
@@ -1050,6 +1050,13 @@ function BroadcastHub({ user, data, search }) {
                   <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
                     대회·방탈출·연습경기 방이 열리면 실시간으로 여기에 나타납니다.
                   </p>
+                  <button
+                    type="button"
+                    onClick={() => setMobileOpen(true)}
+                    className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/12 px-4 py-2 text-[12px] font-semibold text-cyan-100"
+                  >
+                    <MonitorPlay className="h-4 w-4" /> 16:9 데모 중계 미리보기
+                  </button>
                 </div>
               )}
             </div>
