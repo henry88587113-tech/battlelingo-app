@@ -8,11 +8,22 @@ const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 
+// 화면에 한 번에 보여 줄 타일 수.
+// 모바일은 좁게(확대) 잡아 아바타·문을 크게 보여 주고, 데스크톱은 넓게 잡는다.
+function viewTiles(w, compact) {
+  if (compact) return { cols: 9, rows: 7 };
+  if (w < 520) return { cols: 9, rows: 10 };
+  if (w < 820) return { cols: 13, rows: 10 };
+  return { cols: 17, rows: 11 };
+}
+
 /**
  * 탑다운 미로 방탈출 플레이 화면.
  * - PC: 방향키/WASD, 모바일: 터치 조이스틱
  * - 잠긴 문에 닿으면 퀴즈 → 정답 시 문 열림, 오답 시 5초 잠금
  * - 문 25개를 모두 열고 탈출구에 닿으면 완주(1/1000초 기록)
+ * - 카메라가 아바타를 화면 중앙에 고정(확대 추적)하고, 전체 지도는 미니맵으로 본다.
+ * - HUD(통과한 문·탈출 기록·오답)는 미로 바깥 상단, 조이스틱·미니맵은 미로 아래 바에 둔다.
  * map과 questions(문 순서와 같은 배열)는 참가자 전원이 동일하다.
  */
 export default function EscapeArena({
@@ -29,10 +40,13 @@ export default function EscapeArena({
   onPresence = null,
 }) {
   const ko = language !== "en";
+  const groupRef = useRef(null);
   const canvasRef = useRef(null);
+  const minimapRef = useRef(null);
   const wrapRef = useRef(null);
   const posRef = useRef({ x: map.start.x, y: map.start.y });
   const moveRef = useRef(null);
+  const facingRef = useRef({ x: 0, y: 1 });
   const openedRef = useRef(new Set(initialOpened || []));
   const penaltiesRef = useRef(0);
   const finishedRef = useRef(false);
@@ -92,6 +106,15 @@ export default function EscapeArena({
     return () => clearTimeout(timer);
   }, [toast]);
 
+  // 플레이가 시작되면 놀이판이 화면 안에 다 들어오도록 한 번만 스크롤한다(조이스틱이 화면 밖으로 나가지 않게).
+  useEffect(() => {
+    const group = groupRef.current;
+    if (!group) return;
+    const rect = group.getBoundingClientRect();
+    if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
+    group.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
   // ── 게임 루프: 이동·타이머·그리기 ──────────────────────────────────
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -100,19 +123,30 @@ export default function EscapeArena({
     let raf = 0;
     let lastShown = 0;
     let size = { w: 320, h: 320 };
+    let miniSize = { w: 0, h: 0 };
     let dpr = 1;
+    let lastMiniKey = "";
 
     const resize = () => {
       const wrap = wrapRef.current;
       if (!wrap) return;
       const rect = wrap.getBoundingClientRect();
       dpr = Math.min(2.5, window.devicePixelRatio || 1);
-      size = { w: Math.max(240, Math.floor(rect.width)), h: Math.max(240, Math.floor(rect.height)) };
+      size = { w: Math.max(220, Math.floor(rect.width)), h: Math.max(200, Math.floor(rect.height)) };
       canvas.width = Math.floor(size.w * dpr);
       canvas.height = Math.floor(size.h * dpr);
       canvas.style.width = `${size.w}px`;
       canvas.style.height = `${size.h}px`;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+      const mini = minimapRef.current;
+      if (mini) {
+        const mrect = mini.getBoundingClientRect();
+        miniSize = { w: Math.max(60, Math.floor(mrect.width)), h: Math.max(40, Math.floor(mrect.height)) };
+        mini.width = Math.floor(miniSize.w * dpr);
+        mini.height = Math.floor(miniSize.h * dpr);
+        lastMiniKey = ""; // 크기가 바뀌면 미니맵을 다시 그린다.
+      }
     };
     resize();
     const observer = new ResizeObserver(resize);
@@ -176,9 +210,13 @@ export default function EscapeArena({
       if (map.walls[ny][nx] !== 0) return;
       const door = map.doorAt.get(keyAt(nx, ny));
       if (door && !openedRef.current.has(door.id)) {
+        if (dx) facingRef.current = { x: dx, y: 0 };
+        else facingRef.current = { x: 0, y: dy };
         openQuiz(door);
         return;
       }
+      if (dx) facingRef.current = { x: dx, y: 0 };
+      else facingRef.current = { x: 0, y: dy };
       moveRef.current = { fromX: x, fromY: y, toX: nx, toY: ny, t0: performance.now(), dur: MOVE_MS };
     };
 
@@ -186,6 +224,7 @@ export default function EscapeArena({
       if (!door) return;
       const { x, y } = posRef.current;
       if (Math.abs(door.x - x) + Math.abs(door.y - y) !== 1) return;
+      facingRef.current = { x: door.x - x, y: door.y - y };
       moveRef.current = { fromX: x, fromY: y, toX: door.x, toY: door.y, t0: performance.now(), dur: MOVE_MS };
     };
 
@@ -228,14 +267,193 @@ export default function EscapeArena({
       ctx.restore();
     };
 
+    // 아바타 — 눈·표정·모자·발·망토가 있는 미니 탐험가 캐릭터.
+    // 타일보다 살짝 크게 그려 좁은 폰 화면에서도 "내 아바타"가 한눈에 보이게 한다.
+    const drawAvatar = (cx, cy, tile, now, moving) => {
+      const face = facingRef.current;
+      const bob = moving ? Math.sin(now / 90) * tile * 0.05 : Math.sin(now / 520) * tile * 0.025;
+      const stride = moving ? Math.sin(now / 90) : 0;
+      const pulse = 0.5 + 0.5 * Math.sin(now / 460);
+      const headR = tile * 0.32;
+      const headY = cy - tile * 0.18 + bob;
+
+      ctx.save();
+      ctx.lineJoin = "round";
+
+      // 1) 바닥 발광 링 + 후광 — 어두운 미로에서 한눈에 "내 아바타"로 보이게.
+      const halo = ctx.createRadialGradient(cx, cy + tile * 0.16, tile * 0.05, cx, cy + tile * 0.16, tile * 0.78);
+      halo.addColorStop(0, `rgba(125, 243, 255, ${0.3 + pulse * 0.16})`);
+      halo.addColorStop(0.5, "rgba(34, 211, 238, 0.14)");
+      halo.addColorStop(1, "rgba(34, 211, 238, 0)");
+      ctx.fillStyle = halo;
+      ctx.beginPath();
+      ctx.arc(cx, cy + tile * 0.16, tile * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.strokeStyle = `rgba(165, 243, 252, ${0.45 + pulse * 0.35})`;
+      ctx.lineWidth = Math.max(1.4, tile * 0.055);
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + tile * 0.22, tile * (0.46 + pulse * 0.03), tile * 0.26, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // 2) 그림자
+      ctx.fillStyle = "rgba(0,0,0,0.5)";
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + tile * 0.34, tile * 0.23, tile * 0.08, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 3) 발 — 걸을 때 번갈아 들린다.
+      ctx.fillStyle = "#0e7490";
+      ctx.beginPath();
+      ctx.ellipse(cx - tile * 0.12, cy + tile * 0.31 - Math.max(0, stride) * tile * 0.07, tile * 0.085, tile * 0.055, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.ellipse(cx + tile * 0.12, cy + tile * 0.31 - Math.max(0, -stride) * tile * 0.07, tile * 0.085, tile * 0.055, 0, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 4) 망토/배낭 (바라보는 반대쪽으로 살짝 보인다)
+      ctx.fillStyle = "rgba(12, 95, 120, 0.98)";
+      ctx.beginPath();
+      ctx.ellipse(
+        cx - face.x * tile * 0.15,
+        cy + tile * 0.06 + bob - face.y * tile * 0.09,
+        tile * 0.21,
+        tile * 0.2,
+        0,
+        0,
+        Math.PI * 2,
+      );
+      ctx.fill();
+
+      // 5) 몸통
+      const bodyGrad = ctx.createLinearGradient(cx, cy + bob, cx, cy + tile * 0.34 + bob);
+      bodyGrad.addColorStop(0, "#a5f3fc");
+      bodyGrad.addColorStop(1, "#0891b2");
+      ctx.fillStyle = bodyGrad;
+      ctx.beginPath();
+      ctx.roundRect(cx - tile * 0.21, cy + tile * 0.04 + bob, tile * 0.42, tile * 0.3, tile * 0.14);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(4, 40, 58, 0.9)";
+      ctx.lineWidth = Math.max(1.2, tile * 0.04);
+      ctx.stroke();
+      // 가슴 배지
+      ctx.fillStyle = "rgba(253, 224, 71, 0.98)";
+      ctx.beginPath();
+      ctx.arc(cx, cy + tile * 0.18 + bob, tile * 0.06, 0, Math.PI * 2);
+      ctx.fill();
+
+      // 6) 머리
+      const faceGrad = ctx.createRadialGradient(cx - headR * 0.35, headY - headR * 0.45, headR * 0.2, cx, headY, headR * 1.05);
+      faceGrad.addColorStop(0, "#ffffff");
+      faceGrad.addColorStop(1, "#c7f0ff");
+      ctx.fillStyle = faceGrad;
+      ctx.beginPath();
+      ctx.arc(cx, headY, headR, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(4, 40, 58, 0.95)";
+      ctx.lineWidth = Math.max(1.2, tile * 0.038);
+      ctx.stroke();
+
+      // 7) 탐험가 모자 — 주황색이라 파란 미로에서 확실히 눈에 띈다.
+      ctx.fillStyle = "#f59e0b";
+      ctx.beginPath();
+      ctx.arc(cx, headY - headR * 0.04, headR * 1.04, Math.PI * 1.02, Math.PI * 1.98);
+      ctx.closePath();
+      ctx.fill();
+      ctx.strokeStyle = "rgba(120, 53, 15, 0.85)";
+      ctx.lineWidth = Math.max(1, tile * 0.028);
+      ctx.stroke();
+      // 모자 챙 — 바라보는 쪽으로 살짝 기울인다.
+      ctx.fillStyle = "#fbbf24";
+      ctx.beginPath();
+      ctx.ellipse(cx + face.x * headR * 0.22, headY - headR * 0.3, headR * 1.06, headR * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.strokeStyle = "rgba(120, 53, 15, 0.85)";
+      ctx.lineWidth = Math.max(1, tile * 0.026);
+      ctx.stroke();
+
+      // 8) 눈 (바라보는 방향으로 시선 이동) + 하이라이트
+      const eyeX = cx + face.x * headR * 0.16;
+      const eyeY = headY + headR * 0.24 + face.y * headR * 0.14;
+      ctx.fillStyle = "#08283a";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.ellipse(eyeX + side * headR * 0.36, eyeY, headR * 0.18, headR * 0.24, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = "rgba(255,255,255,0.95)";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(eyeX + side * headR * 0.36 + headR * 0.06, eyeY - headR * 0.09, headR * 0.07, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 9) 웃는 입 + 볼
+      ctx.strokeStyle = "#08283a";
+      ctx.lineWidth = Math.max(1.2, tile * 0.035);
+      ctx.beginPath();
+      ctx.arc(eyeX, eyeY + headR * 0.3, headR * 0.24, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(251, 113, 133, 0.5)";
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        ctx.arc(eyeX + side * headR * 0.72, eyeY + headR * 0.18, headR * 0.12, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      ctx.restore();
+    };
+
+    const drawMinimap = (camX, camY, tile, visibleW, visibleH) => {
+      const mini = minimapRef.current;
+      if (!mini || !miniSize.w) return;
+      const key = `${posRef.current.x},${posRef.current.y}|${openedRef.current.size}|${miniSize.w}x${miniSize.h}|${Math.round(tile)}`;
+      if (key === lastMiniKey) return;
+      lastMiniKey = key;
+      const mctx = mini.getContext("2d");
+      const mw = miniSize.w;
+      const mh = miniSize.h;
+      mctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      mctx.clearRect(0, 0, mw, mh);
+      mctx.fillStyle = "rgba(3, 7, 18, 0.9)";
+      mctx.fillRect(0, 0, mw, mh);
+      const sx = mw / map.cols;
+      const sy = mh / map.rows;
+      mctx.fillStyle = "rgba(148, 163, 184, 0.34)";
+      for (let y = 0; y < map.rows; y += 1) {
+        for (let x = 0; x < map.cols; x += 1) {
+          if (map.walls[y][x] !== 0) continue;
+          mctx.fillRect(x * sx, y * sy, Math.max(1, sx - 0.2), Math.max(1, sy - 0.2));
+        }
+      }
+      for (const door of map.doors) {
+        const tier = ESCAPE_TIERS[door.tier] || ESCAPE_TIERS.normal;
+        mctx.fillStyle = openedRef.current.has(door.id) ? "rgba(52, 211, 153, 0.8)" : tier.color;
+        mctx.fillRect(door.x * sx - 0.5, door.y * sy - 0.5, Math.max(1.5, sx * 1.2), Math.max(1.5, sy * 1.2));
+      }
+      const allOpen = openedRef.current.size >= ESCAPE_DOORS;
+      mctx.fillStyle = allOpen ? "#34d399" : "#fb7185";
+      mctx.fillRect(map.exit.x * sx - 0.5, map.exit.y * sy - 0.5, Math.max(2, sx * 1.4), Math.max(2, sy * 1.4));
+      // 지금 보이는 구간 표시
+      mctx.strokeStyle = "rgba(34, 211, 238, 0.6)";
+      mctx.lineWidth = 1;
+      mctx.strokeRect((camX / tile) * sx, (camY / tile) * sy, (visibleW / tile) * sx, (visibleH / tile) * sy);
+      mctx.fillStyle = "#e2f8ff";
+      mctx.beginPath();
+      mctx.arc((posRef.current.x + 0.5) * sx, (posRef.current.y + 0.5) * sy, Math.max(1.8, sx * 0.9), 0, Math.PI * 2);
+      mctx.fill();
+    };
+
     const draw = (now) => {
       const { w, h } = size;
-      const tile = clamp(Math.round(Math.min(w / (compact ? 11 : 13), h / (compact ? 8 : 9.5))), 22, 54);
+      const view = viewTiles(w, compact);
+      const tile = clamp(Math.min(w / view.cols, h / view.rows), 18, 72);
       const player = playerPixel(now);
       const worldW = map.cols * tile;
       const worldH = map.rows * tile;
-      const camX = worldW <= w ? (worldW - w) / 2 : clamp(player.x * tile + tile / 2 - w / 2, 0, worldW - w);
-      const camY = worldH <= h ? (worldH - h) / 2 : clamp(player.y * tile + tile / 2 - h / 2, 0, worldH - h);
+      // 아바타가 항상 화면 중앙에 오도록 카메라가 따라간다(맵이 화면보다 작으면 맵을 가운데).
+      const camX = worldW <= w ? (worldW - w) / 2 : player.x * tile + tile / 2 - w / 2;
+      const camY = worldH <= h ? (worldH - h) / 2 : player.y * tile + tile / 2 - h / 2;
 
       ctx.clearRect(0, 0, w, h);
       const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -244,28 +462,38 @@ export default function EscapeArena({
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
 
-      const startX = Math.max(0, Math.floor(camX / tile) - 1);
-      const endX = Math.min(map.cols - 1, Math.ceil((camX + w) / tile) + 1);
-      const startY = Math.max(0, Math.floor(camY / tile) - 1);
-      const endY = Math.min(map.rows - 1, Math.ceil((camY + h) / tile) + 1);
+      const startX = Math.floor(camX / tile) - 1;
+      const endX = Math.ceil((camX + w) / tile) + 1;
+      const startY = Math.floor(camY / tile) - 1;
+      const endY = Math.ceil((camY + h) / tile) + 1;
 
       for (let y = startY; y <= endY; y += 1) {
         for (let x = startX; x <= endX; x += 1) {
-          if (map.walls[y][x] !== 0) continue;
           const px = x * tile - camX;
           const py = y * tile - camY;
-          ctx.fillStyle = (x + y) % 2 === 0 ? "#070e20" : "#081127";
-          ctx.fillRect(px, py, tile + 0.5, tile + 0.5);
-          ctx.fillStyle = "rgba(148, 163, 184, 0.10)";
-          ctx.fillRect(px + tile * 0.46, py + tile * 0.46, Math.max(1, tile * 0.08), Math.max(1, tile * 0.08));
-        }
-      }
-
-      for (let y = startY; y <= endY; y += 1) {
-        for (let x = startX; x <= endX; x += 1) {
-          if (map.walls[y][x] === 0) continue;
-          const px = x * tile - camX;
-          const py = y * tile - camY;
+          const outside = x < 0 || y < 0 || x >= map.cols || y >= map.rows;
+          if (outside) {
+            // 미로 바깥은 두꺼운 암반 벽 — 카메라가 아바타를 중앙에 두어도 빈 화면이 보이지 않고,
+            // 미로의 벽과 이어져 "동굴을 파낸 미로"처럼 보인다.
+            const rock = ctx.createLinearGradient(px, py, px, py + tile);
+            rock.addColorStop(0, "#141f42");
+            rock.addColorStop(1, "#0a1128");
+            ctx.fillStyle = rock;
+            ctx.beginPath();
+            ctx.roundRect(px + 1, py + 1, tile - 2, tile - 2, Math.max(2, tile * 0.14));
+            ctx.fill();
+            ctx.strokeStyle = "rgba(94, 234, 255, 0.07)";
+            ctx.lineWidth = 1;
+            ctx.stroke();
+            continue;
+          }
+          if (map.walls[y][x] === 0) {
+            ctx.fillStyle = (x + y) % 2 === 0 ? "#070e20" : "#081127";
+            ctx.fillRect(px, py, tile + 0.5, tile + 0.5);
+            ctx.fillStyle = "rgba(148, 163, 184, 0.10)";
+            ctx.fillRect(px + tile * 0.46, py + tile * 0.46, Math.max(1, tile * 0.08), Math.max(1, tile * 0.08));
+            continue;
+          }
           const grad = ctx.createLinearGradient(px, py, px, py + tile);
           grad.addColorStop(0, "#16224a");
           grad.addColorStop(1, "#0a1128");
@@ -278,6 +506,11 @@ export default function EscapeArena({
           ctx.stroke();
         }
       }
+
+      // 미로 경계 — 화면 밖으로 나간 부분과 구분되게.
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.32)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-camX, -camY, worldW, worldH);
 
       for (const door of map.doors) {
         if (door.x < startX - 1 || door.x > endX + 1 || door.y < startY - 1 || door.y > endY + 1) continue;
@@ -328,63 +561,23 @@ export default function EscapeArena({
 
       const ppx = player.x * tile - camX + tile / 2;
       const ppy = player.y * tile - camY + tile / 2;
-      ctx.save();
-      ctx.fillStyle = "rgba(0,0,0,0.45)";
-      ctx.beginPath();
-      ctx.ellipse(ppx, ppy + tile * 0.28, tile * 0.26, tile * 0.12, 0, 0, Math.PI * 2);
-      ctx.fill();
-      const body = ctx.createLinearGradient(ppx, ppy - tile * 0.32, ppx, ppy + tile * 0.32);
-      body.addColorStop(0, "#a5f3fc");
-      body.addColorStop(1, "#22d3ee");
-      ctx.fillStyle = body;
-      ctx.beginPath();
-      ctx.arc(ppx, ppy, tile * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = "rgba(255,255,255,0.9)";
-      ctx.lineWidth = Math.max(1.5, tile * 0.055);
-      ctx.stroke();
-      ctx.fillStyle = "#04101a";
-      ctx.beginPath();
-      ctx.arc(ppx - tile * 0.09, ppy - tile * 0.03, tile * 0.045, 0, Math.PI * 2);
-      ctx.arc(ppx + tile * 0.09, ppy - tile * 0.03, tile * 0.045, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
 
-      // 미니맵
-      const mw = Math.min(compact ? 78 : 104, w * 0.26);
-      const mh = mw * (map.rows / map.cols);
-      const mx = w - mw - 10;
-      const my = h - mh - 10;
-      ctx.save();
-      ctx.globalAlpha = 0.9;
-      ctx.fillStyle = "rgba(3, 7, 18, 0.78)";
-      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(mx, my, mw, mh, 6);
-      ctx.fill();
-      ctx.stroke();
-      const sx = mw / map.cols;
-      const sy = mh / map.rows;
-      ctx.fillStyle = "rgba(148, 163, 184, 0.35)";
-      for (let y = 0; y < map.rows; y += 1) {
-        for (let x = 0; x < map.cols; x += 1) {
-          if (map.walls[y][x] !== 0) continue;
-          ctx.fillRect(mx + x * sx, my + y * sy, Math.max(1, sx - 0.2), Math.max(1, sy - 0.2));
-        }
-      }
-      for (const door of map.doors) {
-        const tier = ESCAPE_TIERS[door.tier] || ESCAPE_TIERS.normal;
-        ctx.fillStyle = openedRef.current.has(door.id) ? "rgba(52, 211, 153, 0.75)" : tier.color;
-        ctx.fillRect(mx + door.x * sx - 0.5, my + door.y * sy - 0.5, Math.max(1.5, sx * 1.2), Math.max(1.5, sy * 1.2));
-      }
-      ctx.fillStyle = allOpen ? "#34d399" : "#fb7185";
-      ctx.fillRect(mx + map.exit.x * sx - 0.5, my + map.exit.y * sy - 0.5, Math.max(2, sx * 1.4), Math.max(2, sy * 1.4));
-      ctx.fillStyle = "#e2f8ff";
-      ctx.beginPath();
-      ctx.arc(mx + (player.x + 0.5) * sx, my + (player.y + 0.5) * sy, Math.max(1.8, sx * 0.9), 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
+      // 바깥으로 갈수록 살짝 어두워져 아바타(화면 중앙)에 시선이 모인다.
+      const vig = ctx.createRadialGradient(w / 2, h / 2, Math.min(w, h) * 0.36, w / 2, h / 2, Math.max(w, h) * 0.72);
+      vig.addColorStop(0, "rgba(2, 6, 16, 0)");
+      vig.addColorStop(1, "rgba(2, 6, 16, 0.34)");
+      ctx.fillStyle = vig;
+      ctx.fillRect(0, 0, w, h);
+
+      const moving = Boolean(moveRef.current) || Boolean(inputDir());
+      drawAvatar(ppx, ppy, tile, now, moving);
+
+      // 검증용 좌표(아바타가 화면 중앙에 있는지) — 테스트 스크립트가 읽는다.
+      canvas.dataset.avatar = `${Math.round(ppx)},${Math.round(ppy)}`;
+      canvas.dataset.avatarSize = `${w}x${h}`;
+      canvas.dataset.tile = tile.toFixed(1);
+
+      drawMinimap(camX, camY, tile, w, h);
     };
 
     const tick = (now) => {
@@ -523,94 +716,58 @@ export default function EscapeArena({
       if (!best || dist < best.dist) best = { door, dist };
     }
     return best;
-  }, [map, doorCount]);
+  }, [map, doorCount, playerPos]);
 
   const activeQuestion = quizDoor ? questionsByDoor.get(quizDoor.id) : null;
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-2.5" ref={groupRef} data-escape-board>
+      {/* HUD — 미로 바깥 상단 줄. 미로 칸을 1픽셀도 가리지 않는다. */}
+      <div className="grid grid-cols-[1.25fr_1fr_0.75fr] items-stretch gap-1.5 sm:gap-2" data-escape-hud>
+        <div className="rounded-xl border border-white/10 bg-[#050b18]/80 px-2 py-1.5">
+          <p className="font-display text-[9px] uppercase tracking-[0.14em] text-slate-400">{ko ? "통과한 문" : "Doors"}</p>
+          <p className="font-display text-[15px] font-bold leading-tight tabular-nums text-white">
+            {doorCount}
+            <span className="text-[10px] text-slate-500">/{ESCAPE_DOORS}</span>
+          </p>
+          <div className="mt-0.5 flex flex-wrap gap-1">
+            {["easy", "normal", "boss"].map((tier) => (
+              <span
+                key={tier}
+                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 font-display text-[8px] font-semibold leading-none"
+                style={{ background: ESCAPE_TIERS[tier].soft, color: ESCAPE_TIERS[tier].color }}
+              >
+                {ESCAPE_TIERS[tier][ko ? "ko" : "en"]} {remaining[tier]}
+              </span>
+            ))}
+          </div>
+        </div>
+
+        <div className="flex flex-col justify-center rounded-xl border border-cyan-400/25 bg-[#050b18]/80 px-2 py-1.5 text-center">
+          <p className="flex items-center justify-center gap-1 font-display text-[8px] uppercase tracking-[0.12em] text-cyan-300/80">
+            <Timer className="h-2.5 w-2.5" /> {ko ? "탈출 기록" : "Time"}
+          </p>
+          <p className="font-display text-[15px] font-bold leading-tight tabular-nums text-cyan-100">{formatEscapeTime(elapsed)}</p>
+        </div>
+
+        <div className="flex flex-col justify-center rounded-xl border border-white/10 bg-[#050b18]/80 px-2 py-1.5 text-right">
+          <p className="font-display text-[9px] uppercase tracking-[0.14em] text-slate-400">{ko ? "오답" : "Misses"}</p>
+          <p className={`font-display text-[15px] font-bold leading-tight tabular-nums ${penalties ? "text-rose-300" : "text-white"}`}>
+            {penalties}
+          </p>
+        </div>
+      </div>
+
+      {/* 미로 — HUD가 위에 있으므로 캔버스 위에는 일시적 안내(토스트·카운트다운)만 뜬다. */}
       <div
         ref={wrapRef}
         data-escape-arena={map.seed}
         data-escape-pos={`${playerPos.x},${playerPos.y}`}
         data-escape-doors={doorCount}
         className="relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#040814] shadow-[0_0_50px_rgba(6,20,40,0.7)]"
-        style={{ height: compact ? 340 : "clamp(360px, 62vh, 620px)" }}
+        style={{ height: compact ? 300 : "clamp(300px, 54vh, 560px)" }}
       >
         <canvas ref={canvasRef} className="block h-full w-full touch-none" />
-
-        <div className="pointer-events-none absolute inset-x-0 top-0 flex items-start justify-between gap-2 p-2.5">
-          <div className="rounded-xl border border-white/10 bg-[#050b18]/85 px-2.5 py-1.5 backdrop-blur">
-            <p className="font-display text-[10px] uppercase tracking-[0.16em] text-slate-400">{ko ? "통과한 문" : "Doors"}</p>
-            <p className="font-display text-lg font-bold tabular-nums text-white">
-              {doorCount}
-              <span className="text-xs text-slate-500">/{ESCAPE_DOORS}</span>
-            </p>
-            <div className="mt-1 flex gap-1">
-              {["easy", "normal", "boss"].map((tier) => (
-                <span
-                  key={tier}
-                  className="inline-flex items-center gap-1 rounded px-1 py-0.5 font-display text-[9px] font-semibold"
-                  style={{ background: ESCAPE_TIERS[tier].soft, color: ESCAPE_TIERS[tier].color }}
-                >
-                  {ESCAPE_TIERS[tier][ko ? "ko" : "en"]} {remaining[tier]}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="rounded-xl border border-cyan-400/25 bg-[#050b18]/85 px-3 py-1.5 text-center backdrop-blur">
-            <p className="flex items-center justify-center gap-1 font-display text-[9px] uppercase tracking-[0.18em] text-cyan-300/80">
-              <Timer className="h-3 w-3" /> {ko ? "탈출 기록" : "Time"}
-            </p>
-            <p className="font-display text-lg font-bold tabular-nums text-cyan-100">{formatEscapeTime(elapsed)}</p>
-          </div>
-
-          <div className="rounded-xl border border-white/10 bg-[#050b18]/85 px-2.5 py-1.5 text-right backdrop-blur">
-            <p className="font-display text-[10px] uppercase tracking-[0.16em] text-slate-400">{ko ? "오답" : "Misses"}</p>
-            <p className={`font-display text-lg font-bold tabular-nums ${penalties ? "text-rose-300" : "text-white"}`}>{penalties}</p>
-          </div>
-        </div>
-
-        {!result ? (
-          <div className="pointer-events-none absolute bottom-3 right-3 flex flex-col items-end gap-1.5">
-            {radar ? (
-              <div className="flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#050b18]/85 px-2 py-1.5 backdrop-blur">
-                <ArrowUp
-                  className="h-4 w-4 text-cyan-300"
-                  style={{
-                    transform: `rotate(${
-                      Math.abs(radar.door.x - posRef.current.x) >= Math.abs(radar.door.y - posRef.current.y)
-                        ? radar.door.x > posRef.current.x
-                          ? 90
-                          : -90
-                        : radar.door.y > posRef.current.y
-                          ? 180
-                          : 0
-                    }deg)`,
-                  }}
-                />
-                <span className="font-display text-[10px] text-slate-300">
-                  {ko ? "가까운 문" : "Nearest"} {radar.dist}
-                </span>
-              </div>
-            ) : null}
-            <p className="hidden rounded-lg border border-white/10 bg-[#050b18]/80 px-2 py-1 font-display text-[9px] uppercase tracking-[0.14em] text-slate-500 md:block">
-              WASD · {ko ? "방향키" : "Arrows"}
-            </p>
-          </div>
-        ) : null}
-
-        {!result ? (
-          <div className="absolute bottom-3 left-3 md:hidden">
-            <EscapeJoystick
-              onChange={(vector) => {
-                stickRef.current = vector;
-              }}
-              disabled={Boolean(quizDoor)}
-            />
-          </div>
-        ) : null}
 
         {toast ? (
           <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-center text-[11px] font-medium text-amber-100 backdrop-blur">
@@ -630,6 +787,61 @@ export default function EscapeArena({
             </div>
           </div>
         ) : null}
+      </div>
+
+      {/* 미로 아래 바 — 조이스틱·미니맵·가까운 문. 미로를 가리지 않는다. */}
+      <div className="flex items-end justify-between gap-2">
+        {!result ? (
+          <div className="md:hidden">
+            <EscapeJoystick
+              onChange={(vector) => {
+                stickRef.current = vector;
+              }}
+              disabled={Boolean(quizDoor)}
+            />
+          </div>
+        ) : (
+          <span />
+        )}
+
+        <p className="mb-1 hidden self-center font-display text-[9px] uppercase tracking-[0.14em] text-slate-500 md:block">
+          WASD · {ko ? "방향키" : "Arrows"}
+        </p>
+
+        <div className="ml-auto flex items-end gap-2">
+          {!result && radar ? (
+            <div className="mb-1 flex items-center gap-1.5 rounded-lg border border-white/10 bg-[#050b18]/80 px-2 py-1.5 backdrop-blur" data-escape-radar={radar.dist}>
+              <ArrowUp
+                className="h-4 w-4 text-cyan-300"
+                style={{
+                  transform: `rotate(${
+                    Math.abs(radar.door.x - playerPos.x) >= Math.abs(radar.door.y - playerPos.y)
+                      ? radar.door.x > playerPos.x
+                        ? 90
+                        : -90
+                      : radar.door.y > playerPos.y
+                        ? 180
+                        : 0
+                  }deg)`,
+                }}
+              />
+              <span className="font-display text-[10px] text-slate-300">
+                {ko ? "가까운 문" : "Nearest"} {radar.dist}
+              </span>
+            </div>
+          ) : null}
+
+          <div className="flex flex-col items-end gap-1">
+            <div className="h-[66px] w-[97px] md:h-[84px] md:w-[124px]">
+              <canvas
+                ref={minimapRef}
+                data-escape-minimap
+                className="block h-full w-full rounded-lg border border-white/10 bg-[#030712]/85"
+              />
+            </div>
+            <p className="font-display text-[8px] uppercase tracking-[0.14em] text-slate-600 md:hidden">{ko ? "전체 지도" : "Map"}</p>
+          </div>
+        </div>
       </div>
 
       {quizDoor && activeQuestion ? (
