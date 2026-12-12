@@ -1,0 +1,1 @@
+import{M as e}from"./index-hF7-ei4K.js";var t=e;export{t as errorComponent};
