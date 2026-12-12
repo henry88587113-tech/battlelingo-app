@@ -10,7 +10,9 @@ import {
   History,
   Home,
   Loader2,
+  MessageSquare,
   MonitorPlay,
+  QrCode,
   Radio,
   RotateCw,
   Trophy,
@@ -494,13 +496,17 @@ function BroadcastHub({ user, data, search }) {
       if (!updated) return;
       if (nowTick - updated > RECORD_FRESH_MS) return;
       const players = (live.players || []).filter((player) => player && player.name);
+      if (players.length < 2) return; // 선수 없는 빈 피드는 기록으로 보지 않는다
       const reds = players.filter((player) => player.team === "red").map((player) => player.name);
       const blues = players.filter((player) => player.team === "blue").map((player) => player.name);
+      // 10분 넘게 갱신이 없는 피드는 끝난 경기다 — LIVE로 보여 주지 않는다.
+      const stale = nowTick - updated > 10 * 60 * 1000;
       list.push({
         key: `record:${normalized}`,
         kind: "record",
         code: normalized,
-        status,
+        status: stale ? "finished" : status,
+        statusLabel: stale ? "지난 중계" : "",
         badge: `CODE ${normalized}`,
         title: `${live.redTeamName || "RED"} vs ${live.blueTeamName || "BLUE"}`,
         subtitle: [...reds, ...blues].slice(0, 4).join(" · ") || "라이브 피드",
@@ -755,6 +761,8 @@ function BroadcastHub({ user, data, search }) {
     }
   } else if (selectedItem && !stageRoom) {
     boardNote = "경기 정보를 불러오는 중…";
+  } else if (channel === "escape" && !selectedItem) {
+    boardContent = <EscapeWaitingBoard siteUrl={siteUrl} />;
   } else {
     if (!selectedItem) boardNote = "";
     boardContent = (
@@ -771,7 +779,7 @@ function BroadcastHub({ user, data, search }) {
       </BroadcastBoundary>
     );
   }
-  const isDemo = !selectedItem;
+  const isDemo = !selectedItem && channel !== "escape";
 
   const statusText = selectedItem
     ? selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
@@ -1068,6 +1076,29 @@ function BroadcastHub({ user, data, search }) {
                 지금은 진행 중인 경기가 없어 데모 보드를 보여 주고 있습니다.
               </p>
             )}
+            {channelItems.length > 1 && (
+              <div className="mt-4">
+                <p className="mb-1.5 font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
+                  다른 중계 · {channelItems.length}
+                </p>
+                <div className="space-y-1.5">
+                  {channelItems.filter((item) => item.key !== selection).slice(0, 6).map((item) => (
+                    <button
+                      key={item.key}
+                      type="button"
+                      onClick={() => selectItem(item)}
+                      className="w-full rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2 text-left"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <StatusPill status={item.status} label={item.statusLabel} />
+                        <span className="truncate font-display text-[10px] text-slate-500">{item.badge}</span>
+                      </div>
+                      <p data-no-i18n className="mt-1 truncate text-[13px] font-semibold text-white">{item.title}</p>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
         </div>
       )}
@@ -1111,6 +1142,76 @@ function BoardFit({ children, fit = "contain" }) {
         }}
       >
         {children}
+      </div>
+    </div>
+  );
+}
+
+// 방탈출 채널에 진행 중인 방이 없을 때의 16:9 대기 보드 — 빈 검은 화면 대신 안내를 그린다.
+function EscapeWaitingBoard({ siteUrl = "" }) {
+  const qrSrc = siteUrl
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
+    : "";
+  return (
+    <div
+      translate="no"
+      className="notranslate relative flex h-[1080px] w-[1920px] flex-col overflow-hidden bg-[#060b1e] p-3 text-slate-100"
+    >
+      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(circle_at_50%_0%,rgba(34,211,238,0.22),transparent_70%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.12] arena-grid" />
+      <header className="relative flex h-[72px] shrink-0 items-center gap-3 rounded-2xl border border-cyan-400/20 bg-[rgba(10,18,40,0.85)] px-5">
+        <span className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-violet-400 via-violet-600 to-indigo-700 text-white">
+          <MessageSquare className="h-5 w-5" />
+        </span>
+        <div>
+          <p className="font-display text-[23px] font-bold leading-none text-white">BattleLingo</p>
+          <p className="mt-1 text-[15px] leading-none text-slate-400">방탈출 챔피언십 · 25문항 미로 레이스</p>
+        </div>
+        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-1.5 font-display text-[15px] text-slate-300">
+          <Castle className="h-4 w-4 text-cyan-300" /> ESCAPE 25
+        </span>
+      </header>
+      <div className="relative flex min-h-0 flex-1 items-center justify-center">
+        <div className="flex max-w-[1180px] items-center gap-10 rounded-3xl border border-white/10 bg-[rgba(10,18,40,0.72)] px-14 py-16 shadow-[0_50px_120px_-60px_rgba(34,211,238,0.75)]">
+          <div className="grid h-[220px] w-[220px] shrink-0 place-items-center rounded-3xl border border-cyan-400/30 bg-cyan-400/10">
+            <Castle className="h-[110px] w-[110px] text-cyan-300" />
+          </div>
+          <div className="min-w-0">
+            <p className="font-display text-[13px] uppercase tracking-[0.24em] text-cyan-300">Escape Broadcast</p>
+            <h1 className="mt-2 text-[44px] font-black leading-tight text-white">방탈출 대회 중계 대기 중</h1>
+            <p className="mt-4 text-[19px] leading-relaxed text-slate-300">
+              방탈출 방이 시작되면 이 화면이 <b className="text-cyan-200">2분할 선수 미로</b>로 바뀝니다.
+              <br />
+              25개의 문을 여는 선수들의 위치·열린 문·퀴즈 도전 상태를 실시간으로 보여 줍니다.
+            </p>
+            <div className="mt-5 flex flex-wrap gap-2 text-[16px] text-slate-300">
+              {["실시간 방", "2분할 선수 미로", "실시간 순위", "문 등급 · 페널티"].map((label) => (
+                <span key={label} className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1">
+                  {label}
+                </span>
+              ))}
+            </div>
+          </div>
+          <div className="shrink-0 text-center">
+            {qrSrc ? (
+              <img src={qrSrc} alt="배틀링고 접속 QR" className="h-[190px] w-[190px] rounded-xl border border-cyan-400/40 bg-white p-2" />
+            ) : (
+              <span className="grid h-[190px] w-[190px] place-items-center rounded-xl border border-cyan-400/40 text-slate-600">
+                <QrCode className="h-12 w-12" />
+              </span>
+            )}
+            <p className="mt-2 text-[15px] font-semibold text-white">관중 참여 QR</p>
+            <p className="text-[13px] text-slate-400">방탈출 대회 바로 입장</p>
+          </div>
+        </div>
+      </div>
+      <div className="relative flex h-[52px] shrink-0 items-center gap-3 rounded-2xl border border-white/10 bg-black/50 px-3">
+        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-violet-600 px-4 py-1.5 font-display text-[15px] font-bold text-white">
+          <Radio className="h-4 w-4" /> 실시간 해설
+        </span>
+        <p className="truncate text-[16px] text-slate-300">
+          아직 진행 중인 방탈출 대회가 없습니다. 방탈출 대회 → 방 만들기에서 새 방을 열면 이 화면에 실시간 미로가 나타납니다.
+        </p>
       </div>
     </div>
   );

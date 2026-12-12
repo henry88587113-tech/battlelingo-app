@@ -714,9 +714,17 @@ async function userForFirebaseUser(fbUser) {
   return ensureOwnerRole(user);
 }
 
+// 비밀번호 재설정 링크의 오류 문구 — 제공업체가 꺼져 있는 경우와 만료·무효 코드를 구분한다.
+function resetCodeMessage(err) {
+  const code = err?.code || "";
+  if (code === "auth/operation-not-allowed") {
+    return "Password reset isn't available right now. Please continue with Google or try again later.";
+  }
+  return FIREBASE_ERRORS[code] || "This password reset link is invalid or has expired. Request a new one.";
+}
+
 const auth = {
-  hasToken() {
-    return Boolean(currentSession()?.token);
+  hasToken() {    return Boolean(currentSession()?.token);
   },
 
   getToken() {
@@ -944,7 +952,7 @@ const auth = {
       const email = await fb.fns.verifyPasswordResetCode(fb.auth, oobCode);
       return { email };
     } catch (err) {
-      throw fbError(err, "This password reset link is invalid or has expired. Request a new one.");
+      throw new Error(resetCodeMessage(err));
     }
   },
 
@@ -958,7 +966,7 @@ const auth = {
       try {
         await fb.fns.confirmPasswordReset(fb.auth, code, newPassword);
       } catch (err) {
-        throw fbError(err, "This password reset link is invalid or has expired. Request a new one.");
+        throw new Error(resetCodeMessage(err));
       }
       return { ok: true };
     }
