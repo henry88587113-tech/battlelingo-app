@@ -451,9 +451,13 @@ export default function EscapeArena({
       const player = playerPixel(now);
       const worldW = map.cols * tile;
       const worldH = map.rows * tile;
-      // 아바타가 항상 화면 중앙에 오도록 카메라가 따라간다(맵이 화면보다 작으면 맵을 가운데).
-      const camX = worldW <= w ? (worldW - w) / 2 : player.x * tile + tile / 2 - w / 2;
-      const camY = worldH <= h ? (worldH - h) / 2 : player.y * tile + tile / 2 - h / 2;
+      // 모바일(좁은 화면)은 아바타를 항상 화면 중앙에 고정하고,
+      // 넓은 화면은 아바타가 화면 밖으로 나가지 않게 미로 안에서만 카메라를 움직인다.
+      const followCenter = w < 520;
+      const camTargetX = player.x * tile + tile / 2 - w / 2;
+      const camTargetY = player.y * tile + tile / 2 - h / 2;
+      const camX = worldW <= w ? (worldW - w) / 2 : followCenter ? camTargetX : clamp(camTargetX, 0, worldW - w);
+      const camY = worldH <= h ? (worldH - h) / 2 : followCenter ? camTargetY : clamp(camTargetY, 0, worldH - h);
 
       ctx.clearRect(0, 0, w, h);
       const bg = ctx.createLinearGradient(0, 0, 0, h);
