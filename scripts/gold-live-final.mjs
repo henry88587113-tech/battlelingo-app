@@ -31,7 +31,7 @@ await fullscreenShot(`${OUT}/battlelingo-broadcast-gold-live.png`, "?channel=tou
 await page.getByRole("button", { name: "중계 자막 언어 선택" }).click();
 await page.waitForTimeout(400);
 await page.getByRole("button", { name: /^English/ }).first().click();
-await page.waitForTimeout(1800);
+await page.waitForTimeout(320);
 await page.screenshot({ path: `${OUT}/battlelingo-broadcast-gold-en-ticker.png` });
 const en = await page.evaluate(() => document.querySelector(".bt-marquee-mask span")?.textContent?.slice(0, 200) || "");
 console.log("EN:", en);

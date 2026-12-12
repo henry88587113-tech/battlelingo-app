@@ -73,7 +73,7 @@ export default function EscapeSpectatorMap({
       const coverX = (w - cover * map.cols) / 2;
       const coverY = (h - cover * map.rows) / 2;
       ctx.save();
-      ctx.globalAlpha = 0.07;
+      ctx.globalAlpha = 0.16;
       ctx.fillStyle = "#8fb4e6";
       for (let y = 0; y < map.rows; y += 1) {
         for (let x = 0; x < map.cols; x += 1) {
@@ -83,10 +83,10 @@ export default function EscapeSpectatorMap({
       }
       ctx.restore();
       const veil = ctx.createLinearGradient(0, 0, 0, h);
-      veil.addColorStop(0, "rgba(4, 8, 18, 0.86)");
-      veil.addColorStop(0.22, "rgba(4, 8, 18, 0.2)");
-      veil.addColorStop(0.78, "rgba(4, 8, 18, 0.2)");
-      veil.addColorStop(1, "rgba(4, 8, 18, 0.9)");
+      veil.addColorStop(0, "rgba(4, 8, 18, 0.55)");
+      veil.addColorStop(0.24, "rgba(4, 8, 18, 0.12)");
+      veil.addColorStop(0.76, "rgba(4, 8, 18, 0.12)");
+      veil.addColorStop(1, "rgba(4, 8, 18, 0.6)");
       ctx.fillStyle = veil;
       ctx.fillRect(0, 0, w, h);
 
