@@ -1,0 +1,1 @@
+import{M as e}from"./index-CyT_44ux.js";var t=e;export{t as errorComponent};
