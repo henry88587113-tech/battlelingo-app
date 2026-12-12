@@ -483,6 +483,8 @@ function BroadcastHub({ user, data, search }) {
 
   // ── 최근 중계(방 기록이 지워져도 남아 있는 라이브 피드) ───────────
   const historyItems = useMemo(() => {
+    // 지난 중계(라이브 피드 기록)는 운영진만 본다. 관중 화면은 지금 진행 중인 공개 경기에 집중한다.
+    if (!isAdmin) return [];
     const list = [];
     Object.entries(liveByCode || {}).forEach(([code, live]) => {
       if (!live || typeof live !== "object") return;
@@ -519,7 +521,7 @@ function BroadcastHub({ user, data, search }) {
       });
     });
     return list.sort((a, b) => b.updatedAt - a.updatedAt).slice(0, 12);
-  }, [liveByCode, roomByCode, escapeRows, nowTick]);
+  }, [liveByCode, roomByCode, escapeRows, nowTick, isAdmin]);
 
   const counts = {
     tournament: tournamentItems.length,
