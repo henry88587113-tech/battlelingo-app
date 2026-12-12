@@ -10,7 +10,7 @@ const TYPING = {
   beginner: [
     "Good morning, how are you?|좋은 아침이에요, 어떻게 지내세요?",
     "My name is Minji.|제 이름은 민지예요.",
-    "I like coffee in the morning.|나는 아침에 커피를 좋아해요.",
+    "I like coffee in the morning.|나는 아침에 커피 마시는 걸 좋아해요.",
     "The weather is nice today.|오늘 날씨가 좋아요.",
     "I have two brothers.|나는 형제가 두 명 있어요.",
     "Please open the window.|창문을 열어 주세요.",
@@ -53,7 +53,7 @@ const SENTENCE_ORDER = {
   intermediate: [
     "I usually wake up before seven|나는 보통 7시 전에 일어나요",
     "We have been friends since high school|우리는 고등학교 때부터 친구예요",
-    "She asked me to help her homework|그녀는 나에게 숙제를 도와 달라고 했어요",
+    "She asked me to help her with her homework|그녀는 나에게 숙제를 도와 달라고 했어요",
     "The meeting will start at ten|회의는 10시에 시작할 거예요",
     "I forgot where I put my keys|나는 열쇠를 어디에 두었는지 잊었어요",
     "He is good at solving problems|그는 문제 해결을 잘해요",
@@ -61,14 +61,14 @@ const SENTENCE_ORDER = {
     "You should try this food once|너는 이 음식을 한 번 먹어 봐야 해",
   ],
   advanced: [
-    "If I had more time I would travel|시간이 더 있다면 여행할 텐데",
+    "If I had more time, I would travel|시간이 더 있다면 여행할 텐데",
     "The project that we started last month is almost done|지난달에 시작한 프로젝트가 거의 끝났어요",
     "She kept practicing until she got it right|그녀는 맞을 때까지 계속 연습했어요",
-    "Despite the heavy rain the game continued|폭우에도 불구하고 경기는 계속됐어요",
+    "Despite the heavy rain, the game continued|폭우에도 불구하고 경기는 계속됐어요",
     "I am not sure whether he will join us|그가 우리와 함께할지 확실하지 않아요",
-    "The more you read the better you write|많이 읽을수록 더 잘 쓰게 돼요",
+    "The more you read, the better you write|많이 읽을수록 더 잘 쓰게 돼요",
     "We need to find a way to reduce costs|우리는 비용을 줄일 방법을 찾아야 해요",
-    "Having finished the report he went home|보고서를 끝낸 후 그는 집에 갔어요",
+    "Having finished the report, he went home|보고서를 끝낸 후 그는 집에 갔어요",
   ],
 };
 
@@ -117,9 +117,9 @@ const FILL_BLANK = {
     "We ___ dinner at seven.|eat|eats,eating,ate|우리는 7시에 저녁을 먹어요.",
   ],
   intermediate: [
-    "I have lived here ___ 2019.|since|for,from,at|나는 2019년부터 여기 살았어요.",
+    "I have lived here ___ 2019.|since|for,from,at|나는 2019년부터 여기 살고 있어요.",
     "She is interested ___ art.|in|on,at,for|그녀는 예술에 관심이 있어요.",
-    "If it rains we ___ stay home.|will|would,are,have|비가 오면 우리는 집에 있을 거예요.",
+    "If it rains, we ___ stay home.|will|would,are,have|비가 오면 우리는 집에 있을 거예요.",
     "He has already ___ his homework.|finished|finish,finishing,finishes|그는 이미 숙제를 끝냈어요.",
     "The book ___ written by a famous author.|was|were,been,be|그 책은 유명한 작가가 썼어요.",
     "I am looking forward ___ hearing from you.|to|for,at,with|당신의 소식을 기다리고 있어요.",
@@ -133,7 +133,7 @@ const FILL_BLANK = {
     "Hardly ___ he arrived when it started raining.|had|has,did,was|그가 도착하자마자 비가 내리기 시작했어요.",
     "The proposal ___ was rejected needs revision.|which|who,what,whose|거절된 그 제안은 수정이 필요해요.",
     "I would rather you ___ the truth.|told|tell,tells,telling|나는 네가 진실을 말했으면 해.",
-    "By next year she ___ here for a decade.|will have worked|works,worked,is working|내년이면 그녀는 여기서 10년 일하게 돼요.",
+    "By next year she ___ here for a decade.|will have worked|works,worked,is working|내년이면 그녀는 여기서 10년째 일하게 돼요.",
     "Not until midnight ___ the meeting end.|did|does,was,had|자정이 되어서야 회의가 끝났어요.",
   ],
 };
@@ -160,14 +160,14 @@ const LISTENING = {
     "I usually work out after dinner.|I usually work out before breakfast.,I rarely work out after dinner.,I usually study after dinner.|나는 보통 저녁 식사 후에 운동해요.",
   ],
   advanced: [
-    "Although the task was difficult we finished it on time.|Although the task was easy we finished it late.,Because the task was difficult we gave up.,Although the task was difficult we finished it late.|그 일은 어려웠지만 제때 끝냈어요.",
+    "Although the task was difficult, we finished it on time.|Although the task was easy we finished it late.,Because the task was difficult we gave up.,Although the task was difficult we finished it late.|그 일은 어려웠지만 제때 끝냈어요.",
     "The report must be submitted by Friday.|The report must be submitted by Monday.,The report has already been submitted.,The report cannot be submitted by Friday.|보고서는 금요일까지 제출해야 해요.",
-    "Had I known earlier I would have helped you.|If I knew earlier I would help you.,Had I known earlier I could not have helped you.,I knew earlier and helped you.|더 일찍 알았더라면 도왔을 텐데.",
+    "Had I known earlier, I would have helped you.|If I knew earlier I would help you.,Had I known earlier I could not have helped you.,I knew earlier and helped you.|더 일찍 알았더라면 도왔을 텐데.",
     "She is used to getting up early.|She used to get up early.,She is used to getting up late.,She was used to getting up early.|그녀는 일찍 일어나는 것에 익숙해요.",
     "The proposal which was rejected needs revision.|The proposal which was accepted needs revision.,The proposal which was rejected was approved.,The report which was rejected needs revision.|거절된 제안은 수정이 필요해요.",
     "Hardly had he arrived when it started raining.|Hardly had he left when it started raining.,He arrived after it started raining.,Hardly had he arrived when it stopped raining.|그가 도착하자마자 비가 내리기 시작했어요.",
-    "The more you practice the more confident you become.|The more you practice the less confident you become.,The less you practice the more confident you become.,You practice and become confident.|연습할수록 더 자신감이 생겨요.",
-    "By next year she will have worked here for a decade.|By next year she will work here for a decade.,Next year she worked here for a decade.,She has worked here for a decade next year.|내년이면 그녀는 여기서 10년 일하게 돼요.",
+    "The more you practice, the more confident you become.|The more you practice the less confident you become.,The less you practice the more confident you become.,You practice and become confident.|연습할수록 더 자신감이 생겨요.",
+    "By next year she will have worked here for a decade.|By next year she will work here for a decade.,Next year she worked here for a decade.,She has worked here for a decade next year.|내년이면 그녀는 여기서 10년째 일하게 돼요.",
   ],
 };
 
@@ -193,8 +193,8 @@ const DICTATION = {
     "The weather forecast says rain|일기예보에서 비가 온다고 해요",
   ],
   advanced: [
-    "Despite the rain the match continued|비에도 불구하고 경기는 계속됐어요",
-    "I would have called you if I had time|시간이 있었다면 너에게 전화했을 거야",
+    "Despite the rain, the match continued|비에도 불구하고 경기는 계속됐어요",
+    "I would have called you if I had had time|시간이 있었다면 너에게 전화했을 거야",
     "The project was completed ahead of schedule|프로젝트가 일정보다 빨리 완료됐어요",
     "Learning a language requires patience and practice|언어 학습에는 인내와 연습이 필요해요",
     "She was promoted to team leader last month|그녀는 지난달 팀장으로 승진했어요",
@@ -231,9 +231,9 @@ const IMAGE_CLICK = {
     "volcano|🌋|earthquake:🏚️,tornado:🌪️,flood:🌊|화산",
     "negotiation|🤝|argument:💥,agreement:📄,meeting:🗓️|협상",
     "deadline|⏰|holiday:🏖️,coffee break:☕,weekend:📅|마감 기한",
-    "solar panel|🔆|wind turbine:🌬️,coal:⚫,battery:🔋|태양광",
+    "solar panel|🔆|wind turbine:🌬️,coal:⚫,battery:🔋|태양광 패널",
     "pharmacy|💊|grocery:🛒,post office:📮,cafe:☕|약국",
-    "championship|🏆|tryout:🎯,practice:🏃,award:🎖️|결승 우승",
+    "championship|🏆|tryout:🎯,practice:🏃,award:🎖️|우승",
   ],
 };
 
@@ -380,7 +380,7 @@ const EXTRA_EN_ROWS = [
 ["typing","intermediate","The train arrived ten minutes late.","기차가 십 분 늦게 도착했어요."],
 ["typing","intermediate","He apologized for the mistake politely.","그는 실수에 대해 정중하게 사과했어요."],
 ["typing","advanced","The new policy will take effect next month.","새 정책은 다음 달부터 시행됩니다."],
-["typing","advanced","Despite the heavy traffic we arrived on time.","교통이 매우 혼잡했는데도 우리는 제시간에 도착했습니다."],
+["typing","advanced","Despite the heavy traffic, we arrived on time.","교통이 매우 혼잡했는데도 우리는 제시간에 도착했습니다."],
 ["typing","advanced","The company decided to expand its overseas market.","그 회사는 해외 시장을 넓히기로 결정했습니다."],
 ["typing","advanced","Please submit the form no later than Friday.","금요일까지 양식을 제출해 주시기 바랍니다."],
 ["typing","advanced","It is difficult to predict how the market will change.","시장이 어떻게 변할지 예측하기는 어렵습니다."],
@@ -407,11 +407,11 @@ const EXTRA_EN_ROWS = [
 ["sentence-order","advanced","What matters most is how we respond to failure","가장 중요한 것은 실패에 어떻게 대응하는가이다"],
 ["sentence-order","advanced","The more we practice the more confident we become","연습할수록 더 자신감이 생긴다"],
 ["sentence-order","advanced","She suggested that we postpone the meeting","그녀는 우리가 회의를 미루자고 제안했다"],
-["sentence-order","advanced","Not only did he finish the project but he also helped others","그는 프로젝트를 끝냈을 뿐 아니라 다른 사람들도 도왔다"],
+["sentence-order","advanced","Not only did he finish the project, but he also helped others","그는 프로젝트를 끝냈을 뿐 아니라 다른 사람들도 도왔다"],
 ["sentence-order","advanced","The proposal which was rejected needs major revision","거절된 제안서는 큰 수정이 필요하다"],
 ["sentence-order","advanced","It is unclear whether the event will take place","그 행사가 열릴지 분명하지 않다"],
 ["sentence-order","advanced","Rarely do we see such a remarkable improvement","그런 놀라운 향상은 좀처럼 보기 어렵다"],
-["sentence-order","advanced","Had I known the truth I would have acted differently","진실을 알았더라면 다르게 행동했을 것이다"],
+["sentence-order","advanced","Had I known the truth, I would have acted differently","진실을 알았더라면 다르게 행동했을 것이다"],
 ["sentence-order","advanced","The data suggests that the trend will continue","그 자료는 그 추세가 계속될 것임을 보여 준다"],
 ["verb-typing","beginner","play","past","played","놀다 / 과거"],
 ["verb-typing","beginner","walk","past","walked","걷다 / 과거"],
@@ -438,7 +438,7 @@ const EXTRA_EN_ROWS = [
 ["verb-typing","advanced","undertake","past perfect","had undertaken","착수하다 / 과거완료"],
 ["verb-typing","advanced","withdraw","past perfect","had withdrawn","철회하다 / 과거완료"],
 ["verb-typing","advanced","analyze","past passive","was analyzed","분석하다 / 과거 수동"],
-["fill-blank","beginner","I ___ a student.","am","나는 학생입니다.",["is","are","be"]],
+["fill-blank","beginner","We ___ students.","are","우리는 학생입니다.",["is","am","be"]],
 ["fill-blank","beginner","She ___ to work by bus.","goes","그녀는 버스로 출근해요.",["go","going","gone"]],
 ["fill-blank","beginner","There ___ two books on the desk.","are","책상 위에 책이 두 권 있어요.",["is","was","be"]],
 ["fill-blank","beginner","He ___ coffee in the morning.","drinks","그는 아침에 커피를 마셔요.",["drink","drank","drinking"]],
@@ -479,15 +479,15 @@ const EXTRA_EN_ROWS = [
 ["listening","intermediate","I forgot to bring my passport to the airport.","나는 공항에 여권을 가져오는 것을 잊었어요.",["I forgot to bring my ticket to the airport.","I forgot to bring my passport to the office.","I brought my passport to the airport."]],
 ["listening","intermediate","We should leave early to avoid the traffic.","교통 체증을 피하려면 일찍 출발해야 해요.",["We should leave late to avoid the traffic.","We should leave early to enjoy the traffic.","We should stay to avoid the traffic."]],
 ["listening","intermediate","The package will arrive by Friday at the latest.","택배는 늦어도 금요일까지 도착할 거예요.",["The package arrived last Friday.","The package will arrive by Monday at the latest.","The package will be sent on Friday."]],
-["listening","advanced","Although the plan was criticized it was finally approved.","그 계획은 비판을 받았지만 결국 승인되었다.",["Although the plan was approved it was finally criticized.","Because the plan was criticized it was rejected.","Although the plan was criticized it was finally rejected."]],
+["listening","advanced","Although the plan was criticized, it was finally approved.","그 계획은 비판을 받았지만 결국 승인되었다.",["Although the plan was approved it was finally criticized.","Because the plan was criticized it was rejected.","Although the plan was criticized it was finally rejected."]],
 ["listening","advanced","The company announced that it would reduce its workforce by ten percent.","그 회사는 인력을 10퍼센트 줄이겠다고 발표했다.",["The company announced that it would increase its workforce by ten percent.","The company announced that it would reduce its prices by ten percent.","The union announced that it would reduce its workforce by ten percent."]],
 ["listening","advanced","The study found no clear link between the two factors.","그 연구는 두 요인 사이에 뚜렷한 연관성을 찾지 못했다.",["The study found a clear link between the two factors.","The study ignored both factors.","The study found two clear links between the factors."]],
-["listening","advanced","Had the warning been issued earlier the damage would have been smaller.","경고가 더 일찍 발표되었다면 피해는 더 작았을 것이다.",["If the warning had been issued later the damage would have been smaller.","Had the warning been issued earlier the damage would have been greater.","The warning was issued earlier and the damage was small."]],
+["listening","advanced","Had the warning been issued earlier, the damage would have been smaller.","경고가 더 일찍 발표되었다면 피해는 더 작았을 것이다.",["If the warning had been issued later the damage would have been smaller.","Had the warning been issued earlier the damage would have been greater.","The warning was issued earlier and the damage was small."]],
 ["listening","advanced","The committee postponed the decision until the data is verified.","위원회는 데이터가 검증될 때까지 결정을 미뤘다.",["The committee made the decision before the data was verified.","The committee canceled the decision until the data is verified.","The committee postponed the meeting until the data is verified."]],
 ["listening","advanced","What surprised me most was how calmly she responded.","나를 가장 놀라게 한 것은 그녀가 얼마나 침착하게 대응했는가였다.",["What surprised me most was how quickly she responded.","What worried me most was how calmly she responded.","What surprised her most was how calmly I responded."]],
 ["listening","advanced","The new regulation requires companies to report their emissions annually.","새 규정은 회사들이 배출량을 매년 보고하도록 요구한다.",["The new regulation requires companies to report their profits annually.","The new regulation allows companies to report their emissions monthly.","The old regulation required companies to report their emissions annually."]],
-["listening","advanced","Despite the shortage of staff the project was completed on time.","인력 부족에도 불구하고 그 프로젝트는 제때 완료되었다.",["Because of the shortage of staff the project was delayed.","Despite the shortage of funds the project was completed on time.","Despite the shortage of staff the project was canceled."]],
-["listening","advanced","The longer the delay the more expensive the repair becomes.","지연이 길어질수록 수리비가 더 비싸진다.",["The shorter the delay the more expensive the repair becomes.","The longer the delay the cheaper the repair becomes.","The delay makes the repair impossible."]],
+["listening","advanced","Despite the shortage of staff, the project was completed on time.","인력 부족에도 불구하고 그 프로젝트는 제때 완료되었다.",["Because of the shortage of staff the project was delayed.","Despite the shortage of funds the project was completed on time.","Despite the shortage of staff the project was canceled."]],
+["listening","advanced","The longer the delay, the more expensive the repair becomes.","지연이 길어질수록 수리비가 더 비싸진다.",["The shorter the delay the more expensive the repair becomes.","The longer the delay the cheaper the repair becomes.","The delay makes the repair impossible."]],
 ["listening-dictation","beginner","I go to school by bus.","나는 버스로 학교에 가요."],
 ["listening-dictation","beginner","She likes green tea.","그녀는 녹차를 좋아해요."],
 ["listening-dictation","beginner","The weather is cold today.","오늘 날씨가 추워요."],
@@ -524,14 +524,14 @@ const EXTRA_EN_ROWS = [
 ["image-click","intermediate","basketball","🏀","농구",[["soccer","⚽"],["baseball","⚾"],["volleyball","🏐"]]],
 ["image-click","intermediate","computer","💻","컴퓨터",[["phone","📱"],["television","📺"],["camera","📷"]]],
 ["image-click","intermediate","snow","❄️","눈",[["rain","🌧️"],["wind","💨"],["cloud","☁️"]]],
-["image-click","intermediate","pencil","✏️","연필",[["pen","🖊️"],["crayon","🖍️"],["scissors","✂️"]]],
-["image-click","intermediate","chair","🪑","의자",[["sofa","🛋️"],["bed","🛏️"],["door","🚪"]]],
+["image-click","intermediate","notebook","📓","공책",[["book","📖"],["paper","📄"],["envelope","✉️"]]],
+["image-click","intermediate","sofa","🛋️","소파",[["bed","🛏️"],["door","🚪"],["window","🪟"]]],
 ["image-click","intermediate","fish","🐟","물고기",[["bird","🐦"],["turtle","🐢"],["snake","🐍"]]],
 ["image-click","intermediate","factory","🏭","공장",[["office","🏢"],["house","🏠"],["hospital","🏥"]]],
 ["image-click","intermediate","appointment","📅","약속",[["message","💬"],["receipt","🧾"],["ticket","🎫"]]],
-["image-click","advanced","microscope","🔬","현미경",[["telescope","🔭"],["magnet","🧲"],["test tube","🧪"]]],
-["image-click","advanced","graduation","🎓","졸업",[["interview","💼"],["meeting","🤝"],["promotion","📈"]]],
-["image-click","advanced","volcano","🌋","화산",[["island","🏝️"],["mountain","⛰️"],["desert","🏜️"]]],
+["image-click","advanced","telescope","🔭","망원경",[["camera","📷"],["magnifier","🔍"],["satellite","🛰️"]]],
+["image-click","advanced","interview","💼","면접",[["meeting","🤝"],["presentation","📊"],["contract","📝"]]],
+["image-click","advanced","island","🏝️","섬",[["mountain","⛰️"],["desert","🏜️"],["forest","🌲"]]],
 ["image-click","advanced","helicopter","🚁","헬리콥터",[["airplane","✈️"],["rocket","🚀"],["ship","🚢"]]],
 ["image-click","advanced","medicine","💊","약",[["bandage","🩹"],["thermometer","🌡️"],["syringe","💉"]]],
 ["image-click","advanced","contract","📜","계약서",[["map","🗺️"],["newspaper","📰"],["menu","📋"]]],
@@ -561,7 +561,7 @@ const EXTRA_EN_ROWS = [
 ["tikkitaka","advanced","You need to tell a coworker their work is behind schedule.","Could you share your progress so we do not fall behind?","동료 업무 지연",["You ruined the work.","Ask someone else.","Delay does not matter."]],
 ["tikkitaka","advanced","A customer complains about your service.","I am sorry for the inconvenience. I will check and resolve it right away.","고객 불만 응대",["It is not our fault.","The rules leave no choice.","Please come again next time."]],
 ["tikkitaka","advanced","You explain a new policy to your team.","This policy was made to improve efficiency. Please see the notice for details.","새 정책 설명",["The policy will not change.","You do not need to understand.","Just follow it."]],
-["tikkitaka","advanced","You adjust terms during a negotiation.","If you can meet the deadline we can adjust the price.","협상 조건 조정",["The terms cannot change at all.","Please raise the price only.","There is no need to negotiate."]],
+["tikkitaka","advanced","You adjust terms during a negotiation.","If you can meet the deadline, we can adjust the price.","협상 조건 조정",["The terms cannot change at all.","Please raise the price only.","There is no need to negotiate."]],
 ["tikkitaka","advanced","Your manager praises you.","Thank you. My team helped me a lot.","칭찬에 응답",["Of course it was me.","I did it all alone.","I do not need praise."]]
 ];
 
@@ -575,7 +575,7 @@ const EXTRA_EN = EXTRA_EN_ROWS.map(([game, level, a, b, c, d]) => {
   if (game === "fill-blank") return { game_type: "fill-blank", ...base, prompt: a, prompt_en: c, hint: c, choices: [b, ...d], answer: b };
   if (game === "listening") return { game_type: "listening", ...base, prompt: a, prompt_en: b, hint: b, choices: [a, ...c], answer: a };
   if (game === "listening-dictation") return { game_type: "listening-dictation", ...base, prompt: a, prompt_en: b, hint: b, answer: a };
-  if (game === "image-click") return { game_type: "image-click", ...base, prompt: a, prompt_en: c, hint: c, cards: [[b, a], ...d].map(([emoji, label]) => ({ emoji, label })), answer: a };
+  if (game === "image-click") return { game_type: "image-click", ...base, prompt: a, prompt_en: c, hint: c, cards: [{ emoji: b, label: a }, ...d.map(([label, emoji]) => ({ emoji, label }))], answer: a };
   return { game_type: "tikkitaka", ...base, prompt: a, prompt_en: c, hint: c, choices: [b, ...d], answer: b };
 });
 

@@ -324,7 +324,7 @@ function EscapeHub() {
         <div className="mt-3 grid gap-2 text-[11px] leading-relaxed text-slate-400 sm:grid-cols-3">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <p className="font-semibold text-slate-200">잠긴 문 {ESCAPE_DOORS}개</p>
-            <p className="mt-1">문에 닿으면 퀴즈가 뜹니다. 정답이면 열리고, 오답이면 5초 동안 잠깁니다.</p>
+            <p className="mt-1">문에 닿으면 퀴즈가 뜹니다. 시간 제한은 없으니 천천히 풀어도 됩니다. 정답이면 열리고, 오답이면 5초 동안 잠깁니다.</p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <p className="font-semibold text-slate-200">전원 같은 조건</p>

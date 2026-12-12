@@ -113,7 +113,7 @@ function EscapePractice() {
 
           <div className="grid gap-2 text-[11px] text-slate-500 sm:grid-cols-2">
             <p>· PC: 방향키 / WASD · 모바일: 화면 왼쪽 조이스틱</p>
-            <p>· 문에 닿으면 퀴즈 · 정답이면 열리고 오답이면 5초 잠금</p>
+            <p>· 문에 닿으면 퀴즈 · 시간 제한 없이 풀고, 정답이면 열리고 오답이면 5초 잠금</p>
             <p>· 미니맵(오른쪽 아래)과 가까운 문 화살표를 보세요</p>
             <p>· 문 25개를 모두 열어야 EXIT가 열립니다</p>
           </div>

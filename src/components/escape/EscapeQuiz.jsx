@@ -1,7 +1,8 @@
 import { Lock, Unlock, X, AlertTriangle, CheckCircle2 } from "lucide-react";
 import { ESCAPE_TIERS, ESCAPE_DOORS } from "@/lib/escapeRoom";
 
-// 문 앞에서 뜨는 퀴즈 팝업. 정답이면 문이 열리고, 오답이면 5초 잠금 뒤 다시 도전한다.
+// 문 앞에서 뜨는 퀴즈 팝업. 제한 시간은 두지 않는다(천천히 풀어도 된다).
+// 정답이면 문이 열리고, 오답이면 5초 잠금 뒤 다시 도전한다.
 export default function EscapeQuiz({
   door,
   question,
@@ -107,7 +108,7 @@ export default function EscapeQuiz({
           ) : (
             <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
               <Lock className="h-3.5 w-3.5" />
-              {ko ? "정답을 고르면 문이 열립니다 · 오답 시 5초 잠금" : "Pick the answer to open · wrong answer = 5s lock"}
+              {ko ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 오답이면 5초 잠금" : "No time limit · pick the answer to open · wrong answer = 5s lock"}
             </p>
           )}
         </div>
