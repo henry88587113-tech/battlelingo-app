@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
-import { BarChart3, ChevronLeft, ChevronRight, ExternalLink, QrCode, Trophy, Users } from "lucide-react";
+import { BarChart3, ChevronLeft, ChevronRight, ExternalLink, QrCode, Sparkles, Trophy, Users } from "lucide-react";
 
 // 관리자 모드에서 등록한 공식 스폰서 배너를 8초마다 자동 전환하며 보여 준다.
-// 이미지 배너가 있으면 이미지를, 없으면 브랜드 컬러 기반 카드를 그린다.
-function SponsorCard({ sponsors }) {
+// 등록된 배너만 나가고(없으면 BattleLingo 자체 배너), 타사 로고는 쓰지 않는다.
+function SponsorPanel({ sponsors }) {
   const [index, setIndex] = useState(0);
   const total = sponsors.length || 1;
   const sponsor = sponsors[index % total] || sponsors[0];
@@ -14,159 +14,144 @@ function SponsorCard({ sponsors }) {
     return () => clearInterval(timer);
   }, [total]);
 
-  // 배너가 삭제되어 목록이 줄어도 범위를 벗어난 인덱스에 머물지 않는다.
   useEffect(() => {
     if (index >= total) setIndex(0);
   }, [index, total]);
 
   if (!sponsor) return null;
-  const accent = sponsor.accent || "#22d3ee";
+  const accent = sponsor.accent || "#e6c46a";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-2xl border border-white/10 bg-[rgba(10,18,40,0.85)] p-3">
+    <div className="bt-gold flex min-h-0 flex-1 flex-col overflow-hidden p-3">
       <div className="flex shrink-0 items-center justify-between">
-        <p className="font-display text-[13px] font-semibold uppercase tracking-[0.18em] text-slate-400">공식 스폰서</p>
+        <div>
+          <p className="font-display text-[12px] font-semibold uppercase tracking-[0.22em] text-amber-100/90">공식 스폰서</p>
+          <p className="font-display text-[9px] uppercase tracking-[0.24em] text-slate-500">OFFICIAL SPONSORS</p>
+        </div>
         <div className="flex items-center gap-1 text-slate-400">
           <button
             type="button"
             onClick={() => setIndex((value) => (value - 1 + total) % total)}
             aria-label="이전 스폰서"
-            className="grid h-6 w-6 place-items-center rounded border border-white/12 transition hover:text-white"
+            className="grid h-6 w-6 place-items-center rounded border border-amber-200/25 transition hover:border-amber-200/70 hover:text-white"
           >
             <ChevronLeft className="h-4 w-4" />
           </button>
-          <span className="font-display text-[12px] tabular-nums">
+          <span className="font-display text-[11px] tabular-nums">
             {index + 1} / {total}
           </span>
           <button
             type="button"
             onClick={() => setIndex((value) => (value + 1) % total)}
             aria-label="다음 스폰서"
-            className="grid h-6 w-6 place-items-center rounded border border-white/12 transition hover:text-white"
+            className="grid h-6 w-6 place-items-center rounded border border-amber-200/25 transition hover:border-amber-200/70 hover:text-white"
           >
             <ChevronRight className="h-4 w-4" />
           </button>
         </div>
       </div>
 
-      <div
-        className="relative mt-2 flex min-h-0 flex-1 items-center justify-center gap-5 overflow-hidden rounded-xl border border-white/10"
-        style={{
-          background: `radial-gradient(circle at 26% 16%, ${accent}33, transparent 60%), linear-gradient(145deg, #101a35, #070d20 62%, #050a18)`,
-        }}
-      >
+      <div className="relative mt-2 flex min-h-0 flex-1 items-center justify-center overflow-hidden rounded-xl border border-amber-200/25 bg-[linear-gradient(150deg,#0a1226,#050a18)]">
         <div
-          className="pointer-events-none absolute inset-x-4 bottom-0 h-28 opacity-50"
-          style={{ background: `radial-gradient(ellipse at bottom, ${accent}55, transparent 72%)` }}
+          className="pointer-events-none absolute inset-0"
+          style={{ background: `radial-gradient(circle at 50% 22%, ${accent}2e, transparent 62%)` }}
         />
-
-        {sponsor.image && (
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 opacity-60 blur-2xl"
-            style={{ backgroundImage: `url(${sponsor.image})`, backgroundSize: "cover", backgroundPosition: "center" }}
-          />
-        )}
+        <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/60 to-transparent" />
 
         {sponsor.image ? (
-          <img
-            src={sponsor.image}
-            alt={`${sponsor.brand || "공식 스폰서"} 배너`}
-            className="relative h-full w-full object-contain"
-          />
+          <img src={sponsor.image} alt={`${sponsor.brand || "공식 스폰서"} 배너`} className="relative max-h-full w-full object-contain p-2" />
         ) : (
-          <>
-            <div className="relative h-[190px] w-[98px] shrink-0 rounded-[16px] border border-white/25 bg-black/45 p-1.5 shadow-[0_18px_40px_-18px_rgba(0,0,0,0.9)]">
-              <div className="flex h-full w-full flex-col items-center justify-center gap-1.5 rounded-[11px] border border-white/10 bg-gradient-to-b from-white/[0.12] to-white/[0.02] px-2 text-center">
-                <span className="text-[10px] tracking-[0.14em] text-white/55">국내 No.1</span>
-                <span className="text-[12px] font-semibold leading-tight text-white">한국어 학습 앱</span>
-                <span
-                  className="mt-1 grid h-11 w-11 place-items-center rounded-xl font-display text-[24px] font-bold text-[#050a1c]"
-                  style={{ backgroundColor: accent, boxShadow: `0 0 30px -8px ${accent}` }}
-                >
-                  {(sponsor.brand || "B").slice(0, 1).toUpperCase()}
-                </span>
-              </div>
-              <span className="absolute left-1/2 top-2 h-1 w-7 -translate-x-1/2 rounded-full bg-white/25" />
-            </div>
+          <div className="relative flex h-full w-full flex-col items-center justify-center gap-2.5 px-5 text-center">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 grid place-items-center font-display text-[190px] font-black leading-none text-white/[0.035]"
+            >
+              {(sponsor.brand || "B").slice(0, 1).toUpperCase()}
+            </span>
+            <span className="pointer-events-none absolute inset-x-3 top-3 flex items-center justify-between font-display text-[8.5px] uppercase tracking-[0.26em] text-amber-100/40">
+              <span>Official Partner</span>
+              <span>2026</span>
+            </span>
 
-            <div className="relative min-w-0 max-w-[46%]">
-              <p className="font-display text-[22px] font-bold leading-tight" style={{ color: accent }}>
-                {sponsor.brand}
+            <span
+              className="relative grid h-16 w-16 place-items-center rounded-2xl border border-white/20 font-display text-[26px] font-black text-[#0a0f1e]"
+              style={{ backgroundColor: accent, boxShadow: `0 0 52px -12px ${accent}` }}
+            >
+              {(sponsor.brand || "B").slice(0, 1).toUpperCase()}
+            </span>
+            <p data-no-i18n className="relative font-display text-[26px] font-black leading-tight tracking-[0.02em]" style={{ color: accent }}>
+              {sponsor.brand || "BATTLE LINGO"}
+            </p>
+            {sponsor.headline && (
+              <p data-no-i18n className="relative line-clamp-2 text-[15px] font-bold leading-snug text-white">
+                {sponsor.headline}
               </p>
-              <p className="mt-1 text-[12px] leading-snug text-white/60">KOREAN LEARNING APP</p>
-            </div>
-          </>
+            )}
+            {sponsor.subcopy && <p data-no-i18n className="relative line-clamp-2 text-[12px] leading-snug text-slate-400">{sponsor.subcopy}</p>}
+            <span className="relative mt-1 inline-flex items-center gap-1 rounded-full border border-amber-200/30 bg-black/35 px-3 py-1 font-display text-[9px] uppercase tracking-[0.2em] text-amber-100/70">
+              BATTLELINGO Official
+            </span>
+          </div>
         )}
 
         {sponsor.link && (
-          <a
-            href={sponsor.link}
-            target="_blank"
-            rel="noreferrer"
-            aria-label={`${sponsor.brand || "공식 스폰서"} 홈페이지 열기`}
-            className="absolute inset-0"
-          />
+          <a href={sponsor.link} target="_blank" rel="noreferrer" aria-label={`${sponsor.brand || "공식 스폰서"} 열기`} className="absolute inset-0" />
         )}
       </div>
 
-      <div className="mt-2 shrink-0">
-        {sponsor.image && sponsor.brand && (
-          <p className="font-display text-[12px] font-bold tracking-[0.16em]" style={{ color: accent }}>
-            {sponsor.brand}
-          </p>
-        )}
-        {!sponsor.image && (
-          <p className="line-clamp-2 text-[20px] font-bold leading-snug text-white">{sponsor.headline}</p>
-        )}
-        <div className="mt-1 flex items-end justify-between gap-2">
-          {!sponsor.image && <p className="line-clamp-2 text-[12px] text-slate-400">{sponsor.subcopy}</p>}
-          {sponsor.link && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-cyan-300/80">
-              자세히 보기 <ExternalLink className="h-3 w-3" />
-            </span>
-          )}
-        </div>
+      <div className="mt-2 flex shrink-0 items-center gap-1.5 overflow-hidden">
+        {sponsors.slice(0, 5).map((item, dot) => {
+          const active = dot === index % total;
+          return (
+            <button
+              key={`${item.brand || "sponsor"}-${dot}`}
+              type="button"
+              onClick={() => setIndex(dot)}
+              className={`min-w-0 flex-1 truncate rounded-md border px-1.5 py-1 font-display text-[9.5px] uppercase tracking-[0.08em] transition ${
+                active ? "border-amber-200/60 bg-amber-200/15 text-amber-100" : "border-white/10 bg-white/[0.03] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              {item.brand || "SPONSOR"}
+            </button>
+          );
+        })}
       </div>
 
-      <div className="mt-1.5 flex shrink-0 justify-center gap-1.5">
-        {Array.from({ length: total }).map((_, dot) => (
-          <span
-            key={dot}
-            className={`h-1.5 w-1.5 rounded-full ${dot === index % total ? "bg-cyan-300" : "bg-white/20"}`}
-          />
-        ))}
-      </div>
+      {sponsor.link && (
+        <span className="mt-1.5 inline-flex shrink-0 items-center gap-1 text-[10.5px] text-amber-200/70">
+          <Sparkles className="h-3 w-3" /> 공식 파트너 · 자세히 보기 <ExternalLink className="h-3 w-3" />
+        </span>
+      )}
     </div>
   );
 }
 
-// 관중 QR: 항상 현재 사이트 메인(예: https://battle-lingo-arena.base44.app)을 가리킨다.
+// 관중 QR: 항상 현재 사이트 메인(현재 접속 도메인)을 가리킨다.
 function QrCard({ siteUrl }) {
   const src = siteUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=192x192&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
     : "";
   return (
-    <div className="flex shrink-0 items-center gap-3 rounded-2xl border border-white/10 bg-[rgba(10,18,40,0.85)] p-3">
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-1.5">
-          <Users className="h-4 w-4 text-cyan-300" />
-          <p className="text-[15px] font-bold leading-snug text-white">관중도 함께 풀어보세요!</p>
-        </div>
-        <p className="mt-1 line-clamp-2 text-[12px] leading-snug text-slate-400">
-          지금 QR로 접속해 배틀링고에서 함께 즐겨보세요!
-        </p>
-        {siteUrl && (
-          <p className="mt-1 truncate font-display text-[10px] tracking-[0.04em] text-cyan-300/70">{siteUrl}</p>
+    <div className="bt-gold shrink-0 p-3">
+      <div className="flex items-center justify-center">
+        <p className="font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-100/90">지금 바로 참여하세요!</p>
+      </div>
+      <p className="text-center font-display text-[8.5px] uppercase tracking-[0.22em] text-slate-500">JOIN THE AUDIENCE</p>
+
+      <div className="mt-2 flex items-center justify-center">
+        {src ? (
+          <img src={src} alt="배틀링고 접속 QR" className="h-[132px] w-[132px] rounded-lg border border-amber-200/40 bg-white p-1.5" />
+        ) : (
+          <span className="grid h-[132px] w-[132px] place-items-center rounded-lg border border-amber-200/40 text-slate-600">
+            <QrCode className="h-10 w-10" />
+          </span>
         )}
       </div>
-      {src ? (
-        <img src={src} alt="배틀링고 접속 QR" className="h-24 w-24 shrink-0 rounded-lg border border-cyan-400/40 bg-white p-1" />
-      ) : (
-        <span className="grid h-24 w-24 shrink-0 place-items-center rounded-lg border border-cyan-400/40 text-slate-600">
-          <QrCode className="h-8 w-8" />
-        </span>
-      )}
+
+      <p className="mt-2 line-clamp-2 text-center text-[11px] leading-snug text-slate-400">
+        QR 코드를 스캔해 실시간 퀴즈에 참여하세요
+      </p>
+      {siteUrl && <p className="mt-1 truncate text-center font-display text-[9.5px] tracking-[0.04em] text-amber-200/60">{siteUrl}</p>}
     </div>
   );
 }
@@ -174,50 +159,92 @@ function QrCard({ siteUrl }) {
 function RateRow({ label, value, tone }) {
   return (
     <div>
-      <div className="flex items-center justify-between">
-        <span className="text-[14px] text-slate-400">{label}</span>
-        <span className="font-display text-[16px] font-bold tabular-nums text-white">{value}%</span>
+      <div className="flex items-center justify-between text-[11.5px]">
+        <span className="text-slate-400">{label}</span>
+        <span className="font-display text-[12.5px] font-bold tabular-nums text-white">{value}%</span>
       </div>
-      <div className="mt-1 h-2 overflow-hidden rounded-full bg-white/10">
+      <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-white/10">
         <div className={`h-full rounded-full ${tone}`} style={{ width: `${value}%` }} />
       </div>
     </div>
   );
 }
 
+function Participation({ model }) {
+  const audience = model.audience || { red: 0, blue: 0, total: 0, responses: 0 };
+  const hasResponses = (audience.responses || 0) > 0;
+  return (
+    <div className="bt-gold shrink-0 px-3 py-2.5">
+      <div className="flex items-center gap-1.5">
+        <BarChart3 className="h-3.5 w-3.5 text-amber-200" />
+        <p className="font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-100/90">실시간 참여 현황</p>
+      </div>
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <div>
+          <p className="font-display text-[9px] uppercase tracking-[0.16em] text-slate-500">참가자</p>
+          <p className="font-display text-[22px] font-black leading-none tabular-nums text-white">
+            {(audience.responses || 0).toLocaleString("en-US")}
+          </p>
+        </div>
+        <span className="inline-flex items-center gap-1 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 font-display text-[11px] text-slate-300">
+          <Users className="h-3 w-3 text-amber-200/80" /> {(model.viewers || 0).toLocaleString("en-US")}
+        </span>
+      </div>
+
+      {hasResponses ? (
+        <div className="mt-2 space-y-1.5">
+          <RateRow label="RED 응원석 정답률" value={audience.red} tone="bg-rose-400" />
+          <RateRow label="BLUE 응원석 정답률" value={audience.blue} tone="bg-sky-400" />
+          <RateRow label="전체 정답률" value={audience.total} tone="bg-amber-300" />
+        </div>
+      ) : (
+        <p className="mt-2 line-clamp-2 text-[10.5px] leading-snug text-slate-500">아직 참여 기록이 없습니다. 관중이 QR로 들어오면 정답률이 채워집니다.</p>
+      )}
+    </div>
+  );
+}
+
 export default function BroadcastSidebar({ model, siteUrl }) {
-  const hasResponses = (model.audience?.responses || 0) > 0;
-  const audience = model.audience;
-  const stage = model.stage.endsWith("전") ? model.stage : `${model.stage}전`;
+  const stage = model.stage?.endsWith("전") ? model.stage : `${model.stage}전`;
 
   return (
     <div className="flex min-h-0 flex-col gap-2.5">
-      <SponsorCard sponsors={model.sponsors} />
+      <SponsorPanel sponsors={model.sponsors} />
 
-      {model.tournament && (
-        <div className="shrink-0 rounded-2xl border border-amber-400/20 bg-[rgba(10,18,40,0.85)] p-3">
-          <div className="flex items-center gap-1.5 font-display text-[13px] font-semibold uppercase tracking-[0.16em] text-amber-300">
-            <Trophy className="h-5 w-5" /> 대회 정보
+      {model.tournament ? (
+        <div className="bt-gold shrink-0 p-3">
+          <div className="flex items-center gap-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-200">
+            <Trophy className="h-4 w-4" /> 대회 정보
           </div>
-          <p className="mt-2 line-clamp-1 text-[16px] font-bold leading-snug text-white">{model.tournament.name}</p>
-          <p className="mt-1 line-clamp-1 text-[16px] font-bold leading-snug text-white">{stage}</p>
+          <p data-no-i18n className="mt-1.5 line-clamp-1 text-[15px] font-bold leading-snug text-white">
+            {model.tournament.name}
+          </p>
+          <p className="mt-0.5 line-clamp-1 text-[13px] text-amber-100/70">{stage}</p>
+        </div>
+      ) : (
+        <div className="bt-gold shrink-0 p-3">
+          <div className="flex items-center gap-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.18em] text-amber-200">
+            <Trophy className="h-4 w-4" /> 매치 정보
+          </div>
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            {[
+              { label: "방식", value: String(model.mode || "3v3").replace("v", ":") },
+              { label: "경기", value: `${model.round}/${model.total}` },
+              { label: "진행", value: model.relay ? "5판 릴레이" : "단판" },
+              { label: "상태", value: model.finished ? "종료" : "진행 중" },
+            ].map((row) => (
+              <div key={row.label} className="bt-gold-soft px-2 py-1">
+                <p className="font-display text-[9px] uppercase tracking-[0.14em] text-slate-500">{row.label}</p>
+                <p className="font-display text-[13px] font-bold tabular-nums text-white">{row.value}</p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-1.5 line-clamp-1 text-[10.5px] text-slate-500">동점이면 완료 시간이 빠른 팀이 승리합니다.</p>
         </div>
       )}
 
       <QrCard siteUrl={siteUrl} />
-
-      {hasResponses && (
-        <div className="relative shrink-0 rounded-2xl border border-white/10 bg-[rgba(10,18,40,0.85)] p-3">
-          <div className="flex items-center gap-1.5 font-display text-[13px] font-semibold uppercase tracking-[0.16em] text-slate-400">
-            <BarChart3 className="h-4 w-4 text-violet-300" /> 실시간 관중 정답률
-          </div>
-          <div className="mt-2.5 space-y-2.5">
-            <RateRow label="RED 응원석" value={audience.red} tone="bg-rose-400" />
-            <RateRow label="BLUE 응원석" value={audience.blue} tone="bg-cyan-400" />
-            <RateRow label="전체 관중 정답률" value={audience.total} tone="bg-violet-400" />
-          </div>
-        </div>
-      )}
+      <Participation model={model} />
     </div>
   );
 }

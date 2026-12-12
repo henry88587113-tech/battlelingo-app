@@ -112,6 +112,94 @@
   .ring-cyan-glow {
     box-shadow: 0 0 34px -8px rgba(34, 211, 238, 0.75);
   }
+
+  /* ── 챔피언십 골드 & 딥 네이비 (중계 보드) ─────────────────────────── */
+  .bt-navy {
+    background:
+      radial-gradient(1200px 620px at 50% -10%, rgba(28, 45, 92, 0.55), transparent 62%),
+      radial-gradient(900px 620px at 8% 108%, rgba(150, 30, 55, 0.16), transparent 60%),
+      radial-gradient(900px 620px at 92% 108%, rgba(20, 78, 150, 0.18), transparent 60%),
+      linear-gradient(180deg, #060b1c 0%, #040810 62%, #03060e 100%);
+  }
+
+  .bt-gold {
+    border: 1px solid transparent;
+    border-radius: 18px;
+    background:
+      linear-gradient(158deg, rgba(13, 20, 42, 0.94), rgba(5, 9, 21, 0.97)) padding-box,
+      linear-gradient(
+          150deg,
+          rgba(246, 222, 148, 0.85),
+          rgba(146, 108, 30, 0.26) 40%,
+          rgba(246, 222, 148, 0.13) 66%,
+          rgba(146, 108, 30, 0.58)
+        )
+        border-box;
+    box-shadow:
+      0 26px 64px -40px rgba(0, 0, 0, 1),
+      inset 0 1px 0 rgba(255, 241, 196, 0.1);
+    backdrop-filter: blur(12px);
+  }
+
+  .bt-gold-dark {
+    border: 1px solid transparent;
+    border-radius: 18px;
+    background:
+      linear-gradient(160deg, rgba(6, 10, 24, 0.98), rgba(3, 6, 14, 0.99)) padding-box,
+      linear-gradient(150deg, rgba(246, 222, 148, 0.5), rgba(146, 108, 30, 0.16) 46%, rgba(246, 222, 148, 0.08) 70%, rgba(146, 108, 30, 0.36))
+        border-box;
+    box-shadow: 0 20px 54px -38px rgba(0, 0, 0, 1), inset 0 1px 0 rgba(255, 241, 196, 0.07);
+  }
+
+  .bt-gold-soft {
+    border: 1px solid rgba(240, 214, 138, 0.22);
+    border-radius: 14px;
+    background: linear-gradient(155deg, rgba(255, 244, 208, 0.06), rgba(8, 13, 28, 0.6) 46%, rgba(6, 10, 22, 0.7));
+  }
+
+  .bt-gold-line {
+    height: 1px;
+    background: linear-gradient(90deg, transparent, rgba(246, 222, 148, 0.5), transparent);
+  }
+
+  .bt-stage {
+    background:
+      radial-gradient(ellipse 62% 68% at 50% 128%, rgba(246, 222, 148, 0.18), transparent 70%),
+      radial-gradient(ellipse 40% 46% at 50% 118%, rgba(34, 211, 238, 0.12), transparent 72%);
+  }
+
+  .bt-floor {
+    background-image:
+      linear-gradient(rgba(246, 222, 148, 0.12) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(246, 222, 148, 0.1) 1px, transparent 1px);
+    background-size: 72px 72px;
+    transform: perspective(360px) rotateX(66deg);
+    transform-origin: bottom center;
+    mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent 82%);
+    -webkit-mask-image: linear-gradient(to top, rgba(0, 0, 0, 0.85), transparent 82%);
+  }
+
+  .bt-glow-red {
+    box-shadow: 0 0 0 1px rgba(255, 82, 118, 0.55), 0 0 46px -12px rgba(255, 45, 85, 0.85);
+  }
+
+  .bt-glow-blue {
+    box-shadow: 0 0 0 1px rgba(90, 170, 255, 0.55), 0 0 46px -12px rgba(40, 120, 255, 0.85);
+  }
+
+  .bt-flame {
+    box-shadow:
+      0 0 0 2px rgba(52, 211, 153, 0.85),
+      0 0 34px -4px rgba(16, 185, 129, 0.9),
+      inset 0 0 30px -12px rgba(16, 185, 129, 0.8);
+  }
+
+  .bt-warn {
+    box-shadow:
+      0 0 0 2px rgba(251, 113, 133, 0.85),
+      0 0 34px -6px rgba(244, 63, 94, 0.85),
+      inset 0 0 30px -12px rgba(244, 63, 94, 0.7);
+  }
 }
 
 @keyframes floaty {
@@ -171,6 +259,27 @@
 
 .animate-countdown {
   animation: countdown-pop 0.9s ease-out both;
+}
+
+@keyframes ember {
+  0%,
+  100% {
+    opacity: 0.5;
+    transform: translateY(0) scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: translateY(-3px) scale(1.06);
+  }
+}
+
+.animate-ember {
+  animation: ember 1.8s ease-in-out infinite;
+}
+
+.bt-marquee-mask {
+  mask-image: linear-gradient(90deg, transparent, #000 2.4%, #000 97.6%, transparent);
+  -webkit-mask-image: linear-gradient(90deg, transparent, #000 2.4%, #000 97.6%, transparent);
 }
 
 .no-scrollbar::-webkit-scrollbar {

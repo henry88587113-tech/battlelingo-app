@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import BroadcastHeader from "./BroadcastHeader";
 import BroadcastScoreboard from "./BroadcastScoreboard";
+import BroadcastMomentum from "./BroadcastMomentum";
 import BroadcastGamePanel from "./BroadcastGamePanel";
 import BroadcastQuestion from "./BroadcastQuestion";
 import BroadcastResult from "./BroadcastResult";
@@ -10,9 +11,11 @@ import BroadcastTicker from "./BroadcastTicker";
 import BroadcastCountdown from "./BroadcastCountdown";
 import BroadcastVictoryOverlay from "./BroadcastVictoryOverlay";
 import { buildBroadcastModel } from "@/lib/broadcast";
+import { gameNameIn } from "@/lib/broadcastGold";
 import { useLang } from "@/lib/utils";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
+import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
 export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true }) {
   const directory = useProfileDirectory();
@@ -28,12 +31,17 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
     return { byEmail, byName };
   }, [directory.rows]);
 
-  // 중계 화면도 사이트 언어 선택기를 따른다(스폰서 배너 이미지·문구가 언어별로 바뀐다).
+  // 중계 화면도 사이트 언어 선택기를 따른다(스폰서 배너 문구가 언어별로 바뀐다).
   const [lang] = useLang();
-  const model = useMemo(
+  const [tickerLang, setTickerLang] = useTickerLang();
+
+  const baseModel = useMemo(
     () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang }),
     [room, scores, config, questions, tournaments, live, profiles, lang],
   );
+  const model = useMemo(() => ({ ...baseModel, tickerLang }), [baseModel, tickerLang]);
+  const feed = useMatchFeed(model, tickerLang);
+
   const [origin, setOrigin] = useState("");
   const [ceremonyOpen, setCeremonyOpen] = useState(false);
   const celebratedRef = useRef(new Set());
@@ -58,30 +66,34 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
     setOrigin(window.location.origin);
   }, []);
 
-  // 관중용 QR은 사이트 메인(현재 접속 도메인)을 가리킨다.
   const siteUrl = origin || "";
+
+  const lineup = (model.room?.relay_games || []).slice(0, 5);
+  const nextGameId = model.relay ? lineup[Number(model.round)] : "";
+  const nextLabel =
+    nextGameId && !model.finished ? `GAME ${Number(model.round) + 1} · ${gameNameIn(nextGameId, tickerLang)}` : "";
+  const program = model.tournament?.name || "BATTLELINGO KOREAN WORLD CUP";
 
   return (
     <div
       translate="no"
-      className="notranslate relative flex h-[1080px] w-[1920px] flex-col gap-3 overflow-hidden bg-[#060b1e] p-3 text-slate-100"
+      className="notranslate bt-navy relative flex h-[1080px] w-[1920px] flex-col gap-3 overflow-hidden p-3 text-slate-100"
     >
-      <div className="pointer-events-none absolute inset-y-0 left-0 w-[760px] bg-[radial-gradient(circle_at_top_left,rgba(255,30,66,0.2),transparent_66%)]" />
-      <div className="pointer-events-none absolute inset-y-0 right-0 w-[760px] bg-[radial-gradient(circle_at_top_right,rgba(0,204,255,0.18),transparent_66%)]" />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.12] arena-grid" />
+      <div className="pointer-events-none absolute -left-32 top-0 h-[720px] w-[860px] bg-[radial-gradient(circle_at_top_left,rgba(190,18,60,0.24),transparent_66%)]" />
+      <div className="pointer-events-none absolute -right-32 top-0 h-[720px] w-[860px] bg-[radial-gradient(circle_at_top_right,rgba(29,78,216,0.24),transparent_66%)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[420px] bg-[radial-gradient(ellipse_at_50%_120%,rgba(246,222,148,0.14),transparent_68%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.09] arena-grid" />
 
       <BroadcastHeader model={model} />
 
       <div className="relative grid min-h-0 flex-1 gap-3" style={{ gridTemplateColumns: "minmax(0,1fr) 375px" }}>
         <div className="flex min-h-0 flex-col gap-3">
           <BroadcastScoreboard model={model} />
+          <BroadcastMomentum model={model} />
           {model.finished ? (
             <BroadcastResult model={model} onShowCeremony={() => setCeremonyOpen(true)} />
           ) : (
-            <div className="grid min-h-0 flex-1 gap-3" style={{ gridTemplateColumns: "321px minmax(0,1fr)" }}>
-              <BroadcastGamePanel model={model} />
-              <BroadcastQuestion model={model} />
-            </div>
+            <BroadcastQuestion model={model} />
           )}
           <BroadcastPhoneCards model={model} />
         </div>
@@ -89,7 +101,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
         <BroadcastSidebar model={model} siteUrl={siteUrl} />
       </div>
 
-      <BroadcastTicker model={model} />
+      <BroadcastTicker lines={feed} lang={tickerLang} onLang={setTickerLang} program={program} next={nextLabel} />
 
       <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} />
 

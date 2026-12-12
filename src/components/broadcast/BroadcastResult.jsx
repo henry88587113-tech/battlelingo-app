@@ -9,14 +9,14 @@ export default function BroadcastResult({ model, onShowCeremony }) {
     model.winnerSide === "red"
       ? "border-rose-400/45 bg-rose-500/12 text-rose-100"
       : model.winnerSide === "blue"
-        ? "border-cyan-400/45 bg-cyan-400/12 text-cyan-100"
+        ? "border-sky-400/45 bg-sky-500/12 text-sky-100"
         : "border-white/20 bg-white/[0.06] text-slate-200";
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col rounded-2xl border border-white/12 bg-[rgba(10,18,40,0.85)] p-5 shadow-[0_0_50px_-26px_rgba(34,211,238,0.9)]">
+    <div className="bt-gold relative flex min-h-0 flex-1 flex-col overflow-hidden p-5">
+      <div className="pointer-events-none absolute inset-0 bt-stage" />
       <div className="flex shrink-0 items-center justify-between">
-        <div className="flex items-center gap-3">
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/45 bg-amber-400/12 px-4 py-1.5 font-display text-[17px] font-bold tracking-[0.12em] text-amber-200">
+        <div className="flex items-center gap-3">          <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/45 bg-amber-400/12 px-4 py-1.5 font-display text-[17px] font-bold tracking-[0.12em] text-amber-200">
             <Flag className="h-4 w-4" /> 경기 종료 · FINISHED
           </span>
           <span className="font-display text-[15px] text-slate-400">
@@ -67,13 +67,13 @@ export default function BroadcastResult({ model, onShowCeremony }) {
             {red.score.toLocaleString("en-US")}
           </span>
           <span className="font-display text-[52px] font-bold leading-none text-slate-600">:</span>
-          <span className="font-display text-[100px] font-bold leading-none tabular-nums text-cyan-200">
+          <span className="font-display text-[100px] font-bold leading-none tabular-nums text-sky-200">
             {blue.score.toLocaleString("en-US")}
           </span>
         </div>
 
         <div className="flex w-[360px] flex-col items-start">
-          <span className="rounded-md border border-cyan-400/50 px-2 py-0.5 font-display text-[11px] font-bold tracking-[0.24em] text-cyan-300">
+          <span className="rounded-md border border-sky-400/50 px-2 py-0.5 font-display text-[11px] font-bold tracking-[0.24em] text-sky-300">
             BLUE
           </span>
           <span className="mt-1 w-full truncate text-[26px] font-bold leading-tight text-white">{blue.label}</span>
@@ -86,7 +86,7 @@ export default function BroadcastResult({ model, onShowCeremony }) {
                   key={`blue-chip-${index}`}
                   className="flex items-center gap-1 rounded-md border border-white/15 bg-white/[0.05] px-1.5 py-0.5 text-[12px] text-slate-200"
                 >
-                  <ProfileAvatar name={player.name} photo={player.photo} color="cyan" className="h-4 w-4" textClassName="text-[8px]" />
+                  <ProfileAvatar name={player.name} photo={player.photo} color="sky" className="h-4 w-4" textClassName="text-[8px]" />
                   <CountryFlag code={player.country} className="h-3 w-4" />
                   <span className="max-w-[110px] truncate">{player.name || "—"}</span>
                 </span>
@@ -103,7 +103,7 @@ export default function BroadcastResult({ model, onShowCeremony }) {
           {draw ? "무승부" : `승자 · ${model.winnerLabel}`}
         </span>
         {model.winnerReason !== "manual" && (
-          <span className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-4 py-1.5 font-display text-[15px] text-cyan-100">
+          <span className="inline-flex items-center gap-2 rounded-xl border border-amber-200/35 bg-amber-200/10 px-4 py-1.5 font-display text-[15px] text-amber-100">
             <Timer className="h-4 w-4" />
             {model.winnerReason === "time"
               ? `${model.decision.detail} · 동점 시간 우위`

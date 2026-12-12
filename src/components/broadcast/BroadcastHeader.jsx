@@ -1,42 +1,63 @@
-import { Eye, MessageSquare } from "lucide-react";
+import { Eye, Radio, Trophy } from "lucide-react";
+import { gameNameIn } from "@/lib/broadcastGold";
 
+// 상단 방송국 헤더 — BattleLingo 로고 / 경기 정보 / LIVE · 시청자.
 export default function BroadcastHeader({ model }) {
+  const gameName = gameNameIn(model.gameId, model.tickerLang || "ko");
+
   return (
-    <header className="grid h-[72px] shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-4 rounded-2xl border border-cyan-400/20 bg-[rgba(10,18,40,0.85)] px-5 shadow-[0_0_50px_-26px_rgba(34,211,238,0.9)]">
+    <header className="bt-gold relative flex h-[72px] shrink-0 items-center gap-4 overflow-hidden px-5">
+      <div className="pointer-events-none absolute inset-x-16 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/60 to-transparent" />
+
       <div className="flex min-w-0 items-center gap-3">
-        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-violet-400 via-violet-600 to-indigo-700 text-white shadow-[0_0_26px_-6px_rgba(139,92,246,0.95)]">
-          <MessageSquare className="h-5 w-5" />
+        <span className="relative grid h-11 w-11 shrink-0 place-items-center rounded-full border border-amber-200/60 bg-[radial-gradient(circle_at_35%_28%,#fdf3c8,#c9a250_52%,#6d5218)] shadow-[0_0_30px_-8px_rgba(246,222,148,0.95)]">
+          <span className="font-display text-[17px] font-black text-[#0a0f1e]">BL</span>
         </span>
         <div className="min-w-0">
-          <p className="font-display text-[23px] font-bold leading-none tracking-[0.02em] text-white">BattleLingo</p>
-          <p className="mt-1 truncate text-[15px] leading-none text-slate-400">배틀링고 E스포츠 한국어 대회</p>
+          <p className="font-display text-[24px] font-black leading-none tracking-[0.08em] gold-text">BATTLELINGO</p>
+          <p className="mt-1 truncate font-display text-[10px] uppercase leading-none tracking-[0.3em] text-amber-100/60">
+            Korean Language World Cup
+          </p>
         </div>
       </div>
 
-      <div className="flex items-center gap-3 rounded-full border border-white/15 bg-white/[0.05] px-6 py-2 shadow-[inset_0_0_20px_-12px_rgba(34,211,238,0.9)]">
-        <span className="font-display text-[16px] font-semibold text-slate-300">
-          팀전 {model.mode.replace("v", ":")}
-        </span>
-        <span className="h-4 w-px bg-white/15" />
-        <span className="font-display text-[16px] font-semibold text-slate-300">{model.stage}</span>
-        <span className="h-4 w-px bg-white/15" />
-        <span className="font-display text-[16px] font-bold text-white">
+      <div className="ml-2 flex min-w-0 items-center gap-3 rounded-full border border-amber-200/25 bg-black/35 px-5 py-2 shadow-[inset_0_1px_0_rgba(255,241,196,0.12)]">
+        <span className="font-display text-[14px] font-semibold text-slate-300">{model.mode.replace("v", ":")}</span>
+        <span className="h-4 w-px bg-amber-200/25" />
+        <span className="min-w-0 truncate font-display text-[14px] font-semibold text-slate-300">{model.stage}</span>
+        <span className="h-4 w-px bg-amber-200/25" />
+        <span data-no-i18n className="shrink-0 font-display text-[14px] font-bold text-white">
           GAME {model.round} / {model.total}
         </span>
+        {gameName && (
+          <>
+            <span className="h-4 w-px bg-amber-200/25" />
+            <span data-no-i18n className="max-w-[190px] truncate font-display text-[13px] text-amber-100/80">{gameName}</span>
+          </>
+        )}
       </div>
 
-      <div className="flex items-center justify-end gap-3">
+      {model.tournament?.name && (
+        <div className="ml-auto hidden min-w-0 items-center gap-1.5 rounded-full border border-amber-200/20 bg-black/30 px-3 py-1.5 xl:flex">
+          <Trophy className="h-3.5 w-3.5 shrink-0 text-amber-300" />
+          <span data-no-i18n className="max-w-[260px] truncate text-[12px] text-amber-100/80">
+            {model.tournament.name}
+          </span>
+        </div>
+      )}
+
+      <div className={`${model.tournament?.name ? "" : "ml-auto"} flex items-center justify-end gap-3`}>
         {model.finished ? (
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/45 bg-amber-400/15 px-3.5 py-1.5 font-display text-[15px] font-bold tracking-[0.12em] text-amber-200">
+          <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/15 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-amber-200">
             <span className="h-2 w-2 rounded-full bg-amber-300" /> 종료 · FINISHED
           </span>
         ) : (
-          <span className="inline-flex items-center gap-2 rounded-full bg-rose-600 px-3.5 py-1.5 font-display text-[15px] font-bold tracking-[0.12em] text-white shadow-[0_0_26px_-8px_rgba(244,63,94,0.95)]">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-white" /> LIVE
+          <span className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-white shadow-[0_0_26px_-8px_rgba(244,63,94,0.95)]">
+            <Radio className="h-3.5 w-3.5 animate-pulse" /> LIVE
           </span>
         )}
-        <span className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-black/40 px-3.5 py-1.5 font-display text-[15px] tabular-nums text-slate-200">
-          <Eye className="h-4 w-4 text-slate-400" /> {model.viewers.toLocaleString("en-US")}
+        <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/20 bg-black/40 px-3.5 py-1.5 font-display text-[13px] tabular-nums text-slate-200">
+          <Eye className="h-4 w-4 text-amber-200/70" /> {model.viewers.toLocaleString("en-US")}
         </span>
       </div>
     </header>

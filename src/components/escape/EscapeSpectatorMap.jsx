@@ -60,6 +60,13 @@ export default function EscapeSpectatorMap({
       bg.addColorStop(1, "#03060f");
       ctx.fillStyle = bg;
       ctx.fillRect(0, 0, w, h);
+      // 중계 보드와 같은 골드 무대 조명 — 미로 위/아래 여백이 검은 띠로 보이지 않게.
+      const glow = ctx.createRadialGradient(w / 2, h * 1.02, 8, w / 2, h * 1.02, Math.max(w, h) * 0.72);
+      glow.addColorStop(0, "rgba(246, 222, 148, 0.12)");
+      glow.addColorStop(0.55, "rgba(40, 90, 160, 0.08)");
+      glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = glow;
+      ctx.fillRect(0, 0, w, h);
 
       for (let y = 0; y < map.rows; y += 1) {
         for (let x = 0; x < map.cols; x += 1) {

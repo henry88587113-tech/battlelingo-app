@@ -5,23 +5,25 @@ import { tournamentStage } from "@/lib/categories";
 import { decideWinner } from "@/lib/winner";
 import { normalizeCountry } from "@/lib/countries";
 
+// 등록된 스폰서 배너가 하나도 없을 때만 쓰는 BattleLingo 자체 배너.
+// (타사 로고는 절대 넣지 않는다 — 운영진이 관리자에서 등록한 배너만 방송에 나간다)
 export const DEFAULT_SPONSORS = [
   {
-    brand: "K-Lingo",
-    headline: "국내 No.1 한국어 학습 앱 K-Lingo",
-    subcopy: "매일 10분, 실전 한국어",
+    brand: "BATTLE LINGO",
+    headline: "BATTLELINGO 한국어 월드컵",
+    subcopy: "언어로 세계를 정복하라",
+    accent: "#e6c46a",
+  },
+  {
+    brand: "말문클릭",
+    headline: "매일 10분, 실전 한국어 반복 학습",
+    subcopy: "malmoonclick.com",
     accent: "#22d3ee",
   },
   {
-    brand: "BATTLE LINGO",
-    headline: "BATTLE LINGO · KOREAN WORLD CUP",
-    subcopy: "언어로 세계를 정복하라",
-    accent: "#fbbf24",
-  },
-  {
-    brand: "세종학당",
-    headline: "세종학당과 함께하는 한국어",
-    subcopy: "전 세계 82개국 한국어 교육",
+    brand: "영고",
+    headline: "초·중등 영어 교재 기반 학습 게임",
+    subcopy: "younggo.kr",
     accent: "#a78bfa",
   },
 ];
@@ -191,12 +193,12 @@ const DEMO_ROOM = {
   mode: "3v3",
   format: "relay5",
   status: "live",
-  round_index: 5,
+  round_index: 4,
   round_label: "8강",
-  relay_games: ["typing", "sentence-order", "fill-blank", "verb-typing", "listening"],
+  relay_games: ["typing", "sentence-order", "fill-blank", "listening", "verb-typing"],
   game_type: "listening",
-  red_label: "RED TEAM",
-  blue_label: "BLUE TEAM",
+  red_label: "세종",
+  blue_label: "한글",
   red_names: ["김하늘", "이도윤", "박서연"],
   red_emails: ["demo-red1@battlelingo.kr", "demo-red2@battlelingo.kr", "demo-red3@battlelingo.kr"],
   blue_names: ["최민준", "정하린", "강태오"],
@@ -206,8 +208,8 @@ const DEMO_ROOM = {
 };
 
 const DEMO_SCORES = [
-  { player_email: "demo-red1@battlelingo.kr", round_index: 5, game_type: "listening", score: 5 },
-  { player_email: "demo-blue1@battlelingo.kr", round_index: 5, game_type: "listening", score: 3 },
+  { player_email: "demo-red1@battlelingo.kr", round_index: 4, game_type: "listening", score: 5 },
+  { player_email: "demo-blue1@battlelingo.kr", round_index: 4, game_type: "listening", score: 3 },
 ];
 
 const DEMO_QUESTION = {
@@ -317,9 +319,9 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const relay = source.format === "relay5";
   const lineup = relay ? (source.relay_games || []).slice(0, 5) : [source.game_type || "typing"];
   // 라이브 피드에서 되살린 경기 기록은 실제 문항 수(total_rounds)를 그대로 보여 준다.
-  const total = demo ? 7 : Math.max(1, Number(source.total_rounds) || (relay ? Math.max(1, lineup.length) : 1));
+  const total = demo ? Math.max(1, lineup.length) : Math.max(1, Number(source.total_rounds) || (relay ? Math.max(1, lineup.length) : 1));
   const scoreRound = source.round_index || 1;
-  const round = demo ? 5 : Math.min(Math.max(scoreRound, 1), total);
+  const round = demo ? Math.min(4, total) : Math.min(Math.max(scoreRound, 1), total);
   const gameId = relay ? lineup[round - 1] || source.game_type || "typing" : source.game_type || "typing";
   const game = GAME_MAP[gameId] || GAME_MAP.typing;
   const family = familyOf(gameId);

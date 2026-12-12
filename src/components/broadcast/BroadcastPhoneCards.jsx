@@ -1,18 +1,44 @@
-import { Check, X } from "lucide-react";
+import { Check, Flame, X } from "lucide-react";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
 
-const CARD_WIDTH = 220;
-const CARD_HEIGHT = 320;
+const CARD_W = 220;
+const CARD_H = 318;
 
 const LABEL = {
   waiting: "대기 중",
   ready: "준비 완료",
-  select: "답 선택 중...",
-  listen: "듣는 중...",
+  select: "답 선택 중",
+  listen: "듣는 중",
   done: "제출 완료",
   finished: "경기 종료",
 };
+
+// 시연용 데모 보드에서만 쓰는 콤보·정답 연출(실제 경기에서는 선수 데이터를 그대로 쓴다).
+const DEMO_COMBOS = [3, 2, 5, 1, 2, 6];
+const DEMO_RESULTS = [null, null, "correct", null, null, "correct"];
+const DEMO_PICKS = [0, -1, 1, 2, -1, 3];
+
+// 시연 보드에서만 쓰는 선수 화면 스냅샷 — 실제 경기에서는 liveView를 그대로 쓴다.
+function demoLiveView(model, player, index) {
+  const options = (model.question?.choices || model.question?.options || []).slice(0, 4);
+  const useOptions = model.family !== "type" && options.length > 0;
+  const pick = DEMO_PICKS[index % DEMO_PICKS.length];
+  return {
+    gameId: model.gameId,
+    questionIndex: Math.max(0, (Number(model.questionNo) || 1) - 1),
+    totalQuestions: Number(model.questionTotal) || 1,
+    prompt: model.question?.prompt || "",
+    options: useOptions ? options : [],
+    currentInput: useOptions ? "" : "도서관에 갈",
+    selectedOption: useOptions && pick >= 0 ? options[pick] : "",
+    lastResult: DEMO_RESULTS[index % DEMO_RESULTS.length],
+    score: Number(player.score) || 0,
+    combo: Number(player.combo) || DEMO_COMBOS[index % DEMO_COMBOS.length],
+    accuracy: 100,
+    elapsedMs: 0,
+  };
+}
 
 // 선수가 실제로 풀고 있는 화면을 그대로 축소해 보여 준다.
 function MiniScreen({ view, red }) {
@@ -24,26 +50,26 @@ function MiniScreen({ view, red }) {
   const typed = String(view.currentInput || "");
   const accent = red
     ? "border-rose-400/50 bg-rose-500/15 text-rose-100"
-    : "border-cyan-400/50 bg-cyan-400/15 text-cyan-100";
+    : "border-sky-400/50 bg-sky-500/15 text-sky-100";
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-1 p-2">
-      <div className="flex shrink-0 items-center justify-between font-display text-[11px]">
-        <span className={red ? "text-rose-300" : "text-cyan-300"}>
+      <div className="flex shrink-0 items-center justify-between font-display text-[10.5px]">
+        <span className={red ? "text-rose-300" : "text-sky-300"}>
           Q{index + 1}
           {total ? `/${total}` : ""}
         </span>
-        <span className={view.gameId === "typing" ? "hidden" : "text-slate-400"}>{Number(view.combo) || 0} 콤보</span>
+        <span className="text-amber-200/70">{Number(view.combo) || 0} 콤보</span>
       </div>
 
       <div className="h-1 shrink-0 overflow-hidden rounded-full bg-white/10">
         <span
-          className={red ? "block h-full rounded-full bg-rose-400 transition-all duration-500" : "block h-full rounded-full bg-cyan-400 transition-all duration-500"}
+          className={red ? "block h-full rounded-full bg-rose-400 transition-all duration-500" : "block h-full rounded-full bg-sky-400 transition-all duration-500"}
           style={{ width: progress + "%" }}
         />
       </div>
 
-      <p className="line-clamp-2 shrink-0 text-[12px] leading-snug text-slate-100">
+      <p data-no-i18n className="line-clamp-2 shrink-0 text-[11.5px] leading-snug text-slate-100">
         {view.prompt || "문제를 준비 중입니다."}
       </p>
 
@@ -61,11 +87,10 @@ function MiniScreen({ view, red }) {
                   ? accent
                   : "border-white/10 bg-white/[0.03] text-slate-300";
             return (
-              <span
-                key={option + i}
-                className={"flex items-center gap-1 rounded-md border px-1.5 py-[2px] text-[11px] " + cls}
-              >
-                <span className="min-w-0 flex-1 truncate">{option}</span>
+              <span key={option + i} className={"flex items-center gap-1 rounded-md border px-1.5 py-[2px] text-[10.5px] " + cls}>
+                <span data-no-i18n className="min-w-0 flex-1 truncate">
+                  {option}
+                </span>
                 {good && <Check className="h-2.5 w-2.5 shrink-0" />}
                 {bad && <X className="h-2.5 w-2.5 shrink-0" />}
               </span>
@@ -75,13 +100,13 @@ function MiniScreen({ view, red }) {
       )}
 
       {(typed || options.length === 0) && (
-        <div className="mt-auto flex items-center gap-1 rounded-md border border-white/10 bg-black/40 px-1.5 py-1 text-[11px] text-white">
+        <div className="mt-auto flex items-center gap-1 rounded-md border border-white/10 bg-black/40 px-1.5 py-1 text-[10.5px] text-white">
           <span className={`min-w-0 flex-1 truncate ${typed ? "" : "text-slate-500"}`}>{typed || "입력 중…"}</span>
-          <span className={`inline-block h-3 w-px shrink-0 animate-pulse ${red ? "bg-rose-300" : "bg-cyan-300"}`} />
+          <span className={`inline-block h-3 w-px shrink-0 animate-pulse ${red ? "bg-rose-300" : "bg-sky-300"}`} />
         </div>
       )}
 
-      <div className="flex shrink-0 items-center justify-between text-[11px]">
+      <div className="flex shrink-0 items-center justify-between text-[10.5px]">
         {result === "correct" ? (
           <span className="font-semibold text-emerald-300">✓ 정답</span>
         ) : result === "wrong" ? (
@@ -89,70 +114,81 @@ function MiniScreen({ view, red }) {
         ) : (
           <span className="text-slate-500">플레이 중</span>
         )}
-        <span className="font-display font-bold tabular-nums text-white">
-          {(Number(view.score) || 0).toLocaleString("en-US")}
-        </span>
+        <span className="font-display font-bold tabular-nums text-white">{(Number(view.score) || 0).toLocaleString("en-US")}</span>
       </div>
     </div>
   );
 }
 
-function PhoneCard({ player, model, status }) {
+function PhoneCard({ player, model, status, index }) {
   const red = player.side === "red";
-  const finished = status === "finished";
+  const finished = model.finished || status === "finished";
   const Icon = model.game.icon;
-  // 대기실(대기·카운트다운)에서는 준비 상태를 배지로 보여 준다.
-  const lobbyPhase =
-    !finished && (model.room?.status === "waiting" || model.room?.status === "countdown");
+  const lobbyPhase = !finished && (model.room?.status === "waiting" || model.room?.status === "countdown");
+  const view = player.liveView || (model.demo ? demoLiveView(model, player, index) : null);
+  const combo = Number(player.combo) || (model.demo ? DEMO_COMBOS[index % DEMO_COMBOS.length] : 0);
+  const result = view?.lastResult || null;
+  const glowing = !finished && result === "correct";
+  const warning = !finished && result === "wrong";
+  const answerText = view?.selectedOption
+    ? `답: ${view.selectedOption}`
+    : player.submitted
+      ? "답: 제출 완료"
+      : view?.currentInput
+        ? `답: ${view.currentInput}`
+        : LABEL[status] || "답: 선택 중";
 
   return (
     <div
-      className={`relative flex flex-col overflow-hidden rounded-[24px] border-2 bg-[#070c1e] ${
-        red
-          ? "border-rose-500/55 shadow-[0_0_38px_-14px_rgba(255,30,66,0.95)]"
-          : "border-cyan-400/55 shadow-[0_0_38px_-14px_rgba(0,204,255,0.95)]"
-      }`}
-      style={{ width: CARD_WIDTH, height: CARD_HEIGHT }}
+      className={`relative flex flex-col overflow-hidden rounded-[16px] border bg-[linear-gradient(180deg,#0a1224,#050a18)] ${
+        red ? "border-rose-500/45" : "border-sky-400/45"
+      } ${glowing ? "bt-flame" : warning ? "bt-warn" : finished ? "border-amber-300/35" : red ? "shadow-[0_0_34px_-16px_rgba(244,63,94,0.95)]" : "shadow-[0_0_34px_-16px_rgba(56,189,248,0.95)]"}`}
+      style={{ width: CARD_W, height: CARD_H }}
     >
-      <div className="mx-auto mt-2 h-1.5 w-16 shrink-0 rounded-full bg-white/15" />
+      <div className={`pointer-events-none absolute inset-0 ${red ? "bg-[linear-gradient(180deg,rgba(190,18,60,0.18),transparent_45%)]" : "bg-[linear-gradient(180deg,rgba(29,78,216,0.18),transparent_45%)]"}`} />
+      <div className={`absolute inset-x-0 top-0 h-[3px] ${red ? "bg-gradient-to-r from-rose-600 via-rose-400 to-rose-600" : "bg-gradient-to-r from-blue-600 via-sky-400 to-blue-600"}`} />
 
-      <div className="mt-2 flex shrink-0 items-center justify-between px-3">
-        <span className={`font-display text-[12px] font-bold tracking-[0.12em] ${red ? "text-rose-300" : "text-cyan-300"}`}>
-          {red ? "RED" : "BLUE"} P{player.slot + 1}
+      {glowing && (
+        <span className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_50%_100%,rgba(16,185,129,0.28),transparent_62%)]" />
+      )}
+
+      <div className="relative flex shrink-0 items-center gap-1.5 px-2.5 pt-2.5">
+        <span className={`grid h-5 w-5 shrink-0 place-items-center rounded-md font-display text-[10px] font-bold ${red ? "bg-rose-500/25 text-rose-100" : "bg-sky-500/25 text-sky-100"}`}>
+          {player.slot + 1}
         </span>
+        {player.photo ? (
+          <ProfileAvatar name={player.name} photo={player.photo} className="h-5 w-5" textClassName="text-[9px]" />
+        ) : null}
+        {!player.empty && <CountryFlag code={player.country} className="h-3 w-4 rounded-[1px]" />}
+        <p data-no-i18n className={`min-w-0 flex-1 truncate text-[13.5px] font-bold ${player.empty ? "text-slate-500" : "text-white"}`}>
+          {player.empty ? "빈 슬롯" : player.name || "PLAYER"}
+        </p>
+        <span className="shrink-0 font-display text-[15px] font-black tabular-nums text-white">
+          {(player.score || 0).toLocaleString("en-US")}
+        </span>
+      </div>
+
+      <div className="relative mt-1 flex shrink-0 items-center gap-1.5 px-2.5">
         {finished ? (
-          <span className="inline-flex items-center gap-1 font-display text-[11px] text-amber-300">
+          <span className="inline-flex items-center gap-1 font-display text-[10px] text-amber-300">
             <span className="h-1.5 w-1.5 rounded-full bg-amber-300" /> 종료
           </span>
         ) : (
-          <span className="inline-flex items-center gap-1 font-display text-[11px] text-emerald-300">
+          <span className="inline-flex items-center gap-1 font-display text-[10px] font-bold tracking-[0.12em] text-emerald-300">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-400" /> LIVE
           </span>
         )}
-      </div>
-
-      <div className="mt-1.5 flex shrink-0 items-center gap-1.5 px-3">
-        {player.photo && (
-          <ProfileAvatar
-            name={player.name}
-            photo={player.photo}
-            className="h-[18px] w-[18px]"
-            textClassName="text-[9px]"
-          />
-        )}
-        {!player.empty && <CountryFlag code={player.country} className="h-3.5 w-5" />}
-        <span className={`truncate text-[16px] font-semibold ${player.empty ? "text-slate-500" : "text-white"}`}>
-          {player.empty ? "빈 슬롯" : player.name}
+        <span className="min-w-0 flex-1 truncate text-[10.5px] text-slate-400">
+          <Icon className="mr-1 inline h-3 w-3 align-[-2px]" />
+          {model.game.ko}
         </span>
       </div>
 
       {lobbyPhase && !player.empty && (
-        <div className="mt-1 flex shrink-0 items-center px-3">
+        <div className="relative mt-1 flex shrink-0 items-center px-2.5">
           <span
-            className={`rounded-full border px-1.5 py-0.5 font-display text-[11px] tracking-[0.08em] ${
-              player.ready
-                ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300"
-                : "border-white/10 bg-white/[0.04] text-slate-400"
+            className={`rounded-full border px-1.5 py-0.5 font-display text-[10px] tracking-[0.08em] ${
+              player.ready ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/[0.04] text-slate-400"
             }`}
           >
             {player.ready ? "✓ 준비 완료" : "대기 중"}
@@ -160,110 +196,96 @@ function PhoneCard({ player, model, status }) {
         </div>
       )}
 
-      <div className="mt-1.5 flex shrink-0 items-center gap-1.5 px-3 text-[12px] text-slate-400">
-        <Icon className="h-3.5 w-3.5 shrink-0" />
-        <span className="truncate">
-          {model.game.ko} Q{model.questionNo}/{model.questionTotal}
-        </span>
-        <span className="ml-auto shrink-0 font-display text-[13px] font-bold tabular-nums text-white">
-          {(player.score || 0).toLocaleString("en-US")}
-        </span>
-      </div>
-
       <div
-        className={`mx-3 mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-xl border border-white/[0.07] bg-gradient-to-b ${
-          red ? "from-rose-500/[0.09] to-black/40" : "from-cyan-500/[0.09] to-black/40"
-        }`}
+        className={`relative mx-2.5 mt-1.5 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border ${
+          glowing ? "border-emerald-400/40" : warning ? "border-rose-400/45" : "border-white/[0.08]"
+        } ${red ? "bg-gradient-to-b from-rose-500/[0.08] to-black/45" : "bg-gradient-to-b from-sky-500/[0.08] to-black/45"}`}
       >
-        {player.liveView ? (
-          <MiniScreen view={player.liveView} red={red} />
+        {view ? (
+          <MiniScreen view={{ ...view, combo }} red={red} />
         ) : (
           <div className="flex flex-1 items-center justify-center px-2">
-            <p className={`text-center text-[12px] ${finished ? "font-semibold text-amber-200" : "text-slate-400"}`}>
+            <p className={`text-center text-[11.5px] ${finished ? "font-semibold text-amber-200" : "text-slate-400"}`}>
               {LABEL[status] || "선택 중..."}
             </p>
           </div>
         )}
       </div>
 
-      <div className="mt-auto shrink-0 px-3 pb-3">
+      <div className="relative mt-1.5 flex shrink-0 items-stretch gap-1.5 px-2.5 pb-2.5">
         <div
-          className={`flex items-center justify-center gap-1.5 rounded-lg px-2 py-2 text-[13px] font-medium ${
-            finished
-              ? "bg-amber-400/12 text-amber-200"
-              : status === "done"
-                ? "bg-emerald-400/15 text-emerald-200"
-                : red
-                  ? "bg-rose-500/10 text-rose-200"
-                  : "bg-cyan-400/10 text-cyan-200"
+          className={`flex min-w-0 flex-1 items-center justify-center truncate rounded-md border px-1.5 py-1.5 text-[11.5px] font-semibold ${
+            glowing
+              ? "border-emerald-400/50 bg-emerald-400/15 text-emerald-200"
+              : warning
+                ? "border-rose-400/55 bg-rose-500/20 text-rose-100"
+                : finished
+                  ? "border-amber-300/30 bg-amber-300/10 text-amber-200"
+                  : red
+                    ? "border-rose-400/25 bg-rose-500/10 text-rose-100"
+                    : "border-sky-400/25 bg-sky-500/10 text-sky-100"
           }`}
         >
-          {status === "done" && <Check className="h-4 w-4" />}
-          {finished ? "경기 종료" : status === "done" ? "답 제출 완료" : LABEL[status] || "플레이 중"}
+          <span data-no-i18n className="truncate">
+            {finished ? "경기 종료" : answerText}
+          </span>
         </div>
+
+        {combo >= 2 && !finished ? (
+          <span
+            className={`inline-flex shrink-0 items-center gap-1 rounded-md border px-1.5 py-1.5 font-display text-[11px] font-black tracking-[0.04em] ${
+              glowing
+                ? "border-emerald-300/70 bg-emerald-400/20 text-emerald-100 shadow-[0_0_22px_-6px_rgba(16,185,129,0.95)]"
+                : "border-amber-200/45 bg-amber-200/12 text-amber-100"
+            }`}
+          >
+            <Flame className={`h-3 w-3 ${glowing ? "animate-ember text-emerald-300" : "text-amber-300"}`} /> COMBO ×{combo}
+          </span>
+        ) : (
+          <span className="inline-flex shrink-0 items-center rounded-md border border-white/10 bg-white/[0.03] px-1.5 py-1.5 font-display text-[10px] tracking-[0.08em] text-slate-500">
+            COMBO
+          </span>
+        )}
       </div>
     </div>
   );
 }
 
-function Group({ side, players, model, grow = true }) {
-  const red = side === "red";
-  return (
-    <div
-      className={`flex ${grow ? "flex-1" : ""} items-center justify-around rounded-2xl border p-2 ${
-        red ? "border-rose-500/25 bg-rose-500/[0.05]" : "border-cyan-400/25 bg-cyan-500/[0.05]"
-      }`}
-    >
-      {players.map((player) => {
-        const liveStatus =
-          player.status === "submitted"
-            ? "done"
-            : player.status === "typing"
-              ? "select"
-              : player.status === "ready"
-                ? "ready"
-                : player.status === "waiting"
-                  ? "waiting"
-                  : "";
-        const status = model.finished
-          ? "finished"
-          : player.submitted
-            ? "done"
-            : liveStatus ||
-              (model.demo
-                ? player.slot === 1
-                  ? "select"
-                  : "listen"
-                : model.family === "listen"
-                  ? "listen"
-                  : "select");
-        return <PhoneCard key={`${side}-${player.email || player.slot}`} player={player} model={model} status={status} />;
-      })}
-    </div>
-  );
+function groupStatus(player, model) {
+  if (model.finished) return "finished";
+  if (player.submitted) return "done";
+  if (player.status === "submitted") return "done";
+  if (player.status === "typing") return "select";
+  if (player.status === "ready") return "ready";
+  if (player.status === "waiting") return "waiting";
+  if (model.demo) return player.slot === 1 ? "select" : "listen";
+  return model.family === "listen" ? "listen" : "select";
 }
 
 export default function BroadcastPhoneCards({ model }) {
-  // Finished rooms keep their full slot count (3:3 → 6 cards, 2:2 → 4, 1:1 → 2).
   const limit = model.finished ? model.teamSize : 3;
   const red = model.red.players.slice(0, limit).map((player, index) => ({ ...player, side: "red", slot: index }));
   const blue = model.blue.players.slice(0, limit).map((player, index) => ({ ...player, side: "blue", slot: index }));
+  const all = [
+    ...red.map((player, index) => ({ player, index })),
+    ...blue.map((player, index) => ({ player, index: red.length + index })),
+  ];
 
-  // 1:1은 두 대를 가운데로 모으고, 팀전은 양 팀이 화면 폭을 나눠 쓴다.
-  const solo = red.length <= 1 && blue.length <= 1;
+  if (!red.length && !blue.length) {
+    return (
+      <div className="bt-gold flex h-[336px] shrink-0 items-center justify-center">
+        <p className="text-[15px] text-slate-500">선수 입장 대기 중</p>
+      </div>
+    );
+  }
 
   return (
-    <div className="flex h-[336px] shrink-0 items-center justify-center gap-7">
-      {red.length === 0 && blue.length === 0 ? (
-        <div className="flex h-full flex-1 items-center justify-center rounded-2xl border border-white/10 bg-[rgba(6,11,30,0.55)]">
-          <p className="text-[15px] text-slate-500">선수 입장 대기 중</p>
-        </div>
-      ) : (
-        <>
-          {red.length > 0 && <Group side="red" players={red} model={model} grow={!solo} />}
-          {blue.length > 0 && <Group side="blue" players={blue} model={model} grow={!solo} />}
-        </>
-      )}
+    <div className="flex h-[336px] shrink-0 items-center justify-center">
+      <div className="flex items-center gap-3">
+        {all.map(({ player, index }) => (
+          <PhoneCard key={`${player.side}-${player.email || player.slot}`} player={player} model={model} status={groupStatus(player, model)} index={index} />
+        ))}
+      </div>
     </div>
   );
 }

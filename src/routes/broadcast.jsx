@@ -10,6 +10,7 @@ import {
   History,
   Home,
   Loader2,
+  Maximize2,
   MessageSquare,
   MonitorPlay,
   QrCode,
@@ -19,6 +20,7 @@ import {
   Users,
   Volume2,
   VolumeX,
+  X,
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { authQuery } from "@/lib/AuthContext";
@@ -26,6 +28,8 @@ import BroadcastBoundary from "@/components/broadcast/BroadcastBoundary";
 import BroadcastStage from "@/components/broadcast/BroadcastStage";
 import BroadcastChannelRail, { BROADCAST_CHANNELS, StatusPill } from "@/components/broadcast/BroadcastChannelRail";
 import EscapeBroadcastBoard from "@/components/broadcast/EscapeBroadcastBoard";
+import BroadcastTicker from "@/components/broadcast/BroadcastTicker";
+import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 import { useRoom, useRooms, useTournaments } from "@/hooks/useArenaData";
 import { useRtdbLobby } from "@/hooks/useRtdbLobby";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
@@ -193,6 +197,39 @@ function BroadcastHub({ user, data, search }) {
   const [focusUids, setFocusUids] = useState([]);
   const [lobbyWaitOver, setLobbyWaitOver] = useState(false);
   const [origin, setOrigin] = useState("");
+
+  // ── 풀스크린 송출(LED·유튜브) — 보드만 화면 100%로 채우고 왼쪽 레일·브라우저 크롬을 숨긴다.
+  //    Esc 또는 우측 상단 복귀 버튼으로 돌아온다.
+  const [fullscreen, setFullscreen] = useState(false);
+  const shellRef = useRef(null);
+
+  const exitFullscreen = () => {
+    setFullscreen(false);
+    if (typeof document !== "undefined" && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+  };
+
+  const enterFullscreen = () => {
+    setFullscreen(true);
+    const node = shellRef.current;
+    if (node?.requestFullscreen) node.requestFullscreen().catch(() => {});
+  };
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (event.key === "Escape") exitFullscreen();
+    };
+    const onFullscreenChange = () => {
+      if (!document.fullscreenElement) setFullscreen(false);
+    };
+    window.addEventListener("keydown", onKey);
+    document.addEventListener("fullscreenchange", onFullscreenChange);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.removeEventListener("fullscreenchange", onFullscreenChange);
+    };
+  }, []);
 
   const { rooms, loading: roomsLoading, reload: reloadRooms } = useRooms(80);
   const { entries: lobbyEntries, synced: lobbySynced, failed: lobbyFailed } = useRtdbLobby();
@@ -817,8 +854,26 @@ function BroadcastHub({ user, data, search }) {
     : "미리보기";
 
   return (
-    <div className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-[#060b1e] text-slate-100">
-      <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-white/10 bg-[#050a1c] px-3 sm:px-4">
+    <div
+      ref={shellRef}
+      className={`fixed inset-0 z-50 flex flex-col overflow-hidden text-slate-100 ${fullscreen ? "bg-black" : "bg-[#050a18]"}`}
+    >
+      {fullscreen ? (
+        <div className="relative flex min-h-0 flex-1 flex-col bg-black">
+          <div className="relative min-h-0 flex-1">
+            {boardContent ? <BoardFit>{boardContent}</BoardFit> : <BoardLoading text={boardNote} />}
+          </div>
+          <button
+            type="button"
+            onClick={exitFullscreen}
+            className="absolute right-2 top-1.5 inline-flex items-center gap-1 rounded-md border border-amber-200/30 bg-black/55 px-2 py-1 font-display text-[10px] font-semibold tracking-[0.04em] text-amber-100/80 opacity-35 transition hover:opacity-100"
+          >
+            <X className="h-3 w-3" /> 송출 종료 · Esc
+          </button>
+        </div>
+      ) : (
+        <>
+      <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-amber-200/15 bg-[#04070f] px-3 sm:px-4">
         <Link
           to="/"
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[12px] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
@@ -838,6 +893,16 @@ function BroadcastHub({ user, data, search }) {
         </div>
 
         <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            onClick={enterFullscreen}
+            title="왼쪽 레일과 브라우저 크롬을 숨기고 16:9 방송 보드만 화면에 꽉 채웁니다 (Esc로 복귀)"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-amber-200/45 bg-gradient-to-b from-amber-200/25 to-amber-500/10 px-2.5 py-1.5 font-display text-[11.5px] font-bold tracking-[0.02em] text-amber-100 shadow-[0_0_26px_-12px_rgba(246,222,148,0.95)] transition hover:border-amber-200/80 hover:from-amber-200/35 hover:text-white sm:px-3"
+          >
+            <MonitorPlay className="h-4 w-4" />
+            <span className="hidden sm:inline">📺 풀스크린 송출</span>
+            <span className="sm:hidden">📺 송출</span>
+          </button>
           <span className="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-display text-[11px] text-slate-300 md:inline-flex">
             <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
             LIVE <span className="font-bold text-rose-200">{counts.live}</span>
@@ -1140,6 +1205,8 @@ function BroadcastHub({ user, data, search }) {
           </div>
         </div>
       )}
+        </>
+      )}
     </div>
   );
 }
@@ -1187,54 +1254,71 @@ function BoardFit({ children, fit = "contain" }) {
 
 // 방탈출 채널에 진행 중인 방이 없을 때의 16:9 대기 보드 — 빈 검은 화면 대신 안내를 그린다.
 function EscapeWaitingBoard({ siteUrl = "" }) {
+  const [lang, setLang] = useTickerLang();
+  const lines = useEscapeFeed({ rows: [], lang, eventName: "BATTLELINGO 방탈출 챔피언십" });
   const qrSrc = siteUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
+    ? `https://api.qrserver.com/v1/create-qr-code/?size=240x240&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
     : "";
+
   return (
-    <div
-      translate="no"
-      className="notranslate relative flex h-[1080px] w-[1920px] flex-col overflow-hidden bg-[#060b1e] p-3 text-slate-100"
-    >
-      <div className="pointer-events-none absolute inset-x-0 top-0 h-[520px] bg-[radial-gradient(circle_at_50%_0%,rgba(34,211,238,0.22),transparent_70%)]" />
-      <div className="pointer-events-none absolute inset-0 opacity-[0.12] arena-grid" />
-      <header className="relative flex h-[72px] shrink-0 items-center gap-3 rounded-2xl border border-cyan-400/20 bg-[rgba(10,18,40,0.85)] px-5">
-        <span className="grid h-11 w-11 place-items-center rounded-xl bg-gradient-to-br from-violet-400 via-violet-600 to-indigo-700 text-white">
-          <MessageSquare className="h-5 w-5" />
+    <div translate="no" className="notranslate bt-navy relative flex h-[1080px] w-[1920px] flex-col gap-3 overflow-hidden p-3 text-slate-100">
+      <div className="pointer-events-none absolute -left-32 top-0 h-[720px] w-[860px] bg-[radial-gradient(circle_at_top_left,rgba(8,145,178,0.22),transparent_66%)]" />
+      <div className="pointer-events-none absolute -right-32 top-0 h-[720px] w-[860px] bg-[radial-gradient(circle_at_top_right,rgba(109,40,217,0.2),transparent_66%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.09] arena-grid" />
+
+      <header className="bt-gold relative flex h-[72px] shrink-0 items-center gap-3 overflow-hidden px-5">
+        <div className="pointer-events-none absolute inset-x-16 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/60 to-transparent" />
+        <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-amber-200/60 bg-[radial-gradient(circle_at_35%_28%,#fdf3c8,#c9a250_52%,#6d5218)] font-display text-[17px] font-black text-[#0a0f1e] shadow-[0_0_30px_-8px_rgba(246,222,148,0.95)]">
+          BL
         </span>
         <div>
-          <p className="font-display text-[23px] font-bold leading-none text-white">BattleLingo</p>
-          <p className="mt-1 text-[15px] leading-none text-slate-400">방탈출 챔피언십 · 25문항 미로 레이스</p>
+          <p className="font-display text-[24px] font-black leading-none tracking-[0.08em] gold-text">BATTLELINGO</p>
+          <p className="mt-1 text-[10px] uppercase leading-none tracking-[0.3em] text-amber-100/60">Escape Championship</p>
         </div>
-        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-1.5 font-display text-[15px] text-slate-300">
-          <Castle className="h-4 w-4 text-cyan-300" /> ESCAPE 25
+        <div className="ml-2 flex items-center gap-3 rounded-full border border-amber-200/25 bg-black/35 px-5 py-2 shadow-[inset_0_1px_0_rgba(255,241,196,0.12)]">
+          <span className="font-display text-[14px] font-semibold text-slate-300">25문항 방탈출</span>
+          <span className="h-4 w-px bg-amber-200/25" />
+          <span className="font-display text-[14px] font-semibold text-slate-300">미로 레이스</span>
+          <span className="h-4 w-px bg-amber-200/25" />
+          <span className="font-display text-[14px] font-bold text-white">ESCAPE 25</span>
+        </div>
+
+        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-amber-200/25 bg-black/35 px-4 py-1.5 font-display text-[14px] text-slate-200">
+          <Castle className="h-4 w-4 text-amber-200" /> ESCAPE 25
         </span>
       </header>
+
       <div className="relative flex min-h-0 flex-1 items-center justify-center">
-        <div className="flex max-w-[1180px] items-center gap-10 rounded-3xl border border-white/10 bg-[rgba(10,18,40,0.72)] px-14 py-16 shadow-[0_50px_120px_-60px_rgba(34,211,238,0.75)]">
-          <div className="grid h-[220px] w-[220px] shrink-0 place-items-center rounded-3xl border border-cyan-400/30 bg-cyan-400/10">
-            <Castle className="h-[110px] w-[110px] text-cyan-300" />
+        <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[46%] bt-floor opacity-40" />
+        <div className="bt-gold relative flex max-w-[1400px] items-center gap-12 overflow-hidden px-14 py-16">
+          <span aria-hidden="true" className="pointer-events-none absolute -right-6 top-1/2 -translate-y-1/2 font-display text-[260px] font-black leading-none text-white/[0.03]">
+            25
+          </span>
+          <div className="pointer-events-none absolute inset-0 bt-stage" />
+          <div className="relative grid h-[220px] w-[220px] shrink-0 place-items-center rounded-3xl border border-amber-200/40 bg-amber-200/10">
+            <Castle className="h-[110px] w-[110px] text-amber-200" />
           </div>
-          <div className="min-w-0">
-            <p className="font-display text-[13px] uppercase tracking-[0.24em] text-cyan-300">Escape Broadcast</p>
+          <div className="relative min-w-0">
+            <p className="font-display text-[12px] uppercase tracking-[0.3em] text-amber-200/80">Escape Broadcast</p>
             <h1 className="mt-2 text-[44px] font-black leading-tight text-white">방탈출 대회 중계 대기 중</h1>
             <p className="mt-4 text-[19px] leading-relaxed text-slate-300">
-              방탈출 방이 시작되면 이 화면이 <b className="text-cyan-200">2분할 선수 미로</b>로 바뀝니다.
+              방탈출 방이 시작되면 이 화면이 <b className="text-amber-200">2분할 선수 미로</b>로 바뀝니다.
               <br />
               25개의 문을 여는 선수들의 위치·열린 문·퀴즈 도전 상태를 실시간으로 보여 줍니다.
             </p>
-            <div className="mt-5 flex flex-wrap gap-2 text-[16px] text-slate-300">
+            <div className="mt-5 flex flex-wrap gap-2 text-[15px] text-slate-300">
               {["실시간 방", "2분할 선수 미로", "실시간 순위", "문 등급 · 페널티"].map((label) => (
-                <span key={label} className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1">
+                <span key={label} className="rounded-full border border-amber-200/25 bg-white/[0.04] px-3 py-1">
                   {label}
                 </span>
               ))}
             </div>
           </div>
-          <div className="shrink-0 text-center">
+          <div className="relative shrink-0 text-center">
             {qrSrc ? (
-              <img src={qrSrc} alt="배틀링고 접속 QR" className="h-[190px] w-[190px] rounded-xl border border-cyan-400/40 bg-white p-2" />
+              <img src={qrSrc} alt="배틀링고 접속 QR" className="h-[190px] w-[190px] rounded-xl border border-amber-200/40 bg-white p-2" />
             ) : (
-              <span className="grid h-[190px] w-[190px] place-items-center rounded-xl border border-cyan-400/40 text-slate-600">
+              <span className="grid h-[190px] w-[190px] place-items-center rounded-xl border border-amber-200/40 text-slate-600">
                 <QrCode className="h-12 w-12" />
               </span>
             )}
@@ -1243,14 +1327,8 @@ function EscapeWaitingBoard({ siteUrl = "" }) {
           </div>
         </div>
       </div>
-      <div className="relative flex h-[52px] shrink-0 items-center gap-3 rounded-2xl border border-white/10 bg-black/50 px-3">
-        <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-violet-600 px-4 py-1.5 font-display text-[15px] font-bold text-white">
-          <Radio className="h-4 w-4" /> 실시간 해설
-        </span>
-        <p className="truncate text-[16px] text-slate-300">
-          아직 진행 중인 방탈출 대회가 없습니다. 방탈출 대회 → 방 만들기에서 새 방을 열면 이 화면에 실시간 미로가 나타납니다.
-        </p>
-      </div>
+
+      <BroadcastTicker lines={lines} lang={lang} onLang={setLang} program="BATTLELINGO 방탈출 챔피언십" next="ESCAPE 25" />
     </div>
   );
 }
