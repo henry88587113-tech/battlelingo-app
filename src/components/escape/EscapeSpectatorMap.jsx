@@ -35,9 +35,10 @@ export default function EscapeSpectatorMap({
     let size = { w: 320, h: 240 };
 
     const resize = () => {
-      const rect = wrap.getBoundingClientRect();
+      // 중계 보드는 transform: scale()로 축소되므로 getBoundingClientRect(축소된 화면 크기)가 아니라
+      // 레이아웃 크기(clientWidth/Height)로 캔버스를 잡아야 축소 후에도 미로가 패널을 꽉 채운다.
       const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-      size = { w: Math.max(220, Math.floor(rect.width)), h: Math.max(160, Math.floor(rect.height)) };
+      size = { w: Math.max(220, Math.floor(wrap.clientWidth)), h: Math.max(160, Math.floor(wrap.clientHeight)) };
       canvas.width = Math.floor(size.w * dpr);
       canvas.height = Math.floor(size.h * dpr);
       canvas.style.width = `${size.w}px`;
@@ -63,11 +64,11 @@ export default function EscapeSpectatorMap({
       for (let y = 0; y < map.rows; y += 1) {
         for (let x = 0; x < map.cols; x += 1) {
           if (map.walls[y][x] !== 0) continue;
-          ctx.fillStyle = "#081124";
+          ctx.fillStyle = "#0b1730";
           ctx.fillRect(offsetX + x * tile, offsetY + y * tile, tile + 0.4, tile + 0.4);
         }
       }
-      ctx.fillStyle = "rgba(30, 48, 92, 0.95)";
+      ctx.fillStyle = "rgba(44, 70, 126, 0.98)";
       for (let y = 0; y < map.rows; y += 1) {
         for (let x = 0; x < map.cols; x += 1) {
           if (map.walls[y][x] === 0) continue;

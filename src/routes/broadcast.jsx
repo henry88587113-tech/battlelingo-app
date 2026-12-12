@@ -578,7 +578,17 @@ function BroadcastHub({ user, data, search }) {
         enterable: true,
       };
     }
-    return null;
+    // 목록에 아직 없어도(방금 만든 방·오래된 방) 코드로 바로 들어온 중계는 그대로 연다.
+    return {
+      key: `room:${code}`,
+      kind: "room",
+      code,
+      status: "waiting",
+      badge: `CODE ${code}`,
+      title: `매치룸 ${code}`,
+      subtitle: "직접 선택한 방",
+      enterable: true,
+    };
   }, [selection, roomByCode, lobbyByCode, liveByCode]);
 
   const activeItem = useMemo(
@@ -591,8 +601,10 @@ function BroadcastHub({ user, data, search }) {
   useEffect(() => {
     if (!selection) return;
     if (selectedItem) return;
+    // 방·대진 목록이 아직 도착하기 전에 지우면 ?code= 딥링크가 사라진다. 로딩이 끝난 뒤에만 판단한다.
+    if (roomsLoading || !lobbyReady || matchesLoading) return;
     setSelection("");
-  }, [selection, selectedItem]);
+  }, [selection, selectedItem, roomsLoading, lobbyReady, matchesLoading]);
 
   useEffect(() => {
     if (selection) return;

@@ -206,11 +206,11 @@ function PhoneCard({ player, model, status }) {
   );
 }
 
-function Group({ side, players, model }) {
+function Group({ side, players, model, grow = true }) {
   const red = side === "red";
   return (
     <div
-      className={`flex flex-1 items-center justify-around rounded-2xl border p-2 ${
+      className={`flex ${grow ? "flex-1" : ""} items-center justify-around rounded-2xl border p-2 ${
         red ? "border-rose-500/25 bg-rose-500/[0.05]" : "border-cyan-400/25 bg-cyan-500/[0.05]"
       }`}
     >
@@ -249,16 +249,19 @@ export default function BroadcastPhoneCards({ model }) {
   const red = model.red.players.slice(0, limit).map((player, index) => ({ ...player, side: "red", slot: index }));
   const blue = model.blue.players.slice(0, limit).map((player, index) => ({ ...player, side: "blue", slot: index }));
 
+  // 1:1은 두 대를 가운데로 모으고, 팀전은 양 팀이 화면 폭을 나눠 쓴다.
+  const solo = red.length <= 1 && blue.length <= 1;
+
   return (
-    <div className="flex h-[336px] shrink-0 items-center gap-7">
+    <div className="flex h-[336px] shrink-0 items-center justify-center gap-7">
       {red.length === 0 && blue.length === 0 ? (
         <div className="flex h-full flex-1 items-center justify-center rounded-2xl border border-white/10 bg-[rgba(6,11,30,0.55)]">
           <p className="text-[15px] text-slate-500">선수 입장 대기 중</p>
         </div>
       ) : (
         <>
-          {red.length > 0 && <Group side="red" players={red} model={model} />}
-          {blue.length > 0 && <Group side="blue" players={blue} model={model} />}
+          {red.length > 0 && <Group side="red" players={red} model={model} grow={!solo} />}
+          {blue.length > 0 && <Group side="blue" players={blue} model={model} grow={!solo} />}
         </>
       )}
     </div>

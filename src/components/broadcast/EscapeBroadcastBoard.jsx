@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Crown, DoorOpen, Eye, MessageSquare, QrCode, Radio, Timer, Trophy } from "lucide-react";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
+import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
 
 // 방탈출 25문항 대회의 16:9 중계 보드.
@@ -62,9 +63,18 @@ function FocusPanel({ player, slot, tone }) {
         </span>
       </div>
       <div className={`flex items-end justify-between gap-3 ${cyan ? "" : "flex-row-reverse"}`}>
-        <p data-no-i18n className="min-w-0 truncate font-display text-[24px] font-bold leading-none text-white">
-          {player?.name || "선수 대기"}
-        </p>
+        <div className={`flex min-w-0 items-center gap-2 ${cyan ? "" : "flex-row-reverse"}`}>
+          <ProfileAvatar
+            name={player?.name || "?"}
+            photo=""
+            color={cyan ? "cyan" : "violet"}
+            className="h-7 w-7 shrink-0 border border-white/25"
+            textClassName="text-[12px]"
+          />
+          <p data-no-i18n className="min-w-0 truncate font-display text-[24px] font-bold leading-none text-white">
+            {player?.name || "선수 대기"}
+          </p>
+        </div>
         <p className="shrink-0 font-display text-[22px] font-bold leading-none tabular-nums text-white">
           <span className={cyan ? "text-cyan-200" : "text-violet-200"}>{doors}</span>
           <span className="text-[15px] text-slate-400"> / {ESCAPE_DOORS}</span>
@@ -286,7 +296,7 @@ export default function EscapeBroadcastBoard({
                     <span className={`shrink-0 font-display text-[17px] font-bold tabular-nums ${cyan ? "text-cyan-200" : "text-violet-200"}`}>
                       문 {doors}/{ESCAPE_DOORS}
                     </span>
-                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-display text-[15px] tabular-nums text-slate-200">
+                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-black/30 px-2 py-1 font-display text-[14px] tabular-nums text-slate-200">
                       <Timer className="h-3.5 w-3.5 text-slate-400" />
                       {escaped ? formatEscapeTime(player.escapedMs) : formatEscapeTime(startedAt ? elapsed : 0)}
                     </span>
@@ -332,7 +342,7 @@ export default function EscapeBroadcastBoard({
               {rows.length === 0 ? (
                 <p className="px-3 py-8 text-center text-[14px] text-slate-500">참가자를 기다리는 중입니다.</p>
               ) : (
-                rows.slice(0, 12).map((row) => (
+                rows.slice(0, 9).map((row) => (
                   <RankRow
                     key={row.uid}
                     row={row}
@@ -341,6 +351,27 @@ export default function EscapeBroadcastBoard({
                   />
                 ))
               )}
+            </div>
+            <div className="shrink-0 border-t border-white/10 bg-black/20 px-3 py-2 text-[12px] leading-relaxed text-slate-400">
+              <p className="inline-flex items-center gap-1.5 font-display text-[11px] uppercase tracking-[0.14em] text-slate-300">
+                <DoorOpen className="h-3.5 w-3.5 text-cyan-300" /> 진행 규칙
+              </p>
+              <p className="mt-1">25개 문 · 오답 5초 잠금 · 탈출 시간 우선, 동률은 문 수·오답 순</p>
+            </div>
+            <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-white/10 bg-black/25 px-2.5 py-2">
+              {[
+                { label: "완주", value: `${escapedRows.length}/${rows.length || 0}` },
+                {
+                  label: "평균 문",
+                  value: rows.length ? (rows.reduce((sum, row) => sum + Math.min(ESCAPE_DOORS, Number(row.doors) || 0), 0) / rows.length).toFixed(1) : "0",
+                },
+                { label: "총 오답", value: rows.reduce((sum, row) => sum + (Number(row.penalties) || 0), 0) },
+              ].map((stat) => (
+                <div key={stat.label} className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1.5 text-center">
+                  <p className="font-display text-[11px] uppercase tracking-[0.12em] text-slate-400">{stat.label}</p>
+                  <p className="font-display text-[18px] font-bold tabular-nums text-white">{stat.value}</p>
+                </div>
+              ))}
             </div>
           </div>
 
