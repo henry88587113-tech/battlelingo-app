@@ -551,6 +551,20 @@ function BroadcastHub({ user, data, search }) {
     if (!selection.startsWith("room:")) return null;
     const code = selection.slice(5);
     if (!code) return null;
+    // 방탈출 링크(?channel=escape&code=)는 방탈출 방으로 연다.
+    const escapeRow = (escapeRows || []).find((row) => upper(row.code) === code);
+    if (escapeRow) {
+      return {
+        key: `escape:${code}`,
+        kind: "escape",
+        code,
+        status: escapeRow.status || "waiting",
+        badge: `CODE ${code}`,
+        title: escapeRow.title || "25문항 방탈출 대회",
+        subtitle: `${Number(escapeRow.playerCount) || 0}/${Number(escapeRow.maxPlayers) || 16}명 · 방장 ${escapeRow.hostName || "-"}`,
+        enterable: true,
+      };
+    }
     const room = roomByCode.get(code);
     if (room) {
       const status = pickStatus(room.status, lobbyByCode.get(code)?.status) || "waiting";
@@ -589,7 +603,7 @@ function BroadcastHub({ user, data, search }) {
       subtitle: "직접 선택한 방",
       enterable: true,
     };
-  }, [selection, roomByCode, lobbyByCode, liveByCode]);
+  }, [selection, roomByCode, lobbyByCode, liveByCode, escapeRows]);
 
   const activeItem = useMemo(
     () => channelItems.find((item) => item.key === selection) || null,
