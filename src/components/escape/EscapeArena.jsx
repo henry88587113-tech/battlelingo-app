@@ -354,6 +354,16 @@ export default function EscapeArena({
       ctx.lineWidth = Math.max(1.2, tile * 0.038);
       ctx.stroke();
 
+      // 목도리 — 머리와 몸을 갈라 주고 색을 더한다.
+      ctx.fillStyle = "#fb7185";
+      ctx.beginPath();
+      ctx.ellipse(cx + face.x * tile * 0.03, headY + headR * 0.92, headR * 0.62, headR * 0.2, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#f43f5e";
+      ctx.beginPath();
+      ctx.ellipse(cx + headR * 0.5 + face.x * tile * 0.05, headY + headR * 1.08, headR * 0.18, headR * 0.26, 0.5, 0, Math.PI * 2);
+      ctx.fill();
+
       // 7) 탐험가 모자 — 주황색이라 파란 미로에서 확실히 눈에 띈다.
       ctx.fillStyle = "#f59e0b";
       ctx.beginPath();
@@ -392,7 +402,7 @@ export default function EscapeArena({
       ctx.strokeStyle = "#08283a";
       ctx.lineWidth = Math.max(1.2, tile * 0.035);
       ctx.beginPath();
-      ctx.arc(eyeX, eyeY + headR * 0.3, headR * 0.24, Math.PI * 0.12, Math.PI * 0.88);
+      ctx.arc(eyeX, eyeY + headR * 0.3, headR * 0.27, Math.PI * 0.12, Math.PI * 0.88);
       ctx.stroke();
       ctx.fillStyle = "rgba(251, 113, 133, 0.5)";
       for (const side of [-1, 1]) {
