@@ -1,0 +1,1 @@
+import{t as e}from"./jsx-runtime-BiX_BIZ9.js";import{t}from"./RoomsBoard-CvRJD3Tz.js";var n=e();function r(){return(0,n.jsx)(t,{language:`ko`})}export{r as component};
