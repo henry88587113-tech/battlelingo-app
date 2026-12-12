@@ -1,0 +1,1 @@
+import{n as e}from"./localClient-BBTdbrWj.js";function t(t){return e()}function n(t){return e()}function r(){try{return JSON.parse(localStorage.getItem(`bl.session.v1`)||`null`)?.token||null}catch{return null}}export{n,r,t};
