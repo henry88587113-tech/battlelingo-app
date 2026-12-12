@@ -130,24 +130,28 @@ export function momentumOf(model) {
   }
 
   const total = redScore + blueScore;
-  const scoreShare = total > 0 ? redScore / total : 0.5;
+  // 점수 차를 그대로 비율로 쓰면 1:0에서 100%가 되어 버린다. 차이를 눌러 부드러운 승률 곡선으로.
+  const diff = redScore - blueScore;
+  const scoreProb = total > 0 ? 0.5 + 0.5 * Math.tanh(diff / (total + 4)) : 0.5;
 
   const redPlayers = model?.red?.players || [];
   const bluePlayers = model?.blue?.players || [];
   const comboOf = (list) => list.reduce((sum, player) => sum + (Number(player?.combo) || 0), 0);
   const redCombo = comboOf(redPlayers);
   const blueCombo = comboOf(bluePlayers);
-  const comboShare = redCombo + blueCombo > 0 ? redCombo / (redCombo + blueCombo) : 0.5;
 
   const acc = model?.teamAccuracy;
   const redAcc = Number(acc?.red) || 0;
   const blueAcc = Number(acc?.blue) || 0;
-  const accShare = redAcc + blueAcc > 0 ? redAcc / (redAcc + blueAcc) : 0.5;
 
-  const blended = 0.64 * scoreShare + 0.2 * accShare + 0.16 * comboShare;
-  // 50%에서 너무 멀리 튀지 않게 눌러 준다(점수 한 문제 차이로 90%가 되지 않도록).
-  const pulled = 0.5 + (blended - 0.5) * 0.92;
-  const red = Math.round(clamp(pulled, 0.14, 0.86) * 100);
+  // 있는 신호만 가중 평균한다(정답률·콤보가 없을 때 50%로 끌어내리지 않는다).
+  const signals = [{ weight: 0.7, value: scoreProb }];
+  if (redAcc + blueAcc > 0) signals.push({ weight: 0.18, value: redAcc / (redAcc + blueAcc) });
+  if (redCombo + blueCombo > 0) signals.push({ weight: 0.12, value: redCombo / (redCombo + blueCombo) });
+
+  const weightSum = signals.reduce((sum, item) => sum + item.weight, 0);
+  const prob = signals.reduce((sum, item) => sum + item.weight * item.value, 0) / weightSum;
+  const red = Math.round(clamp(prob, 0.12, 0.88) * 100);
   return { red, blue: 100 - red, live: total > 0 || redCombo + blueCombo > 0 };
 }
 

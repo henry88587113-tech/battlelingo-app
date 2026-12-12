@@ -27,11 +27,15 @@ async function fullscreenShot(path, url) {
 // 1) 대회 경기 채널 — 챔피언십 골드 16:9 보드
 await fullscreenShot(`${OUT}/battlelingo-broadcast-gold-live.png`, "?channel=tournament");
 
-// 2) English 티커
-await page.getByRole("button", { name: "중계 자막 언어 선택" }).click();
-await page.waitForTimeout(400);
-await page.getByRole("button", { name: /^English/ }).first().click();
-await page.waitForTimeout(320);
+// 2) English 티커 — 한국어로 되돌린 뒤 English로 바꿔 문장 처음부터 보이게 한다
+async function pickLang(re) {
+  await page.getByRole("button", { name: "중계 자막 언어 선택" }).click();
+  await page.waitForTimeout(350);
+  await page.getByRole("button", { name: re }).first().click();
+  await page.waitForTimeout(450);
+}
+await pickLang(/^한국어/);
+await pickLang(/^English/);
 await page.screenshot({ path: `${OUT}/battlelingo-broadcast-gold-en-ticker.png` });
 const en = await page.evaluate(() => document.querySelector(".bt-marquee-mask span")?.textContent?.slice(0, 200) || "");
 console.log("EN:", en);
@@ -40,6 +44,9 @@ console.log("EN:", en);
 await page.keyboard.press("Escape");
 await page.waitForTimeout(600);
 await fullscreenShot(`${OUT}/battlelingo-broadcast-gold-escape.png`, CODE ? `?channel=escape&code=${CODE}` : "?channel=escape");
+await pickLang(/^한국어/);
+await page.waitForTimeout(300);
+await page.screenshot({ path: `${OUT}/battlelingo-broadcast-gold-escape.png` });
 const esc = await page.locator("body").innerText();
 console.log("ESCAPE:", esc.replace(/\n+/g, " | ").slice(-320));
 
