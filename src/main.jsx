@@ -4,6 +4,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import "./index.css";
 import "./start.js";
+import "./lib/installux.js";
 import { router, queryClient } from "./router.jsx";
 import { bootPromiseRef } from "@/api/localClient";
 

@@ -2,6 +2,8 @@ import { useState } from "react";
 import { Download, Share, Smartphone, X } from "lucide-react";
 import InstallGuideDialog from "@/components/layout/InstallGuideDialog";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
+import { startInstall } from "@/lib/openInstall";
+import { useLang } from "@/lib/utils";
 
 const DISMISS_KEY = "bl.install.banner.dismissed.v1";
 
@@ -12,6 +14,7 @@ const DISMISS_KEY = "bl.install.banner.dismissed.v1";
  */
 export default function InstallBanner() {
   const { installed, ios, promptInstall } = useInstallPrompt();
+  const [installLang] = useLang();
   const [guideOpen, setGuideOpen] = useState(false);
   const [dismissed, setDismissed] = useState(() => {
     try {
@@ -33,6 +36,7 @@ export default function InstallBanner() {
   };
 
   const install = async () => {
+    if (startInstall(installLang)) return;
     const accepted = await promptInstall();
     if (!accepted) setGuideOpen(true);
   };

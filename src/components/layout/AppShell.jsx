@@ -37,6 +37,7 @@ import NotificationSettings from "@/components/notify/NotificationSettings";
 import { appPath } from "@/lib/basePath";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { cn, LANGS, setLang, useLang, localeOf } from "@/lib/utils";
+import { startInstall } from "@/lib/openInstall";
 
 const NAV = [
   { to: "/", label: "홈", en: "Home", icon: LayoutDashboard },
@@ -213,13 +214,16 @@ export default function AppShell({ children }) {
   const [bellOpen, setBellOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
   const { promptInstall } = useInstallPrompt();
+  const [installLang] = useLang();
 
   // 공지·대회 시작 알림 엔진: 화면을 열어 둔 동안 실시간으로 알림을 울린다.
   useNotifyEngine();
 
-  // Native sheet when the browser offers it; otherwise (or if it throws) the guide.
-  // guideOpen lives here, so closing the drawer first never removes the modal.
+  // 공용 설치 안내(InstallUX)를 먼저 쓴다: 설치창이 있으면 그 창을, 없으면 그 브라우저에
+  // 맞는 안내를 띄우고, 수락 뒤에는 "설치 중" → "설치 완료"까지 보여 준다.
+  // (InstallUX 를 못 불러온 경우에만 예전 안내 모달로 넘어간다.)
   const handleInstall = async () => {
+    if (startInstall(installLang)) return;
     const accepted = await promptInstall();
     if (!accepted) setGuideOpen(true);
   };
@@ -228,7 +232,7 @@ export default function AppShell({ children }) {
     <div className="min-h-screen">
       {/* 새 공지가 등록되면 화면 위에 잠깐 떠오르는 알림 — 누르면 그 공지로 이동한다. */}
       {flash && (
-        <div className="pointer-events-none fixed inset-x-0 top-2 z-[130] flex justify-center px-3">
+        <div className="pointer-events-none fixed inset-x-0 top-[4.5rem] z-[130] flex justify-center px-3">
           <div className="pointer-events-auto flex max-w-[480px] items-center gap-2 rounded-full border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-2xl backdrop-blur">
             <span className="animate-pulse text-sm" aria-hidden="true">
               📢
