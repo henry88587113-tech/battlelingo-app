@@ -68,6 +68,28 @@ export default function EscapeSpectatorMap({
       ctx.fillStyle = glow;
       ctx.fillRect(0, 0, w, h);
 
+      // 위/아래 여백에는 같은 미로를 크게 흐리게 깔아 무대 배경처럼 채운다.
+      const cover = Math.max(w / map.cols, h / map.rows);
+      const coverX = (w - cover * map.cols) / 2;
+      const coverY = (h - cover * map.rows) / 2;
+      ctx.save();
+      ctx.globalAlpha = 0.07;
+      ctx.fillStyle = "#8fb4e6";
+      for (let y = 0; y < map.rows; y += 1) {
+        for (let x = 0; x < map.cols; x += 1) {
+          if (map.walls[y][x] === 0) continue;
+          ctx.fillRect(coverX + x * cover, coverY + y * cover, Math.max(1, cover - 1.5), Math.max(1, cover - 1.5));
+        }
+      }
+      ctx.restore();
+      const veil = ctx.createLinearGradient(0, 0, 0, h);
+      veil.addColorStop(0, "rgba(4, 8, 18, 0.86)");
+      veil.addColorStop(0.22, "rgba(4, 8, 18, 0.2)");
+      veil.addColorStop(0.78, "rgba(4, 8, 18, 0.2)");
+      veil.addColorStop(1, "rgba(4, 8, 18, 0.9)");
+      ctx.fillStyle = veil;
+      ctx.fillRect(0, 0, w, h);
+
       for (let y = 0; y < map.rows; y += 1) {
         for (let x = 0; x < map.cols; x += 1) {
           if (map.walls[y][x] !== 0) continue;
