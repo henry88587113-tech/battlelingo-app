@@ -12,7 +12,7 @@ cp dist/index.html dist/404.html
 touch dist/.nojekyll
 
 REMOTE_URL="$(git remote get-url "${REMOTE:-origin}")"
-TMP="$(mktemp -d)"
+TMP="$(mktemp -d /workspace/work/tmp/deploy-XXXXXX)"  # /tmp 은 128MB 라 큰 저장소가 안 들어간다.
 cd "$TMP"
 git init -q -b gh-pages
 git remote add origin "$REMOTE_URL"

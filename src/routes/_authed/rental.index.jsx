@@ -18,6 +18,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { appPath } from "@/lib/basePath";
 import { RENTAL_PLANS, planOf } from "@/lib/rental";
 import { listRentalApplications, organizerProfileFor, startFreeTrial, submitRentalApplication } from "@/lib/rentalData";
+import { getSalesRef, sendBattlelingoSalesLead } from "@/lib/salesLead";
 
 export const Route = createFileRoute("/_authed/rental/")({
   head: () => ({
@@ -109,6 +110,16 @@ function RentalPage() {
         plan,
         userEmail: user?.email || "",
       });
+      // 통합 영업센터(영업사원 25% 정산)로도 같은 신청을 보낸다. 실패해도 아래 성공 흐름은 그대로.
+      sendBattlelingoSalesLead({
+        name: form.contactName,
+        phone: form.phone,
+        email: form.email,
+        orgName: form.orgName,
+        program: `대회 대여 · ${planOf(plan).name}`,
+        memo: form.memo,
+        refCode: getSalesRef(),
+      }).catch(() => {});
       toast.success("대여 신청을 접수했습니다. 확인 후 개최자 권한을 열어 드립니다.");
       setForm({ orgName: "", contactName: "", email: user?.email || "", phone: "", taxInvoice: false, memo: "" });
       await load();
