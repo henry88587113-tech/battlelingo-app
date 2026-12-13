@@ -1,0 +1,1 @@
+import{q as e}from"./index-CDozD77c.js";var t=e;export{t as errorComponent};
