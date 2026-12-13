@@ -48,7 +48,16 @@ function KoreanGameRoute() {
   const picked = all.filter((question) => question.difficulty === difficulty);
   const filled = !isTopik && picked.length < MIN_POOL;
   // The tikkitaka relay always needs six turns, so it draws from every difficulty.
-  const pool = isTopik ? topikPool(difficulty) : gameId === "tikkitaka" || filled ? all : picked;
+  // 티키타카는 한 판에 6턴이 필요하다. 그래도 '초급'을 골랐는데 고급 문항이 섞여 나오면 안 되므로,
+  // 고른 난이도 문항을 먼저 쓰고 6개에 모자랄 때만 다른 난이도로 채운다. (2026-12-14 수정)
+  const TIKITAKA_TURNS = 6;
+  let pool;
+  if (isTopik) pool = topikPool(difficulty);
+  else if (gameId === "tikkitaka") {
+    pool = picked.length >= TIKITAKA_TURNS
+      ? picked
+      : [...picked, ...all.filter((q) => q.difficulty !== difficulty)];
+  } else pool = filled ? all : picked;
 
   const handleComplete = async (result) => {
     // 비로그인 체험은 결과 화면까지만: 서버 점수 저장(GameScore)은 로그인한 뒤에 한다.

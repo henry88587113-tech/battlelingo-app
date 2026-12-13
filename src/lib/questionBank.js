@@ -1143,8 +1143,27 @@ const EXTRA_KO_ROWS = [
 ["tikkitaka", "advanced", "고객이 불만을 이야기할 때", "불편을 드려 죄송합니다. 바로 확인해서 처리해 드리겠습니다.", "A customer is complaining.", "불만에는 사과와 함께 해결하겠다는 약속을 전합니다.", ["저희 잘못이 아닙니다.", "규정이라 어쩔 수 없습니다.", "다음에 다시 오세요."]],
 ["tikkitaka", "advanced", "새 정책을 팀원들에게 설명할 때", "이번 정책은 업무 효율을 높이기 위해 마련되었습니다. 자세한 내용은 안내문을 참고해 주세요.", "Explaining a new policy to your team.", "정책을 설명할 때는 목적과 확인 방법을 함께 안내합니다.", ["정책은 바뀌지 않습니다.", "이해하지 않아도 됩니다.", "그냥 따르면 됩니다."]],
 ["tikkitaka", "advanced", "협상에서 납기와 가격 조건을 조정할 때", "납기를 맞춰 주신다면 가격은 조정할 수 있습니다.", "Adjusting delivery and price terms in a negotiation.", "협상에서는 조건을 서로 주고받는 형태로 제안합니다.", ["조건은 절대 바꿀 수 없습니다.", "가격만 올려 주세요.", "협상은 필요 없습니다."]],
-["tikkitaka", "advanced", "상사가 칭찬했을 때 겸손하게 응답할 때", "칭찬해 주셔서 감사합니다. 팀원들의 도움이 컸습니다.", "Responding modestly when your manager praises you.", "칭찬에는 감사를 표하고 함께한 사람들의 도움을 언급합니다.", ["당연한 일이죠.", "저 혼자 다 했습니다.", "칭찬은 필요 없어요."]]
-];
+["tikkitaka", "advanced", "상사가 칭찬했을 때 겸손하게 응답할 때", "칭찬해 주셔서 감사합니다. 팀원들의 도움이 컸습니다.", "Responding modestly when your manager praises you.", "칭찬에는 감사를 표하고 함께한 사람들의 도움을 언급합니다.", ["당연한 일이죠.", "저 혼자 다 했습니다.", "칭찬은 필요 없어요."]],
+["tikkitaka", "beginner", "친구가 함께 산책하자고 합니다.", "좋아, 어디로 갈까?", "A friend suggests going for a walk together.", "제안을 받아들이고 장소를 묻는 대답이 자연스럽습니다.", ["산책은 내일이야.", "나는 두 권의 책이 있어.", "어제 비가 왔어."]],
+["tikkitaka", "beginner", "길에서 처음 보는 사람에게 말을 걸 때", "실례합니다, 역이 어디예요?", "Asking a stranger where the station is.", "‘실례합니다’로 정중히 말을 건 뒤 장소를 묻습니다.", ["역에 갔어요.", "역은 빨라요.", "역이 멀어요."]],
+["tikkitaka", "beginner", "가게에서 물건 값을 물을 때", "이거 얼마예요?", "Asking the price at a store.", "가격을 물을 때는 ‘얼마예요?’라고 합니다.", ["이거 주세요.", "이거 맛있어요.", "이거 커요."]],
+["tikkitaka", "beginner", "친구가 “잘 지냈어?”라고 물어봅니다.", "응, 잘 지냈어. 너는?", "A friend asks how you have been.", "안부를 묻는 말에는 근황을 답하고 되묻는 것이 자연스럽습니다.", ["응, 밥 먹었어.", "응, 두 시야.", "응, 여기 있어."]],
+["tikkitaka", "beginner", "버스를 기다리는데 시간이 없을 때", "택시를 타고 갈까요?", "You are short on time waiting for the bus.", "시간이 없을 때는 다른 이동 수단을 제안합니다.", ["버스는 파란색이에요.", "버스를 아주 좋아해요.", "버스 정류장이 예뻐요."]],
+["tikkitaka", "beginner", "아픈 친구에게 말을 걸 때", "많이 아파 보여. 괜찮아?", "Talking to a friend who looks sick.", "걱정을 표현하고 상태를 묻는 말이 자연스럽습니다.", ["너는 아파야 해.", "병원은 멀리 있어.", "아픈 사람은 없어."]],
+["tikkitaka", "beginner", "식당에서 주문을 바꾸고 싶을 때", "죄송한데 김치찌개를 된장찌개로 바꿔 주시겠어요?", "Changing an order at a restaurant.", "양해를 구한 뒤 정중하게 바꿔 달라고 부탁합니다.", ["김치찌개는 매워요.", "된장찌개를 먹었어요.", "주문은 없어요."]],
+["tikkitaka", "beginner", "처음 만난 사람에게 이름을 물을 때", "성함이 어떻게 되세요?", "Asking a new acquaintance's name politely.", "처음 만난 사람에게는 ‘성함이 어떻게 되세요?’로 정중히 묻습니다.", ["이름이 없어요.", "이름을 왜 물어봐요?", "성함이 멀어요."]],
+["tikkitaka", "intermediate", "친구가 늦어서 약속 시간을 미루고 싶을 때", "미안한데, 혹시 30분 뒤에 만나는 건 어때?", "You want to postpone a meeting by 30 minutes.", "사과한 뒤 새 시간을 제안하는 형식이 정중합니다.", ["너는 항상 늦어.", "오늘은 만나지 말자.", "시간은 중요하지 않아."]],
+["tikkitaka", "intermediate", "상사의 지시가 이해되지 않을 때", "죄송하지만, 그 부분을 다시 한 번 설명해 주실 수 있을까요?", "You did not understand your manager's instruction.", "이해하지 못했음을 인정하고 정중히 다시 설명을 청합니다.", ["지시를 무시하겠습니다.", "그건 제 일이 아닙니다.", "다른 사람에게 하세요."]],
+["tikkitaka", "intermediate", "동료에게 자료를 부탁할 때", "시간 되실 때 이 자료 좀 보내 주시겠어요?", "Asking a coworker to send a file.", "상대의 시간을 배려하며 부탁하는 표현입니다.", ["지금 당장 보내.", "자료는 필요 없어.", "내가 알아서 할게."]],
+["tikkitaka", "intermediate", "친구 집에 초대받아 방문했을 때", "초대해 줘서 고마워. 집이 참 아늑하다.", "You are visiting a friend who invited you home.", "초대에 감사하고 집에 대한 긍정적인 인상을 전합니다.", ["집이 너무 멀어.", "초대는 안 받을게.", "집이 작아서 별로야."]],
+["tikkitaka", "intermediate", "회의에서 내 의견을 차분히 말할 때", "제가 보기에는 일정을 조금 늦추는 게 좋을 것 같습니다.", "Presenting your opinion calmly in a meeting.", "‘제가 보기에는 ~ 것 같습니다’로 부드럽게 의견을 냅니다.", ["일정은 제 마음대로 할게요.", "제 말이 무조건 맞습니다.", "다들 제 말을 들어야 합니다."]],
+["tikkitaka", "intermediate", "상점에서 환불을 요청할 때", "이 제품에 문제가 있어서 환불하고 싶습니다.", "Requesting a refund at a store.", "문제를 설명하고 환불 의사를 밝히는 표현입니다.", ["이 제품은 그냥 드릴게요.", "환불은 안 됩니다.", "제품이 마음에 들어요."]],
+["tikkitaka", "advanced", "회의에서 상대 의견에 반대하되 관계를 지킬 때", "말씀하신 방향에는 동의하지만, 비용 측면은 다시 검토할 필요가 있을 것 같습니다.", "Disagreeing politely while keeping the relationship.", "동의하는 부분을 먼저 인정하고 우려를 제시하면 관계가 상하지 않습니다.", ["그 의견은 완전히 틀렸습니다.", "그렇게 하면 안 됩니다.", "다른 의견은 듣지 않겠습니다."]],
+["tikkitaka", "advanced", "면접에서 지원 동기를 물었을 때", "이 분야에서 쌓아 온 경험을 살려 귀사의 성장에 기여하고 싶습니다.", "Answering a question about motivation in an interview.", "경험과 회사에 대한 기여를 연결해 답하는 것이 좋습니다.", ["돈이 필요해서 지원했습니다.", "친구가 하라고 했습니다.", "질문이 너무 어렵습니다."]],
+["tikkitaka", "advanced", "고객에게 일정 지연을 사과할 때", "일정이 늦어진 점 진심으로 사과드립니다. 다음 주 화요일까지 반드시 전달하겠습니다.", "Apologizing to a client for a delay.", "사과와 함께 구체적인 새 일정을 제시합니다.", ["일정은 원래 정확하지 않습니다.", "저희 잘못은 아닙니다.", "다음에는 계약하지 마세요."]],
+["tikkitaka", "advanced", "상사에게 예산 증액을 요청할 때", "현재 예산으로는 일정을 맞추기 어려워서, 항목별 근거를 정리해 증액을 요청드리고자 합니다.", "Asking a manager to increase the budget.", "어려움을 설명하고 근거를 갖춰 요청합니다.", ["예산은 제가 정하겠습니다.", "돈이 없으면 일을 안 하겠습니다.", "예산 이야기는 하지 말아 주세요."]],
+["tikkitaka", "advanced", "동료의 실수가 팀 앞에서 드러났을 때", "이번 일은 함께 원인을 정리하고 다음 절차를 정하는 데 집중하시죠.", "A colleague's mistake was revealed in front of the team.", "비난 대신 원인과 재발 방지에 초점을 맞추는 말입니다.", ["이번 실수는 네 책임이야.", "다들 이 사람을 탓해.", "다음엔 기대하지 않을게."]],
+["tikkitaka", "advanced", "협상에서 양보와 조건을 함께 제시할 때", "납기를 맞춰 드리는 대신, 검수 기간을 이틀 더 주실 수 있을까요?", "Offering a concession in exchange for a condition.", "양보와 조건을 함께 제시하는 협상 표현입니다.", ["납기는 못 맞춥니다.", "조건은 다 받아 주세요.", "협상은 필요 없습니다."]],];
 
 const EXTRA_TOPIK_ROWS = [
 ["TY1-13", "beginner", "topik1", "읽기", "어휘·문법", "조사", "가: 지금 어디에 있어요?\n나: 학교___ 있어요.", "", "다음 대화의 빈칸에 들어갈 가장 알맞은 것을 고르십시오.", "에", ["에", "를", "가", "와"], "장소를 나타내는 ‘학교에’가 알맞습니다."],
