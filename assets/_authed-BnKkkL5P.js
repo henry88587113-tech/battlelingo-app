@@ -1,0 +1,1 @@
+import{P as e}from"./index-Bo9_SWsx.js";var t=e;export{t as errorComponent};
