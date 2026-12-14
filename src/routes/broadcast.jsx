@@ -30,6 +30,7 @@ import BroadcastChannelRail, { BROADCAST_CHANNELS, StatusPill } from "@/componen
 import EscapeBroadcastBoard from "@/components/broadcast/EscapeBroadcastBoard";
 import BroadcastTicker from "@/components/broadcast/BroadcastTicker";
 import CasterModeSwitch from "@/components/broadcast/CasterModeSwitch";
+import BroadcastSponsorBar from "@/components/broadcast/BroadcastSponsorBar";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 import { useAiCaster } from "@/hooks/useAiCaster";
 import { CASTER_MODE_KEY, normalizeCasterMode } from "@/lib/casterLines";
@@ -193,6 +194,8 @@ function BroadcastHub({ user, data, search }) {
   const [showAll, setShowAll] = useState(isAdmin);
   const [autoRotate, setAutoRotate] = useState(isAdmin);
   const [mobileOpen, setMobileOpen] = useState(false);
+  // 왼쪽 방 목록(레일) 접기/펼치기 — 16:9 중계 화면을 화면 끝까지 넓게 볼 때 접는다.
+  const [railOpen, setRailOpen] = useState(true);
   const [nowTick, setNowTick] = useState(Date.now());
   const [soundOn, setSoundOn] = useState(true);
   const [audioReady, setAudioReady] = useState(false);
@@ -871,7 +874,7 @@ function BroadcastHub({ user, data, search }) {
 
   const siteUrl = origin || "";
 
-  // 보드 내용 — 방탈출은 2분할 미로, 나머지는 기존 16:9 이스포츠 보드.
+  // 보드 내용 — 방탈출은 좌우 2분할(게임 화면 + 지금 푸는 문제) 대형 화면, 나머지는 기존 16:9 이스포츠 보드.
   let boardContent = null;
   let boardNote = "";
   if (selectedItem?.kind === "escape") {
@@ -885,6 +888,7 @@ function BroadcastHub({ user, data, search }) {
           onFocus={focusEscape}
           siteUrl={siteUrl}
           eventName={tournamentName || escapeRoom.title}
+          config={data.config}
         />
       );
     } else {
@@ -893,7 +897,7 @@ function BroadcastHub({ user, data, search }) {
   } else if (selectedItem && !stageRoom) {
     boardNote = "경기 정보를 불러오는 중…";
   } else if (channel === "escape" && !selectedItem) {
-    boardContent = <EscapeWaitingBoard siteUrl={siteUrl} />;
+    boardContent = <EscapeWaitingBoard siteUrl={siteUrl} config={data.config} />;
   } else {
     if (!selectedItem) boardNote = "";
     boardContent = (
@@ -929,7 +933,7 @@ function BroadcastHub({ user, data, search }) {
           <button
             type="button"
             onClick={exitFullscreen}
-            className="absolute right-2 top-1.5 inline-flex items-center gap-1 rounded-md border border-amber-200/30 bg-black/55 px-2 py-1 font-display text-[10px] font-semibold tracking-[0.04em] text-amber-100/80 opacity-35 transition hover:opacity-100"
+            className="absolute right-2 top-1.5 inline-flex items-center gap-1 rounded-md border border-amber-200/30 bg-black/70 px-2 py-1 font-display text-[10px] font-semibold tracking-[0.04em] text-amber-100/80 opacity-0 transition hover:opacity-100 focus-visible:opacity-100"
           >
             <X className="h-3 w-3" /> 송출 종료 · Esc
           </button>
@@ -1004,8 +1008,8 @@ function BroadcastHub({ user, data, search }) {
         </div>
       </header>
 
-      <div className="flex min-h-0 flex-1">
-        {isDesktop && (
+      <div className="relative flex min-h-0 flex-1">
+        {isDesktop && railOpen && (
           <BroadcastChannelRail
             channel={channel}
             onChannel={switchChannel}
@@ -1024,8 +1028,23 @@ function BroadcastHub({ user, data, search }) {
             }}
             tournamentName={tournamentName}
             onClearTournament={clearTournament}
+            onCollapse={() => setRailOpen(false)}
             loading={(roomsLoading && !lobbyReady) || (channel === "escape" ? escapeLoading : matchesLoading && !matches.length)}
           />
+        )}
+
+        {/* 방 목록을 접었을 때 — 왼쪽 가장자리 손잡이로 다시 펼친다. */}
+        {isDesktop && !railOpen && (
+          <button
+            type="button"
+            onClick={() => setRailOpen(true)}
+            title="방 목록 펼치기"
+            aria-label="방 목록 펼치기"
+            className="absolute left-0 top-1/2 z-20 inline-flex -translate-y-1/2 items-center gap-1 rounded-r-lg border border-l-0 border-cyan-400/40 bg-[#070d20]/95 px-1.5 py-3 font-display text-[10.5px] font-semibold text-cyan-100 shadow-[0_0_22px_-10px_rgba(34,211,238,0.95)] transition hover:bg-cyan-400/15"
+          >
+            <ChevronRight className="h-3.5 w-3.5" />
+            <span className="[writing-mode:vertical-rl] tracking-[0.16em]">방 목록</span>
+          </button>
         )}
 
         <main className="flex min-w-0 flex-1 flex-col">
@@ -1323,7 +1342,7 @@ function BoardFit({ children, fit = "contain" }) {
 }
 
 // 방탈출 채널에 진행 중인 방이 없을 때의 16:9 대기 보드 — 빈 검은 화면 대신 안내를 그린다.
-function EscapeWaitingBoard({ siteUrl = "" }) {
+function EscapeWaitingBoard({ siteUrl = "", config = null }) {
   const [lang, setLang] = useTickerLang();
   const lines = useEscapeFeed({ rows: [], lang, eventName: "BATTLELINGO 방탈출 챔피언십" });
   const qrSrc = siteUrl
@@ -1372,12 +1391,12 @@ function EscapeWaitingBoard({ siteUrl = "" }) {
             <p className="font-display text-[12px] uppercase tracking-[0.3em] text-amber-200/80">Escape Broadcast</p>
             <h1 className="mt-2 text-[44px] font-black leading-tight text-white">방탈출 대회 중계 대기 중</h1>
             <p className="mt-4 text-[19px] leading-relaxed text-slate-300">
-              방탈출 방이 시작되면 이 화면이 <b className="text-amber-200">2분할 선수 미로</b>로 바뀝니다.
+              방탈출 방이 시작되면 이 화면이 <b className="text-amber-200">좌우 2분할 대회 화면</b>으로 바뀝니다.
               <br />
-              25개의 문을 여는 선수들의 위치·열린 문·퀴즈 도전 상태를 실시간으로 보여 줍니다.
+              왼쪽에는 선수들이 달리는 미로, 오른쪽에는 선택한 선수가 지금 푸는 문제가 실시간으로 뜽니다.
             </p>
             <div className="mt-5 flex flex-wrap gap-2 text-[15px] text-slate-300">
-              {["실시간 방", "2분할 선수 미로", "실시간 순위", "문 등급 · 페널티"].map((label) => (
+              {["실시간 방", "좌우 2분할 화면", "지금 푸는 문제", "스폰서 배너", "실시간 순위", "문 등급 · 페널티"].map((label) => (
                 <span key={label} className="rounded-full border border-amber-200/25 bg-white/[0.04] px-3 py-1">
                   {label}
                 </span>
@@ -1397,6 +1416,8 @@ function EscapeWaitingBoard({ siteUrl = "" }) {
           </div>
         </div>
       </div>
+
+      <BroadcastSponsorBar config={config} sponsorText="BATTLELINGO 방탈출 챔피언십 · ESCAPE 25" />
 
       <BroadcastTicker lines={lines} lang={lang} onLang={setLang} program="BATTLELINGO 방탈출 챔피언십" next="ESCAPE 25" />
     </div>

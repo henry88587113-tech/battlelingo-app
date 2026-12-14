@@ -1,4 +1,4 @@
-import { Castle, Gamepad2, History, Radio, Trophy } from "lucide-react";
+import { Castle, ChevronLeft, Gamepad2, History, Radio, Trophy } from "lucide-react";
 
 // 통합 중계 레일 — 왼쪽에서 채널(대회·방탈출·연습경기)을 고르고, 그 채널의 경기를 골라
 // 16:9 중계 보드로 전환한다. 운영진은 "전체 보기"로 대기·종료된 방까지 모두 본다.
@@ -88,12 +88,26 @@ export default function BroadcastChannelRail({
   onRound,
   tournamentName = "",
   onClearTournament,
+  onCollapse,
   loading = false,
 }) {
   return (
     <aside className="flex h-full min-h-0 w-[330px] shrink-0 flex-col border-r border-white/10 bg-[#070d20]">
       <div className="shrink-0 border-b border-white/10 px-3 py-3">
-        <p className="font-display text-[10px] uppercase tracking-[0.2em] text-cyan-300">Broadcast Channels</p>
+        <div className="flex items-center gap-2">
+          <p className="min-w-0 flex-1 font-display text-[10px] uppercase tracking-[0.2em] text-cyan-300">Broadcast Channels</p>
+          {onCollapse && (
+            <button
+              type="button"
+              onClick={onCollapse}
+              title="방 목록 접기 — 16:9 중계 화면을 넓게 봅니다"
+              aria-label="방 목록 접기"
+              className="inline-flex shrink-0 items-center gap-1 rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-1 font-display text-[10px] text-slate-400 transition hover:border-cyan-400/40 hover:text-white"
+            >
+              접기 <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
         <div className="mt-2 grid grid-cols-2 gap-1.5">
           {BROADCAST_CHANNELS.map((entry) => {
             const Icon = entry.icon;

@@ -26,6 +26,18 @@ export const DEFAULT_SPONSORS = [
     subcopy: "younggo.kr",
     accent: "#a78bfa",
   },
+  {
+    brand: "플레이온",
+    headline: "학원 관리·AI 아바타 튜터 플랫폼",
+    subcopy: "playon-academy",
+    accent: "#34d399",
+  },
+  {
+    brand: "코리언클릭 국제교육원",
+    headline: "해외 학습자를 위한 한국어 교육 파트너",
+    subcopy: "KoreanClick",
+    accent: "#f472b6",
+  },
 ];
 
 const FAMILY = {
