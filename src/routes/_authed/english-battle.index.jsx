@@ -65,7 +65,6 @@ function EnglishPractice() {
               }`}
             >
               {item.en}
-              <span className="ml-1.5 font-display text-[9px] uppercase tracking-[0.14em] opacity-70">{item.ko}</span>
               <span className="ml-1.5 font-display tabular-nums opacity-60">
                 {GAMES.reduce((sum, game) => sum + (counts[`${game.id}:${item.id}`] || 0), 0)}
               </span>
@@ -101,7 +100,7 @@ function EnglishPractice() {
               </div>
               <h2 className="relative mt-4 text-base font-semibold text-white">{game.enTitle}</h2>
               <p className="relative text-[11px] text-slate-500">{game.enSub || game.enTitle}</p>
-              <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.enSub || game.tagline}</p>
+              <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.enTagline || game.enSub || game.enTitle}</p>
 
               <div className="relative mt-3 flex flex-wrap items-center gap-1">
                 <span className="rounded-md border border-violet-400/25 bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-200">
