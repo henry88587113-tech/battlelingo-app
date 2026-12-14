@@ -16,6 +16,9 @@ const OUT = process.env.OUT || "/workspace/work/battlelingo-app/captures-mission
 fs.mkdirSync(OUT, { recursive: true });
 
 const errors = [];
+const info = [];
+// GitHub Pages 는 SPA 깊은 경로 문서 요청을 404.html 로 돌려준다(정상 동작) — 앱 오류와 구분해 둔다.
+const spaDocUrls = new Set();
 const report = { base: BASE, checks: [], failures: [] };
 
 const check = (name, ok, detail = "") => {
@@ -35,7 +38,22 @@ async function openPage(viewport, tag) {
   const page = await ctx.newPage();
   page.on("pageerror", (error) => errors.push(`[${tag}] pageerror: ${error.message.slice(0, 220)}`));
   page.on("console", (message) => {
-    if (message.type() === "error") errors.push(`[${tag}] console: ${message.text().slice(0, 220)}`);
+    if (message.type() !== "error") return;
+    const location = message.location?.() || {};
+    if (spaDocUrls.has(location.url || "")) {
+      info.push(`[${tag}] SPA deep-link 404 (GitHub Pages 404.html fallback): ${location.url}`);
+      return;
+    }
+    errors.push(`[${tag}] console: ${message.text().slice(0, 220)} @ ${location.url || "?"}`);
+  });
+  page.on("response", (response) => {
+    if (response.status() < 400) return;
+    if (response.request().resourceType() === "document" && response.status() === 404) {
+      spaDocUrls.add(response.url());
+      info.push(`[${tag}] SPA deep-link 404 (GitHub Pages 404.html fallback): ${response.url()}`);
+      return;
+    }
+    errors.push(`[${tag}] http ${response.status()}: ${response.url().slice(0, 220)}`);
   });
   return page;
 }
@@ -302,7 +320,8 @@ const closeQuiz = async (page) => {
 await browser.close();
 
 report.consoleErrors = errors;
-check("콘솔 에러 0건", errors.length === 0, errors.slice(0, 3).join(" | "));
+report.info = info;
+check("콘솔 에러 0건(자바스크립트 오류·실패 요청 없음)", errors.length === 0, errors.slice(0, 3).join(" | "));
 
 fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 2));
 console.log(`\n${report.failures.length ? "실패" : "전체 통과"} · checks=${report.checks.length} · consoleErrors=${errors.length}`);

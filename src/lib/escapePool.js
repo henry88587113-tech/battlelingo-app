@@ -370,19 +370,23 @@ export function resolveEscapeQuestionSet(pool, selection, tierCounts = DEFAULT_T
  * 새 형식(steps 있음)은 그대로 돌려준다.
  */
 export function hydrateDoorQuestions(questions, { pool = [], seed = 1, language = "ko" } = {}) {
-  const list = Array.isArray(questions) ? questions.filter(Boolean) : [];
+  // 문 순서와 배열 위치가 1:1로 맞아야 하므로 null 자리도 그대로 둔다(문과 문항 정렬 유지).
+  const list = Array.isArray(questions) ? questions : [];
   if (!list.length) return [];
   if (list.some((question) => Array.isArray(question?.steps) && question.steps.length)) return list;
   const sourcePool = pool?.length ? pool : escapePoolFor(language);
   const used = new Set(list.map((question) => question?.key).filter(Boolean));
   let bossIndex = 0;
   return list.map((question) => {
-    if (question.tier !== "boss") return question;
+    if (!question || question.tier !== "boss") return question;
     const need = bossNeedAt(bossIndex);
     const pattern = bossPatternFor(need);
     const steps = [normalizeStep(question)].filter(Boolean);
+    // 이미 쓴 종류는 뒤로 밀어, 예전 문항이 객관식이어도 타이핑·나열이 섞이도록 한다.
+    const usedKinds = new Set(steps.map((step) => step.kind));
+    const extraKinds = [...pattern.filter((kind) => !usedKinds.has(kind)), ...pattern];
     for (let s = steps.length; s < need; s += 1) {
-      const kind = pattern[s] || "choice";
+      const kind = extraKinds[s - 1] || pattern[s] || "choice";
       const item =
         pickFromPool(sourcePool, { tier: "boss", kind, used, seed, salt: `hydrate:${bossIndex}:${s}` }) ||
         pickFromPool(sourcePool, { tier: "boss", kind: "choice", used, seed, salt: `hydrate:${bossIndex}:${s}` });
