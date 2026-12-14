@@ -119,7 +119,12 @@ function EscapeHub() {
     }
   };
 
-  const openRooms = rooms.filter((room) => room.status !== "closed");
+  // 방이 닫히지 않고 남아 있어도(만든 사람이 창을 닫음) 30분 넘게 아무 신호가 없으면 목록에서 숨긴다.
+  // (실시간 방은 문 통과·이동 때마다 updatedAt 이 갱신되므로 진행 중인 방은 그대로 보인다.)
+  const STALE_MS = 30 * 60 * 1000;
+  const openRooms = rooms.filter(
+    (room) => room.status !== "closed" && (!room.updatedAt || Date.now() - Number(room.updatedAt) < STALE_MS),
+  );
 
   return (
     <div className="space-y-5">
