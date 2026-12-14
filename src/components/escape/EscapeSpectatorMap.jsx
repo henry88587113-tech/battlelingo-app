@@ -7,7 +7,11 @@ const keyAt = (x, y) => `${x},${y}`;
 
 /**
  * 중계용 미로 화면 — 선택한 선수의 아바타 위치·열린 문·현재 푼 문제 상태를 보여 준다.
- * 실제 플레이 화면이 아니라 방 DB에 동기화된 스냅샷(3초/문 통과 시)을 그린다.
+ * 실제 플레이 화면이 아니라 방 DB에 동기화된 스냅샷을 그린다.
+ *
+ * 깜박임 주의: 부모(중계 보드)가 경과 시간을 자주 갱신하면 props 가 매번 새 객체/배열이 된다.
+ * 그때마다 이 effect 가 다시 돌면 resize() 가 canvas.width 를 다시 잡아 화면이 깜박이므로,
+ * 그리는 데 쓰는 값은 stateRef 에 담고 effect 는 map 이 바뀔 때만 다시 시작한다.
  */
 export default function EscapeSpectatorMap({
   map,
@@ -28,6 +32,10 @@ export default function EscapeSpectatorMap({
   const activeDoor = player?.activeDoor || "";
   const escaped = player?.escapedMs != null;
   const elapsed = escaped ? Number(player.escapedMs) : startedAt ? Math.max(0, now - startedAt) : 0;
+
+  // 매 렌더마다 최신 값만 담아 둔다(그리기 루프는 이 값만 읽는다).
+  const stateRef = useRef({ player, others, opened, activeDoor, accent });
+  stateRef.current = { player, others, opened, activeDoor, accent };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -53,6 +61,13 @@ export default function EscapeSpectatorMap({
     observer.observe(wrap);
 
     const draw = (time) => {
+      // 그리기 값은 stateRef 에서 읽는다(부모가 리렌더해도 캔버스를 다시 잡지 않는다).
+      const state = stateRef.current;
+      const opened = state.opened;
+      const activeDoor = state.activeDoor;
+      const player = state.player;
+      const others = state.others;
+      const accent = state.accent;
       const { w, h } = size;
       const tile = Math.max(4, Math.min(w / map.cols, h / map.rows));
       const offsetX = (w - tile * map.cols) / 2;
@@ -216,7 +231,9 @@ export default function EscapeSpectatorMap({
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [map, opened, activeDoor, player?.pos, player?.uid, player?.name, others, accent]);
+    // map 이 바뀔 때만 다시 시작한다(선수 위치·이름은 stateRef 로 들어온다).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map]);
 
   const name = player?.name || (ko ? "선수" : "Player");
   const status = escaped

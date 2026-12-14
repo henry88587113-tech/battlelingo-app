@@ -15,6 +15,22 @@ const errors = [];
 const info = [];
 const report = { base: BASE, checks: [], failures: [], roomCode: "" };
 const spaDocs = new Set();
+const watchCanvasResets = async (page, selector) => {
+  return page.evaluate((sel) => {
+    const canvas = document.querySelector(sel);
+    if (!canvas) return false;
+    window.__canvasResets = 0;
+    const observer = new MutationObserver((records) => {
+      records.forEach((record) => {
+        if (record.attributeName === "width") window.__canvasResets += 1;
+      });
+    });
+    observer.observe(canvas, { attributes: true, attributeFilter: ["width"] });
+    window.__canvasObserver = observer;
+    return true;
+  }, selector);
+};
+
 const check = (name, ok, detail = "") => {
   report.checks.push({ name, ok, detail });
   if (!ok) report.failures.push(`${name}${detail ? ` — ${detail}` : ""}`);
@@ -47,6 +63,21 @@ async function newPage(viewport, tag) {
 
 const closeNotices = async (page) => {
   await page.locator('button[aria-label*="Close notifications"], button[aria-label*="알림"]').first().click({ timeout: 1500 }).catch(() => {});
+  await page.keyboard.press("Escape").catch(() => {});
+  await page.mouse.click(760, 620).catch(() => {});
+  await page.waitForTimeout(300);
+};
+
+// 시작 CTA — 오픈 팝오버/스티키 헤더가 가로채도 키보드로 누를 수 있게.
+const clickCta = async (page, locator) => {
+  await locator.scrollIntoViewIfNeeded().catch(() => {});
+  await page.waitForTimeout(250);
+  try {
+    await locator.click({ timeout: 4000 });
+  } catch {
+    await locator.focus().catch(() => {});
+    await page.keyboard.press("Enter").catch(() => {});
+  }
 };
 
 /* ───────────────────── 1. 방장: 방 만들기 ───────────────────── */
@@ -54,7 +85,13 @@ const host = await newPage({ width: 1440, height: 960 }, "host");
 await host.goto(`${BASE}/escape`, { waitUntil: "domcontentloaded" });
 await host.waitForTimeout(3000);
 await closeNotices(host);
-await host.getByRole("button", { name: /방 만들기|Create Room/ }).first().click();
+const createBtn = host.getByRole("button", { name: /방 만들기|Create Room/ }).first();
+if (!(await createBtn.count().catch(() => 0))) {
+  await host.reload({ waitUntil: "domcontentloaded" });
+  await host.waitForTimeout(4000);
+  await closeNotices(host);
+}
+await createBtn.click();
 await host.waitForTimeout(1200);
 const nameInput = host.locator('input[placeholder*="방탈출"]').first();
 await nameInput.fill(`중계 검증 ${new Date().toISOString().slice(11, 19)}`);
@@ -74,15 +111,20 @@ const player = await newPage({ width: 430, height: 900 }, "player");
 await player.goto(`${BASE}/escape/room/${code}?e2e=1`, { waitUntil: "domcontentloaded" });
 await player.waitForTimeout(4000);
 const nickInput = player.locator('input[placeholder="예: 민지"]').first();
-if (await nickInput.count()) {
+const nickCount = await nickInput.count();
+if (nickCount) {
   await nickInput.fill("테스트선수");
   await nickInput.press("Enter");
-  await player.waitForTimeout(1500);
+  await player.waitForTimeout(1800);
   await nickInput.blur().catch(() => {});
-  await player.waitForTimeout(800);
+  await player.waitForTimeout(900);
 }
-const joinedNames = await player.locator("body").innerText();
-check("참가자: 닉네임이 명단에 반영", /테스트선수/.test(joinedNames));
+const playerBody = await player.locator("body").innerText();
+check(
+  "참가자: 닉네임이 명단에 반영",
+  /테스트선수/.test(playerBody),
+  `nickInput=${nickCount} text=${playerBody.replace(/\s+/g, " ").slice(0, 120)}`,
+);
 await player.screenshot({ path: `${OUT}/02-player-waiting.png` });
 
 /* ───────────────────── 3. 방장 시작 → 둘 다 미로 ───────────────────── */
@@ -116,6 +158,10 @@ for (const key of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "ArrowRigh
 }
 const pos1 = await playerCanvas.getAttribute("data-player-pos");
 check("참가자: 키보드로 실제 이동(좌표 변화)", Boolean(pos1) && pos1 !== pos0, `${pos0} → ${pos1}`);
+await watchCanvasResets(player, "[data-escape-arena] canvas");
+await player.waitForTimeout(4000);
+const playerResets = await player.evaluate(() => window.__canvasResets);
+check("참가자: 미로 캔버스 깜박임 없음(4초간 재초기화 0회)", playerResets === 0, `resets=${playerResets}`);
 
 /* ───────────────────── 5. 중계 화면 ───────────────────── */
 await player.waitForTimeout(1600); // 위치 동기화(1.2s)
@@ -147,6 +193,11 @@ for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) await pre
 await player.waitForTimeout(2600);
 const positionsB = await castCanvas.getAttribute("data-cast-positions").catch(() => "");
 check("중계: 이동한 위치가 실시간 반영", Boolean(positionsB) && positionsB !== positionsA, `${String(positionsA).slice(0, 60)} → ${String(positionsB).slice(0, 60)}`);
+// 깜박임 검증 — 4초 동안 캔버스가 다시 초기화(canvas.width 재설정)되지 않아야 한다.
+await watchCanvasResets(cast, "[data-escape-cast] canvas");
+await cast.waitForTimeout(4000);
+const castResets = await cast.evaluate(() => window.__canvasResets);
+check("중계: 캔버스 깜박임 없음(4초간 재초기화 0회)", castResets === 0, `resets=${castResets}`);
 await cast.screenshot({ path: `${OUT}/06-cast-board-moved.png`, animations: "disabled" }).catch(() => {});
 
 /* ───────────────────── 6. 퀴즈 중 / 5초 잠금 상태 ───────────────────── */

@@ -713,6 +713,8 @@ function BroadcastHub({ user, data, search }) {
     () => Object.entries(escapeRoom?.players || {}).map(([uid, value]) => ({ uid, ...value })),
     [escapeRoom],
   );
+  const escapeMapSeed = Number(escapeRoom?.mapSeed) || 0;
+  const escapeTierKey = `${escapeRoom?.tierCounts?.easy ?? 12}-${escapeRoom?.tierCounts?.normal ?? 10}-${escapeRoom?.tierCounts?.boss ?? 3}`;
   const escapeMap = useMemo(() => {
     if (!escapeRoom) return null;
     try {
@@ -720,7 +722,9 @@ function BroadcastHub({ user, data, search }) {
     } catch {
       return null;
     }
-  }, [escapeRoom]);
+    // 중계화면은 0.5초마다 다시 그리는 부모라서, 미로는 seed가 바뀔 때만 만든다(캔버스 깜박임 방지).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [escapeMapSeed, escapeTierKey]);
 
   // 2분할 집중 선수: 순위 상위 2명을 기본으로 잡고, 순위표에서 바꿀 수 있다.
   useEffect(() => {

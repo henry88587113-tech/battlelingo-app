@@ -137,6 +137,8 @@ function EscapeRoomPage() {
     }
   };
 
+  const mapSeed = Number(room?.mapSeed) || 0;
+  const tierKey = `${room?.tierCounts?.easy ?? 12}-${room?.tierCounts?.normal ?? 10}-${room?.tierCounts?.boss ?? 3}`;
   const map = useMemo(() => {
     if (!room) return null;
     try {
@@ -144,15 +146,19 @@ function EscapeRoomPage() {
     } catch {
       return null;
     }
-  }, [room]);
+    // 방 스냅샷은 1.2초마다 새 객체로 오므로, 미로는 seed가 바뀔 때만 다시 만든다(깜박임·낭비 방지).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mapSeed, tierKey]);
 
+  const questionKey = `${mapSeed}|${room?.questionSet?.length || 0}|${room?.language || "ko"}`;
   const questions = useMemo(
     () =>
       hydrateDoorQuestions(room?.questionSet || [], {
         seed: room?.mapSeed || 1,
         language: room?.language,
       }),
-    [room?.questionSet, room?.mapSeed, room?.language],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [questionKey],
   );
 
   const missionMix = useMemo(

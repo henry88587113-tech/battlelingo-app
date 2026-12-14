@@ -167,9 +167,14 @@ export default function EscapeArena({
   }, []);
 
   // ── 게임 루프: 이동·타이머·그리기 ──────────────────────────────────
+  // 깜박임 방지: 부모(방 화면)가 상태를 자주 새로 받아 map 객체 참조가 바뀌어도
+  // 캔버스를 다시 잡지 않도록, 루프는 mapRef 를 읽고 seed 가 바뀔 때만 다시 시작한다.
+  const mapRef = useRef(map);
+  mapRef.current = map;
   useEffect(() => {
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
+    const map = mapRef.current;
     const ctx = canvas.getContext("2d");
     ensureRoundRect(ctx);
     let raf = 0;
@@ -725,7 +730,7 @@ export default function EscapeArena({
       observer.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [map, questionsByDoor, compact, ko]);
+  }, [map?.seed, compact, ko]);
 
   // 검증(Playwright)용 — 주소에 ?e2e=1 이 붙었을 때만 열린다.
   // 미로를 걷지 않고도 문 하나를 바로 열어 채점·연속 미션·문 열림을 확인할 수 있게 한다.
