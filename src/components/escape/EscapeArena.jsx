@@ -768,6 +768,23 @@ export default function EscapeArena({
         return Boolean(door);
       },
       close: () => closeQuiz(),
+      debug: () => ({
+        keys: { ...keysRef.current },
+        start: map.start,
+        pos: { ...posRef.current },
+        size: { w: map.cols, h: map.rows },
+        neighbors: [
+          [0, -1],
+          [0, 1],
+          [-1, 0],
+          [1, 0],
+        ].map(([dx, dy]) => {
+          const nx = posRef.current.x + dx;
+          const ny = posRef.current.y + dy;
+          const wall = map.walls?.[ny]?.[nx];
+          return `${nx},${ny}=${wall === undefined ? "out" : wall}${map.doorAt?.has(`${nx},${ny}`) ? "(door)" : ""}`;
+        }),
+      }),
       state: () => ({
         doors: openedRef.current.size,
         penalties: penaltiesRef.current,
