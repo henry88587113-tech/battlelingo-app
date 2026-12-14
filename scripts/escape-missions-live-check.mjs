@@ -48,6 +48,11 @@ async function openPage(viewport, tag) {
   });
   page.on("response", (response) => {
     if (response.status() < 400) return;
+    // 프로젝트에서 익명 로그인 제공자가 꺼져 있어 생기는 403 — 앱은 로컬/공개 읽기로 계속 동작한다(기존 현상).
+    if (/identitytoolkit\.googleapis\.com\/v1\/accounts:signUp/.test(response.url())) {
+      info.push(`[${tag}] firebase anonymous sign-in disabled (403, known): ${response.url().slice(0, 120)}`);
+      return;
+    }
     if (response.request().resourceType() === "document" && response.status() === 404) {
       spaDocUrls.add(response.url());
       info.push(`[${tag}] SPA deep-link 404 (GitHub Pages 404.html fallback): ${response.url()}`);

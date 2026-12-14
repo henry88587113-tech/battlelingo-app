@@ -172,7 +172,15 @@ async function enterDoor(door, useButton = false) {
       continue;
     }
     if (useButton || attempt >= 2) {
-      await page.locator(`[data-escape-open-near="${door.id}"]`).first().click({ timeout: 2500 }).catch(() => {});
+      const nearBtn = page.locator(`[data-escape-open-near="${door.id}"]`);
+      if ((await nearBtn.count()) > 0) {
+        await nearBtn.first().click({ timeout: 2500 }).catch(() => {});
+      } else {
+        // 문이 둘 붙어 있으면 버튼은 그중 하나만 가리킨다 — 이 문은 걸어서 진입한다.
+        const dx = door.x - x;
+        const dy = door.y - y;
+        await stepOnce(dx > 0 ? "right" : dx < 0 ? "left" : dy > 0 ? "down" : "up");
+      }
     } else {
       const dx = door.x - x;
       const dy = door.y - y;
