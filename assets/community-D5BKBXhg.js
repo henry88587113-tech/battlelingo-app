@@ -1,0 +1,1 @@
+import{Oo as e,wo as t}from"./index-l37_Pfcs.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};

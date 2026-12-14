@@ -1,0 +1,1 @@
+import{P as e}from"./index-l37_Pfcs.js";var t=e;export{t as errorComponent};
