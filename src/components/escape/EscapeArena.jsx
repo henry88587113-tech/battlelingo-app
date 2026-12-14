@@ -88,6 +88,8 @@ export default function EscapeArena({
   const apiRef = useRef({ stepIntoDoor: () => {}, tryStep: () => {} });
   const openQuizRef = useRef(() => {});
   const pushPresenceRef = useRef(() => {});
+  // 게임 루프 생존 확인용 프레임 카운터(검증 훅에서만 읽는다).
+  const frameRef = useRef(0);
   const playerNameRef = useRef(playerName);
   useEffect(() => {
     playerNameRef.current = playerName;
@@ -698,6 +700,7 @@ export default function EscapeArena({
         raf = requestAnimationFrame(tick);
         return;
       }
+      frameRef.current += 1;
       try {
       const move = moveRef.current;
       if (move && now - move.t0 >= move.dur) {
@@ -765,7 +768,17 @@ export default function EscapeArena({
         return Boolean(door);
       },
       close: () => closeQuiz(),
-      state: () => ({ doors: openedRef.current.size, penalties: penaltiesRef.current, ...missionRef.current }),
+      state: () => ({
+        doors: openedRef.current.size,
+        penalties: penaltiesRef.current,
+        ...missionRef.current,
+        pos: `${posRef.current.x},${posRef.current.y}`,
+        frames: frameRef.current,
+        started: startAtRef.current <= Date.now(),
+        moving: Boolean(moveRef.current),
+        quiz: quizDoorRef.current?.id || "",
+        penaltyLeft: Math.max(0, penaltyUntilRef.current - Date.now()),
+      }),
     };
     return () => {
       delete window.__escapeTest;
