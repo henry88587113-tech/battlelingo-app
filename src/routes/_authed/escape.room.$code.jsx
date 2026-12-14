@@ -115,7 +115,14 @@ function EscapeRoomPage() {
     if (joinedRef.current) return undefined;
     if (room.status !== "waiting") return undefined;
     joinedRef.current = true;
-    joinEscapeRoom(code, { ...player, name: displayName }).catch(() => {});
+    // 정원이 찼으면 조용히 넘기지 않고 그 사실을 화면에 남긴다(관전은 그대로 가능).
+    joinEscapeRoom(code, { ...player, name: displayName }).catch((err) => {
+      const msg = err?.message || "";
+      if (/가득/.test(msg)) {
+        joinedRef.current = false;
+        setError(msg);
+      }
+    });
     return undefined;
   }, [room, spectate, code, player, displayName]);
 
