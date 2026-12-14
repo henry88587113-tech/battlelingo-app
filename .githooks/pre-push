@@ -1,0 +1,35 @@
+#!/usr/bin/env bash
+# .githooks/pre-push — 푸시 전에 배포 차단기를 자동으로 돌린다.
+#   설치: git config core.hooksPath .githooks   (한 번만)
+#   끄기: SKIP_GATE=1 git push
+set -uo pipefail
+
+if [ "${SKIP_GATE:-0}" = "1" ]; then
+  echo "⚠️  SKIP_GATE=1 — 배포 전 검사를 건너뜁니다." >&2
+  exit 0
+fi
+
+ROOT="$(git rev-parse --show-toplevel)"
+cd "$ROOT" || exit 0
+[ -f qa-gate/gate.mjs ] || exit 0
+
+NODE_BIN="$(command -v node || true)"
+if [ -z "$NODE_BIN" ]; then
+  for c in /workspace/tools/node-v22.14.0-linux-x64/bin/node /workspace/.local/node-v22.12.0-linux-x64/bin/node; do
+    [ -x "$c" ] && NODE_BIN="$c" && break
+  done
+fi
+if [ -z "$NODE_BIN" ]; then
+  echo "⚠️  node 를 찾지 못해 배포 전 검사를 건너뜁니다." >&2
+  exit 0
+fi
+
+echo "🛡️  푸시 전 검사(qa-gate/gate.mjs) 실행…" >&2
+if ! "$NODE_BIN" qa-gate/gate.mjs >/dev/null 2>&1; then
+  "$NODE_BIN" qa-gate/gate.mjs 2>&1 | tail -30 >&2
+  echo "" >&2
+  echo "❌ 배포 전 검사 실패 — 푸시를 막았습니다. (건너뛰려면 SKIP_GATE=1 git push)" >&2
+  exit 1
+fi
+echo "✅ 배포 전 검사 통과" >&2
+exit 0

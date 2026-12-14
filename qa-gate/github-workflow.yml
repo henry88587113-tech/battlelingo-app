@@ -1,0 +1,62 @@
+# 이 파일은 GitHub Actions 워크플로우 원본입니다.
+# 쓰는 방법: 저장소의 .github/workflows/qa-gate.yml 로 복사한 뒤 커밋·푸시하세요.
+#   (Pickle GitHub App 에 "Workflows" 권한이 없어 대신 올릴 수 없었습니다.
+#    GitHub 웹 UI 에서 New file → .github/workflows/qa-gate.yml 에 붙여 넣어도 됩니다.)
+
+name: 🛡️ 배포 전 자동 차단기 (QA Gate)
+
+# 배틀링고(battlelingo-app) — 문항·오타·NFC 게이트 + 미로 도달성 + 빌드 검증
+#
+# · push / PR 때 자동으로 돌고, 하나라도 실패하면 빨간 X 로 커밋이 막힌다.
+# · 로컬에서 같은 검사를 돌리려면: node qa-gate/gate.mjs
+# · 미로 시드를 늘리려면 Actions 실행 시 SEEDS 값을 바꾼다(기본 150).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      seeds:
+        description: 미로 검사 시드 수
+        required: false
+        default: '150'
+
+concurrency:
+  group: qa-gate-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  content-and-maze:
+    name: 문항·오타·NFC·미로 게이트
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: 게이트 실행 (문항·오타·NFC·미로 도달성)
+        env:
+          SEEDS: ${{ github.event.inputs.seeds || '150' }}
+        run: node qa-gate/gate.mjs
+
+  build:
+    name: 빌드 검증 (npm run build)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: 의존성 설치
+        run: npm ci --no-audit --no-fund
+      - name: 빌드
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+          VITE_BASE: /battlelingo-app/
+        run: npm run build
+      - name: 빌드 산출물 확인
+        run: test -f dist/index.html

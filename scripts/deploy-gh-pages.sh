@@ -4,6 +4,26 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# ── 배포 전 자동 차단기 (문항·오타·NFC·미로 도달성) ────────────────
+# 검사에서 하나라도 걸리면 배포하지 않는다. 일부러 건너뛰려면 SKIP_GATE=1
+if [ "${SKIP_GATE:-0}" != "1" ] && [ -f qa-gate/gate.mjs ]; then
+  GATE_NODE="$(command -v node || true)"
+  if [ -z "$GATE_NODE" ]; then
+    for c in /workspace/tools/node-v22.14.0-linux-x64/bin/node /workspace/.local/node-v22.12.0-linux-x64/bin/node; do
+      [ -x "$c" ] && GATE_NODE="$c" && break
+    done
+  fi
+  if [ -z "$GATE_NODE" ]; then
+    echo "⚠️  node 를 찾지 못해 배포 전 검사를 건너뜁니다." >&2
+  else
+    echo "🛡️  배포 전 검사(qa-gate/gate.mjs) 실행…"
+    if ! "$GATE_NODE" qa-gate/gate.mjs; then
+      echo "❌ 배포 전 검사 실패 — 배포를 중단합니다. (건너뛰려면 SKIP_GATE=1)" >&2
+      exit 1
+    fi
+  fi
+fi
+
 NODE_BIN="${NODE_BIN:-/workspace/.local/node-v22.12.0-linux-x64/bin}"
 export PATH="$NODE_BIN:$PATH"
 
