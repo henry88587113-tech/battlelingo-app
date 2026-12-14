@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, Timer, Trophy } from "lucide-react";
+import { AlertTriangle, ArrowUp, Timer, Trophy, Unlock } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
 import EscapeJoystick from "@/components/escape/EscapeJoystick";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
@@ -9,6 +9,43 @@ import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+/* -------------------- 새로고침 이어달리기(위치·오답·연 문) -------------------- */
+// 방+uid(+출발 시각)별로 마지막 위치·오답 수·연 문을 브라우저에 남긴다.
+// 서버(players[uid]) 기록이 늦거나 실패해도 내 캐릭터가 시작점으로 돌아가지 않게 하는 2차 안전망.
+const RESUME_PREFIX = "bl.escape.resume.v1.";
+
+function readResume(key) {
+  if (!key || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${RESUME_PREFIX}${key}`);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+function writeResume(key, value) {
+  if (!key || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`${RESUME_PREFIX}${key}`, JSON.stringify({ ...value, at: Date.now() }));
+  } catch {
+    /* 저장소를 못 써도 플레이는 계속된다 */
+  }
+}
+
+// 미로 안에서 실제로 설 수 있는 칸인가(벽·범위 밖 좌표로 복원하지 않는다).
+function walkableCell(map, cell) {
+  if (!map || !cell) return false;
+  const x = Math.round(Number(cell.x));
+  const y = Math.round(Number(cell.y));
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return false;
+  if (x < 0 || y < 0 || x >= map.cols || y >= map.rows) return false;
+  return map.walls?.[y]?.[x] === 0;
+}
 
 // 아주 오래된 브라우저(크롬 99 미만·구형 안드로이드 웹뷰)에는 roundRect가 없다 → 없으면 직접 그린다.
 // (없을 때 매 프레임 예외가 나면 미로 캔버스가 검게 멈춘다.)
@@ -61,17 +98,57 @@ export default function EscapeArena({
   compact = false,
   initialOpened = [],
   onPresence = null,
+  initialPos = null,
+  initialPenalties = 0,
+  resumeKey = "",
 }) {
   const ko = language !== "en";
   const groupRef = useRef(null);
   const canvasRef = useRef(null);
   const minimapRef = useRef(null);
   const wrapRef = useRef(null);
-  const posRef = useRef({ x: map.start.x, y: map.start.y });
+  // 새로고침·중계 화면 왕복 뒤에도 "있던 그 자리"에서 이어 달린다.
+  // 우선순위: 방 참가자 기록(players[uid].pos) → 브라우저에 남긴 마지막 칸 → 시작점.
+  const resumeRef = useRef(null);
+  if (resumeRef.current === null) resumeRef.current = readResume(resumeKey);
+  const restoredOpened = (() => {
+    const ids = new Set((initialOpened || []).filter(Boolean));
+    for (const id of resumeRef.current?.opened || []) if (typeof id === "string") ids.add(id);
+    const valid = new Set((map.doors || []).map((door) => door.id));
+    return [...ids].filter((id) => valid.has(id));
+  })();
+  // 복원할 칸은 미로 안이고, 잠기지 않은 문 위가 아니어야 한다(문 안에 끼어 시작하는 일 방지).
+  const restorableCell = (cell) => {
+    if (!walkableCell(map, cell)) return null;
+    const point = { x: Math.round(Number(cell.x)), y: Math.round(Number(cell.y)) };
+    const door = map.doorAt?.get(`${point.x},${point.y}`);
+    if (door && !restoredOpened.includes(door.id)) return null;
+    return point;
+  };
+  const restoredPosRef = useRef(null);
+  if (!restoredPosRef.current) {
+    for (const cell of [initialPos, resumeRef.current?.pos]) {
+      const point = restorableCell(cell);
+      if (point) {
+        restoredPosRef.current = point;
+        break;
+      }
+    }
+  }
+  const restoredPenalties = Math.max(
+    Math.max(0, Math.round(Number(initialPenalties) || 0)),
+    Math.max(0, Math.round(Number(resumeRef.current?.penalties) || 0)),
+  );
+  const savedPosRef = useRef(restoredPosRef.current);
+  const wroteResumeRef = useRef(0);
+  const hasMovedRef = useRef(false);
+  const onDoorOpenRef = useRef(onDoorOpen);
+  const openDoorRef = useRef(() => {});
+  const posRef = useRef(restoredPosRef.current || { x: map.start.x, y: map.start.y });
   const moveRef = useRef(null);
   const facingRef = useRef({ x: 0, y: 1 });
-  const openedRef = useRef(new Set(initialOpened || []));
-  const penaltiesRef = useRef(0);
+  const openedRef = useRef(new Set(restoredOpened));
+  const penaltiesRef = useRef(restoredPenalties);
   const finishedRef = useRef(false);
   const quizDoorRef = useRef(null);
   const penaltyUntilRef = useRef(0);
@@ -88,6 +165,7 @@ export default function EscapeArena({
   const apiRef = useRef({ stepIntoDoor: () => {}, tryStep: () => {} });
   const openQuizRef = useRef(() => {});
   const pushPresenceRef = useRef(() => {});
+  const nearDoorRef = useRef("");
   // 게임 루프 생존 확인용 프레임 카운터(검증 훅에서만 읽는다).
   const frameRef = useRef(0);
   const playerNameRef = useRef(playerName);
@@ -110,11 +188,22 @@ export default function EscapeArena({
   }, [map, questions]);
 
   // 문별 미션(4지선다·타이핑·문장 나열·보스 미션). 예전 방(문항 1개)도 그대로 읽힌다.
+  // 정답이 비었거나 보기가 1개뿐인 문은 "풀 수 없는 문"이므로 미션을 붙이지 않는다
+  // → 그 문은 잠그지 않고 그냥 열려 진행이 막히지 않는다.
   const doorMissions = useMemo(() => {
     const out = new Map();
     for (const door of map.doors) {
       const question = questionsByDoor.get(door.id);
-      if (question) out.set(door.id, normalizeDoorMission(question, door.tier));
+      if (!question) continue;
+      const mission = normalizeDoorMission(question, door.tier);
+      if (!mission || !mission.steps?.length) continue;
+      const playable = mission.steps.every((step) => {
+        if (!step) return false;
+        if (step.kind === "choice") return (step.choices || []).length >= 2 && (step.choices || []).includes(step.answer);
+        if (step.kind === "order") return String(step.answer || (step.tokens || []).join(" ")).trim().length > 0;
+        return String(step.answer || "").trim().length > 0;
+      });
+      if (playable) out.set(door.id, mission);
     }
     return out;
   }, [map, questionsByDoor]);
@@ -123,9 +212,52 @@ export default function EscapeArena({
     doorMissionsRef.current = doorMissions;
   }, [doorMissions]);
 
-  const [doorCount, setDoorCount] = useState(() => (initialOpened || []).length);
-  const [playerPos, setPlayerPos] = useState({ x: map.start.x, y: map.start.y });
-  const [penalties, setPenalties] = useState(0);
+  const [doorCount, setDoorCount] = useState(() => restoredOpened.length);
+  const [playerPos, setPlayerPos] = useState(() => (restoredPosRef.current ? { ...restoredPosRef.current } : { x: map.start.x, y: map.start.y }));
+  const [penalties, setPenalties] = useState(restoredPenalties);
+  // 바로 옆에 잠긴 문이 있으면 "문 열기" 버튼·E 키로도 들어갈 수 있게 한다.
+  const [nearDoorId, setNearDoorId] = useState("");
+
+  // 지금 진행(위치·오답·연 문)을 브라우저에 남긴다 — 새로고침·중계 화면 왕복 대비.
+  const persistProgressRef = useRef(() => {});
+  persistProgressRef.current = () => {
+    if (!resumeKey) return;
+    writeResume(resumeKey, {
+      pos: { x: posRef.current.x, y: posRef.current.y },
+      penalties: penaltiesRef.current,
+      opened: [...openedRef.current],
+    });
+  };
+
+  // 방 참가자 기록(players[uid].pos)이 화면보다 늦게 도착해도 그 자리로 데려다준다.
+  useEffect(() => {
+    if (!initialPos || !walkableCell(map, initialPos)) return;
+    if (hasMovedRef.current || moveRef.current || quizDoorRef.current || finishedRef.current) return;
+    const target = { x: Math.round(Number(initialPos.x)), y: Math.round(Number(initialPos.y)) };
+    if (posRef.current.x === target.x && posRef.current.y === target.y) return;
+    posRef.current = target;
+    savedPosRef.current = target;
+    setPlayerPos({ ...target });
+    persistProgressRef.current();
+  }, [initialPos, map]);
+
+  useEffect(() => {
+    onDoorOpenRef.current = onDoorOpen;
+  }, [onDoorOpen]);
+
+  // 새로고침·탭 전환으로 화면이 사라질 때도 마지막 칸을 남긴다.
+  useEffect(
+    () => () => {
+      persistProgressRef.current();
+    },
+    [],
+  );
+
+  // 복원한 위치·오답·연 문을 방 기록에도 바로 올려 중계 화면과 순위표가 어긋나지 않게 한다.
+  useEffect(() => {
+    const timer = setTimeout(() => pushPresenceRef.current?.(true), 900);
+    return () => clearTimeout(timer);
+  }, []);
   const [elapsed, setElapsed] = useState(() => Math.max(0, Date.now() - (startAt || Date.now())));
   const [quizDoor, setQuizDoor] = useState(null);
   const [lastPick, setLastPick] = useState(null);
@@ -271,13 +403,43 @@ export default function EscapeArena({
     };
     pushPresenceRef.current = pushPresence;
 
+    // 바로 옆에 잠긴 문 id — 이동 판정이 어떤 이유로든 놓쳐도 버튼/E 키로 들어갈 수 있게.
+    const adjacentLockedDoor = () => {
+      const { x, y } = posRef.current;
+      for (const [dx, dy] of [
+        [0, -1],
+        [1, 0],
+        [0, 1],
+        [-1, 0],
+      ]) {
+        const door = map.doorAt.get(keyAt(x + dx, y + dy));
+        if (door && !openedRef.current.has(door.id)) return door;
+      }
+      return null;
+    };
+    const syncNearDoor = () => {
+      const door = adjacentLockedDoor();
+      const id = door?.id || "";
+      if (id !== nearDoorRef.current) {
+        nearDoorRef.current = id;
+        setNearDoorId(id);
+      }
+    };
+
     const openQuiz = (door) => {
-      if (quizDoorRef.current) return;
+      if (!door || quizDoorRef.current || finishedRef.current) return;
+      // 문제가 붙지 않은 문은 잠기지 않는다 — 잠기면 그 문을 영영 지나갈 수 없다.
+      if (!doorMissionsRef.current.get(door.id)) {
+        setToast(ko ? `${door.id} 문은 문제 없이 열렸습니다` : `${door.id} opened`);
+        openDoorRef.current?.(door);
+        return;
+      }
       quizDoorRef.current = door;
       setQuizDoor(door);
       setLastPick(null);
       missionRef.current = { index: 0, cleared: 0 };
       setMissionTick({ index: 0, cleared: 0 });
+      syncNearDoor();
       pushPresence(true);
     };
     openQuizRef.current = openQuiz;
@@ -358,6 +520,24 @@ export default function EscapeArena({
         ctx.fillStyle = "#fde68a";
         ctx.font = `bold ${Math.round(tile * 0.2)}px system-ui, sans-serif`;
         ctx.fillText(`${live}/${mission.need}`, px + tile / 2, py + tile * 0.76);
+      }
+      // 바로 옆에 서 있는 문 — 테두리를 밝혀 "이 문을 열 수 있다"를 분명히 보여 준다(버튼·E 키).
+      if (nearDoorRef.current === door.id) {
+        const pulse = 0.55 + 0.45 * Math.sin(performance.now() / 220);
+        ctx.globalAlpha = pulse;
+        ctx.strokeStyle = "#e0faff";
+        ctx.lineWidth = Math.max(2, tile * 0.1);
+        ctx.beginPath();
+        ctx.roundRect(px + tile * 0.08, py + tile * 0.08, tile * 0.84, tile * 0.84, tile * 0.18);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = "rgba(4, 16, 26, 0.85)";
+        ctx.beginPath();
+        ctx.roundRect(px + tile * 0.03, py + tile * 0.03, tile * 0.3, tile * 0.26, tile * 0.08);
+        ctx.fill();
+        ctx.fillStyle = "#a5f3fc";
+        ctx.font = `bold ${Math.round(tile * 0.2)}px system-ui, sans-serif`;
+        ctx.fillText("E", px + tile * 0.18, py + tile * 0.17);
       }
       ctx.restore();
     };
@@ -699,47 +879,66 @@ export default function EscapeArena({
       drawMinimap(camX, camY, tile, w, h);
     };
 
+    // 그리기 오류는 화면만 잠시 쉬게 하고, 게임 로직(이동·채점·진입)은 계속 돌린다.
+    // (예전에는 그리기 예외 한 번으로 루프 전체가 멈춰 "문에 들어가지지 않는" 상태가 생겼다.)
     let drawFailed = false;
+    let drawFailCount = 0;
+    let drawRetryAt = 0;
     const tick = (now) => {
-      if (drawFailed) {
-        raf = requestAnimationFrame(tick);
-        return;
-      }
       frameRef.current += 1;
       try {
-      const move = moveRef.current;
-      if (move && now - move.t0 >= move.dur) {
-        posRef.current = { x: move.toX, y: move.toY };
-        moveRef.current = null;
-        setPlayerPos({ x: move.toX, y: move.toY });
-        const isExit = posRef.current.x === map.exit.x && posRef.current.y === map.exit.y;
-        if (isExit) {
-          if (openedRef.current.size >= ESCAPE_DOORS) finishRun();
-          else
-            setToast(
-              ko
-                ? `탈출구가 잠겨 있습니다 · 남은 문 ${ESCAPE_DOORS - openedRef.current.size}개`
-                : `Exit locked · ${ESCAPE_DOORS - openedRef.current.size} doors left`,
-            );
+        const move = moveRef.current;
+        if (move && now - move.t0 >= move.dur) {
+          posRef.current = { x: move.toX, y: move.toY };
+          moveRef.current = null;
+          hasMovedRef.current = true;
+          savedPosRef.current = { x: move.toX, y: move.toY };
+          setPlayerPos({ x: move.toX, y: move.toY });
+          syncNearDoor();
+          // 한 칸 움직일 때마다 브라우저에 남긴다(새로고침해도 그 자리에서 이어 달리도록).
+          if (now - wroteResumeRef.current > 500) {
+            wroteResumeRef.current = now;
+            persistProgressRef.current();
+          }
+          const isExit = posRef.current.x === map.exit.x && posRef.current.y === map.exit.y;
+          if (isExit) {
+            if (openedRef.current.size >= ESCAPE_DOORS) finishRun();
+            else
+              setToast(
+                ko
+                  ? `탈출구가 잠겨 있습니다 · 남은 문 ${ESCAPE_DOORS - openedRef.current.size}개`
+                  : `Exit locked · ${ESCAPE_DOORS - openedRef.current.size} doors left`,
+              );
+          }
         }
-      }
-      const started = startAtRef.current <= Date.now();
-      if (started && !finishedRef.current) {
-        const dir = inputDir();
-        if (dir) tryStep(dir[0], dir[1]);
-        pushPresence(false);
-        elapsedRef.current = Math.max(0, Date.now() - startAtRef.current);
-        const ms = elapsedRef.current;
-        if (Math.abs(ms - lastShown) > 40) {
-          lastShown = ms;
-          setElapsed(ms);
+        const started = startAtRef.current <= Date.now();
+        if (started && !finishedRef.current) {
+          const dir = inputDir();
+          if (dir) tryStep(dir[0], dir[1]);
+          pushPresence(false);
+          syncNearDoor();
+          elapsedRef.current = Math.max(0, Date.now() - startAtRef.current);
+          const ms = elapsedRef.current;
+          if (Math.abs(ms - lastShown) > 40) {
+            lastShown = ms;
+            setElapsed(ms);
+          }
         }
-      }
-      draw(now);
       } catch (error) {
-        // 그리기 오류가 나도 게임 로직(이동·채점)은 살려 둔다 — 화면만 다음 프레임에 다시 시도한다.
-        drawFailed = true;
-        console.warn("[escape] 미로 그리기 오류:", error?.message || error);
+        console.warn("[escape] 게임 로직 오류:", error?.message || error);
+      }
+      if (!drawFailed || now >= drawRetryAt) {
+        try {
+          draw(now);
+          drawFailed = false;
+          drawFailCount = 0;
+        } catch (error) {
+          drawFailed = true;
+          drawFailCount += 1;
+          // 2초 뒤에 한 번씩 다시 시도한다(일시적 오류면 스스로 회복).
+          drawRetryAt = now + 2000;
+          if (drawFailCount < 4) console.warn("[escape] 미로 그리기 오류:", error?.message || error);
+        }
       }
       raf = requestAnimationFrame(tick);
     };
@@ -757,10 +956,22 @@ export default function EscapeArena({
     if (typeof window === "undefined") return undefined;
     if (!new URLSearchParams(window.location.search || "").has("e2e")) return undefined;
     window.__escapeTest = {
+      // 미로 원본(벽·시작·출구·문 좌표) — 검증 스크립트가 실제로 걸어서 문에 들어가 본다.
+      map: {
+        seed: map.seed,
+        cols: map.cols,
+        rows: map.rows,
+        start: { ...map.start },
+        exit: { ...map.exit },
+        walls: map.walls.map((row) => [...row]),
+        doors: map.doors.map((door) => ({ id: door.id, x: door.x, y: door.y, tier: door.tier })),
+      },
       doors: map.doors.map((door) => {
         const mission = doorMissions.get(door.id);
         return {
           id: door.id,
+          x: door.x,
+          y: door.y,
           tier: door.tier,
           kind: mission?.kind || "choice",
           need: mission?.need || 1,
@@ -771,6 +982,12 @@ export default function EscapeArena({
         const door = map.doors.find((entry) => entry.id === doorId);
         if (door) openQuizRef.current(door);
         return Boolean(door);
+      },
+      opened: () => [...openedRef.current],
+      // 검증용 — 방향키 대신 게임의 이동 판정(tryStep)을 그대로 호출한다(포커스·키 이벤트 영향 제거).
+      step: (dx, dy) => {
+        apiRef.current.tryStep(dx, dy);
+        return Boolean(moveRef.current) || Boolean(quizDoorRef.current);
       },
       close: () => closeQuiz(),
       debug: () => ({
@@ -799,6 +1016,7 @@ export default function EscapeArena({
         started: startAtRef.current <= Date.now(),
         moving: Boolean(moveRef.current),
         quiz: quizDoorRef.current?.id || "",
+        nearDoor: nearDoorRef.current,
         penaltyLeft: Math.max(0, penaltyUntilRef.current - Date.now()),
       }),
     };
@@ -837,9 +1055,18 @@ export default function EscapeArena({
         setMissionTick({ index: 0, cleared: 0 });
         apiRef.current.stepIntoDoor(door);
       }, 420);
+      persistProgressRef.current();
     },
     [onDoorOpen],
   );
+  openDoorRef.current = openDoor;
+
+  // 문에 붙은 미션이 사라졌다면(데이터 이상) 문을 열고 플레이를 이어간다 — 화면이 잠긴 채로 남지 않게.
+  useEffect(() => {
+    if (!quizDoor) return;
+    if (doorMissions.get(quizDoor.id)) return;
+    openDoor(quizDoor);
+  }, [quizDoor, doorMissions, openDoor]);
 
   const submitMission = useCallback(
     (step, input) => {
@@ -861,6 +1088,8 @@ export default function EscapeArena({
         setPenaltyUntil(penaltyUntilRef.current);
         // 중계 화면이 바로 "문 잠김"으로 바뀌도록 잠금 상태를 즉시 보낸다.
         pushPresenceRef.current?.(true);
+        // 새로고침해도 누적 오답 수가 그대로 남도록 브라우저에도 적는다.
+        persistProgressRef.current();
         return;
       }
       const cleared = mission.kind === "boss" ? current.cleared + 1 : 1;
@@ -885,6 +1114,26 @@ export default function EscapeArena({
     setLastPick(null);
     resetMission();
   };
+
+  // 내 발밑(상하좌우)에 잠긴 문이 있으면 미션을 연다 — 화면 버튼과 E 키가 같이 쓴다.
+  const openAdjacentDoor = useCallback(() => {
+    if (finishedRef.current || quizDoorRef.current) return null;
+    if (Date.now() < penaltyUntilRef.current) return null;
+    const { x, y } = posRef.current;
+    for (const [dx, dy] of [
+      [0, -1],
+      [1, 0],
+      [0, 1],
+      [-1, 0],
+    ]) {
+      const door = map.doorAt?.get(keyAt(x + dx, y + dy));
+      if (door && !openedRef.current.has(door.id)) {
+        openQuizRef.current(door);
+        return door;
+      }
+    }
+    return null;
+  }, [map]);
 
   // ── 키보드 ────────────────────────────────────────────────────────
   useEffect(() => {
@@ -911,18 +1160,40 @@ export default function EscapeArena({
         if (step) event.preventDefault();
         return;
       }
+      // 바로 옆 문은 E·Enter·스페이스로도 열 수 있게 한다(이동 판정이 놓쳐도 들어갈 수 있게).
+      if (event.key === "e" || event.key === "E" || event.key === "Enter" || event.key === " ") {
+        const door = openAdjacentDoor();
+        if (door) {
+          event.preventDefault();
+          return;
+        }
+      }
       if (setKey(event, true)) event.preventDefault();
     };
     const up = (event) => {
       if (setKey(event, false)) event.preventDefault();
     };
+    // 창을 잃으면(Alt+Tab·탭 전환·중계 화면으로 이동) 키를 놓친 것으로 본다.
+    // keyup 을 받지 못하면 캐릭터가 같은 방향으로 계속 달려 문에 들어가지 못한다.
+    const releaseAll = () => {
+      keysRef.current = { up: false, down: false, left: false, right: false };
+      stickRef.current = { x: 0, y: 0 };
+    };
+    const onHide = () => {
+      releaseAll();
+      persistProgressRef.current();
+    };
     window.addEventListener("keydown", down);
     window.addEventListener("keyup", up);
+    window.addEventListener("blur", releaseAll);
+    document.addEventListener("visibilitychange", onHide);
     return () => {
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
+      window.removeEventListener("blur", releaseAll);
+      document.removeEventListener("visibilitychange", onHide);
     };
-  }, [doorMissions, submitMission]);
+  }, [doorMissions, submitMission, openAdjacentDoor]);
 
   const penaltyRemaining = Math.max(0, penaltyUntil - Date.now());
   void clock; // 120ms 시계로 잠금 카운트를 다시 그린다.
@@ -1015,6 +1286,20 @@ export default function EscapeArena({
         style={{ height: compact ? 300 : "clamp(300px, 54vh, 560px)" }}
       >
         <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+
+        {/* 바로 옆에 잠긴 문이 있으면 바로 열 수 있는 버튼 — 이동 판정이 놓쳐도 진입할 수 있게. */}
+        {nearDoorId && !quizDoor && !result ? (
+          <button
+            type="button"
+            onClick={() => openAdjacentDoor()}
+            data-escape-open-near={nearDoorId}
+            className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/50 bg-[#04101a]/90 px-3 py-2 font-display text-[11px] font-semibold text-cyan-100 shadow-lg backdrop-blur transition hover:border-cyan-300 hover:text-white active:scale-95"
+          >
+            <Unlock className="h-3.5 w-3.5" />
+            {ko ? `${nearDoorId} 문 열기` : `Open ${nearDoorId}`}
+            <span className="rounded bg-white/10 px-1 py-0.5 text-[9px] text-slate-300">E</span>
+          </button>
+        ) : null}
 
         {toast ? (
           <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-center text-[11px] font-medium text-amber-100 backdrop-blur">

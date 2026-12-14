@@ -203,6 +203,7 @@ function EscapePractice() {
             startAt={run.startAt}
             language={language}
             playerName={ko ? "나" : "Me"}
+            resumeKey={`practice:${run.seed}`}
             onFinish={(payload) => setLastResult(payload)}
           />
 

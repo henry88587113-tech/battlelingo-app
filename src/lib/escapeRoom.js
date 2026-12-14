@@ -323,6 +323,7 @@ export function buildEscapeMap(seed = 1, tierCounts = DEFAULT_TIER_COUNTS) {
   };
 
   // 보스 = 지름길(절약 칸 수 상위), 쉬움 = 돌아가는 길(하위), 보통 = 그 사이.
+  // 간격 2 이상을 우선해 문끼리 붙어 서지 않게 한다(문 사이에 끼어 사방이 막힌 것처럼 보이는 일 방지).
   fillTier("boss", counts.boss, bySavingDesc, [4, 3, 2, 1]);
   fillTier("easy", counts.easy, bySavingAsc, [2, 1]);
   fillTier("normal", counts.normal, [...bySavingAsc].reverse(), [2, 1]);

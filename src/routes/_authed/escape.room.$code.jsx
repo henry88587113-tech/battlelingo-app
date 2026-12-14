@@ -85,6 +85,8 @@ function EscapeRoomPage() {
   }, [room]);
 
   const me = room?.players?.[player.uid] || null;
+  // 이번 판에서 남긴 위치만 복원한다 — 방을 다시 시작했는데 예전 판 위치로 끖고 가지 않게.
+  const sameRunPos = me?.pos && (!room?.startedAt || Number(me?.seenAt || 0) >= Number(room.startedAt)) ? me.pos : null;
   // 방장 판별: uid → 방을 만든 브라우저 열쇠 → (방장이 명단에 없으면) 첫 참가자.
   const hostCheck = room ? resolveEscapeHost(room, player) : { isHost: false };
   const isHost = hostCheck.isHost;
@@ -576,6 +578,9 @@ function EscapeRoomPage() {
                     language={room.language}
                     playerName={me?.name || displayName}
                     initialOpened={me?.opened || []}
+                    initialPos={sameRunPos}
+                    initialPenalties={Number(me?.penalties) || 0}
+                    resumeKey={`${code}:${player.uid}:${Number(room.startedAt) || 0}`}
                     onDoorOpen={onDoorOpen}
                     onFinish={onFinish}
                     onPresence={onPresence}
