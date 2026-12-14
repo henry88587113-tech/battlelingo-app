@@ -1,0 +1,1 @@
+import{Oo as e,wo as t}from"./index-Bq96Au1_.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};
