@@ -208,8 +208,13 @@ function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
             >
               <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> 🔊 다시 듣기
             </button>
-            {supported === false && <p className="mt-3 whitespace-pre-line text-sm leading-6 text-slate-300">{current.audio}</p>}
-            {supported !== false && revealed && (
+            {supported === false && (
+              <p className="mt-3 text-[11px] text-amber-300">
+                이 브라우저에서는 음성 재생을 지원하지 않아 대본을 정답 확인 뒤에 보여 줍니다.
+              </p>
+            )}
+            {/* 정답을 고르기 전에는 대본을 노출하지 않는다(2026-12-14 수정). */}
+            {revealed && (
               <p className="mt-3 whitespace-pre-line border-t border-white/10 pt-3 text-sm leading-6 text-slate-300">{current.audio}</p>
             )}
           </div>
@@ -274,7 +279,7 @@ function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
   );
 }
 
-export default function GamePlayer({ gameId, questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function GamePlayer({ gameId, questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   const Game = REGISTRY[gameId];
   if (!Game) {
     return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
@@ -284,6 +289,7 @@ export default function GamePlayer({ gameId, questions, count, onComplete, onPro
       <Game
         questions={questions}
         count={count}
+        language={language}
         onComplete={onComplete}
         onProgress={onProgress}
         onRestart={onRestart}

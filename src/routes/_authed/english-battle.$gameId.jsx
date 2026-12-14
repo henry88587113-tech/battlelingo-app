@@ -13,7 +13,7 @@ import { ENGLISH_BANK } from "@/lib/englishBank";
 export const Route = createFileRoute("/_authed/english-battle/$gameId")({
   validateSearch: (search) => ({ level: search.level }),
   head: ({ params }) => ({
-    meta: [{ title: `${GAME_MAP[params.gameId]?.enTitle || "English Battle"} · 영어 배틀` }],
+    meta: [{ title: `${GAME_MAP[params.gameId]?.enTitle || "English Battle"} · English Battle` }],
   }),
   // 비로그인 체험: 서버 없이 앱에 들어 있는 영어 문제 은행으로 바로 플레이한다.
   loader: async ({ context }) => ({ questions: context.user ? await getEnglishQuestions() : ENGLISH_BANK }),
@@ -47,8 +47,17 @@ function EnglishGameRoute() {
 
   const picked = all.filter((question) => question.difficulty === difficulty);
   const filled = picked.length < MIN_POOL;
-  // The tikkitaka relay always needs six turns, so it draws from every difficulty.
-  const pool = gameId === "tikkitaka" || filled ? all : picked;
+  // English tikkitaka also needs six turns: the chosen level first, and only
+  // another level when that one cannot fill the round (2026-12-14).
+  const TIKITAKA_TURNS = 6;
+  let pool;
+  if (gameId === "tikkitaka") {
+    const rest = all.filter((question) => question.difficulty !== difficulty);
+    pool = [...picked, ...rest].slice(0, Math.max(TIKITAKA_TURNS, picked.length));
+  } else {
+    pool = filled ? all : picked;
+  }
+  const mixed = pool.length > picked.length;
 
   const handleComplete = async (result) => {
     // 비로그인 체험은 결과 화면까지만: 서버 점수 저장(GameScore)은 로그인한 뒤에 한다.
@@ -78,9 +87,9 @@ function EnglishGameRoute() {
   if (!game) {
     return (
       <div className="panel p-8 text-center">
-        <p className="text-sm text-slate-400">존재하지 않는 게임입니다.</p>
+        <p className="text-sm text-slate-400">This game does not exist.</p>
         <Link to="/english-battle" className="mt-4 inline-block text-xs text-violet-300">
-          영어 배틀로 돌아가기
+          Back to English Battle
         </Link>
       </div>
     );
@@ -92,7 +101,7 @@ function EnglishGameRoute() {
     <div className="mx-auto max-w-3xl space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/english-battle" className="inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-white">
-          <ArrowLeft className="h-3.5 w-3.5" /> 영어 배틀
+          <ArrowLeft className="h-3.5 w-3.5" /> English Battle
         </Link>
         <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/30 bg-violet-500/10 px-3 py-1 font-display text-[10px] uppercase tracking-[0.18em] text-violet-200">
           <Languages className="h-3 w-3" /> English Mode
@@ -106,13 +115,13 @@ function EnglishGameRoute() {
           </div>
           <div>
             <h1 className="text-xl font-bold text-white">{game.enTitle}</h1>
-            <p className="text-[11px] text-slate-500">{game.enSubtitle}</p>
+            <p className="text-[11px] text-slate-500">{game.enSub || game.enTitle}</p>
           </div>
         </div>
         <div className="text-right">
-          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">난이도 선택</p>
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">Difficulty</p>
           <div className="mt-1.5">
-            <DifficultyPicker value={difficulty} onChange={changeDifficulty} counts={counts} />
+            <DifficultyPicker value={difficulty} onChange={changeDifficulty} counts={counts} language="en" />
           </div>
         </div>
       </header>
@@ -121,10 +130,11 @@ function EnglishGameRoute() {
         <span className="rounded-md border border-violet-400/25 bg-violet-500/10 px-2 py-0.5 text-violet-200">
           {DIFFICULTY_MAP[difficulty]?.en}
         </span>
-        <span>{pool.length}문항으로 진행</span>
-        {filled && (
+        <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5">English · en-US</span>
+        <span>{pool.length} questions</span>
+        {mixed && (
           <span className="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-amber-200">
-            선택한 난이도 문항이 부족해 다른 난이도 문항으로 채웁니다
+            Not enough questions at this level — other levels fill the rest
           </span>
         )}
       </div>
@@ -134,6 +144,7 @@ function EnglishGameRoute() {
           key={`${round}-${difficulty}`}
           gameId={gameId}
           questions={pool}
+          language="en"
           onComplete={handleComplete}
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/english-battle" })}

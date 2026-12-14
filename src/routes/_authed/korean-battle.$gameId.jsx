@@ -47,17 +47,20 @@ function KoreanGameRoute() {
 
   const picked = all.filter((question) => question.difficulty === difficulty);
   const filled = !isTopik && picked.length < MIN_POOL;
-  // The tikkitaka relay always needs six turns, so it draws from every difficulty.
-  // 티키타카는 한 판에 6턴이 필요하다. 그래도 '초급'을 골랐는데 고급 문항이 섞여 나오면 안 되므로,
-  // 고른 난이도 문항을 먼저 쓰고 6개에 모자랄 때만 다른 난이도로 채운다. (2026-12-14 수정)
+  // 티키타카는 한 판에 6턴이 필요하다. 다만 '초급'을 골랐는데 고급 문항이 섞이면 안 되므로,
+  // 고른 난이도 문항을 먼저 채우고 6개에 모자랄 때만 다른 난이도로 채운다(2026-12-14 수정).
   const TIKITAKA_TURNS = 6;
   let pool;
-  if (isTopik) pool = topikPool(difficulty);
-  else if (gameId === "tikkitaka") {
-    pool = picked.length >= TIKITAKA_TURNS
-      ? picked
-      : [...picked, ...all.filter((q) => q.difficulty !== difficulty)];
-  } else pool = filled ? all : picked;
+  if (isTopik) {
+    pool = topikPool(topikBandOf(difficulty).id);
+  } else if (gameId === "tikkitaka") {
+    const rest = all.filter((question) => question.difficulty !== difficulty);
+    pool = [...picked, ...rest].slice(0, Math.max(TIKITAKA_TURNS, picked.length));
+  } else {
+    pool = filled ? all : picked;
+  }
+  // 고른 난이도만으로 채우지 못한 경우에만 안내를 띄운다(티키타카 6턴 채우기 포함).
+  const mixed = !isTopik && pool.length > picked.length;
 
   const handleComplete = async (result) => {
     // 비로그인 체험은 결과 화면까지만: 서버 점수 저장(GameScore)은 로그인한 뒤에 한다.
@@ -172,7 +175,7 @@ function KoreanGameRoute() {
         ) : (
           <>
             <span>{pool.length}문항으로 진행</span>
-            {filled && (
+            {mixed && (
               <span className="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-amber-200">
                 선택한 난이도 문항이 부족해 다른 난이도 문항으로 채웁니다
               </span>
@@ -186,6 +189,7 @@ function KoreanGameRoute() {
           key={`${round}-${difficulty}`}
           gameId={gameId}
           questions={pool}
+          language="ko"
           onComplete={handleComplete}
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/korean-battle" })}

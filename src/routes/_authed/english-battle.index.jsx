@@ -12,8 +12,8 @@ import { ENGLISH_BANK } from "@/lib/englishBank";
 export const Route = createFileRoute("/_authed/english-battle/")({
   head: () => ({
     meta: [
-      { title: "English Practice · 영어 배틀" },
-      { name: "description", content: "초급·중급·고급 192문항으로 8종 영어 게임을 연습하고 내 최고점을 확인하세요." },
+      { title: "English Practice · English Battle" },
+      { name: "description", content: "Practise eight English games at beginner, intermediate and advanced levels and track your best score." },
     ],
   }),
   // 비로그인 체험: 서버 없이 앱에 들어 있는 영어 문제 은행으로 바로 플레이한다.
@@ -64,8 +64,8 @@ function EnglishPractice() {
                   : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/30 hover:text-slate-200"
               }`}
             >
-              {item.ko}
-              <span className="ml-1.5 font-display text-[9px] uppercase tracking-[0.14em] opacity-70">{item.en}</span>
+              {item.en}
+              <span className="ml-1.5 font-display text-[9px] uppercase tracking-[0.14em] opacity-70">{item.ko}</span>
               <span className="ml-1.5 font-display tabular-nums opacity-60">
                 {GAMES.reduce((sum, game) => sum + (counts[`${game.id}:${item.id}`] || 0), 0)}
               </span>
@@ -100,15 +100,15 @@ function EnglishPractice() {
                 <ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:text-white" />
               </div>
               <h2 className="relative mt-4 text-base font-semibold text-white">{game.enTitle}</h2>
-              <p className="relative text-[11px] text-slate-500">{game.enSubtitle}</p>
-              <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.tagline}</p>
+              <p className="relative text-[11px] text-slate-500">{game.enSub || game.enTitle}</p>
+              <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.enSub || game.tagline}</p>
 
               <div className="relative mt-3 flex flex-wrap items-center gap-1">
                 <span className="rounded-md border border-violet-400/25 bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-200">
-                  {DIFFICULTY_MAP[difficulty]?.ko}
+                  {DIFFICULTY_MAP[difficulty]?.en}
                 </span>
                 <span className="rounded-md border border-white/10 bg-white/[0.04] px-1.5 py-0.5 text-[10px] text-slate-400">
-                  {`${available}문항`}
+                  {`${available} questions`}
                 </span>
               </div>
 
@@ -128,8 +128,8 @@ function EnglishPractice() {
       {scores.length === 0 && (
         <div className="panel px-5 py-8 text-center text-sm text-slate-400">
           {user
-            ? "아직 영어 배틀 기록이 없습니다. 종목을 골라 첫 라운드를 시작해 보세요."
-            : "지금 바로 플레이할 수 있어요. 로그인하면 점수가 저장되고 랭킹에 오릅니다."}
+            ? "No English battle records yet. Pick a game and start your first round."
+            : "You can play right now. Sign in to save your scores and join the ranking."}
         </div>
       )}
     </div>

@@ -9,12 +9,14 @@ import { liveViewOf } from "@/lib/liveView";
 export default function ChoiceRound({
   questions,
   gameType,
+  language,
   count = 6,
   roundTime = 15,
   basePoints = 100,
   speedFactor = 6,
   badge = "ROUND",
   promptLabel = "상황",
+  promptLabelEn = "",
   speakMode = false,
   onComplete,
   onProgress,
@@ -37,6 +39,7 @@ export default function ChoiceRound({
   const locked = useRef(false);
   const timers = useRef([]);
   const current = pool[index];
+  const en = language === "en" || current?.language === "en";
   const { supported, speaking, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
   const choices = useMemo(() => shuffle(current?.choices || []), [current]);
 
@@ -122,13 +125,18 @@ export default function ChoiceRound({
   }, [index, done]);
 
   if (!current) {
-    return <div className="panel p-8 text-center text-sm text-slate-400">문제를 불러오지 못했습니다.</div>;
+    return (
+      <div className="panel p-8 text-center text-sm text-slate-400">
+        {en ? "Could not load questions." : "문제를 불러오지 못했습니다."}
+      </div>
+    );
   }
 
   if (done) {
     return (
       <GameResult
-        label="라운드 종료"
+        en={en}
+        label={en ? "Round finished" : "라운드 종료"}
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
@@ -153,7 +161,7 @@ export default function ChoiceRound({
 
       <div className="panel relative overflow-hidden p-5 sm:p-7">
         <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-violet-500/20 blur-3xl" />
-        <p className="eyebrow text-[9px]">{promptLabel}</p>
+        <p className="eyebrow text-[9px]">{en && promptLabelEn ? promptLabelEn : promptLabel}</p>
 
         {speakMode ? (
           <div className="mt-3 space-y-2">
@@ -163,15 +171,15 @@ export default function ChoiceRound({
               disabled={supported === false}
               className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 font-display text-xs font-semibold tracking-[0.12em] text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
             >
-              <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> 다시 듣기 · REPLAY
+              <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> {en ? "Replay" : "다시 듣기 · REPLAY"}
             </button>
             {supported === false && (
               <p className="text-[11px] text-amber-300">
                 이 브라우저에서는 음성 재생을 지원하지 않아 문장을 글로 보여 줍니다.
               </p>
             )}
-            {supported && revealed && <p className="text-sm text-slate-300">{current.prompt}</p>}
-            {supported === false && <p className="text-lg font-semibold text-white">{current.prompt}</p>}
+            {/* 정답을 고르기 전에는 대본(정답 문장)을 노출하지 않는다(2026-12-14 수정). */}
+            {revealed && <p className="text-sm text-slate-300">{current.prompt}</p>}
           </div>
         ) : (
           <h3 className="mt-3 text-xl font-semibold leading-snug text-white sm:text-2xl">{current.prompt}</h3>
@@ -209,7 +217,7 @@ export default function ChoiceRound({
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"
             }`}
           >
-            {isCorrectPick ? "정답입니다!" : `정답: ${current.answer}`}
+            {isCorrectPick ? (en ? "Correct!" : "정답입니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
             {current.explanation && <span className="ml-1 text-slate-300">{current.explanation}</span>}
           </div>
         )}

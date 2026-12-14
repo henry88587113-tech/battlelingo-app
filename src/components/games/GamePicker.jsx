@@ -36,7 +36,10 @@ export default function GamePicker({ value = [], onChange, max = 5, language = "
         })}
       </div>
       <p className="mt-2 text-[11px] text-slate-500">
-        {value.length}/{max} 선택 · 선택한 순서대로 라운드가 진행됩니다.
+        {value.length}/{max}{" "}
+        {language === "en"
+          ? "selected · rounds run in the order you pick."
+          : "선택 · 선택한 순서대로 라운드가 진행됩니다."}
       </p>
     </div>
   );

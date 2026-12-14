@@ -9,7 +9,7 @@ import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 20;
 
-export default function ListeningDictation({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function ListeningDictation({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 6;
   // Shuffle once per question set, not on every new array reference.
@@ -29,6 +29,7 @@ export default function ListeningDictation({ questions, count, onComplete, onPro
   const locked = useRef(false);
   const inputRef = useRef(null);
   const current = pool[index];
+  const en = language === "en" || current?.language === "en";
   const { supported, speaking, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
 
   useEffect(() => {
@@ -111,13 +112,18 @@ export default function ListeningDictation({ questions, count, onComplete, onPro
   }, [index, done]);
 
   if (!current) {
-    return <div className="panel p-8 text-center text-sm text-slate-400">받아쓰기 문제를 불러오지 못했습니다.</div>;
+    return (
+      <div className="panel p-8 text-center text-sm text-slate-400">
+        {en ? "Could not load dictation questions." : "받아쓰기 문제를 불러오지 못했습니다."}
+      </div>
+    );
   }
 
   if (done) {
     return (
       <GameResult
-        label="받아쓰기 종료"
+        en={en}
+        label={en ? "Dictation finished" : "받아쓰기 종료"}
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
@@ -146,7 +152,7 @@ export default function ListeningDictation({ questions, count, onComplete, onPro
             disabled={supported === false}
             className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 font-display text-[11px] font-semibold tracking-[0.12em] text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
           >
-            <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> 다시 듣기
+            <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> {en ? "Replay" : "다시 듣기"}
           </button>
         </div>
 
@@ -155,7 +161,8 @@ export default function ListeningDictation({ questions, count, onComplete, onPro
             이 브라우저에서는 음성 재생을 지원하지 않습니다. 아래 문장을 보고 입력해 보세요.
           </p>
         )}
-        {supported === false && <p className="mt-2 text-lg font-semibold text-white">{current.prompt}</p>}
+        {/* 정답 입력 전에는 들려준 문장을 노출하지 않는다(2026-12-14 수정). */}
+        {result !== null && <p className="mt-2 text-lg font-semibold text-white">{current.prompt}</p>}
 
         <Input
           ref={inputRef}

@@ -35,6 +35,13 @@ function RankingsPage() {
 
   useEffect(() => {
     let alive = true;
+    // 비로그인 방문자: 집계 API가 막히므로 빈 표를 그리지 않고 바로 안내를 보여 준다.
+    if (!user?.email) {
+      setLoading(false);
+      setBlocked(true);
+      setData({ personal: [], teams: [], totalRuns: 0 });
+      return undefined;
+    }
     setLoading(true);
     setBlocked(false);
     getRankings({ data: { language, gameType } })
@@ -53,7 +60,7 @@ function RankingsPage() {
     return () => {
       alive = false;
     };
-  }, [language, gameType]);
+  }, [language, gameType, user?.email]);
 
   const empty = !loading && !blocked && data.personal.length === 0 && data.teams.length === 0;
 
@@ -120,7 +127,7 @@ function RankingsPage() {
 
       {loading ? (
         <div className="panel px-5 py-14 text-center text-sm text-slate-500">랭킹을 집계하는 중…</div>
-      ) : empty ? (
+      ) : blocked ? null : empty ? (
         <div className="panel flex flex-col items-center gap-3 px-6 py-14 text-center">
           <Trophy className="h-7 w-7 text-slate-600" />
           <p className="text-sm text-slate-300">아직 기록이 없습니다.</p>
@@ -144,7 +151,44 @@ function RankingsPage() {
         <>
           <section>
             <h2 className="mb-2.5 text-sm font-semibold text-slate-200">개인 리더보드</h2>
-            <div className="panel overflow-x-auto">
+            {/* 모바일: 표 대신 카드로 보여 점수 열이 화면 밖으로 잘리지 않게 한다(2026-12-14). */}
+            <div className="panel divide-y divide-white/5 sm:hidden">
+              {data.personal.map((row) => {
+                const mine = user?.email && row.email === user.email;
+                return (
+                  <div key={`m-${row.email}`} className={`flex items-center gap-3 px-3 py-2.5 ${mine ? "bg-cyan-400/10" : ""}`}>
+                    <span
+                      className={`inline-grid h-6 w-6 shrink-0 place-items-center rounded-full font-display text-[10px] ${
+                        row.rank === 1
+                          ? "bg-amber-400 text-[#1a1204]"
+                          : row.rank <= 3
+                            ? "bg-white/15 text-white"
+                            : "bg-white/5 text-slate-400"
+                      }`}
+                    >
+                      {row.rank}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="flex items-center gap-1.5 text-[13px] font-medium text-slate-200">
+                        <span className="min-w-0 truncate">{row.name}</span>
+                        {mine && <span className="shrink-0 text-[9px] text-cyan-300">ME</span>}
+                      </p>
+                      <p className="mt-0.5 truncate text-[10px] text-slate-500">
+                        {row.team ? `${row.team} · ` : ""}
+                        {row.matches || 0}경기 · {row.matches ? `승률 ${row.winRate}%` : "승률 —"}
+                      </p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="font-display text-[13px] font-semibold tabular-nums text-cyan-300">
+                        {row.total.toLocaleString("en-US")}
+                      </p>
+                      <p className="text-[9.5px] tabular-nums text-slate-500">최고 {row.best.toLocaleString("en-US")}</p>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div className="panel hidden overflow-x-auto sm:block">
               <table className="w-full min-w-[720px] text-left text-xs">
                 <thead>
                   <tr className="border-b border-white/10 text-[10px] uppercase tracking-[0.14em] text-slate-500">

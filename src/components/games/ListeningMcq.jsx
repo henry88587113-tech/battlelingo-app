@@ -9,6 +9,7 @@ export default function ListeningMcq(props) {
       roundTime={20}
       badge="LISTEN"
       promptLabel="듣기 · 무엇을 들었나요?"
+      promptLabelEn="Listening · what did you hear?"
       speakMode
     />
   );

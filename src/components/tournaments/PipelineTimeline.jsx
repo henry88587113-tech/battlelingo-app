@@ -10,7 +10,9 @@ export default function PipelineTimeline({ stages = [], dense = false, thirdPlac
   const showThird = Boolean(thirdPlace) || stages.some((stage) => stage.third_place);
   const lastIndex = stages.length - 1;
   return (
-    <div className="no-scrollbar flex gap-1.5 overflow-x-auto pb-1">
+    // 모바일에서는 2열로 접어 마지막 단계가 화면 밖으로 잘리지 않게 하고,
+    // 넓은 화면에서만 한 줄 가로 스크롤을 쓴다(2026-12-14).
+    <div className="no-scrollbar flex flex-wrap gap-1.5 pb-1 sm:flex-nowrap sm:overflow-x-auto">
       {stages.map((stage, index) => {
         const meta = STAGE_META[stage.key] || { ko: stage.key, en: stage.key };
         const status = STAGE_STATUS[stage.status] || STAGE_STATUS.LOCKED;
@@ -23,8 +25,8 @@ export default function PipelineTimeline({ stages = [], dense = false, thirdPlac
             key={stage.key}
             title={locked ? stage.lockReason : `${meta.ko} · ${status.label}${day ? ` · ${day}` : ""}`}
             className={cn(
-              "relative flex-1 rounded-xl border px-2 py-1.5 transition",
-              dense ? "min-w-[78px]" : "min-w-[96px]",
+              "relative flex-1 basis-[calc(50%-0.375rem)] rounded-xl border px-2 py-1.5 transition sm:basis-auto",
+              dense ? "sm:min-w-[78px]" : "sm:min-w-[96px]",
               status.tone,
               locked && "border-white/10 bg-white/[0.02] text-slate-500",
             )}
@@ -46,8 +48,8 @@ export default function PipelineTimeline({ stages = [], dense = false, thirdPlac
             <div
               title="4강 패자끼리 치르는 3·4위전 (4강 라운드에 함께 생성됩니다)"
               className={cn(
-                "relative flex flex-1 flex-col justify-center rounded-xl border px-2 py-1.5",
-                dense ? "min-w-[78px]" : "min-w-[96px]",
+                "relative flex flex-1 basis-[calc(50%-0.375rem)] flex-col justify-center rounded-xl border px-2 py-1.5 sm:basis-auto",
+                dense ? "sm:min-w-[78px]" : "sm:min-w-[96px]",
                 "border-amber-400/30 bg-amber-400/[0.07] text-amber-100",
               )}
             >

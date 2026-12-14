@@ -1,6 +1,6 @@
 import { DIFFICULTIES } from "@/lib/categories";
 
-export default function DifficultyPicker({ value, onChange, counts }) {
+export default function DifficultyPicker({ value, onChange, counts, language = "ko" }) {
   return (
     <div className="flex flex-wrap gap-1.5">
       {DIFFICULTIES.map((item) => {
@@ -17,8 +17,10 @@ export default function DifficultyPicker({ value, onChange, counts }) {
                 : "border-white/12 bg-white/[0.03] text-slate-400 hover:border-white/30 hover:text-slate-200"
             }`}
           >
-            {item.ko}
-            <span className="font-display text-[9px] uppercase tracking-[0.14em] opacity-70">{item.topik === "topik1" ? "TOPIK I" : "TOPIK II"}</span>
+            {language === "en" ? item.en : item.ko}
+            {language !== "en" && (
+              <span className="font-display text-[9px] uppercase tracking-[0.14em] opacity-70">{item.topik === "topik1" ? "TOPIK I" : "TOPIK II"}</span>
+            )}
             {typeof count === "number" && <span className="font-display tabular-nums opacity-60">{count}</span>}
           </button>
         );

@@ -313,9 +313,18 @@ export function BotBattleLauncher({ language = "ko", basePath = "/rooms", varian
   const level = BOT_LEVELS_UI.find((item) => item.id === difficulty) || BOT_LEVELS_UI[1];
 
   const start = async () => {
-    // 비로그인 게스트는 봇 방(서버 생성)을 만들 수 없으므로 오류 대신 안내한다.
+    // 비로그인 게스트는 봇 방(서버 생성)을 만들 수 없으므로, 무반응 대신 로그인 화면으로 보낸다.
+    // (로그인 뒤 이 화면으로 돌아와 바로 시작할 수 있게 returnTo를 붙인다 — 2026-12-14)
     if (!user) {
-      setError(ko ? "로그인 후 AI 봇과 1:1 대결을 즐길 수 있어요. 솔로 연습은 지금 바로 가능합니다!" : "Sign in to play a 1:1 match against the AI bot. Solo practice is available right away!");
+      setError(
+        ko
+          ? "AI 봇 대결은 로그인이 필요합니다. 로그인 화면으로 이동합니다."
+          : "A 1:1 bot match needs an account. Taking you to the sign-in screen.",
+      );
+      const back = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/";
+      if (typeof window !== "undefined") {
+        window.location.href = `/login?returnTo=${encodeURIComponent(back)}`;
+      }
       return;
     }
     setBusy(true);
@@ -501,6 +510,13 @@ export function BotBattleLauncher({ language = "ko", basePath = "/rooms", varian
               </p>
             </div>
 
+            {!user && (
+              <p className="rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+                {ko
+                  ? "AI 봇 대결은 로그인 후 바로 시작할 수 있어요. 솔로 연습(8종 게임·예선)은 로그인 없이 지금 바로 가능합니다."
+                  : "A 1:1 bot match starts right after you sign in. Solo practice (8 games and the preliminary) is open without signing in."}
+              </p>
+            )}
             {error && <p className="text-xs text-rose-400">{error}</p>}
 
             <button
@@ -510,13 +526,17 @@ export function BotBattleLauncher({ language = "ko", basePath = "/rooms", varian
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-display text-sm font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-60"
             >
               {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <span aria-hidden="true">🤖</span>}
-              {ko
-                ? format === "relay5"
-                  ? `${level.ko} 봇과 5게임 릴레이 시작`
-                  : `${level.ko} 봇과 대결 시작`
-                : format === "relay5"
-                  ? `Start 5-game relay vs ${level.en} bot`
-                  : `Start vs ${level.en} bot`}
+              {!user
+                ? ko
+                  ? "로그인하고 AI 봇 대결 시작"
+                  : "Sign in to start the bot match"
+                : ko
+                  ? format === "relay5"
+                    ? `${level.ko} 봇과 5게임 릴레이 시작`
+                    : `${level.ko} 봇과 대결 시작`
+                  : format === "relay5"
+                    ? `Start 5-game relay vs ${level.en} bot`
+                    : `Start vs ${level.en} bot`}
             </button>
             <p className="text-center text-[10px] text-slate-600">
               {ko ? "연습 경기는 공식 랭킹·전적에 반영되지 않습니다." : "Practice matches do not count toward rankings."}

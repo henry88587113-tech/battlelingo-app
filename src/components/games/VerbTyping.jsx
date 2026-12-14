@@ -8,7 +8,7 @@ import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 18;
 
-export default function VerbTyping({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function VerbTyping({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 8문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 8;
   // Shuffle once per question set, not on every new array reference.
@@ -29,6 +29,7 @@ export default function VerbTyping({ questions, count, onComplete, onProgress, o
   const inputRef = useRef(null);
 
   const current = pool[index];
+  const en = language === "en" || current?.language === "en";
 
   useEffect(() => {
     onProgress?.({
@@ -110,13 +111,14 @@ export default function VerbTyping({ questions, count, onComplete, onProgress, o
   }, [index, done]);
 
   if (!current) {
-    return <div className="panel p-8 text-center text-sm text-slate-400">동사 활용 문제를 불러오지 못했습니다.</div>;
+    return <div className="panel p-8 text-center text-sm text-slate-400">{en ? "Could not load verb questions." : "동사 활용 문제를 불러오지 못했습니다."}</div>;
   }
 
   if (done) {
     return (
       <GameResult
-        label="동사 활용 종료"
+        en={en}
+        label={en ? "Conjugation finished" : "동사 활용 종료"}
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
@@ -138,7 +140,7 @@ export default function VerbTyping({ questions, count, onComplete, onProgress, o
       />
 
       <div className="panel p-5 sm:p-7">
-        <p className="eyebrow text-[9px]">활용형을 입력하세요</p>
+        <p className="eyebrow text-[9px]">{en ? "Type the correct form" : "활용형을 입력하세요"}</p>
         <h3 className="mt-3 font-heading text-2xl font-semibold text-white">{current.prompt}</h3>
         {current.prompt_en && <p className="mt-1.5 text-xs text-slate-500">{current.prompt_en}</p>}
 
@@ -150,7 +152,7 @@ export default function VerbTyping({ questions, count, onComplete, onProgress, o
             if (event.key === "Enter") submit(false);
           }}
           disabled={result !== null}
-          placeholder="예: 먹어요"
+          placeholder={en ? "e.g. went" : "예: 먹어요"}
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
@@ -169,7 +171,7 @@ export default function VerbTyping({ questions, count, onComplete, onProgress, o
           {result && (
             <span className={`inline-flex items-center gap-1.5 text-xs ${result === "correct" ? "text-emerald-300" : "text-amber-300"}`}>
               {result === "correct" ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-              {result === "correct" ? "정확합니다!" : `정답: ${current.answer}`}
+              {result === "correct" ? (en ? "Correct!" : "정확합니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
             </span>
           )}
         </div>

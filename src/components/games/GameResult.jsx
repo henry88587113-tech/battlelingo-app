@@ -2,10 +2,11 @@ import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react
 import { useSaveStatus } from "@/components/games/SaveStatus";
 import { useAuth } from "@/lib/AuthContext";
 
-function formatElapsed(ms) {
+function formatElapsed(ms, en = false) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
   const minutes = Math.floor(total / 60);
   const seconds = total % 60;
+  if (en) return minutes > 0 ? `${minutes}m ${String(seconds).padStart(2, "0")}s` : `${seconds}s`;
   return minutes > 0 ? `${minutes}분 ${String(seconds).padStart(2, "0")}초` : `${seconds}초`;
 }
 
@@ -18,6 +19,7 @@ export default function GameResult({
   elapsedMs = null,
   onRestart,
   onExit,
+  en = false,
 }) {
   const { saving } = useSaveStatus();
   const { user, navigateToLogin } = useAuth();
@@ -48,7 +50,7 @@ export default function GameResult({
             <p className="flex items-center justify-center gap-1 font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">
               <Timer className="h-2.5 w-2.5" /> Time
             </p>
-            <p className="mt-1 font-display text-lg font-semibold text-violet-300">{formatElapsed(elapsedMs)}</p>
+            <p className="mt-1 font-display text-lg font-semibold text-violet-300">{formatElapsed(elapsedMs, en)}</p>
           </div>
         )}
       </div>
@@ -57,11 +59,11 @@ export default function GameResult({
         <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-slate-500">
           {saving ? (
             <>
-              <Loader2 className="h-3 w-3 animate-spin" /> 기록 저장 중…
+              <Loader2 className="h-3 w-3 animate-spin" /> {en ? "Saving…" : "기록 저장 중…"}
             </>
           ) : (
             <>
-              <Check className="h-3 w-3 text-emerald-400" /> 전적이 아레나에 기록되었습니다
+              <Check className="h-3 w-3 text-emerald-400" /> {en ? "Score saved to the arena" : "전적이 아레나에 기록되었습니다"}
             </>
           )}
         </p>
@@ -72,7 +74,7 @@ export default function GameResult({
           onClick={() => navigateToLogin()}
           className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-medium text-cyan-100 transition hover:bg-cyan-400/20"
         >
-          <LogIn className="h-3 w-3" /> 기록을 저장하고 랭킹에 등록하려면 로그인하세요
+          <LogIn className="h-3 w-3" /> {en ? "Sign in to save your score and join the ranking" : "기록을 저장하고 랭킹에 등록하려면 로그인하세요"}
         </button>
       )}
 
@@ -83,7 +85,7 @@ export default function GameResult({
           className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300"
         >
           <RotateCcw className="h-3.5 w-3.5" />
-          다시 하기
+          {en ? "Play again" : "다시 하기"}
         </button>
         <button
           type="button"
@@ -91,7 +93,7 @@ export default function GameResult({
           className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-slate-200 transition hover:border-white/30 hover:bg-white/5"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
-          나가기
+          {en ? "Exit" : "나가기"}
         </button>
       </div>
     </div>

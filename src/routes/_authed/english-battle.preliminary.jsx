@@ -6,10 +6,10 @@ import { ENGLISH_BANK } from "@/lib/englishBank";
 export const Route = createFileRoute("/_authed/english-battle/preliminary")({
   head: () => ({
     meta: [
-      { title: "Preliminary · 영어 배틀" },
+      { title: "Preliminary · English Battle" },
       {
         name: "description",
-        content: "영어 문항으로 5개 종목을 순서대로 연속 진행하고, 5라운드 합산 점수를 확인하세요.",
+        content: "Play five English events in a row and check your combined score for all five rounds.",
       },
     ],
   }),
@@ -26,6 +26,7 @@ function EnglishPreliminary() {
     <PreliminaryRunner
       questions={questions}
       backTo="/english-battle/preliminary"
+      language="en"
       onExit={() => navigate({ to: "/english-battle" })}
     />
   );

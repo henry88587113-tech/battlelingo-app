@@ -196,12 +196,15 @@ function TournamentsPage() {
           {rows.map((tournament) => {
             const status = STATUS[tournament.status] || STATUS.draft;
             const stage = STAGE_META[tournament.stageKey] || STAGE_META.ENTRY;
+            // 정원은 team_capacity(예: 16팀), 참가 인원은 teamCount(예: 14팀) 기준으로 표기한다.
+            const capacity = Number(tournament.team_capacity) || Number(tournament.size) || 0;
+            const joined = Number(tournament.teamCount ?? (tournament.teams || []).length ?? tournament.approved) || 0;
             return (
               <div key={tournament.id} className="panel p-4">
                 <div className="flex items-start justify-between gap-2">
                   <Link to="/tournaments/$tournamentId" params={{ tournamentId: tournament.id }} className="min-w-0 flex-1">
                     <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">
-                      {tournament.pipeline === "open" ? "오픈 챔피언십" : "팀 브래킷"} · {tournament.size}팀 · {tournament.mode} · {tournament.format === "relay5" ? "5판 릴레이" : "단판"}
+                      {tournament.pipeline === "open" ? "오픈 챔피언십" : "팀 브래킷"} · {tournament.mode} · {tournament.format === "relay5" ? "5판 릴레이" : "단판"}
                     </p>
                     <h2 className="mt-1 truncate text-sm font-semibold text-white transition hover:text-cyan-200">{tournament.name}</h2>
                   </Link>
@@ -209,8 +212,9 @@ function TournamentsPage() {
                 </div>
                 <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
                   <span>일시 {formatKst(tournament.starts_at || tournament.stageRows?.[0]?.open_at)}</span>
-                  <span>정원 {tournament.size}팀</span>
-                  <span>참가 {tournament.teamCount || tournament.approved}팀</span>
+                  <span>정원 {capacity}팀</span>
+                  <span>참가 {joined}팀</span>
+                  {capacity > 0 && joined < capacity && <span>남은 자리 {capacity - joined}팀</span>}
                   <span className="text-cyan-300">현재 {stage.ko}</span>
                   {tournament.matchCount > 0 && <span>매치 {tournament.matchCount}</span>}
                 </div>

@@ -4,10 +4,10 @@ import BattleTabs from "@/components/battle/BattleTabs";
 export const Route = createFileRoute("/_authed/english-battle")({
   head: () => ({
     meta: [
-      { title: "영어 배틀 · BATTLE LINGO" },
+      { title: "English Battle · BATTLE LINGO" },
       {
         name: "description",
-        content: "8종 영어 게임 192문항, 영어 전용 매치룸, 영어 배틀 대회를 한 곳에서.",
+        content: "Eight English games, English-only match rooms and English tournaments in one place.",
       },
     ],
   }),
@@ -19,10 +19,10 @@ function EnglishBattleLayout() {
     <div className="space-y-6 pb-16">
       <header>
         <p className="eyebrow text-violet-300/80">English Battle</p>
-        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">영어 배틀</h1>
+        <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">English Battle</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-400">
-          타자·문장 배열·빈칸·동사 활용·듣기·받아쓰기·이미지·티키타카 8종을 영어 문항으로 겨룹니다. 듣기와 받아쓰기는
-          en-US 음성으로 출제됩니다.
+          Compete across eight English events — typing, sentence order, fill in the blank, verb conjugation,
+          listening, dictation, image click and tikkitaka. Listening and dictation use en-US audio.
         </p>
       </header>
 

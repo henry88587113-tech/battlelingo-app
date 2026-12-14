@@ -7,7 +7,7 @@ import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 25;
 
-export default function SentenceOrder({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function SentenceOrder({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 6;
   // Shuffle once per question set, not on every new array reference.
@@ -28,6 +28,7 @@ export default function SentenceOrder({ questions, count, onComplete, onProgress
   const locked = useRef(false);
 
   const current = pool[index];
+  const en = language === "en" || current?.language === "en";
 
   useEffect(() => {
     onProgress?.({
@@ -134,13 +135,18 @@ export default function SentenceOrder({ questions, count, onComplete, onProgress
   }, [index, done]);
 
   if (!current) {
-    return <div className="panel p-8 text-center text-sm text-slate-400">문장 배열 문제를 불러오지 못했습니다.</div>;
+    return (
+      <div className="panel p-8 text-center text-sm text-slate-400">
+        {en ? "Could not load sentence-order questions." : "문장 배열 문제를 불러오지 못했습니다."}
+      </div>
+    );
   }
 
   if (done) {
     return (
       <GameResult
-        label="문장 배열 종료"
+        en={en}
+        label={en ? "Sentence order finished" : "문장 배열 종료"}
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
@@ -163,13 +169,17 @@ export default function SentenceOrder({ questions, count, onComplete, onProgress
 
       <div className="panel p-5 sm:p-7">
         <div className="flex items-center justify-between">
-          <p className="eyebrow text-[9px]">단어를 순서대로 탭하세요</p>
-          <p className="text-[11px] text-slate-500">{current.prompt_en}</p>
+          <p className="eyebrow shrink-0 text-[9px]">{en ? "Tap the words in order" : "단어를 순서대로 탭하세요"}</p>
+          <p className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500">
+            {en ? `Meaning · ${current.prompt_en}` : current.prompt_en}
+          </p>
         </div>
 
         <div className="mt-4 min-h-[74px] rounded-xl border border-white/10 bg-black/30 p-3">
           {placed.length === 0 ? (
-            <p className="py-3 text-center text-xs text-slate-600">아래 단어 칩을 눌러 문장을 만드세요.</p>
+            <p className="py-3 text-center text-xs text-slate-600">
+              {en ? "Tap the word chips below to build the sentence." : "아래 단어 칩을 눌러 문장을 만드세요."}
+            </p>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {placed.map((token, i) => (
@@ -205,12 +215,12 @@ export default function SentenceOrder({ questions, count, onComplete, onProgress
             disabled={!placed.length || result !== null}
             className="inline-flex items-center gap-1.5 rounded-lg border border-white/10 px-2.5 py-1.5 text-[11px] text-slate-400 transition hover:border-white/25 hover:text-slate-200 disabled:opacity-40"
           >
-            <RotateCcw className="h-3 w-3" /> 마지막 단어 되돌리기
+            <RotateCcw className="h-3 w-3" /> {en ? "Undo last word" : "마지막 단어 되돌리기"}
           </button>
           {result && (
             <span className={`inline-flex items-center gap-1.5 text-xs ${result === "correct" ? "text-emerald-300" : "text-amber-300"}`}>
               {result === "correct" ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-              {result === "correct" ? "완벽한 문장입니다!" : `정답: ${current.answer}`}
+              {result === "correct" ? (en ? "Perfect sentence!" : "완벽한 문장입니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
             </span>
           )}
         </div>

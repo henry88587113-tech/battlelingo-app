@@ -11,7 +11,7 @@ import { liveViewOf } from "@/lib/liveView";
 const TURN_SECONDS = { beginner: 9, intermediate: 7.5, advanced: 6.5 };
 const TURNS = 6;
 
-export default function TikitakaGame({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function TikitakaGame({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6턴).
   const roundSize = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : TURNS;
   // Shuffle once per question set, not on every new array reference.
@@ -35,7 +35,7 @@ export default function TikitakaGame({ questions, count, onComplete, onProgress,
   const bottomRef = useRef(null);
 
   const current = pool[index];
-  const en = current?.language === "en";
+  const en = language === "en" || current?.language === "en";
   const limit = TURN_SECONDS[current?.difficulty] || TURN_SECONDS.beginner;
   const choices = useMemo(() => shuffle(current?.choices || []), [current]);
   const revealed = picked !== null;
@@ -144,13 +144,18 @@ export default function TikitakaGame({ questions, count, onComplete, onProgress,
   }, [index, done, limit]);
 
   if (!pool.length) {
-    return <div className="panel p-8 text-center text-sm text-slate-400">티키타카 상황을 불러오지 못했습니다.</div>;
+    return (
+      <div className="panel p-8 text-center text-sm text-slate-400">
+        {en ? "Could not load tikkitaka situations." : "티키타카 상황을 불러오지 못했습니다."}
+      </div>
+    );
   }
 
   if (done) {
     return (
       <div className="space-y-3">
         <GameResult
+          en={en}
           label={en ? "Tikkitaka finished" : "티키타카 종료"}
           score={stats.current.score}
           accuracy={accuracyOf(stats.current.correct, stats.current.total)}
@@ -229,7 +234,7 @@ export default function TikitakaGame({ questions, count, onComplete, onProgress,
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"
             }`}
           >
-            {lastTurn?.correct ? `정답입니다! +${lastTurn.gained}` : `정답: ${current.answer}`}
+            {lastTurn?.correct ? (en ? `Correct! +${lastTurn.gained}` : `정답입니다! +${lastTurn.gained}`) : `${en ? "Answer:" : "정답:"} ${current.answer}`}
             {lastTurn?.tip && <span className="ml-1 text-slate-300">{lastTurn.tip}</span>}
           </div>
         ) : (

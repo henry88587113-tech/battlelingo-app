@@ -7,7 +7,7 @@ import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 15;
 
-export default function ImageClick({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function ImageClick({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 8문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 8;
   // Shuffle once per question set, not on every new array reference.
@@ -27,6 +27,7 @@ export default function ImageClick({ questions, count, onComplete, onProgress, o
   const timers = useRef([]);
 
   const current = pool[index];
+  const en = language === "en" || current?.language === "en";
   const cards = useMemo(() => shuffle(current?.cards || []), [current]);
   const choices = useMemo(() => shuffle(current?.choices || []), [current]);
 
@@ -107,13 +108,14 @@ export default function ImageClick({ questions, count, onComplete, onProgress, o
   }, [index, done]);
 
   if (!current) {
-    return <div className="panel p-8 text-center text-sm text-slate-400">이미지 문제를 불러오지 못했습니다.</div>;
+    return <div className="panel p-8 text-center text-sm text-slate-400">{en ? "Could not load image questions." : "이미지 문제를 불러오지 못했습니다."}</div>;
   }
 
   if (done) {
     return (
       <GameResult
-        label="이미지 클릭 종료"
+        en={en}
+        label={en ? "Image click finished" : "이미지 클릭 종료"}
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
@@ -138,7 +140,11 @@ export default function ImageClick({ questions, count, onComplete, onProgress, o
       />
 
       <div className="panel p-5 sm:p-7">
-        <p className="eyebrow text-[9px]">{cardMode ? "단어에 맞는 그림을 고르세요" : "그림에 맞는 단어를 고르세요"}</p>
+        <p className="eyebrow text-[9px]">
+          {cardMode
+            ? en ? "Pick the picture that matches the word" : "단어에 맞는 그림을 고르세요"
+            : en ? "Pick the word that matches the picture" : "그림에 맞는 단어를 고르세요"}
+        </p>
 
         {cardMode ? (
           <h3 className="mt-3 text-center font-heading text-3xl font-bold text-white sm:text-4xl">{current.prompt}</h3>
@@ -204,7 +210,7 @@ export default function ImageClick({ questions, count, onComplete, onProgress, o
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"
             }`}
           >
-            {picked === current.answer ? "정답입니다!" : `정답: ${current.answer}`}
+            {picked === current.answer ? (en ? "Correct!" : "정답입니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
           </div>
         )}
       </div>

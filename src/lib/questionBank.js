@@ -1266,7 +1266,12 @@ TOPIK_BANK.push(...EXTRA_TOPIK);
 export const TOPIK_TOTAL = TOPIK_BANK.length;
 
 export function topikBandOf(difficulty) {
-  return TOPIK_BANDS.find((band) => band.id === difficulty) || TOPIK_BANDS[0];
+  // 밴드 id(beginner/intermediate/advanced)와 TOPIK 급수(topik1/topik2)를 모두 받아 준다.
+  return (
+    TOPIK_BANDS.find((band) => band.id === difficulty) ||
+    TOPIK_BANDS.find((band) => band.level === difficulty) ||
+    TOPIK_BANDS[0]
+  );
 }
 
 // 한 급수의 문제 목록. 문제가 10개 미만이면 다음 급수로 채우지 않고 그대로 쓴다.

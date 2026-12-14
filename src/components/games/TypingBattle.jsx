@@ -10,7 +10,7 @@ const TOTAL_TIME = 60;
 // 채점 결과를 잠깐 보여 주고 다음 문장으로 넘어간다.
 const FEEDBACK_MS = 800;
 
-export default function TypingBattle({ questions, count, onComplete, onProgress, onRestart, onExit }) {
+export default function TypingBattle({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 제한 없이 60초 동안 이어서 출제).
   const limit = Math.max(0, Math.round(Number(count) || 0));
   // Shuffle once per question set, not on every new array reference.
@@ -37,6 +37,7 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
   // prompt_en is the small hint under it, answer is what gets graded.
   const target = current?.answer || "";
   const shown = current?.prompt || target;
+  const en = language === "en" || current?.language === "en";
   const accuracy = accuracyOf(stats.current.correct, stats.current.submitted);
 
   useEffect(() => {
@@ -150,7 +151,8 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
   if (done) {
     return (
       <GameResult
-        label={`타자 배틀 종료 · 정답 ${stats.current.correct}문장`}
+        en={en}
+        label={en ? `Typing finished · ${stats.current.correct} correct` : `타자 배틀 종료 · 정답 ${stats.current.correct}문장`}
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.submitted)}
         combo={0}
@@ -166,7 +168,7 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
   return (
     <div className="space-y-3">
       <GameHud
-        label="SPEED · 정확도 우선"
+        label={en ? "SPEED · accuracy first" : "SPEED · 정확도 우선"}
         score={score}
         combo={0}
         showCombo={false}
@@ -176,8 +178,9 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
 
       <div className="panel p-5 sm:p-7">
         <div className="flex items-center justify-between gap-2">
-          <p className="eyebrow text-[9px]">{current.language === "en" ? "Type the sentence" : "문장을 그대로 입력하세요"}</p>
-          <p className="truncate text-[11px] text-slate-500">{current.prompt_en}</p>
+          <p className="eyebrow shrink-0 text-[9px]">{en ? "Type the sentence" : "문장을 그대로 입력하세요"}</p>
+          {/* 힌트가 길어도 잘리지 않게: 모바일에서는 줄바꿈, 넓은 화면에서만 한 줄 처리 */}
+          <p className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500 sm:truncate">{current.prompt_en}</p>
         </div>
 
         <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
@@ -203,7 +206,7 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
             onKeyDown={handleKeyDown}
             readOnly={Boolean(feedback)}
             enterKeyHint="send"
-            placeholder="여기에 입력하고 Enter ↵"
+            placeholder={en ? "Type here and press Enter ↵" : "여기에 입력하고 Enter ↵"}
             autoComplete="off"
             autoCorrect="off"
             autoCapitalize="off"
@@ -216,7 +219,7 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
             disabled={!canSubmit}
             className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-4 font-display text-sm font-semibold tracking-[0.08em] text-[#04101a] transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-slate-500"
           >
-            제출
+            {en ? "Submit" : "제출"}
             <CornerDownLeft className="h-4 w-4" />
           </button>
         </div>
@@ -225,21 +228,29 @@ export default function TypingBattle({ questions, count, onComplete, onProgress,
           {feedback === "correct" ? (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5 text-sm text-emerald-200">
               <Check className="h-4 w-4 shrink-0" />
-              <span className="font-semibold">정답!</span>
-              <span className="font-display text-emerald-300">+10점</span>
-              <span className="ml-auto text-[11px] text-emerald-300/70">다음 문장으로…</span>
+              <span className="font-semibold">{en ? "Correct!" : "정답!"}</span>
+              <span className="font-display text-emerald-300">{en ? "+10 points" : "+10점"}</span>
+              <span className="ml-auto shrink-0 text-[11px] text-emerald-300/70">{en ? "Next sentence…" : "다음 문장으로…"}</span>
             </div>
           ) : feedback === "wrong" ? (
             <div className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-sm text-rose-200">
               <X className="h-4 w-4 shrink-0" />
-              <span className="shrink-0 font-semibold">0점</span>
-              <span className="min-w-0 truncate text-[12px] text-rose-100/80">정답: {target}</span>
-              <span className="ml-auto shrink-0 text-[11px] text-rose-300/70">다음 문장으로…</span>
+              <span className="shrink-0 font-semibold">{en ? "0 pts" : "0점"}</span>
+              <span className="min-w-0 truncate text-[12px] text-rose-100/80">{en ? "Answer:" : "정답:"} {target}</span>
+              <span className="ml-auto shrink-0 text-[11px] text-rose-300/70">{en ? "Next sentence…" : "다음 문장으로…"}</span>
             </div>
           ) : (
             <div className="flex flex-wrap items-center justify-between gap-2 px-1 text-[11px] text-slate-500">
               <span>
-                다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. 띄어쓰기는 채점에 영향이 없습니다.
+                {en ? (
+                  <>
+                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spacing is not graded.
+                  </>
+                ) : (
+                  <>
+                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. 띄어쓰기는 채점에 영향이 없습니다.
+                  </>
+                )}
               </span>
               <span className="font-display tracking-[0.14em] text-slate-400">
                 Q {(index % pool.length) + 1}/{pool.length}

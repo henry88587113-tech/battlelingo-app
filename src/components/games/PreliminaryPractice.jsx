@@ -9,7 +9,8 @@ import { DIFFICULTY_MAP } from "@/lib/categories";
 const LINEUP = ["typing", "sentence-order", "fill-blank", "image-click", "listening"];
 const MIN_POOL = 3;
 
-export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count }) {
+export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count, language = "ko" }) {
+  const en = language === "en";
   const [difficulty, setDifficulty] = useState("beginner");
   const [step, setStep] = useState(0);
   const [results, setResults] = useState([]);
@@ -37,6 +38,10 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
     const picked = all.filter((question) => question.difficulty === difficulty);
     return picked.length >= MIN_POOL ? picked : all;
   }, [questions, gameId, difficulty]);
+
+  // 화면에 적는 문항 수는 실제 출제 목록(pool)과 같아야 한다(난이도 문항이 모자라
+  // 다른 난이도로 채운 경우에도 표기와 실제가 어긋나지 않게, 2026-12-14 수정).
+  const questionCount = pool.length;
 
   const totalScore = results.reduce((sum, row) => sum + (row.score || 0), 0);
   const totalAccuracy = results.length
@@ -70,9 +75,11 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
     <div className="space-y-4">
       <div className="panel flex flex-wrap items-center justify-between gap-3 p-3.5">
         <div>
-          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">예선 5종 · 난이도</p>
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">
+            {en ? "Preliminary 5 rounds · Difficulty" : "예선 5종 · 난이도"}
+          </p>
           <div className="mt-1.5">
-            <DifficultyPicker value={difficulty} onChange={changeDifficulty} />
+            <DifficultyPicker value={difficulty} onChange={changeDifficulty} language={language} />
           </div>
         </div>
         <div className="flex items-center gap-1">
@@ -102,19 +109,21 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
           <div className="panel relative overflow-hidden p-5">
             <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-amber-400/15 blur-3xl" />
             <p className="eyebrow">Preliminary Result</p>
-            <h2 className="mt-1.5 text-xl font-bold text-white">예선 5종 완료</h2>
+            <h2 className="mt-1.5 text-xl font-bold text-white">{en ? "5 rounds complete" : "예선 5종 완료"}</h2>
             <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">총점</p>
+                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{en ? "Total" : "총점"}</p>
                 <p className="font-display text-2xl font-bold tabular-nums text-amber-300">{totalScore.toLocaleString("en-US")}</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">총 정답률</p>
+                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{en ? "Accuracy" : "총 정답률"}</p>
                 <p className="font-display text-2xl font-bold tabular-nums text-cyan-300">{totalAccuracy}%</p>
               </div>
               <div className="rounded-xl border border-white/10 bg-white/[0.04] p-3">
-                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">난이도</p>
-                <p className="font-display text-2xl font-bold text-white">{DIFFICULTY_MAP[difficulty]?.ko}</p>
+                <p className="text-[10px] uppercase tracking-[0.16em] text-slate-500">{en ? "Level" : "난이도"}</p>
+                <p className="font-display text-2xl font-bold text-white">
+                  {en ? DIFFICULTY_MAP[difficulty]?.en : DIFFICULTY_MAP[difficulty]?.ko}
+                </p>
               </div>
             </div>
           </div>
@@ -128,10 +137,12 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
                     <span className="grid h-6 w-6 shrink-0 place-items-center rounded-full border border-white/10 bg-white/[0.04] font-display text-[10px] text-slate-400">
                       {index + 1}
                     </span>
-                    <p className="truncate text-sm text-slate-200">{info?.ko || row.gameId}</p>
+                    <p className="truncate text-sm text-slate-200">
+                      {(en ? info?.enTitle || info?.en : info?.ko) || row.gameId}
+                    </p>
                   </div>
                   <div className="flex items-center gap-4 text-[11px]">
-                    <span className="text-slate-400">정확도 {row.accuracy}%</span>
+                    <span className="text-slate-400">{en ? "Accuracy" : "정확도"} {row.accuracy}%</span>
                     <span className="font-display font-semibold tabular-nums text-cyan-300">
                       {(row.score || 0).toLocaleString("en-US")}
                     </span>
@@ -147,13 +158,13 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
               onClick={restart}
               className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold text-[#04101a] transition hover:bg-cyan-300"
             >
-              <RotateCcw className="h-4 w-4" /> 다시 도전
+              <RotateCcw className="h-4 w-4" /> {en ? "Try again" : "다시 도전"}
             </button>
             <Link
               to={backTo}
               className="inline-flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 font-display text-xs font-semibold text-slate-200 transition hover:border-white/30"
             >
-              <ArrowLeft className="h-4 w-4" /> 돌아가기
+              <ArrowLeft className="h-4 w-4" /> {en ? "Back" : "돌아가기"}
             </Link>
           </div>
         </div>
@@ -166,15 +177,16 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
               </span>
               <div>
                 <p className="text-sm font-semibold text-white">
-                  ROUND {step + 1} / {lineup.length} · {game?.ko}
+                  ROUND {step + 1} / {lineup.length} · {en ? game?.enTitle || game?.en : game?.ko}
                 </p>
                 <p className="text-[11px] text-slate-500">
-                  {lineup.map((id) => GAME_MAP[id]?.short).join(" → ")}
+                  {lineup.map((id) => (en ? GAME_MAP[id]?.enTitle || GAME_MAP[id]?.en : GAME_MAP[id]?.short)).join(" → ")}
                 </p>
               </div>
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
-              <Trophy className="h-3.5 w-3.5" /> {count ? `${count}문제` : `${counts[gameId] || 0}문항`}
+              <Trophy className="h-3.5 w-3.5" />{" "}
+              {count ? `${count}${en ? " questions" : "문제"}` : `${questionCount}${en ? " questions" : "문항"}`}
             </span>
           </div>
 
@@ -183,6 +195,7 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
             gameId={gameId}
             questions={pool}
             count={count || undefined}
+            language={language}
             onComplete={handleComplete}
             onRestart={() => setRunKey((value) => value + 1)}
             onExit={onExit}

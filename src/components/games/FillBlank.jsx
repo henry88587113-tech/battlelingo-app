@@ -9,6 +9,7 @@ export default function FillBlank(props) {
       roundTime={15}
       badge="BLANK"
       promptLabel="빈칸 채우기 · Fill in the blank"
+      promptLabelEn="Fill in the blank"
     />
   );
 }
