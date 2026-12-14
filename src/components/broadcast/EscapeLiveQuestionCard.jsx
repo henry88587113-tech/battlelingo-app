@@ -27,6 +27,7 @@ function StepBody({ step, ko }) {
   if (step.kind === "choice") {
     return (
       <div className="grid gap-1.5">
+        {step.prompt ? <p className="mb-0.5 text-[14.5px] font-semibold leading-snug text-white">{step.prompt}</p> : null}
         {(step.choices || []).map((choice, index) => (
           <div
             key={`${choice}-${index}`}
@@ -35,7 +36,7 @@ function StepBody({ step, ko }) {
             <span className="grid h-5 w-5 shrink-0 place-items-center rounded bg-white/10 font-display text-[10px] text-slate-300">
               {index + 1}
             </span>
-            <span className="min-w-0 flex-1 truncate">{choice}</span>
+            <span className="min-w-0 flex-1 leading-snug">{choice}</span>
           </div>
         ))}
       </div>
