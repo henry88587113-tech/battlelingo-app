@@ -86,7 +86,7 @@ check("참가자: 닉네임이 명단에 반영", /테스트선수/.test(joinedN
 await player.screenshot({ path: `${OUT}/02-player-waiting.png` });
 
 /* ───────────────────── 3. 방장 시작 → 둘 다 미로 ───────────────────── */
-await startCta.click();
+await clickCta(host, startCta);
 await host.waitForTimeout(5200);
 const hostArena = await host.locator("[data-escape-arena] canvas").first().getAttribute("data-player-name").catch(() => null);
 check("방장: 시작 후 내 미로 캔버스 표시(검은 화면 아님)", Boolean(hostArena), `playerName=${hostArena}`);

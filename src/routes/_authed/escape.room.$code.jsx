@@ -343,7 +343,7 @@ function EscapeRoomPage() {
 
       {/* 방장 시작 CTA — 대기실 상단에 크게. (시작 버튼을 찾지 못해 못 여는 일이 없게) */}
       {room.status === "waiting" && isHost ? (
-        <section className="panel border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-cyan-500/5 to-transparent p-4">
+        <section className="panel scroll-mt-24 border-cyan-400/40 bg-gradient-to-r from-cyan-500/15 via-cyan-500/5 to-transparent p-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="min-w-0">
               <p className="font-display text-[10px] uppercase tracking-[0.2em] text-cyan-300/80">HOST · START</p>
