@@ -189,20 +189,31 @@ export default function EscapeArena({
       if (!wrap) return;
       const rect = wrap.getBoundingClientRect();
       dpr = Math.min(2.5, window.devicePixelRatio || 1);
-      size = { w: Math.max(220, Math.floor(rect.width)), h: Math.max(200, Math.floor(rect.height)) };
-      canvas.width = Math.floor(size.w * dpr);
-      canvas.height = Math.floor(size.h * dpr);
-      canvas.style.width = `${size.w}px`;
-      canvas.style.height = `${size.h}px`;
+      const next = { w: Math.max(220, Math.floor(rect.width)), h: Math.max(200, Math.floor(rect.height)) };
+      // 크기가 그대로면 다시 잡지 않는다(불필요한 캔버스 초기화 → 깜박임 방지).
+      if (next.w === size.w && next.h === size.h) return;
+      size = next;
+      const bw = Math.floor(size.w * dpr);
+      const bh = Math.floor(size.h * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      // canvas.style.width/height 는 CSS(h-full w-full)에 맡긴다.
+      // px 로 고정하면 그리드 열 폭이 캔버스에 밀려 늘어나는 피드백 루프(무한 확장·깜박임)가 생긴다.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
       const mini = minimapRef.current;
       if (mini) {
         const mrect = mini.getBoundingClientRect();
         miniSize = { w: Math.max(60, Math.floor(mrect.width)), h: Math.max(40, Math.floor(mrect.height)) };
-        mini.width = Math.floor(miniSize.w * dpr);
-        mini.height = Math.floor(miniSize.h * dpr);
-        lastMiniKey = ""; // 크기가 바뀌면 미니맵을 다시 그린다.
+        const mw = Math.floor(miniSize.w * dpr);
+        const mh = Math.floor(miniSize.h * dpr);
+        if (mini.width !== mw || mini.height !== mh) {
+          mini.width = mw;
+          mini.height = mh;
+          lastMiniKey = ""; // 크기가 바뀌면 미니맵을 다시 그린다.
+        }
       }
     };
     resize();

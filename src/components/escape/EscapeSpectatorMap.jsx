@@ -49,11 +49,17 @@ export default function EscapeSpectatorMap({
       // 중계 보드는 transform: scale()로 축소되므로 getBoundingClientRect(축소된 화면 크기)가 아니라
       // 레이아웃 크기(clientWidth/Height)로 캔버스를 잡아야 축소 후에도 미로가 패널을 꽉 채운다.
       const dpr = Math.min(2.5, window.devicePixelRatio || 1);
-      size = { w: Math.max(220, Math.floor(wrap.clientWidth)), h: Math.max(160, Math.floor(wrap.clientHeight)) };
-      canvas.width = Math.floor(size.w * dpr);
-      canvas.height = Math.floor(size.h * dpr);
-      canvas.style.width = `${size.w}px`;
-      canvas.style.height = `${size.h}px`;
+      const next = { w: Math.max(220, Math.floor(wrap.clientWidth)), h: Math.max(160, Math.floor(wrap.clientHeight)) };
+      // 크기가 그대로면 다시 잡지 않는다 — 매번 잡으면 화면이 깜박인다.
+      if (next.w === size.w && next.h === size.h) return;
+      size = next;
+      const bw = Math.floor(size.w * dpr);
+      const bh = Math.floor(size.h * dpr);
+      if (canvas.width !== bw || canvas.height !== bh) {
+        canvas.width = bw;
+        canvas.height = bh;
+      }
+      // CSS(h-full w-full)가 표시 크기를 맡는다 — px 로 고정하면 부모 그리드 폭을 밀어내는 루프가 생긴다.
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     };
     resize();

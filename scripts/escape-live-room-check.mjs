@@ -155,8 +155,16 @@ const press = async (key, times = 4) => {
     await player.waitForTimeout(240);
   }
 };
-for (const key of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "ArrowRight", "ArrowDown"]) {
-  await press(key, 3);
+// 문에 닿으면 미션 창이 뜬다 — 닫고 계속 움직여 좌표가 실제로 바뀌는지 본다.
+const clearQuiz = async () => {
+  if (await player.locator("[data-escape-quiz]").count()) {
+    await player.locator("[data-escape-quiz]").first().press("Escape").catch(() => {});
+    await player.waitForTimeout(350);
+  }
+};
+for (const key of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowRight", "ArrowUp"]) {
+  await press(key, 2);
+  await clearQuiz();
   const now = await playerCanvas.getAttribute("data-player-pos");
   if (now && now !== pos0) break;
 }
@@ -193,7 +201,10 @@ check("중계: 선수 닉네임 라벨", String(labels || "").includes("테스�
 check("중계: 선수 좌표 수신", Boolean(positionsA) && positionsA !== "{}", String(positionsA).slice(0, 120));
 
 // 방장/참가자가 더 움직이면 중계 좌표도 따라 바뀌어야 한다.
-for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) await press(key, 4);
+for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {
+  await press(key, 3);
+  await clearQuiz();
+}
 await player.waitForTimeout(2600);
 const positionsB = await castCanvas.getAttribute("data-cast-positions").catch(() => "");
 check("중계: 이동한 위치가 실시간 반영", Boolean(positionsB) && positionsB !== positionsA, `${String(positionsA).slice(0, 60)} → ${String(positionsB).slice(0, 60)}`);
