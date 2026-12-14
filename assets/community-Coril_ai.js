@@ -1,0 +1,1 @@
+import{To as e,ko as t}from"./index-CWD52Tfe.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};
