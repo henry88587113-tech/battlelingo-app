@@ -64,7 +64,8 @@ async function newPage(viewport, tag) {
 const closeNotices = async (page) => {
   await page.locator('button[aria-label*="Close notifications"], button[aria-label*="알림"]').first().click({ timeout: 1500 }).catch(() => {});
   await page.keyboard.press("Escape").catch(() => {});
-  await page.mouse.click(760, 620).catch(() => {});
+  // 팝오버 바깥을 눌러 닫는다 — 화면 맨 위 제목(링크/버튼 아님)을 눌러 오작동을 막는다.
+  await page.locator("h1").first().click({ force: true, timeout: 1200 }).catch(() => {});
   await page.waitForTimeout(300);
 };
 
@@ -144,6 +145,9 @@ check("참가자: 미로 캔버스 + 닉네임 라벨", Boolean(playerNameOnCanv
 await player.screenshot({ path: `${OUT}/04-player-maze.png` });
 
 /* ───────────────────── 4. 이동 → 위치 변경 ───────────────────── */
+// 키보드 입력이 닉네임 입력창에 잡히지 않게 포커스를 미로로 옮긴다.
+await player.locator("[data-escape-arena]").first().click({ position: { x: 30, y: 30 } }).catch(() => {});
+await player.waitForTimeout(300);
 const doors = await player.evaluate(() => window.__escapeTest?.doors || []);
 const press = async (key, times = 4) => {
   for (let i = 0; i < times; i += 1) {

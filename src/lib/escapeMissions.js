@@ -147,6 +147,7 @@ export function missionSummary(entries) {
 // 비교용 정규화: 앞뒤 공백·연속 공백·마지막 문장부호·대소문자를 무시한다.
 export function normalizeTyped(text) {
   return String(text ?? "")
+    .normalize("NFC")
     .replace(/\u00a0/g, " ")
     .trim()
     .replace(/\s+/g, " ")
