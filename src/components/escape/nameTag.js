@@ -35,7 +35,7 @@ export function paletteColor(uid, fallback = PLAYER_PALETTE[0]) {
  * bottomY = 아바타 머리 꼭대기 y.
  */
 export function drawNameTag(ctx, cx, bottomY, { text, color = PLAYER_PALETTE[0], fontPx = 12, maxWidth = 220, tone = "dark" } = {}) {
-  const label = shortName(text, 12);
+  const label = shortName(text, 16);
   if (!label) return;
   const size = Math.max(9, Math.round(fontPx));
   ctx.save();

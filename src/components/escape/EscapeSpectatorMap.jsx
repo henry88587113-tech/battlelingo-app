@@ -188,7 +188,7 @@ export default function EscapeSpectatorMap({
           text: other.name,
           color,
           fontPx: Math.max(9, tile * 0.6),
-          maxWidth: 140,
+          maxWidth: 190,
         });
       }
 
@@ -215,7 +215,7 @@ export default function EscapeSpectatorMap({
           text: player.name,
           color: accent,
           fontPx: Math.max(10, tile * 0.72),
-          maxWidth: 200,
+          maxWidth: 240,
         });
       }
 
