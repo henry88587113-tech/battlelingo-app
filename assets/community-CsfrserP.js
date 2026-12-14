@@ -1,0 +1,1 @@
+import{Oo as e,wo as t}from"./index-Ws2-nDBG.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};
