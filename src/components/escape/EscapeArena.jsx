@@ -261,6 +261,11 @@ export default function EscapeArena({
   const [elapsed, setElapsed] = useState(() => Math.max(0, Date.now() - (startAt || Date.now())));
   const [quizDoor, setQuizDoor] = useState(null);
   const [lastPick, setLastPick] = useState(null);
+  // 검수 로봇(window.battlelingoEscape)이 "정답/오답"을 읽을 수 있게 ref 로도 남긴다.
+  const lastPickRef = useRef(null);
+  useEffect(() => {
+    lastPickRef.current = lastPick;
+  }, [lastPick]);
   // 미션 진행 — 일반 문은 index 0 하나, 보스 문은 연속으로 맞힌 수(cleared)와 지금 문제(index).
   const [missionTick, setMissionTick] = useState({ index: 0, cleared: 0 });
   const missionRef = useRef({ index: 0, cleared: 0 });
@@ -1025,6 +1030,132 @@ export default function EscapeArena({
     };
   }, [map, doorMissions]);
 
+  // 실전 플레이 로봇(bmn-monitor)·검수용 — 주소에 ?e2e=1 이 붙었을 때만 열린다.
+  // 영고·말문클릭·플레이온과 같은 이름(state·level·nextStep·move)을 내놓아
+  // 관제탑 로봇이 배틀링고 방탈출도 똑같은 14개 항목으로 점검할 수 있게 한다.
+  // 연습 모드 화면에서만 쓰이고 DB 쓰기는 없다(미로·문항 모두 브라우저 안에서 돈다).
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    if (!new URLSearchParams(window.location.search || "").has("e2e")) return undefined;
+    // 로봇은 "아직 안 연 첫 문"으로 걸어간다. 보스 문(연속 3~5문제)이 맨 앞에 오면
+    // 한 문제씩 풀다 끝나므로, 쉬움 → 보통 → 보스 · 출발점에서 가까운 순으로 내놓는다.
+    const tierRank = { easy: 0, normal: 1, boss: 2 };
+    const orderedDoors = [...map.doors]
+      .map((door) => ({
+        door,
+        dist: Math.abs(door.x - map.start.x) + Math.abs(door.y - map.start.y),
+      }))
+      .sort((a, b) => (tierRank[a.door.tier] ?? 1) - (tierRank[b.door.tier] ?? 1) || a.dist - b.dist)
+      .map((entry) => entry.door);
+    const walls = map.walls || [];
+    const cells = [];
+    for (let y = 0; y < map.rows; y += 1) {
+      for (let x = 0; x < map.cols; x += 1) {
+        cells.push({
+          x,
+          y,
+          n: (walls[y - 1]?.[x] ?? 1) !== 0,
+          e: (walls[y]?.[x + 1] ?? 1) !== 0,
+          s: (walls[y + 1]?.[x] ?? 1) !== 0,
+          w: (walls[y]?.[x - 1] ?? 1) !== 0,
+        });
+      }
+    }
+    // 목표 칸까지 BFS 로 첫 한 칸 방향 — 문은 "도착하면 멈추는 칸"이라 길이 항상 있다.
+    const nextStep = (target) => {
+      if (!target) return null;
+      const from = posRef.current;
+      const key = (x, y) => `${x},${y}`;
+      const prev = new Map([[key(from.x, from.y), null]]);
+      const queue = [[from.x, from.y]];
+      let found = false;
+      while (queue.length) {
+        const [x, y] = queue.shift();
+        if (x === target.x && y === target.y) {
+          found = true;
+          break;
+        }
+        for (const [dx, dy, d] of [[0, -1, "n"], [1, 0, "e"], [0, 1, "s"], [-1, 0, "w"]]) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) continue;
+          if (walls[ny]?.[nx] !== 0) continue;
+          const k = key(nx, ny);
+          if (prev.has(k)) continue;
+          prev.set(k, { from: key(x, y), dir: d });
+          queue.push([nx, ny]);
+        }
+      }
+      if (!found) return null;
+      let cursor = key(target.x, target.y);
+      let step = prev.get(cursor);
+      while (step && step.from !== key(from.x, from.y)) {
+        cursor = step.from;
+        step = prev.get(cursor);
+      }
+      return step?.dir || null;
+    };
+    window.battlelingoEscape = {
+      state: () => {
+        const door = quizDoorRef.current;
+        const mission = door ? doorMissionsRef.current.get(door.id) : null;
+        const step = mission?.steps?.[Math.min(missionRef.current.index, (mission.steps?.length || 1) - 1)] || null;
+        const pick = lastPickRef.current;
+        return {
+          screen: "play",
+          pos: { x: posRef.current.x, y: posRef.current.y },
+          total: ESCAPE_DOORS,
+          opened: [...openedRef.current],
+          correct: openedRef.current.size,
+          wrong: penaltiesRef.current,
+          streak: missionRef.current.cleared,
+          started: startAtRef.current <= Date.now(),
+          nearDoor: nearDoorRef.current,
+          quiz: door
+            ? {
+              id: door.id,
+              type: step?.kind || "choice",
+              boss: mission?.kind === "boss",
+              need: mission?.need || 1,
+              step: missionRef.current.index,
+              streak: missionRef.current.cleared,
+              prompt: step?.prompt || "",
+              answer: step?.answer || "",
+              options: step?.choices || [],
+              tokens: step?.tokens || [],
+              result: pick ? (pick.correct ? "정답" : "오답") : "",
+            }
+            : null,
+        };
+      },
+      level: () => ({
+        cols: map.cols,
+        rows: map.rows,
+        cells,
+        exit: { x: map.exit.x, y: map.exit.y },
+        doors: orderedDoors.map((door) => ({ id: door.id, x: door.x, y: door.y, tier: door.tier })),
+      }),
+      move: (dir) => {
+        const delta = { n: [0, -1], s: [0, 1], e: [1, 0], w: [-1, 0] }[dir];
+        if (!delta) return false;
+        apiRef.current.tryStep(delta[0], delta[1]);
+        return true;
+      },
+      nextStep,
+      open: (doorId) => {
+        const door = map.doors.find((entry) => entry.id === doorId);
+        if (door) openQuizRef.current(door);
+        return Boolean(door);
+      },
+      opened: () => [...openedRef.current],
+      close: () => closeQuiz(),
+    };
+    return () => {
+      delete window.battlelingoEscape;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [map, doorMissions]);
+
   // 문 하나를 연다 — 보스 미션은 마지막 문제까지 연속으로 맞혔을 때만.
   const openDoor = useCallback(
     (door) => {
@@ -1168,7 +1299,19 @@ export default function EscapeArena({
           return;
         }
       }
-      if (setKey(event, true)) event.preventDefault();
+      if (setKey(event, true)) {
+        event.preventDefault();
+        // 키를 짧게 톡 누르는 경우(로봇·모바일 키보드) 프레임 사이에 keydown/keyup 이 끝나
+        // 한 칸도 못 걷지 않도록, 누른 순간 바로 한 칸을 시도한다. 누르고 있으면
+        // 기존처럼 프레임마다 이어서 걷는다.
+        if (startAtRef.current <= Date.now() && !moveRef.current) {
+          const k = keysRef.current;
+          const stick = stickRef.current;
+          const dir = k.up ? [0, -1] : k.down ? [0, 1] : k.left ? [-1, 0] : k.right ? [1, 0]
+            : stick.x || stick.y ? [stick.x, stick.y] : null;
+          if (dir) apiRef.current.tryStep(dir[0], dir[1]);
+        }
+      }
     };
     const up = (event) => {
       if (setKey(event, false)) event.preventDefault();
@@ -1227,7 +1370,7 @@ export default function EscapeArena({
   const activeQuestion = quizDoor ? questionsByDoor.get(quizDoor.id) : null;
 
   return (
-    <div className="space-y-2.5" ref={groupRef} data-escape-board>
+    <div className="space-y-2.5" ref={groupRef} data-escape-board data-testid="escape-play">
       {/* HUD — 미로 바깥 상단 줄. 미로 칸을 1픽셀도 가리지 않는다. */}
       <div className="grid grid-cols-[1.25fr_1fr_0.75fr] items-stretch gap-1.5 sm:gap-2" data-escape-hud>
         <div className="rounded-xl border border-white/10 bg-[#050b18]/80 px-2 py-1.5">
@@ -1302,7 +1445,7 @@ export default function EscapeArena({
         ) : null}
 
         {toast ? (
-          <div className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-center text-[11px] font-medium text-amber-100 backdrop-blur">
+          <div data-testid="escape-notice" className="pointer-events-none absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-2 text-center text-[11px] font-medium text-amber-100 backdrop-blur">
             <AlertTriangle className="mx-auto mb-1 h-4 w-4" />
             {toast}
           </div>

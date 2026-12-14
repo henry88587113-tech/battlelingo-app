@@ -54,7 +54,7 @@ function EscapePractice() {
   return (
     <div className="space-y-4">
       {!run ? (
-        <section className="panel space-y-4 p-4 sm:p-5">
+        <section className="panel space-y-4 p-4 sm:p-5" data-testid="escape-setup">
           <div className="flex items-center gap-2">
             <Gamepad2 className="h-4 w-4 text-cyan-300" />
             <h2 className="text-sm font-semibold text-white">{ko ? "연습 모드 설정" : "Practice setup"}</h2>
@@ -93,6 +93,7 @@ function EscapePractice() {
                   <button
                     key={item.id}
                     type="button"
+                    data-testid={`escape-course-${item.id}`}
                     onClick={() => setPreset(item.id)}
                     className={`flex-1 rounded-lg py-2 text-[11px] transition ${
                       preset === item.id ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/5"
@@ -148,6 +149,7 @@ function EscapePractice() {
           <button
             type="button"
             onClick={start}
+            data-testid="escape-solo-start"
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-display text-sm font-semibold text-[#04101a] transition hover:bg-cyan-300"
           >
             <Gamepad2 className="h-4 w-4" /> {ko ? "연습 시작" : "Start practice"}

@@ -79,6 +79,7 @@ export default function EscapeQuiz({
   return (
     <div
       data-escape-quiz={door?.id || ""}
+      data-testid="escape-quiz"
       data-door-tier={door?.tier || ""}
       data-mission-kind={isBoss ? "boss" : step?.kind || "choice"}
       data-boss-need={isBoss ? mission.need : ""}
@@ -110,6 +111,7 @@ export default function EscapeQuiz({
           <button
             type="button"
             onClick={onClose}
+            data-testid="escape-quiz-close"
             aria-label={ko ? "닫기" : "Close"}
             className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:text-white"
           >
@@ -143,6 +145,7 @@ export default function EscapeQuiz({
                       key={`${choice}-${choiceIndex}`}
                       type="button"
                       data-choice={choice}
+                      data-testid="escape-quiz-option"
                       disabled={locked}
                       onClick={() => onSubmit?.(step, choice)}
                       className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition ${
@@ -184,6 +187,7 @@ export default function EscapeQuiz({
               <input
                 ref={inputRef}
                 data-typing-input
+                data-testid="escape-quiz-typing-input"
                 value={typed}
                 onChange={(event) => setTyped(event.target.value)}
                 onKeyDown={(event) => {
@@ -203,6 +207,7 @@ export default function EscapeQuiz({
               <button
                 type="button"
                 data-typing-submit
+                data-testid="escape-quiz-submit"
                 onClick={submitTyping}
                 disabled={!canSubmitTyping}
                 className="w-full rounded-xl bg-cyan-400 py-2.5 font-display text-[13px] font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-40"
@@ -257,6 +262,7 @@ export default function EscapeQuiz({
                       key={`${token}-${chipIndex}`}
                       type="button"
                       data-token={token}
+                      data-testid="escape-quiz-order-chip"
                       disabled={locked || used}
                       onClick={() => setPicks((current) => [...current, chipIndex])}
                       className={`rounded-lg border px-2.5 py-2 text-[13px] transition ${
@@ -283,6 +289,7 @@ export default function EscapeQuiz({
                 <button
                   type="button"
                   data-order-submit
+                  data-testid="escape-quiz-submit"
                   onClick={submitOrder}
                   disabled={!allPlaced || locked}
                   className="flex-1 rounded-xl bg-cyan-400 py-2.5 font-display text-[13px] font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-40"
@@ -294,7 +301,7 @@ export default function EscapeQuiz({
           ) : null}
 
           {locked ? (
-            <div className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
+            <div data-testid="escape-notice" className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span className="font-display tabular-nums">
                 {ko ? "오답! 문이 잠겼습니다" : "Wrong! Door locked"}
@@ -302,7 +309,7 @@ export default function EscapeQuiz({
               </span>
             </div>
           ) : feedbackStep ? (
-            <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5 text-[12px] text-emerald-200">
+            <div data-testid="escape-quiz-result" data-result="correct" className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5 text-[12px] text-emerald-200">
               <CheckCircle2 className="h-4 w-4 shrink-0" />
               {isBoss
                 ? ko
@@ -313,7 +320,7 @@ export default function EscapeQuiz({
                   : "Correct — the door opened!"}
             </div>
           ) : feedbackWrong ? (
-            <div className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
+            <div data-testid="escape-quiz-result" data-result="wrong" className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span className="min-w-0">
                 {ko ? "오답입니다. 정답: " : "Wrong. Answer: "}
