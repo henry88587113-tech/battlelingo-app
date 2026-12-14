@@ -32,7 +32,7 @@ export default function EscapeEventForm({
   const [mode, setMode] = useState(defaultMode);
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("ko");
-  const [capacity, setCapacity] = useState(defaultMode === "qualifier" ? 100 : 8);
+  const [capacity, setCapacity] = useState(defaultMode === "qualifier" ? "100" : "8");
   const [startsAt, setStartsAt] = useState("");
   const [tierCounts, setTierCounts] = useState(DEFAULT_TIER_COUNTS);
   const [questionMode, setQuestionMode] = useState("auto");
@@ -57,8 +57,16 @@ export default function EscapeEventForm({
 
   const changeMode = (next) => {
     setMode(next);
-    setCapacity(next === "qualifier" ? 100 : 8);
+    setCapacity(next === "qualifier" ? "100" : "8");
   };
+
+  // 정원 — 입력한 숫자 그대로가 방의 정원이 된다. 비었거나 0 이면 기본값(8, 예선 100).
+  const capacityMax = mode === "qualifier" ? 2000 : 100;
+  const capacityNum = useMemo(() => {
+    const n = Math.round(Number(String(capacity).replace(/[^0-9]/g, "")));
+    if (!Number.isFinite(n) || n < 1) return mode === "qualifier" ? 100 : 8;
+    return Math.max(1, Math.min(capacityMax, n));
+  }, [capacity, capacityMax, mode]);
 
   const changeTier = (tier, delta) => {
     const next = { ...tierCounts, [tier]: Math.max(0, Math.min(25, (tierCounts[tier] || 0) + delta)) };
@@ -72,7 +80,7 @@ export default function EscapeEventForm({
       mode,
       name: name.trim() || (mode === "qualifier" ? (ko ? "방탈출 예선 기록전" : "Escape Qualifier") : ko ? "25문항 방탈출 대회" : "25-Door Escape"),
       language,
-      capacity: Math.max(1, Math.min(2000, Math.round(Number(capacity) || 8))),
+      capacity: capacityNum,
       startsAt,
       tierCounts,
       selection,
@@ -146,16 +154,22 @@ export default function EscapeEventForm({
           </div>
         </div>
         <div>
-          <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
-            {mode === "qualifier" ? (ko ? "정원 (최대 2,000)" : "Capacity (max 2,000)") : ko ? "방 인원" : "Room size"}
+          <p className="mb-1.5 flex items-center justify-between gap-2 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+            <span>{mode === "qualifier" ? (ko ? "정원 (최대 2,000)" : "Capacity (max 2,000)") : ko ? "방 인원" : "Room size"}</span>
+            {/* 입력한 숫자가 실제 방 정원으로 만들어지는지 바로 보이게 한다 */}
+            <span data-testid="escape-capacity-preview" className="font-normal tracking-normal text-cyan-300">
+              {ko ? `정원 ${capacityNum}명` : `${capacityNum} players`}
+            </span>
           </p>
           <div className="flex items-center gap-1.5">
             <input
               type="number"
+              inputMode="numeric"
               min={1}
-              max={mode === "qualifier" ? 2000 : 100}
+              max={capacityMax}
               value={capacity}
-              onChange={(event) => setCapacity(Number(event.target.value))}
+              onChange={(event) => setCapacity(String(event.target.value).replace(/[^0-9]/g, "").slice(0, 4))}
+              onBlur={() => setCapacity(String(capacityNum))}
               className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/50"
             />
             <span className="shrink-0 text-[11px] text-slate-500">{ko ? "명" : "players"}</span>

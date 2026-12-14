@@ -10,6 +10,7 @@ import { ESCAPE_DOORS, ESCAPE_TIERS, buildEscapeMap, formatEscapeTime } from "@/
 import {
   escapePlayerOf,
   escapeNameOf,
+  normalizeEscapeCapacity,
   rememberEscapeName,
   closeEscapeRoom,
   joinEscapeRoom,
@@ -37,6 +38,8 @@ export const Route = createFileRoute("/_authed/escape/room/$code")({
 });
 
 const BOARD_REFRESH_MS = 3000;
+// 참가할 수 있는 방 상태(대기·카운트다운·진행 중). 끝난 방(closed)·마감된 방에는 '늦게 합류'를 보여 주지 않는다.
+const JOINABLE_STATUS = new Set(["waiting", "countdown", "live"]);
 
 function EscapeRoomPage() {
   const { code: rawCode } = Route.useParams();
@@ -122,8 +125,9 @@ function EscapeRoomPage() {
     try {
       rememberEscapeName(nickname);
       await joinEscapeRoom(code, { ...player, name: displayName });
-    } catch {
-      /* noop */
+    } catch (err) {
+      // 정원이 찼으면 그 사실을 그대로 알려 준다(조융한 실패 금지).
+      setError(err?.message || "참가하지 못했습니다.");
     }
   };
 
@@ -288,7 +292,7 @@ function EscapeRoomPage() {
             {room.title}
           </h2>
           <p className="mt-1 text-[11px] text-slate-400">
-            {room.language === "en" ? "English" : "한국어"} · {players.length}/{room.maxPlayers}명 ·{" "}
+            {room.language === "en" ? "English" : "한국어"} · <span data-testid="escape-room-capacity">{players.length}/{normalizeEscapeCapacity(room.maxPlayers)}명</span> ·{" "}
             {room.status === "waiting"
               ? "대기 중"
               : room.status === "countdown"
@@ -307,10 +311,11 @@ function EscapeRoomPage() {
           >
             <Copy className="h-3.5 w-3.5" /> {copied ? "복사됨" : "초대 링크"}
           </button>
-          {!inGame || spectate ? (
+          {(!inGame || spectate) && JOINABLE_STATUS.has(room.status) ? (
             <button
               type="button"
               onClick={joinNow}
+              data-testid="escape-join-late"
               className="rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-1.5 text-[11px] text-cyan-100"
             >
               {room.status === "waiting" ? "참가하기" : "늦게 합류"}
@@ -600,7 +605,7 @@ function EscapeRoomPage() {
                       <p className="mt-1 text-[11px] text-slate-400">
                         {inGame ? "잠시 후 미로가 열립니다." : "중계 탭에서 선수를 골라 미로를 실시간으로 볼 수 있습니다."}
                       </p>
-                      {!inGame && room.status !== "closed" ? (
+                      {!inGame && JOINABLE_STATUS.has(room.status) ? (
                         <button
                           type="button"
                           onClick={joinNow}

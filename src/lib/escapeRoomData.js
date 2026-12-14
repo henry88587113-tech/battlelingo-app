@@ -35,6 +35,17 @@ export function makeEscapeSeed() {
   return Math.floor(Math.random() * 900000) + 1000;
 }
 
+// 방 정원 — 폼·생성·입장이 같은 규칙을 쓴다(입력한 숫자가 그대로 정원이 된다).
+// 빈 값·0·글자는 기본값(방 8명, 예선 100명)으로, 넘치면 상한으로 맞춘다.
+export const ESCAPE_MAX_ROOM_PLAYERS = 100;
+export const ESCAPE_MAX_QUALIFIER_PLAYERS = 2000;
+export function normalizeEscapeCapacity(value, { qualifier = false } = {}) {
+  const max = qualifier ? ESCAPE_MAX_QUALIFIER_PLAYERS : ESCAPE_MAX_ROOM_PLAYERS;
+  const n = Math.round(Number(String(value ?? "").replace(/[^0-9]/g, "")));
+  if (!Number.isFinite(n) || n < 1) return qualifier ? 100 : 8;
+  return Math.max(1, Math.min(max, n));
+}
+
 /* ------------------------------ 참가자 신원 ------------------------------ */
 
 const GUEST_KEY = "bl.escape.guest.v1";
@@ -148,7 +159,7 @@ export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, m
     code,
     title: title || "25문항 방탈출 대회",
     language: language === "en" ? "en" : "ko",
-    maxPlayers: Math.max(1, Math.min(1000, Number(maxPlayers) || 16)),
+    maxPlayers: normalizeEscapeCapacity(maxPlayers),
     hostUid: host?.uid || "",
     hostName: host?.name || "",
     hostEmail: host?.email || "",
@@ -180,7 +191,7 @@ export function lobbySummaryOf(room) {
     code: room.code,
     title: room.title,
     language: room.language,
-    maxPlayers: room.maxPlayers,
+    maxPlayers: normalizeEscapeCapacity(room.maxPlayers),
     playerCount: Number(room.playerCount) || Object.keys(room.players || {}).length,
     status: room.status || "waiting",
     hostName: room.hostName || "",
@@ -216,6 +227,15 @@ export async function joinEscapeRoom(code, player) {
   // 앞선 join 이 끝난 뒤에 실행되도록 순서를 잇는다(닉네임 변경이 묻히지 않게).
   const prev = joinInFlight.get(key) || Promise.resolve();
   const job = prev.catch(() => {}).then(async () => {
+  // 정원 확인 — 새로 들어오는 사람은 정원을 넘을 수 없다(이미 들어온 사람은 닉네임 변경 등 그대로 통과).
+  const snapshot = await rtdbGet(escapeRoomPath(code));
+  if (snapshot) {
+    const uids = Object.keys(snapshot.players || {});
+    const max = normalizeEscapeCapacity(snapshot.maxPlayers);
+    if (!uids.includes(player.uid) && uids.length >= max) {
+      throw new Error(`방이 가득 찼습니다(정원 ${max}명).`);
+    }
+  }
   const path = `${escapeRoomPath(code)}/players/${player.uid}`;
   const base = {
     name: player.name || "PLAYER",
@@ -315,6 +335,11 @@ export async function leaveEscapeRoom(code, uid) {
   await rtdbRemove(`${escapeRoomPath(code)}/players/${uid}`);
   const room = await rtdbGet(escapeRoomPath(code));
   const count = Object.keys(room?.players || {}).length;
+  // 마지막 참가자가 나갔다(방장이 혼자 있다가 나간 경우 포함) — 빈 방이 목록에 남지 않게 방·대기실 기록을 지운다.
+  if (!room || count === 0) {
+    await removeEscapeRoom(code);
+    return;
+  }
   await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
   await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
 }
@@ -425,7 +450,7 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
     code: code || makeEscapeCode(),
     title: name,
     language,
-    maxPlayers: capacity,
+    maxPlayers: normalizeEscapeCapacity(capacity),
     host,
     mapSeed,
     tierCounts,

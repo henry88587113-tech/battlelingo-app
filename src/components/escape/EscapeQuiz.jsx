@@ -173,8 +173,12 @@ export default function EscapeQuiz({
                 <p className="font-display text-[9px] uppercase tracking-[0.18em] text-cyan-300/80">
                   {typingIsCopy(step)
                     ? ko
-                      ? "이 문장을 그대로 입력하세요"
-                      : "Type this sentence exactly"
+                      ? isBoss
+                        ? "이 문장을 그대로 입력하세요 · 존댓말 어미(어요/아요/습니다)까지"
+                        : "이 문장을 그대로 입력하세요"
+                      : isBoss
+                        ? "Type this sentence exactly — including the ending (어요/아요/습니다)"
+                        : "Type this sentence exactly"
                     : ko
                       ? "정답을 입력하세요"
                       : "Type the answer"}
@@ -214,8 +218,14 @@ export default function EscapeQuiz({
               >
                 {ko ? "확인" : "Check"} <span className="ml-1 text-[10px] opacity-70">Enter</span>
               </button>
-              <p className="text-[10px] text-slate-500">
-                {ko ? "한글은 띄어쓰기가 달라도 정답으로 인정합니다." : "English answers ignore case and the final period."}
+              <p data-testid="escape-typing-hint" className="text-[10px] leading-relaxed text-slate-500">
+                {ko
+                  ? isBoss
+                    ? "보스 미션은 문제 문장을 그대로 — 존댓말 어미(어요/아요/습니다)까지 — 입력해야 정답입니다. 띄어쓰기만 달라도 정답으로 인정합니다."
+                    : "한글은 띄어쓰기가 달라도 정답으로 인정합니다. 문장이 그대로 나오는 문제는 존댓말 어미(어요/아요/습니다)까지 문제 문장과 같게 써 주세요."
+                  : isBoss
+                    ? "Boss missions need the sentence exactly as shown, ending included (어요/아요/습니다). Only spacing is forgiven."
+                    : "Korean answers forgive spacing. When the sentence is given, keep the ending (어요/아요/습니다) the same as shown."}
               </p>
             </>
           ) : null}

@@ -9,6 +9,7 @@ import {
   findEscapeEventByCode,
   getEscapeRoom,
   listEscapeEvents,
+  normalizeEscapeCapacity,
   normalizeEscapeCode,
   openEscapeRoomFor,
   subscribeEscapeLobby,
@@ -122,9 +123,17 @@ function EscapeHub() {
   // 방이 닫히지 않고 남아 있어도(만든 사람이 창을 닫음) 30분 넘게 아무 신호가 없으면 목록에서 숨긴다.
   // (실시간 방은 문 통과·이동 때마다 updatedAt 이 갱신되므로 진행 중인 방은 그대로 보인다.)
   const STALE_MS = 30 * 60 * 1000;
-  const openRooms = rooms.filter(
-    (room) => room.status !== "closed" && (!room.updatedAt || Date.now() - Number(room.updatedAt) < STALE_MS),
-  );
+  const openRooms = rooms.filter((room) => {
+    if (room.status === "closed") return false;
+    if (room.updatedAt && Date.now() - Number(room.updatedAt) >= STALE_MS) return false;
+    // 참가자 0명인 대기실은 빈 방 — 방장이 나갔거나(삭제 전 기록) 아직 아무도 못 들어온 상태다.
+    // 1분이 지나도 0명이면 목록에서 숨긴다(방을 막 만든 순간의 깜박임은 남긴다).
+    if (Number(room.playerCount) === 0) {
+      const bornAt = Number(room.createdAt || room.updatedAt || 0);
+      if (bornAt && Date.now() - bornAt > 60 * 1000) return false;
+    }
+    return true;
+  });
 
   return (
     <div className="space-y-5">
@@ -240,7 +249,7 @@ function EscapeHub() {
                       {room.title}
                     </span>
                     <span className="block text-[10px] text-slate-500">
-                      {room.code} · {room.playerCount || 0}/{room.maxPlayers}명 · {STATUS_LABEL[room.status] || room.status}
+                      {room.code} · {room.playerCount || 0}/{normalizeEscapeCapacity(room.maxPlayers)}명 · {STATUS_LABEL[room.status] || room.status}
                     </span>
                   </span>
                   <ArrowRight className="h-3.5 w-3.5 text-slate-500" />
