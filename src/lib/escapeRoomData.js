@@ -213,8 +213,9 @@ const joinInFlight = new Map();
 export async function joinEscapeRoom(code, player) {
   if (!code || !player?.uid) return null;
   const key = `${normalizeEscapeCode(code)}:${player.uid}`;
-  if (joinInFlight.has(key)) return joinInFlight.get(key);
-  const job = (async () => {
+  // 앞선 join 이 끝난 뒤에 실행되도록 순서를 잇는다(닉네임 변경이 묻히지 않게).
+  const prev = joinInFlight.get(key) || Promise.resolve();
+  const job = prev.catch(() => {}).then(async () => {
   const path = `${escapeRoomPath(code)}/players/${player.uid}`;
   const base = {
     name: player.name || "PLAYER",
@@ -244,12 +245,12 @@ export async function joinEscapeRoom(code, player) {
   await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
   await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
   return result;
-  })();
+  });
   joinInFlight.set(key, job);
   try {
     return await job;
   } finally {
-    joinInFlight.delete(key);
+    if (joinInFlight.get(key) === job) joinInFlight.delete(key);
   }
 }
 
