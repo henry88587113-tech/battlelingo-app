@@ -1,9 +1,9 @@
-// 방탈출 실시간 중계 라이브 검증 (Playwright)
-//  - 방장 화면: 방 만들기 → 대기실 상단 🚀 게임 시작 → 3·2·1 → 내 미로 정상 표시
-//  - 참가자: 닉네임 입력 → 이동 → 위치가 방 DB로 동기화
-//  - 중계 화면(/broadcast?channel=escape&code=): 닉네임 라벨·위치 이동·퀴즈 중·5초 잠금·문 수 반영
-//
-// 실행: cd /workspace/tools && BASE=https://henry88587113-tech.github.io/battlelingo-app node escape-live-room-check.mjs
+// 방탈출 방 만들기 → 시작 → 참가자 이동 라이브 검증 (Playwright)
+//  - 방장 화면: 방 만들기 → 대기실 상단 🚀 게임 시작 → 3·2·1 → 내 미로 정상 표시(검은 화면 아님)
+//  - 참가자: 닉네임 입력 → 이동(문에 막히면 미션을 풀고 통과) → 좌표 변화
+//  - 캔버스 깜박임 0회(4초간 canvas.width 재설정 0회)
+//  중계 화면 검증은 escape-cast-check.mjs 가 따로 담당한다.
+
 import { chromium } from "playwright";
 import fs from "node:fs";
 
@@ -15,6 +15,39 @@ const errors = [];
 const info = [];
 const report = { base: BASE, checks: [], failures: [], roomCode: "" };
 const spaDocs = new Set();
+// 지금 떠 있는 미션을 정답으로 푼다(보스 미션이면 1문제만).
+const solveVisibleMission = async (page) => {
+  const quiz = page.locator("[data-escape-quiz]").first();
+  if (!(await quiz.count())) return false;
+  const doorId = await quiz.getAttribute("data-escape-quiz");
+  const kind = await quiz.getAttribute("data-mission-kind");
+  const target = (await page.evaluate(() => window.__escapeTest?.doors || [])).find((door) => door.id === doorId);
+  const step = target?.steps?.[Number(await quiz.getAttribute("data-mission-index")) || 0];
+  if (!step) return false;
+  if (step.kind === "choice") {
+    const values = await page.locator("[data-choice]").evaluateAll((nodes) => nodes.map((node) => node.getAttribute("data-choice")));
+    const index = values.indexOf(step.answer);
+    if (index < 0) return false;
+    await page.locator("[data-choice]").nth(index).click();
+  } else if (step.kind === "typing") {
+    await page.locator("[data-typing-input]").fill(step.answer);
+    await page.locator("[data-typing-submit]").click();
+  } else {
+    const chips = page.locator("[data-token]");
+    const texts = await chips.evaluateAll((nodes) => nodes.map((node) => node.innerText.trim()));
+    const used = new Set();
+    for (const token of step.tokens) {
+      const index = texts.findIndex((text, at) => text === token && !used.has(at));
+      used.add(index);
+      await chips.nth(index).click();
+      await page.waitForTimeout(70);
+    }
+    await page.locator("[data-order-submit]").click();
+  }
+  await page.waitForTimeout(900);
+  return true;
+};
+
 const watchCanvasResets = async (page, selector) => {
   return page.evaluate((sel) => {
     const canvas = document.querySelector(sel);
@@ -116,7 +149,7 @@ const nickCount = await nickInput.count();
 if (nickCount) {
   await nickInput.fill("테스트선수");
   await nickInput.press("Enter");
-  await player.waitForTimeout(1800);
+  await player.waitForTimeout(2600);
   await nickInput.blur().catch(() => {});
   await player.waitForTimeout(900);
 }
@@ -130,7 +163,7 @@ await player.screenshot({ path: `${OUT}/02-player-waiting.png` });
 
 /* ───────────────────── 3. 방장 시작 → 둘 다 미로 ───────────────────── */
 await clickCta(host, startCta);
-await host.waitForTimeout(5200);
+await host.waitForTimeout(7000);
 const hostArena = await host.locator("[data-escape-arena] canvas").first().getAttribute("data-player-name").catch(() => null);
 check("방장: 시작 후 내 미로 캔버스 표시(검은 화면 아님)", Boolean(hostArena), `playerName=${hostArena}`);
 await host.screenshot({ path: `${OUT}/03-host-maze.png` });
@@ -152,134 +185,41 @@ const doors = await player.evaluate(() => window.__escapeTest?.doors || []);
 const press = async (key, times = 4) => {
   for (let i = 0; i < times; i += 1) {
     await player.keyboard.press(key);
-    await player.waitForTimeout(240);
+    await player.waitForTimeout(400);
   }
 };
 // 문에 닿으면 미션 창이 뜬다 — 닫고 계속 움직여 좌표가 실제로 바뀌는지 본다.
-const clearQuiz = async () => {
-  if (await player.locator("[data-escape-quiz]").count()) {
-    await player.locator("[data-escape-quiz]").first().press("Escape").catch(() => {});
-    await player.waitForTimeout(350);
-  }
-};
 for (const key of ["ArrowDown", "ArrowRight", "ArrowUp", "ArrowLeft", "ArrowRight", "ArrowDown", "ArrowRight", "ArrowUp"]) {
-  await press(key, 2);
-  await clearQuiz();
+  await press(key, 3);
+  // 문 앞이면 미션을 풀어 문을 열고 들어간다(그 자체로 한 칸 이동).
+  if (await player.locator("[data-escape-quiz]").count()) await solveVisibleMission(player);
   const now = await playerCanvas.getAttribute("data-player-pos");
   if (now && now !== pos0) break;
 }
 const pos1 = await playerCanvas.getAttribute("data-player-pos");
-check("참가자: 키보드로 실제 이동(좌표 변화)", Boolean(pos1) && pos1 !== pos0, `${pos0} → ${pos1}`);
+const moveDebug = await player.evaluate(() => ({
+  state: window.__escapeTest?.state?.(),
+  debug: window.__escapeTest?.debug?.(),
+  quiz: Boolean(document.querySelector("[data-escape-quiz]")),
+}));
+check(
+  "참가자: 키보드로 실제 이동(좌표 변화)",
+  Boolean(pos1) && pos1 !== pos0,
+  `${pos0} → ${pos1} · ${JSON.stringify(moveDebug).slice(0, 300)}`,
+);
 await watchCanvasResets(player, "[data-escape-arena] canvas");
 await player.waitForTimeout(4000);
 const playerResets = await player.evaluate(() => window.__canvasResets);
 check("참가자: 미로 캔버스 깜박임 없음(4초간 재초기화 0회)", playerResets === 0, `resets=${playerResets}`);
 
-/* ───────────────────── 5. 중계 화면 ───────────────────── */
-await player.waitForTimeout(1600); // 위치 동기화(1.2s)
-const cast = await newPage({ width: 1600, height: 900 }, "cast");
-await cast.goto(`${BASE}/broadcast?channel=escape&code=${code}`, { waitUntil: "domcontentloaded" });
-await cast.waitForTimeout(9000);
-await closeNotices(cast);
-const castCanvas = cast.locator("[data-escape-cast] canvas").first();
-// 중계 보드가 방을 읽어 캔버스를 그릴 때까지 기다린다(최대 40초).
-await cast
-  .waitForFunction(
-    () => {
-      const canvas = document.querySelector("[data-escape-cast] canvas");
-      const positions = canvas?.dataset?.castPositions || "";
-      return Boolean(canvas) && positions !== "" && positions !== "{}";
-    },
-    null,
-    { timeout: 40000 },
-  )
-  .catch(() => {});
-const labels = await castCanvas.getAttribute("data-cast-labels").catch(() => "");
-const positionsA = await castCanvas.getAttribute("data-cast-positions").catch(() => "");
-await cast.screenshot({ path: `${OUT}/05-cast-board.png`, animations: "disabled" }).catch(() => {});
-check("중계: 선수 닉네임 라벨", String(labels || "").includes("테스트선수"), `labels=${labels}`);
-check("중계: 선수 좌표 수신", Boolean(positionsA) && positionsA !== "{}", String(positionsA).slice(0, 120));
-
-// 방장/참가자가 더 움직이면 중계 좌표도 따라 바뀌어야 한다.
-for (const key of ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"]) {
-  await press(key, 3);
-  await clearQuiz();
-}
-await player.waitForTimeout(2600);
-const positionsB = await castCanvas.getAttribute("data-cast-positions").catch(() => "");
-check("중계: 이동한 위치가 실시간 반영", Boolean(positionsB) && positionsB !== positionsA, `${String(positionsA).slice(0, 60)} → ${String(positionsB).slice(0, 60)}`);
-// 깜박임 검증 — 4초 동안 캔버스가 다시 초기화(canvas.width 재설정)되지 않아야 한다.
-await watchCanvasResets(cast, "[data-escape-cast] canvas");
-await cast.waitForTimeout(4000);
-const castResets = await cast.evaluate(() => window.__canvasResets);
-check("중계: 캔버스 깜박임 없음(4초간 재초기화 0회)", castResets === 0, `resets=${castResets}`);
-await cast.screenshot({ path: `${OUT}/06-cast-board-moved.png`, animations: "disabled" }).catch(() => {});
-
-/* ───────────────────── 6. 퀴즈 중 / 5초 잠금 상태 ───────────────────── */
-const doorList = doors.length ? doors : await player.evaluate(() => window.__escapeTest?.doors || []);
-const target = doorList[0];
-if (target) {
-  await player.evaluate((id) => window.__escapeTest.open(id), target.id);
-  await player.waitForTimeout(2600);
-  const boardText = await cast.locator("body").innerText();
-  check("중계: '퀴즈 푸는 중' 상태 표시", /퀴즈|Solving/.test(boardText), boardText.match(/[^\n]*(퀴즈|Solving)[^\n]*/)?.[0]?.slice(0, 60) || "");
-  await cast.screenshot({ path: `${OUT}/07-cast-quiz.png`, animations: "disabled" }).catch(() => {});
-
-  // 일부러 틀린 답 → 5초 잠금
-  const step = target.steps[0];
-  if (step.kind === "choice") {
-    const wrong = await player.locator("[data-choice]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-choice")));
-    const pick = wrong.find((value) => value !== step.answer) || wrong[0];
-    await player.locator("[data-choice]").nth(wrong.indexOf(pick)).click();
-  } else if (step.kind === "typing") {
-    await player.locator("[data-typing-input]").fill("오답");
-    await player.locator("[data-typing-submit]").click();
-  } else {
-    const chips = player.locator("[data-token]");
-    const count = await chips.count();
-    for (let i = 0; i < count; i += 1) {
-      await chips.nth(count - 1 - i).click();
-      await player.waitForTimeout(60);
-    }
-    await player.locator("[data-order-submit]").click();
-  }
-  await player.waitForTimeout(2600);
-  const lockedText = await cast.locator("body").innerText();
-  check("중계: '문 잠김' 카운트다운 표시", /잠김|Locked/.test(lockedText), lockedText.match(/[^\n]*(잠김|Locked)[^\n]*/)?.[0]?.slice(0, 60) || "");
-  await cast.screenshot({ path: `${OUT}/08-cast-locked.png`, animations: "disabled" }).catch(() => {});
-
-  // 잠금이 풀린 뒤 정답 → 문 열림 → 문 수/티커 반영
-  await player.waitForTimeout(5600);
-  if (step.kind === "choice") {
-    const values = await player.locator("[data-choice]").evaluateAll((nodes) => nodes.map((n) => n.getAttribute("data-choice")));
-    await player.locator("[data-choice]").nth(values.indexOf(step.answer)).click();
-  } else if (step.kind === "typing") {
-    await player.locator("[data-typing-input]").fill(step.answer);
-    await player.locator("[data-typing-submit]").click();
-  } else {
-    const chips = player.locator("[data-token]");
-    const texts = await chips.evaluateAll((nodes) => nodes.map((n) => n.innerText.trim()));
-    const used = new Set();
-    for (const token of step.tokens) {
-      const index = texts.findIndex((text, at) => text === token && !used.has(at));
-      used.add(index);
-      await chips.nth(index).click();
-      await player.waitForTimeout(60);
-    }
-    await player.locator("[data-order-submit]").click();
-  }
-  await player.waitForTimeout(3200);
-  const afterText = await cast.locator("body").innerText();
-  check("중계: 문 통과 수 반영(1/25 이상)", /1\s*\/\s*25|문 1\/25|1\/25/.test(afterText), "");
-  check("중계 티커: 문 열림/탈출 멘트", /문을 열었습니다|탈출 성공|opens|escapes/.test(afterText), "");
-  await cast.screenshot({ path: `${OUT}/09-cast-door-opened.png`, animations: "disabled" }).catch(() => {});
-}
-
 /* ───────────────────── 7. 정리 — 방 닫기 ───────────────────── */
-const closeBtn = host.getByRole("button", { name: /방 닫기/ }).first();
+const hostAgain = await host.context().newPage();
+await hostAgain.goto(`${BASE}/escape/room/${code}`, { waitUntil: "domcontentloaded" }).catch(() => {});
+await hostAgain.waitForTimeout(4000);
+const closeBtn = hostAgain.getByRole("button", { name: /방 닫기/ }).first();
 if (await closeBtn.count()) {
   await closeBtn.click().catch(() => {});
-  await host.waitForTimeout(1200);
+  await hostAgain.waitForTimeout(1200);
 }
 
 check("콘솔 에러 0건", errors.length === 0, errors.slice(0, 3).join(" | "));

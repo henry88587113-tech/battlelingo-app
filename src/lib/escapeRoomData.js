@@ -207,8 +207,14 @@ export function subscribeEscapeLobby(callback) {
   });
 }
 
+// 같은 사람의 join 이 동시에 두 번 나가면 Firestore 트랜잭션이 충돌(409)한다 → 진행 중이면 하나만 보낸다.
+const joinInFlight = new Map();
+
 export async function joinEscapeRoom(code, player) {
   if (!code || !player?.uid) return null;
+  const key = `${normalizeEscapeCode(code)}:${player.uid}`;
+  if (joinInFlight.has(key)) return joinInFlight.get(key);
+  const job = (async () => {
   const path = `${escapeRoomPath(code)}/players/${player.uid}`;
   const base = {
     name: player.name || "PLAYER",
@@ -238,6 +244,13 @@ export async function joinEscapeRoom(code, player) {
   await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
   await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
   return result;
+  })();
+  joinInFlight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    joinInFlight.delete(key);
+  }
 }
 
 // 문을 열었을 때만 호출 — 참가자당 최대 25회 쓰기.

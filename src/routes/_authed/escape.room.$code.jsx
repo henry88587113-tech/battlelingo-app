@@ -129,8 +129,10 @@ function EscapeRoomPage() {
   const applyNickname = async () => {
     const saved = rememberEscapeName(nickname);
     setNickname(saved);
+    const nextName = saved || player.name;
+    if (me?.name === nextName) return; // 이미 같은 이름이면 다시 쓰지 않는다(불필요한 쓰기·충돌 방지)
     try {
-      await joinEscapeRoom(code, { ...player, name: saved || player.name });
+      await joinEscapeRoom(code, { ...player, name: nextName });
       joinedRef.current = true;
     } catch {
       /* noop */
