@@ -3,6 +3,7 @@ import { Crown, DoorOpen, Eye, QrCode, Radio, Timer, Trophy } from "lucide-react
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import BroadcastTicker from "./BroadcastTicker";
+import EscapeLiveQuestionCard from "./EscapeLiveQuestionCard";
 import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 // 방탈출 25문항 대회의 16:9 중계 보드 — 챔피언십 골드 & 딥 네이비 테마.
@@ -220,6 +221,9 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
   const ui = STATUS[status] || STATUS.waiting;
   const startedAt = Number(room?.startedAt) || 0;
   const elapsed = startedAt ? Math.max(0, now - startedAt) : 0;
+  // 왼쪽 미로: 기본은 전체 통합, 순위표에서 선수를 고르면 그 선수 추적.
+  const [viewMode, setViewMode] = useState("all");
+  const [selectedUid, setSelectedUid] = useState("");
 
   const rows = useMemo(() => {
     const byUid = {};
@@ -231,8 +235,9 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
   }, [players]);
 
   const escapedRows = rows.filter((row) => row.escaped);
+  const runningCount = rows.filter((row) => !row.escaped).length;
   const focus = focusUids.map((uid) => rows.find((row) => row.uid === uid)).filter(Boolean);
-  const slotA = focus[0] || rows[0] || null;
+  const slotA = rows.find((row) => row.uid === selectedUid) || focus[0] || rows[0] || null;
   const slotB = focus[1] || rows.find((row) => row.uid !== slotA?.uid) || null;
 
   const tierCounts = room?.tierCounts || { easy: 12, normal: 10, boss: 3 };
@@ -295,14 +300,14 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
         </div>
       </header>
 
-      <div className="relative grid min-h-0 flex-1 gap-3" style={{ gridTemplateColumns: "minmax(0,1fr) 375px" }}>
+      <div className="relative grid min-h-0 flex-1 gap-3" style={{ gridTemplateColumns: "minmax(0,1fr) 404px" }}>
         <div className="flex min-h-0 flex-col gap-3">
-          {/* 경과 시간 + 2분할 집중 선수 */}
+          {/* 경과 시간 + 선택 선수 포커스 */}
           <div className="flex h-[112px] shrink-0 items-center gap-3">
-            <div className="bt-gold relative flex h-[112px] w-[286px] shrink-0 flex-col justify-center overflow-hidden px-4">
+            <div className="bt-gold relative flex h-[112px] w-[272px] shrink-0 flex-col justify-center overflow-hidden px-4">
               <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_20%_10%,rgba(246,222,148,0.14),transparent_62%)]" />
               <p className="relative font-display text-[11px] font-semibold uppercase tracking-[0.2em] text-amber-100/70">경과 시간</p>
-              <p className="relative mt-1 font-display text-[38px] font-black leading-none tabular-nums text-white">
+              <p className="relative mt-1 font-display text-[36px] font-black leading-none tabular-nums text-white">
                 {formatEscapeTime(elapsed)}
               </p>
               <p className="relative mt-1.5 flex items-center gap-1.5 text-[12.5px] text-slate-400">
@@ -310,130 +315,103 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
                 완주 <span className="font-display font-bold text-emerald-200">{escapedRows.length}</span> / {rows.length || 0}명
               </p>
             </div>
-            <FocusPanel player={slotA} slot="SPLIT A" tone="cyan" now={now} questionSet={room?.questionSet} ko={ko} />
-            <FocusPanel player={slotB} slot="SPLIT B" tone="violet" now={now} questionSet={room?.questionSet} ko={ko} />
+            <FocusPanel player={slotA} slot="FOCUS" tone="cyan" now={now} questionSet={room?.questionSet} ko={ko} />
           </div>
 
-          {/* 2분할 선수 미로 */}
-          <div className="relative grid min-h-0 flex-1 gap-3" style={{ gridTemplateColumns: "1fr 1fr" }}>
-            {/* 탈출 배너 — 방금 누가 탈출했는지 화면 위에 띄운다. */}
-            {freshEscape ? (
-              <div className="pointer-events-none absolute left-1/2 top-2 z-30 -translate-x-1/2">
-                <div className="flex items-center gap-3 rounded-2xl border border-emerald-300/70 bg-[linear-gradient(100deg,rgba(16,185,129,0.95),rgba(202,138,4,0.92))] px-6 py-2.5 shadow-[0_12px_40px_-8px_rgba(16,185,129,0.85)]">
-                  <span className="animate-pulse text-[26px] leading-none">🎉</span>
-                  <div className="min-w-0">
-                    <p data-no-i18n className="truncate font-display text-[20px] font-black leading-none text-white drop-shadow">
-                      {freshEscape.name} {ko ? "탈출 성공!" : "ESCAPED!"}
-                    </p>
-                    <p className="mt-1 font-display text-[13px] font-bold tabular-nums text-emerald-50">
-                      {ko ? "기록" : "TIME"} {formatEscapeTime(freshEscape.escapedMs)} · {ko ? "현재" : "now"} {escapeRank}
-                      {ko ? "위" : "#"}
-                    </p>
-                  </div>
-                </div>
-              </div>
-            ) : null}
-            {[slotA, slotB].map((player, index) => {
-              const cyan = index === 0;
-              const doors = Math.min(ESCAPE_DOORS, Number(player?.doors) || 0);
-              const escaped = player?.escapedMs != null;
-              return (
-                <div key={index} className="bt-gold-dark flex min-h-0 flex-col overflow-hidden">
-                  <div
-                    className={`flex h-[54px] shrink-0 items-center gap-2.5 border-b px-3 ${
-                      cyan ? "border-cyan-400/20 bg-cyan-400/[0.06]" : "border-violet-400/20 bg-violet-400/[0.06]"
+          {/* 미로 — 전체 통합(기본) / 개인 추적 전환 */}
+          <div className="bt-gold-dark flex min-h-0 flex-1 flex-col overflow-hidden">
+            <div
+              className={`flex h-[54px] shrink-0 items-center gap-2.5 border-b px-3 ${
+                viewMode === "all" ? "border-cyan-400/25 bg-cyan-400/[0.06]" : "border-violet-400/25 bg-violet-400/[0.06]"
+              }`}
+            >
+              <div className="flex shrink-0 gap-1 rounded-lg border border-white/15 bg-black/35 p-0.5">
+                {[
+                  { id: "all", label: "🌐 전체 통합" },
+                  { id: "single", label: "👤 개인 추적" },
+                ].map((option) => (
+                  <button
+                    key={option.id}
+                    type="button"
+                    onClick={() => setViewMode(option.id)}
+                    className={`rounded-md px-2.5 py-1 font-display text-[12px] font-bold transition ${
+                      viewMode === option.id ? "bg-amber-300 text-[#1a1204]" : "text-slate-300 hover:text-white"
                     }`}
                   >
-                    <span
-                      className={`rounded-md border px-2 py-0.5 font-display text-[10.5px] font-bold tracking-[0.16em] ${
-                        cyan ? "border-cyan-400/60 bg-cyan-500/20 text-cyan-100" : "border-violet-400/60 bg-violet-500/20 text-violet-100"
-                      }`}
-                    >
-                      SPLIT {cyan ? "A" : "B"}
-                    </span>
-                    {showLiveBadge && !escaped && (
-                      <span className="inline-flex items-center gap-1 rounded bg-rose-500/20 px-1.5 py-0.5 font-display text-[10.5px] font-bold uppercase tracking-[0.12em] text-rose-200">
-                        <Radio className="h-3 w-3" /> LIVE
-                      </span>
-                    )}
-                    <p data-no-i18n className="min-w-0 flex-1 truncate text-[19px] font-bold text-white">
-                      {player?.name || "선수 대기"}
-                    </p>
-                    <span className={`shrink-0 font-display text-[16px] font-bold tabular-nums ${cyan ? "text-cyan-200" : "text-violet-200"}`}>
-                      문 {doors}/{ESCAPE_DOORS}
-                    </span>
-                    {(() => {
-                      const state = playerStateOf(player, now);
-                      const cfg = PLAYER_STATE[state] || PLAYER_STATE.waiting;
-                      return (
-                        <span className={`inline-flex shrink-0 items-center gap-1 rounded-lg border px-2 py-1 font-display text-[12px] font-bold ${cfg.tone}`}>
-                          <span className={`h-1.5 w-1.5 rounded-full ${cfg.dot} ${state === "quiz" || state === "locked" ? "animate-pulse" : ""}`} />
-                          {state === "quiz"
-                            ? `${KIND_ICON[player?.activeKind || questionKindOf(room?.questionSet, player?.activeDoor)] || "🔒"} ${stateText(state, ko, player, now)}`
-                            : state === "escaped"
-                              ? `🎉 ${ko ? "탈출" : "Escaped"}`
-                              : stateText(state, ko, player, now)}
-                        </span>
-                      );
-                    })()}
-                    <span className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-amber-200/20 bg-black/35 px-2 py-1 font-display text-[13px] tabular-nums text-amber-100">
-                      <Timer className="h-3.5 w-3.5 text-amber-200/70" />
-                      {escaped ? formatEscapeTime(player.escapedMs) : formatEscapeTime(startedAt ? elapsed : 0)}
-                    </span>
-                  </div>
-                  <EscapeSpectatorMap
-                    bare
-                    map={map}
-                    player={player}
-                    others={rows.filter((row) => row.uid !== player?.uid)}
-                    accent={cyan ? "#22d3ee" : "#a78bfa"}
-                    language={room?.language}
-                    startedAt={startedAt}
-                    now={now}
-                    heightClass="h-[660px] w-full"
-                  />
-                  <div className="flex h-[44px] shrink-0 items-center gap-3 border-t border-amber-200/15 bg-[#050b18]/80 px-3 text-[12.5px] text-slate-400">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-emerald-400" /> 연 문
-                    </span>
-                    {["easy", "normal", "boss"].map((tier) => (
-                      <span key={tier} className="inline-flex items-center gap-1.5">
-                        <span className="h-2 w-2 rounded-full" style={{ background: ESCAPE_TIERS[tier].color }} /> {ESCAPE_TIERS[tier].ko}
-                      </span>
-                    ))}
-                    <span className="ml-auto font-display text-[12px] text-slate-500">
-                      {escaped
-                        ? `${ko ? "탈출 기록" : "Escaped in"} ${formatEscapeTime(player.escapedMs)}`
-                        : player?.activeDoor
-                          ? `${KIND_ICON[player?.activeKind || questionKindOf(room?.questionSet, player.activeDoor)] || "🔒"} ${player.activeDoor} ${ko ? "푸는 중" : "solving"}`
-                          : `${ko ? "닉네임·위치 1.2초 동기화" : "name · position sync 1.2s"}`}
-                    </span>
-                  </div>
-                </div>
-              );
-            })}
+                    {option.label}
+                  </button>
+                ))}
+              </div>
+              <p data-no-i18n className="min-w-0 flex-1 truncate text-[16px] font-bold text-white">
+                {viewMode === "all"
+                  ? `🌐 전체 통합 · ${runningCount}명 달리는 중`
+                  : `👤 ${slotA?.name || "선수 대기"} 개인 추적`}
+              </p>
+              {viewMode === "single" ? (
+                <span className="shrink-0 rounded-lg border border-amber-200/20 bg-black/35 px-2 py-1 font-display text-[13px] tabular-nums text-amber-100">
+                  문 {Math.min(ESCAPE_DOORS, Number(slotA?.doors) || 0)}/{ESCAPE_DOORS}
+                </span>
+              ) : (
+                <span className="shrink-0 rounded-lg border border-emerald-300/25 bg-emerald-400/10 px-2 py-1 font-display text-[12px] tabular-nums text-emerald-100">
+                  완주 {escapedRows.length}/{rows.length || 0}
+                </span>
+              )}
+            </div>
+            <EscapeSpectatorMap
+              bare
+              map={map}
+              player={viewMode === "single" ? slotA : null}
+              others={viewMode === "all" ? rows : rows.filter((row) => row.uid !== slotA?.uid)}
+              accent="#22d3ee"
+              showAll={viewMode === "all"}
+              language={room?.language}
+              startedAt={startedAt}
+              now={now}
+              heightClass="h-[640px] w-full"
+            />
+            <div className="flex h-[42px] shrink-0 items-center gap-3 border-t border-amber-200/15 bg-[#050b18]/80 px-3 text-[12.5px] text-slate-400">
+              <span className="inline-flex items-center gap-1.5">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" /> 연 문
+              </span>
+              {["easy", "normal", "boss"].map((tier) => (
+                <span key={tier} className="inline-flex items-center gap-1.5">
+                  <span className="h-2 w-2 rounded-full" style={{ background: ESCAPE_TIERS[tier].color }} /> {ESCAPE_TIERS[tier].ko}
+                </span>
+              ))}
+              <span className="ml-auto font-display text-[12px] text-slate-500">
+                {viewMode === "all"
+                  ? "선수마다 다른 색 · 닉네임 · 1.2초 동기화"
+                  : slotA?.activeDoor
+                    ? `${KIND_ICON[slotA?.activeKind || questionKindOf(room?.questionSet, slotA.activeDoor)] || "🔒"} ${slotA.activeDoor} 푸는 중`
+                    : "닉네임·위치 1.2초 동기화"}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* 우측 열 */}
+        {/* 오른쪽 — 순위표 + 선택 선수의 지금 문제 */}
         <div className="flex min-h-0 flex-col gap-3">
           <div className="bt-gold flex min-h-0 flex-1 flex-col overflow-hidden">
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200/20 px-3 py-2.5">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-amber-200/20 px-3 py-2">
               <p className="inline-flex items-center gap-1.5 font-display text-[12px] font-semibold uppercase tracking-[0.16em] text-amber-100/90">
                 <Trophy className="h-4 w-4 text-amber-300" /> 실시간 순위
               </p>
-              <span className="font-display text-[11.5px] text-slate-400">{rows.length}명</span>
+              <span className="font-display text-[11.5px] text-slate-400">{rows.length}명 · 클릭하면 추적</span>
             </div>
-            <div className="min-h-0 flex-1 overflow-hidden">
+            <div className="min-h-0 flex-1 overflow-y-auto">
               {rows.length === 0 ? (
                 <p className="px-3 py-8 text-center text-[13.5px] text-slate-500">참가자를 기다리는 중입니다.</p>
               ) : (
-                rows.slice(0, 9).map((row) => (
+                rows.slice(0, 12).map((row) => (
                   <RankRow
                     key={row.uid}
                     row={row}
-                    active={row.uid === slotA?.uid || row.uid === slotB?.uid}
-                    onPick={() => onFocus?.(row.uid)}
+                    active={row.uid === slotA?.uid}
+                    onPick={() => {
+                      setSelectedUid(row.uid);
+                      onFocus?.(row.uid);
+                      setViewMode("single");
+                    }}
                     now={now}
                     ko={ko}
                     questionSet={room?.questionSet}
@@ -441,13 +419,7 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
                 ))
               )}
             </div>
-            <div className="shrink-0 border-t border-amber-200/15 bg-black/25 px-3 py-2 text-[11.5px] leading-relaxed text-slate-400">
-              <p className="inline-flex items-center gap-1.5 font-display text-[10.5px] uppercase tracking-[0.14em] text-slate-300">
-                <DoorOpen className="h-3.5 w-3.5 text-amber-200" /> 진행 규칙
-              </p>
-              <p className="mt-1">25개 문 · 오답 5초 잠금 · 탈출 시간 우선, 동률은 문 수·오답 순</p>
-            </div>
-            <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-amber-200/15 bg-black/30 px-2.5 py-2">
+            <div className="grid shrink-0 grid-cols-3 gap-2 border-t border-amber-200/15 bg-black/30 px-2.5 py-1.5">
               {[
                 { label: "완주", value: `${escapedRows.length}/${rows.length || 0}` },
                 {
@@ -456,57 +428,31 @@ export default function EscapeBroadcastBoard({ room, players = [], focusUids = [
                 },
                 { label: "총 오답", value: rows.reduce((sum, row) => sum + (Number(row.penalties) || 0), 0) },
               ].map((stat) => (
-                <div key={stat.label} className="bt-gold-soft px-2 py-1.5 text-center">
-                  <p className="font-display text-[10px] uppercase tracking-[0.12em] text-slate-400">{stat.label}</p>
-                  <p className="font-display text-[17px] font-bold tabular-nums text-white">{stat.value}</p>
+                <div key={stat.label} className="bt-gold-soft px-2 py-1 text-center">
+                  <p className="font-display text-[9.5px] uppercase tracking-[0.12em] text-slate-400">{stat.label}</p>
+                  <p className="font-display text-[15px] font-bold tabular-nums text-white">{stat.value}</p>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="bt-gold shrink-0 p-3">
-            <p className="font-display text-[12px] font-semibold uppercase tracking-[0.16em] text-amber-100/80">문 등급</p>
-            <div className="mt-2 grid grid-cols-3 gap-2">
-              {["easy", "normal", "boss"].map((tier) => {
-                const info = ESCAPE_TIERS[tier];
-                return (
-                  <div key={tier} className="bt-gold-soft px-2 py-1.5 text-center">
-                    <span className="mx-auto block h-1.5 w-8 rounded-full" style={{ background: info.color }} />
-                    <p className="mt-1 text-[12.5px] font-semibold" style={{ color: info.color }}>
-                      {info.ko}
-                    </p>
-                    <p className="font-display text-[14.5px] font-bold tabular-nums text-white">{tierCounts[tier] || 0}</p>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
+          <EscapeLiveQuestionCard room={room} player={slotA} now={now} ko={ko} />
 
-          <div className="bt-gold flex h-[128px] shrink-0 items-center gap-3 p-3">
-            <div className="min-w-0 flex-1">
-              <p className="font-display text-[10px] uppercase tracking-[0.2em] text-amber-100/70">JOIN THE AUDIENCE</p>
-              <p className="mt-1 text-[15px] font-bold leading-snug text-white">관중도 함께 풀어보세요!</p>
-              <p className="mt-1 text-[11.5px] leading-snug text-slate-400">QR로 접속해 배틀링고 방탈출에 바로 도전!</p>
-            </div>
+          <div className="bt-gold flex h-[88px] shrink-0 items-center gap-3 px-3">
             {qrSrc ? (
-              <img src={qrSrc} alt="배틀링고 접속 QR" className="h-[100px] w-[100px] shrink-0 rounded-lg border border-amber-200/40 bg-white p-1" />
+              <img src={qrSrc} alt="배틀링고 접속 QR" className="h-[68px] w-[68px] shrink-0 rounded-lg border border-amber-200/40 bg-white p-1" />
             ) : (
-              <span className="grid h-[100px] w-[100px] shrink-0 place-items-center rounded-lg border border-amber-200/40 text-slate-600">
-                <QrCode className="h-8 w-8" />
+              <span className="grid h-[68px] w-[68px] shrink-0 place-items-center rounded-lg border border-amber-200/40 text-slate-600">
+                <QrCode className="h-7 w-7" />
               </span>
             )}
-          </div>
-
-          <div className="bt-gold flex h-[116px] shrink-0 flex-col justify-center px-3">
-            <p className="inline-flex items-center gap-1.5 font-display text-[11px] font-semibold uppercase tracking-[0.16em] text-amber-200">
-              <Radio className="h-4 w-4" /> 방탈출 대회 정보
-            </p>
-            <p data-no-i18n className="mt-1.5 line-clamp-1 text-[16px] font-bold leading-snug text-white">{room?.title || "25문항 방탈출 대회"}</p>
-            <p data-no-i18n className="mt-0.5 line-clamp-1 text-[12px] text-slate-400">
-              {eventName && eventName !== (room?.title || "")
-                ? eventName
-                : `${room?.maxPlayers || 16}명 정원 · 방 코드 ${room?.code || "-"}`}
-            </p>
+            <div className="min-w-0 flex-1">
+              <p data-no-i18n className="line-clamp-1 text-[14px] font-bold text-white">{room?.title || "25문항 방탈출 대회"}</p>
+              <p className="mt-0.5 line-clamp-1 text-[11.5px] text-slate-400">
+                {eventName && eventName !== (room?.title || "") ? eventName : `${room?.maxPlayers || 16}명 정원 · CODE ${room?.code || "-"}`}
+              </p>
+              <p className="mt-0.5 line-clamp-1 font-display text-[10.5px] text-amber-100/70">QR로 관중도 함께 참여</p>
+            </div>
           </div>
         </div>
       </div>

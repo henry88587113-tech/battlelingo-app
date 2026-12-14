@@ -247,9 +247,12 @@ export default function EscapeArena({
     const pushPresence = (force = false) => {
       if (!presenceRef.current) return;
       const now = Date.now();
-      const activeKind = quizDoorRef.current ? doorMissionsRef.current.get(quizDoorRef.current.id)?.kind || "choice" : "";
+      const activeMission = quizDoorRef.current ? doorMissionsRef.current.get(quizDoorRef.current.id) : null;
+      const activeKind = quizDoorRef.current ? activeMission?.kind || "choice" : "";
+      const missionNeed = quizDoorRef.current ? activeMission?.need || 1 : 0;
+      const activeStepIndex = quizDoorRef.current ? missionRef.current.index : 0;
       const lockedUntil = penaltyUntilRef.current > now ? penaltyUntilRef.current : 0;
-      const key = `${posRef.current.x},${posRef.current.y}|${quizDoorRef.current?.id || ""}|${activeKind}|${lockedUntil}|${openedRef.current.size}|${penaltiesRef.current}`;
+      const key = `${posRef.current.x},${posRef.current.y}|${quizDoorRef.current?.id || ""}|${activeKind}|${activeStepIndex}|${lockedUntil}|${openedRef.current.size}|${penaltiesRef.current}`;
       // 바뀐 게 없으면 자주 쓰지 않는다(중계 비용 절감). 위치는 1.2초 간격으로 신선하게 유지한다.
       if (!force && key === lastPresenceKey && now - lastPresenceAt.current < 8000) return;
       if (!force && now - lastPresenceAt.current < 1200) return;
@@ -258,7 +261,9 @@ export default function EscapeArena({
       presenceRef.current({
         pos: { x: posRef.current.x, y: posRef.current.y },
         activeDoor: quizDoorRef.current?.id || "",
-        activeKind,
+        activeKind: activeKind || "",
+        activeStepIndex,
+        missionNeed,
         lockedUntil,
         doors: openedRef.current.size,
         penalties: penaltiesRef.current,
@@ -864,6 +869,8 @@ export default function EscapeArena({
         missionRef.current = next;
         setMissionTick(next);
         setLastPick({ correct: true, value: input, answer: activeStep?.answer });
+        // 중계 화면이 "지금 몇 번째 문제를 푸는지" 바로 따라오게 한다.
+        pushPresenceRef.current?.(true);
         return;
       }
       setLastPick({ correct: true, value: input, answer: activeStep?.answer });

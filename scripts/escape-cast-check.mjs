@@ -82,7 +82,7 @@ const castCtx = await browser.newContext({ viewport: { width: 1600, height: 900 
 const cast = await castCtx.newPage();
 cast.on("pageerror", (e) => errors.push(`[cast] ${e.message.slice(0, 160)}`));
 await cast.goto(`${BASE}/broadcast?channel=escape&code=${CODE}`, { waitUntil: "domcontentloaded" });
-await cast.waitForTimeout(12000);
+await cast.waitForTimeout(9000);
 
 const readCast = () =>
   cast.evaluate(() => {
@@ -140,6 +140,26 @@ await cast.screenshot({ path: `${OUT}/cast-board.png`, animations: "disabled" })
 const panel = cast.locator("[data-escape-cast]").first();
 await panel.screenshot({ path: `${OUT}/cast-panel.png`, animations: "disabled" }).catch(() => {});
 await player.screenshot({ path: `${OUT}/player-maze.png`, animations: "disabled" }).catch(() => {});
+
+// 새 레이아웃: 전체 통합/개인 추적 토글 + 오른쪽 '지금 푸는 문제' 카드
+const bodyText = await cast.evaluate(() => (document.body.innerText || "").replace(/\s+/g, " "));
+check("중계: 전체 통합/개인 추적 토글", /전체 통합/.test(bodyText) && /개인 추적/.test(bodyText));
+check("중계: 전체 통합 헤더 배지", /전체 통합 · \d+명 달리는 중/.test(bodyText), (bodyText.match(/전체 통합 · \d+명 달리는 중/) || [""])[0]);
+check("중계: 오른쪽 지금 푸는 문제 카드", /지금 푸는 문제|미로 이동 중|탈출 완료/.test(bodyText));
+
+// 순위표에서 선수를 클릭 → 개인 추적 전환 + 문제 카드 갱신
+const row = cast.locator("main button").filter({ hasText: /0\/25|1\/25|2\/25|3\/25/ }).first();
+if (await row.count()) {
+  await row.click().catch(() => {});
+  await cast.waitForTimeout(2500);
+  const after = await cast.evaluate(() => (document.body.innerText || "").replace(/\s+/g, " "));
+  check("중계: 선수 클릭 → 개인 추적 전환", /개인 추적/.test(after) && /지금 푸는 문제|미로 이동 중|탈출 완료/.test(after));
+  await cast.screenshot({ path: `${OUT}/cast-single.png`, animations: "disabled" }).catch(() => {});
+}
+
+await cast.locator("text=🌐 전체 통합").first().click({ timeout: 3000 }).catch(() => {});
+await cast.waitForTimeout(1500);
+await cast.screenshot({ path: `${OUT}/cast-all.png`, animations: "disabled" }).catch(() => {});
 
 const report = { code: CODE, checks, errors };
 fs.writeFileSync(`${OUT}/report.json`, JSON.stringify(report, null, 2));

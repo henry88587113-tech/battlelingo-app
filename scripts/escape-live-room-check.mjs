@@ -153,12 +153,12 @@ if (nickCount) {
   await nickInput.blur().catch(() => {});
   await player.waitForTimeout(900);
 }
-const playerBody = await player.locator("body").innerText();
-check(
-  "참가자: 닉네임이 명단에 반영",
-  /테스트선수/.test(playerBody),
-  `nickInput=${nickCount} text=${playerBody.replace(/\s+/g, " ").slice(0, 120)}`,
-);
+// 명단 반영은 DB 왕복이 있어 잠시 걸릴 수 있다 — 최대 15초 기다린다.
+const nickApplied = await player
+  .waitForFunction(() => (document.body.innerText || "").includes("테스트선수"), null, { timeout: 15000 })
+  .then(() => true)
+  .catch(() => false);
+check("참가자: 닉네임이 명단에 반영", nickApplied, `nickInput=${nickCount}`);
 await player.screenshot({ path: `${OUT}/02-player-waiting.png` });
 
 /* ───────────────────── 3. 방장 시작 → 둘 다 미로 ───────────────────── */

@@ -274,12 +274,14 @@ export async function publishEscapeDoor(code, uid, { doors, penalties, opened, l
 //  activeDoor  : 지금 풀고 있는 문 id (D07)
 //  activeKind  : 그 문의 미션 종류(choice·typing·order·boss)
 //  lockedUntil : 오답으로 문이 잠긴 만료 시각(ms). 0이면 잠금 없음.
-export async function publishEscapePresence(code, uid, { pos, activeDoor, activeKind, lockedUntil, doors, penalties }) {
+export async function publishEscapePresence(code, uid, { pos, activeDoor, activeKind, activeStepIndex, missionNeed, lockedUntil, doors, penalties }) {
   if (!code || !uid) return;
   await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, {
     pos: pos ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
     activeDoor: activeDoor || "",
     activeKind: activeKind || "",
+    activeStepIndex: Math.max(0, Number(activeStepIndex) || 0),
+    missionNeed: Math.max(0, Number(missionNeed) || 0),
     lockedUntil: Math.max(0, Number(lockedUntil) || 0),
     doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(doors) || 0)),
     penalties: Math.max(0, Number(penalties) || 0),

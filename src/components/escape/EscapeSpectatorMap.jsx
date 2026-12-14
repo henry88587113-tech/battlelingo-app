@@ -24,6 +24,7 @@ export default function EscapeSpectatorMap({
   heightClass = "h-[300px] w-full sm:h-[380px]",
   showLive = true,
   bare = false,
+  showAll = false,
 }) {
   const ko = language !== "en";
   const canvasRef = useRef(null);
@@ -34,8 +35,8 @@ export default function EscapeSpectatorMap({
   const elapsed = escaped ? Number(player.escapedMs) : startedAt ? Math.max(0, now - startedAt) : 0;
 
   // 매 렌더마다 최신 값만 담아 둔다(그리기 루프는 이 값만 읽는다).
-  const stateRef = useRef({ player, others, opened, activeDoor, accent });
-  stateRef.current = { player, others, opened, activeDoor, accent };
+  const stateRef = useRef({ player, others, opened, activeDoor, accent, showAll });
+  stateRef.current = { player, others, opened, activeDoor, accent, showAll };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -166,7 +167,7 @@ export default function EscapeSpectatorMap({
       // 다른 선수들 — 각자 다른 색 점 + 닉네임으로 "누가 어디에 있는지"를 한눈에 보여 준다.
       const othersList = (others || [])
         .filter((entry) => entry && entry.uid !== player?.uid)
-        .slice(0, 10);
+        .slice(0, state.showAll ? 16 : 10);
       for (const other of othersList) {
         const otherPos = other.pos || map.start;
         const ox = offsetX + (otherPos.x + 0.5) * tile;
