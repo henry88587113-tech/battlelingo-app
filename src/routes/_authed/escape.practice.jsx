@@ -202,6 +202,7 @@ function EscapePractice() {
             questions={run.questions}
             startAt={run.startAt}
             language={language}
+            playerName={ko ? "나" : "Me"}
             onFinish={(payload) => setLastResult(payload)}
           />
 

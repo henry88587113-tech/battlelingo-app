@@ -38,6 +38,47 @@ export function makeEscapeSeed() {
 /* ------------------------------ 참가자 신원 ------------------------------ */
 
 const GUEST_KEY = "bl.escape.guest.v1";
+const NAME_KEY = "bl.escape.name.v1";
+
+// 게스트가 대기실에서 정한 닉네임(중계 화면에 그대로 다온다).
+export function escapeNameOf() {
+  try {
+    return String(window.localStorage.getItem(NAME_KEY) || "").trim().slice(0, 16);
+  } catch {
+    return "";
+  }
+}
+
+export function rememberEscapeName(name) {
+  const value = String(name || "").trim().slice(0, 16);
+  try {
+    if (value) window.localStorage.setItem(NAME_KEY, value);
+    else window.localStorage.removeItem(NAME_KEY);
+  } catch {
+    /* 저장소를 못 써도 이번 참가는 된다 */
+  }
+  return value;
+}
+
+// 게스트(비로그인) 참가자 uid — 브라우저에 남겨 새로고침·새 탭에서도 같은 사람으로 이어진다.
+// (세션 저장소를 쓰면 탭을 닫거나 링크를 새 탭으로 열 때마다 다른 사람이 되어,
+//  명단에 유령 참가자가 늘고 방장 권한도 잃는다 → 로컬 저장소로 옮겼다.)
+function guestUid() {
+  const make = () => `guest-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36).slice(-4)}`;
+  try {
+    const stored = window.localStorage.getItem(GUEST_KEY) || window.sessionStorage.getItem(GUEST_KEY) || "";
+    if (stored) {
+      window.localStorage.setItem(GUEST_KEY, stored);
+      return stored;
+    }
+    const fresh = make();
+    window.localStorage.setItem(GUEST_KEY, fresh);
+    window.sessionStorage.setItem(GUEST_KEY, fresh);
+    return fresh;
+  } catch {
+    return make();
+  }
+}
 
 // 로그인 사용자는 계정 uid, 비로그인은 브라우저에 남는 게스트 uid를 쓴다.
 export function escapePlayerOf(user) {
@@ -49,22 +90,58 @@ export function escapePlayerOf(user) {
       guest: false,
     };
   }
-  let uid = "";
+  return { uid: guestUid(), name: escapeNameOf() || "게스트", email: "", guest: true };
+}
+
+/* ------------------------------ 방장 열쇠 ------------------------------ */
+// 방을 만든 브라우저에만 남는 열쇠 — 참가자 uid가 바뀌어도(기기 변경·저장소 초기화)
+// 방장이 자기 방을 다시 열 수 있게 한다. 새 방부터 적용되고, 예전 방은 uid로 판별한다.
+const HOST_KEY_PREFIX = "bl.escape.host.";
+
+export function makeHostKey() {
+  return `h-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
+}
+
+export function rememberEscapeHost(code, hostKey) {
+  if (!code || !hostKey) return;
   try {
-    uid = window.sessionStorage.getItem(GUEST_KEY) || "";
-    if (!uid) {
-      uid = `guest-${Math.random().toString(36).slice(2, 10)}`;
-      window.sessionStorage.setItem(GUEST_KEY, uid);
-    }
+    window.localStorage.setItem(`${HOST_KEY_PREFIX}${normalizeEscapeCode(code)}`, hostKey);
   } catch {
-    uid = `guest-${Math.random().toString(36).slice(2, 10)}`;
+    /* 저장소를 못 쓰면 uid로만 판별한다 */
   }
-  return { uid, name: "게스트", email: "", guest: true };
+}
+
+export function escapeHostKeyOf(code) {
+  if (!code) return "";
+  try {
+    return window.localStorage.getItem(`${HOST_KEY_PREFIX}${normalizeEscapeCode(code)}`) || "";
+  } catch {
+    return "";
+  }
+}
+
+// 이 방의 방장인가 — ① uid 일치 ② 방을 만든 브라우저의 열쇠 ③ 방장 기록이 없거나 명단에 없으면 첫 참가자
+// (원래 예전 코드는 ①만 봤다. 방장이 새 탭에서 열거나 저장소가 비면 시작 버튼이 사라졌다.)
+export function resolveEscapeHost(room, player) {
+  if (!room || !player?.uid) return { isHost: false, reason: "" };
+  if (room.hostUid && room.hostUid === player.uid) return { isHost: true, reason: "uid" };
+  const key = escapeHostKeyOf(room.code);
+  if (room.hostKey && key && key === room.hostKey) return { isHost: true, reason: "key" };
+  const players = Object.entries(room.players || {});
+  const hostPresent = Boolean(room.hostUid) && players.some(([uid]) => uid === room.hostUid);
+  if (!hostPresent && players.length) {
+    const earliest = players
+      .map(([uid, value]) => ({ uid, joinedAt: Number(value?.joinedAt) || 0 }))
+      .sort((a, b) => a.joinedAt - b.joinedAt)[0];
+    if (earliest?.uid === player.uid) return { isHost: true, reason: "takeover" };
+  }
+  if (!room.hostUid && !players.length) return { isHost: false, reason: "" };
+  return { isHost: false, reason: "" };
 }
 
 /* ------------------------------ 방(실시간) ------------------------------ */
 
-export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId }) {
+export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey }) {
   const now = Date.now();
   return {
     kind: "room",
@@ -75,6 +152,7 @@ export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, m
     hostUid: host?.uid || "",
     hostName: host?.name || "",
     hostEmail: host?.email || "",
+    hostKey: hostKey || "",
     status: "waiting",
     mapSeed: Number(mapSeed) || 1,
     tierCounts: tierCounts || null,
@@ -142,6 +220,11 @@ export async function joinEscapeRoom(code, player) {
     escapedMs: null,
     pos: null,
     activeDoor: "",
+    activeKind: "",
+    lockedUntil: 0,
+    lastDoorId: "",
+    lastDoorKind: "",
+    lastDoorAt: 0,
     finishedAt: 0,
     joinedAt: Date.now(),
     updatedAt: Date.now(),
@@ -158,22 +241,33 @@ export async function joinEscapeRoom(code, player) {
 }
 
 // 문을 열었을 때만 호출 — 참가자당 최대 25회 쓰기.
-export async function publishEscapeDoor(code, uid, { doors, penalties, opened }) {
+// lastDoor* 는 중계 화면의 "최근 푼 문제" 표시·해설 티커에 쓰인다.
+export async function publishEscapeDoor(code, uid, { doors, penalties, opened, lastDoorId, lastDoorKind, lastDoorAt }) {
   if (!code || !uid) return;
   await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, {
     doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(doors) || 0)),
     penalties: Math.max(0, Number(penalties) || 0),
     opened: Array.isArray(opened) ? opened : [],
+    lastDoorId: lastDoorId || "",
+    lastDoorKind: lastDoorKind || "",
+    lastDoorAt: Number(lastDoorAt) || Date.now(),
+    activeDoor: "",
+    activeKind: "",
     updatedAt: Date.now(),
   });
 }
 
-// 중계용 위치·상태 스냅샷 — 실시간 방에서만, 참가자당 3초에 한 번(문 앞에서는 즉시).
-export async function publishEscapePresence(code, uid, { pos, activeDoor, doors, penalties }) {
+// 중계용 위치·상태 스냅샷 — 실시간 방에서만, 참가자당 1.2초에 한 번(문 앞·오답 순간에는 즉시).
+//  activeDoor  : 지금 풀고 있는 문 id (D07)
+//  activeKind  : 그 문의 미션 종류(choice·typing·order·boss)
+//  lockedUntil : 오답으로 문이 잠긴 만료 시각(ms). 0이면 잠금 없음.
+export async function publishEscapePresence(code, uid, { pos, activeDoor, activeKind, lockedUntil, doors, penalties }) {
   if (!code || !uid) return;
   await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, {
     pos: pos ? { x: Math.round(pos.x), y: Math.round(pos.y) } : null,
     activeDoor: activeDoor || "",
+    activeKind: activeKind || "",
+    lockedUntil: Math.max(0, Number(lockedUntil) || 0),
     doors: Math.max(0, Math.min(ESCAPE_DOORS, Number(doors) || 0)),
     penalties: Math.max(0, Number(penalties) || 0),
     seenAt: Date.now(),
@@ -310,6 +404,7 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
   // 미션 배치(타이핑·문장 나열·보스 미션 문제 수)도 seed로 정해져 참가자 전원이 같은 구성을 받는다.
   const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts, mapSeed);
   const questionSet = attachQuestionsToDoors(map, resolved).filter(Boolean);
+  const hostKey = makeHostKey();
   const record = newEscapeRoomRecord({
     code: code || makeEscapeCode(),
     title: name,
@@ -320,8 +415,11 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
     tierCounts,
     questionSet,
     eventId,
+    hostKey,
   });
-  return createEscapeRoom(record);
+  const created = await createEscapeRoom(record);
+  rememberEscapeHost(created.code, hostKey);
+  return created;
 }
 
 // 예선/대회 레코드(EscapeEvent) — 문항은 key만 저장하고 방을 열 때 다시 편다.

@@ -397,6 +397,7 @@ function EscapeQualifierPage() {
           questions={run.questions}
           startAt={run.startAt}
           language={event.language}
+          playerName={run?.player?.name || player.name}
           onFinish={onFinish}
           onExit={() => setPhase(myResult ? "submitted" : "intro")}
         />

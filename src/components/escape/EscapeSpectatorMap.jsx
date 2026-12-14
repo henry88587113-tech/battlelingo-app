@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Radio, Timer } from "lucide-react";
 import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
+import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 
 const keyAt = (x, y) => `${x},${y}`;
 
@@ -11,6 +12,8 @@ const keyAt = (x, y) => `${x},${y}`;
 export default function EscapeSpectatorMap({
   map,
   player,
+  others = [],
+  accent = "#22d3ee",
   language = "ko",
   startedAt = 0,
   now = Date.now(),
@@ -139,22 +142,72 @@ export default function EscapeSpectatorMap({
       ctx.arc(ex, ey, tile * 0.42, 0, Math.PI * 2);
       ctx.stroke();
 
+      // 다른 선수들 — 각자 다른 색 점 + 닉네임으로 "누가 어디에 있는지"를 한눈에 보여 준다.
+      const othersList = (others || [])
+        .filter((entry) => entry && entry.uid !== player?.uid)
+        .slice(0, 10);
+      for (const other of othersList) {
+        const otherPos = other.pos || map.start;
+        const ox = offsetX + (otherPos.x + 0.5) * tile;
+        const oy = offsetY + (otherPos.y + 0.5) * tile;
+        const color = paletteColor(other.uid);
+        const gone = other.escapedMs != null;
+        ctx.save();
+        ctx.globalAlpha = gone ? 0.5 : 0.92;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.arc(ox, oy, Math.max(2, tile * 0.32), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "rgba(3,7,16,0.92)";
+        ctx.lineWidth = Math.max(1, tile * 0.09);
+        ctx.stroke();
+        ctx.restore();
+        drawNameTag(ctx, ox, Math.max(tile * 1.7, oy - tile * 0.5), {
+          text: other.name,
+          color,
+          fontPx: Math.max(9, tile * 0.6),
+          maxWidth: 140,
+        });
+      }
+
       // 아바타
       const pos = player?.pos || map.start;
       const ax = offsetX + (pos.x + 0.5) * tile;
       const ay = offsetY + (pos.y + 0.5) * tile;
       const pulse = 0.35 + 0.3 * Math.sin(time / 320);
-      ctx.fillStyle = `rgba(34, 211, 238, ${pulse})`;
+      ctx.fillStyle = accent;
+      ctx.globalAlpha = pulse;
       ctx.beginPath();
       ctx.arc(ax, ay, tile * 1.1, 0, Math.PI * 2);
       ctx.fill();
-      ctx.fillStyle = "#a5f3fc";
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = accent;
       ctx.beginPath();
       ctx.arc(ax, ay, Math.max(2.4, tile * 0.42), 0, Math.PI * 2);
       ctx.fill();
       ctx.strokeStyle = "#ffffff";
       ctx.lineWidth = Math.max(1, tile * 0.1);
       ctx.stroke();
+      if (player) {
+        drawNameTag(ctx, ax, Math.max(tile * 1.9, ay - tile * 0.62), {
+          text: player.name,
+          color: accent,
+          fontPx: Math.max(10, tile * 0.72),
+          maxWidth: 200,
+        });
+      }
+
+      // 검증용 — 중계 화면이 실제로 받은 좌표와 닉네임 배지 목록.
+      const castPositions = {};
+      othersList.forEach((other) => {
+        const otherPos = other.pos || map.start;
+        castPositions[other.uid] = `${otherPos.x},${otherPos.y}`;
+      });
+      if (player) castPositions[player.uid] = `${pos.x},${pos.y}`;
+      canvas.dataset.castPositions = JSON.stringify(castPositions);
+      canvas.dataset.castLabels = [...othersList.map((other) => other.name || ""), player?.name || ""]
+        .filter(Boolean)
+        .join("|");
 
       raf = requestAnimationFrame(draw);
     };
@@ -163,7 +216,7 @@ export default function EscapeSpectatorMap({
       cancelAnimationFrame(raf);
       observer.disconnect();
     };
-  }, [map, opened, activeDoor, player?.pos]);
+  }, [map, opened, activeDoor, player?.pos, player?.uid, player?.name, others, accent]);
 
   const name = player?.name || (ko ? "선수" : "Player");
   const status = escaped

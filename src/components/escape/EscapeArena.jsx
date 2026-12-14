@@ -4,10 +4,31 @@ import EscapeQuiz from "@/components/escape/EscapeQuiz";
 import EscapeJoystick from "@/components/escape/EscapeJoystick";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
+import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+// 아주 오래된 브라우저(크롬 99 미만·구형 안드로이드 웹뷰)에는 roundRect가 없다 → 없으면 직접 그린다.
+// (없을 때 매 프레임 예외가 나면 미로 캔버스가 검게 멈춘다.)
+function ensureRoundRect(ctx) {
+  if (!ctx || typeof ctx.roundRect === "function") return;
+  ctx.roundRect = function roundRect(x, y, w, h, radii) {
+    const raw = Array.isArray(radii) ? radii[0] : radii;
+    const r = Math.max(0, Math.min(Number(raw) || 0, Math.abs(w) / 2, Math.abs(h) / 2));
+    this.moveTo(x + r, y);
+    this.lineTo(x + w - r, y);
+    this.arcTo(x + w, y, x + w, y + r, r);
+    this.lineTo(x + w, y + h - r);
+    this.arcTo(x + w, y + h, x + w - r, y + h, r);
+    this.lineTo(x + r, y + h);
+    this.arcTo(x, y + h, x, y + h - r, r);
+    this.lineTo(x, y + r);
+    this.arcTo(x, y, x + r, y, r);
+    return this;
+  };
+}
 
 // 화면에 한 번에 보여 줄 타일 수.
 // 모바일은 좁게(확대) 잡아 아바타·문을 크게 보여 주고, 데스크톱은 넓게 잡는다.
@@ -32,6 +53,7 @@ export default function EscapeArena({
   questions,
   startAt = 0,
   language = "ko",
+  playerName = "",
   onDoorOpen,
   onFinish,
   onExit,
@@ -65,6 +87,11 @@ export default function EscapeArena({
   const stickRef = useRef({ x: 0, y: 0 });
   const apiRef = useRef({ stepIntoDoor: () => {}, tryStep: () => {} });
   const openQuizRef = useRef(() => {});
+  const pushPresenceRef = useRef(() => {});
+  const playerNameRef = useRef(playerName);
+  useEffect(() => {
+    playerNameRef.current = playerName;
+  }, [playerName]);
 
   const resetMission = () => {
     missionRef.current = { index: 0, cleared: 0 };
@@ -144,6 +171,7 @@ export default function EscapeArena({
     const canvas = canvasRef.current;
     if (!canvas) return undefined;
     const ctx = canvas.getContext("2d");
+    ensureRoundRect(ctx);
     let raf = 0;
     let lastShown = 0;
     let size = { w: 320, h: 320 };
@@ -201,19 +229,24 @@ export default function EscapeArena({
     const pushPresence = (force = false) => {
       if (!presenceRef.current) return;
       const now = Date.now();
-      const key = `${posRef.current.x},${posRef.current.y}|${quizDoorRef.current?.id || ""}|${openedRef.current.size}|${penaltiesRef.current}`;
-      // 바뀐 게 없으면 3초마다 쓰지 않는다(중계 비용 절감).
-      if (!force && key === lastPresenceKey && now - lastPresenceAt.current < 15000) return;
-      if (!force && now - lastPresenceAt.current < 3000) return;
+      const activeKind = quizDoorRef.current ? doorMissionsRef.current.get(quizDoorRef.current.id)?.kind || "choice" : "";
+      const lockedUntil = penaltyUntilRef.current > now ? penaltyUntilRef.current : 0;
+      const key = `${posRef.current.x},${posRef.current.y}|${quizDoorRef.current?.id || ""}|${activeKind}|${lockedUntil}|${openedRef.current.size}|${penaltiesRef.current}`;
+      // 바뀐 게 없으면 자주 쓰지 않는다(중계 비용 절감). 위치는 1.2초 간격으로 신선하게 유지한다.
+      if (!force && key === lastPresenceKey && now - lastPresenceAt.current < 8000) return;
+      if (!force && now - lastPresenceAt.current < 1200) return;
       lastPresenceAt.current = now;
       lastPresenceKey = key;
       presenceRef.current({
         pos: { x: posRef.current.x, y: posRef.current.y },
         activeDoor: quizDoorRef.current?.id || "",
+        activeKind,
+        lockedUntil,
         doors: openedRef.current.size,
         penalties: penaltiesRef.current,
       });
     };
+    pushPresenceRef.current = pushPresence;
 
     const openQuiz = (door) => {
       if (quizDoorRef.current) return;
@@ -624,16 +657,32 @@ export default function EscapeArena({
 
       const moving = Boolean(moveRef.current) || Boolean(inputDir());
       drawAvatar(ppx, ppy, tile, now, moving);
+      // 닉네임 말풍선 — 아바타 머리 위에 붙어 같이 움직인다.
+      drawNameTag(ctx, ppx, ppy - tile * 0.58, {
+        text: playerNameRef.current || (ko ? "나" : "Me"),
+        color: paletteColor(playerNameRef.current || "me", "#7df3ff"),
+        fontPx: Math.max(10, tile * 0.3),
+        maxWidth: Math.min(230, w * 0.62),
+      });
 
       // 검증용 좌표(아바타가 화면 중앙에 있는지) — 테스트 스크립트가 읽는다.
       canvas.dataset.avatar = `${Math.round(ppx)},${Math.round(ppy)}`;
       canvas.dataset.avatarSize = `${w}x${h}`;
       canvas.dataset.tile = tile.toFixed(1);
+      // 검증용 — 닉네임 배지가 그려졌는지, 지금 서 있는 칸.
+      canvas.dataset.playerName = playerNameRef.current || (ko ? "나" : "Me");
+      canvas.dataset.playerPos = `${posRef.current.x},${posRef.current.y}`;
 
       drawMinimap(camX, camY, tile, w, h);
     };
 
+    let drawFailed = false;
     const tick = (now) => {
+      if (drawFailed) {
+        raf = requestAnimationFrame(tick);
+        return;
+      }
+      try {
       const move = moveRef.current;
       if (move && now - move.t0 >= move.dur) {
         posRef.current = { x: move.toX, y: move.toY };
@@ -663,6 +712,11 @@ export default function EscapeArena({
         }
       }
       draw(now);
+      } catch (error) {
+        // 그리기 오류가 나도 게임 로직(이동·채점)은 살려 둔다 — 화면만 다음 프레임에 다시 시도한다.
+        drawFailed = true;
+        console.warn("[escape] 미로 그리기 오류:", error?.message || error);
+      }
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
@@ -705,12 +759,22 @@ export default function EscapeArena({
   // 문 하나를 연다 — 보스 미션은 마지막 문제까지 연속으로 맞혔을 때만.
   const openDoor = useCallback(
     (door) => {
+      const kind = doorMissionsRef.current.get(door.id)?.kind || "choice";
       openedRef.current.add(door.id);
       setDoorCount(openedRef.current.size);
-      onDoorOpen?.({ doors: openedRef.current.size, penalties: penaltiesRef.current, opened: [...openedRef.current] });
+      onDoorOpen?.({
+        doors: openedRef.current.size,
+        penalties: penaltiesRef.current,
+        opened: [...openedRef.current],
+        lastDoorId: door.id,
+        lastDoorKind: kind,
+        lastDoorAt: Date.now(),
+      });
       presenceRef.current?.({
         pos: { x: posRef.current.x, y: posRef.current.y },
         activeDoor: "",
+        activeKind: "",
+        lockedUntil: 0,
         doors: openedRef.current.size,
         penalties: penaltiesRef.current,
       });
@@ -744,6 +808,8 @@ export default function EscapeArena({
         setLastPick({ correct: false, value: input, answer: activeStep?.answer });
         penaltyUntilRef.current = Date.now() + ESCAPE_PENALTY_MS;
         setPenaltyUntil(penaltyUntilRef.current);
+        // 중계 화면이 바로 "문 잠김"으로 바뀌도록 잠금 상태를 즉시 보낸다.
+        pushPresenceRef.current?.(true);
         return;
       }
       const cleared = mission.kind === "boss" ? current.cleared + 1 : 1;

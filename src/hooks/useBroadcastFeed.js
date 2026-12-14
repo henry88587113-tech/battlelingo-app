@@ -18,6 +18,9 @@ import {
 
 const MAX_EVENTS = 8;
 
+// 방탈출 미션 종류 아이콘 — 티커/보드가 같은 아이콘을 쓴다.
+const ESCAPE_KIND_ICON = { choice: "🔒", typing: "⌨️", order: "🧩", boss: "👑" };
+
 export function useTickerLang() {
   const [lang, setLangState] = useState("ko");
 
@@ -102,7 +105,10 @@ export function useEscapeFeed({ rows = [], lang = "ko", eventName = "" }) {
   const signature = useMemo(
     () =>
       (rows || [])
-        .map((row) => `${row.uid}:${row.doors}:${row.activeDoor || ""}:${row.escapedMs ?? ""}:${row.penalties || 0}`)
+        .map(
+          (row) =>
+            `${row.uid}:${row.doors}:${row.activeDoor || ""}:${row.escapedMs ?? ""}:${row.penalties || 0}:${row.lastDoorId || ""}:${row.lastDoorKind || ""}`,
+        )
         .join("|"),
     [rows],
   );
@@ -116,13 +122,24 @@ export function useEscapeFeed({ rows = [], lang = "ko", eventName = "" }) {
       const id = row.uid || row.name;
       const doors = Math.min(25, Number(row.doors) || 0);
       const escapedMs = row.escapedMs == null ? null : Number(row.escapedMs);
-      next.set(id, { doors, escapedMs });
+      const penalties = Number(row.penalties) || 0;
+      next.set(id, { doors, escapedMs, penalties });
       const before = previous.current.get(id);
       if (!before) return;
       if (escapedMs != null && before.escapedMs == null) {
         fresh.push({ kind: "escaped", name: row.name || "PLAYER", time: escapeTimeText(escapedMs) });
       } else if (doors > before.doors) {
-        fresh.push({ kind: "door", name: row.name || "PLAYER", door: doors });
+        const doorNumber = Number(String(row.lastDoorId || "").replace(/[^0-9]/g, "")) || doors;
+        fresh.push({
+          kind: "door",
+          name: row.name || "PLAYER",
+          door: doorNumber,
+          icon: ESCAPE_KIND_ICON[row.lastDoorKind] || "🚪",
+        });
+      }
+      // 오답으로 5초 잠김에 걸린 순간 — 해설 티커에 바로 알린다.
+      if (penalties > (before.penalties || 0) && !(escapedMs != null && before.escapedMs == null)) {
+        fresh.push({ kind: "lock", name: row.name || "PLAYER", left: 5 });
       }
     });
 
