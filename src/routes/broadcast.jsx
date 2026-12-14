@@ -29,7 +29,11 @@ import BroadcastStage from "@/components/broadcast/BroadcastStage";
 import BroadcastChannelRail, { BROADCAST_CHANNELS, StatusPill } from "@/components/broadcast/BroadcastChannelRail";
 import EscapeBroadcastBoard from "@/components/broadcast/EscapeBroadcastBoard";
 import BroadcastTicker from "@/components/broadcast/BroadcastTicker";
+import CasterModeSwitch from "@/components/broadcast/CasterModeSwitch";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
+import { useAiCaster } from "@/hooks/useAiCaster";
+import { CASTER_MODE_KEY, normalizeCasterMode } from "@/lib/casterLines";
+import { unlockCasterAudio } from "@/lib/casterVoice";
 import { useRoom, useRooms, useTournaments } from "@/hooks/useArenaData";
 import { useRtdbLobby } from "@/hooks/useRtdbLobby";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
@@ -46,6 +50,9 @@ import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
 const BOARD_W = 1920;
 const BOARD_H = 1080;
 const SOUND_KEY = "bl-broadcast-sound";
+// 검증용 손잡이(?castertest=1) — 라우터가 검색어를 정리하며 지워 버려도 남도록 모듈 로드 시점에 한 번 읽는다.
+const CASTER_DEBUG =
+  typeof window !== "undefined" && new URLSearchParams(window.location.search).get("castertest") === "1";
 const FINISHED_FRESH_MS = 15 * 60 * 1000;
 const FINISHED_ITEM_MS = 60 * 60 * 1000;
 const RECORD_FRESH_MS = 24 * 60 * 60 * 1000;
@@ -62,6 +69,7 @@ export const Route = createFileRoute("/broadcast")({
     match: typeof search?.match === "string" ? search.match.trim() : "",
     tournament: typeof search?.tournament === "string" ? search.tournament.trim() : "",
     channel: ["all", "tournament", "escape", "practice"].includes(search?.channel) ? search.channel : "all",
+    castertest: ["1", 1, true].includes(search?.castertest) ? "1" : "",
   }),
   // 중계화면은 공개 화면이다. 로그인하지 않은 관중도 볼 수 있고, 운영진에게만 전체 방·연습경기
   // 필터와 질문·스폰서 설정이 더 열린다. 그래서 로그인으로 튕기지 않고 방문자 정보만 읽는다.
@@ -197,6 +205,16 @@ function BroadcastHub({ user, data, search }) {
   const [focusUids, setFocusUids] = useState([]);
   const [lobbyWaitOver, setLobbyWaitOver] = useState(false);
   const [origin, setOrigin] = useState("");
+  // AI 캐스터 모드(off·ko·en) — 운영진이 방송 중에 켜고 끈다(선택은 브라우저에 기억).
+  const [casterMode, setCasterMode] = useState("off");
+
+  useEffect(() => {
+    try {
+      setCasterMode(normalizeCasterMode(window.localStorage.getItem(CASTER_MODE_KEY)));
+    } catch {
+      /* 저장소를 못 읽으면 꺼진 상태로 시작 */
+    }
+  }, []);
 
   // ── 풀스크린 송출(LED·유튜브) — 보드만 화면 100%로 채우고 왼쪽 레일·브라우저 크롬을 숨긴다.
   //    Esc 또는 우측 상단 복귀 버튼으로 돌아온다.
@@ -747,6 +765,47 @@ function BroadcastHub({ user, data, search }) {
     });
   };
 
+  // ── AI 캐스터(한·영) — 중계 데이터에서 핵심 순간을 잡아 실시간 아나운서 멘트를 낸다.
+  //    방탈출은 선수 상태(문·오답·탈출), 대회 경기는 양 팀 스코어를 본다.
+  const casterRows = useMemo(() => {
+    if (selectedItem?.kind !== "escape" || !escapeRoom) return [];
+    return rankEscapePlayers(escapeRoom.players || {});
+  }, [selectedItem?.kind, escapeRoom]);
+  const casterStatus =
+    selectedItem?.kind === "escape"
+      ? escapeRoom?.status || selectedItem?.status || ""
+      : pickStatus(stageRoom?.status, liveActive?.status) || "";
+  const casterMatch =
+    selectedItem?.kind === "escape" || !stageRoom
+      ? null
+      : {
+          status: casterStatus,
+          red: Number(stageRoom.red_score) || 0,
+          blue: Number(stageRoom.blue_score) || 0,
+          redTeam: stageRoom.red_label || (stageRoom.red_names || [])[0] || "RED",
+          blueTeam: stageRoom.blue_label || (stageRoom.blue_names || [])[0] || "BLUE",
+        };
+  const caster = useAiCaster({
+    mode: casterMode,
+    roomKey: selectedItem ? `${selectedItem.kind}:${selectedItem.code || ""}` : "",
+    rows: casterRows,
+    status: casterStatus,
+    match: casterMatch,
+    debug: CASTER_DEBUG || ["1", 1, true].includes(search?.castertest),
+  });
+
+  const changeCasterMode = (next) => {
+    const value = normalizeCasterMode(next);
+    setCasterMode(value);
+    try {
+      window.localStorage.setItem(CASTER_MODE_KEY, value);
+    } catch {
+      /* 저장 실패는 이번 세션에만 영향 */
+    }
+    // 켜는 클릭 안에서 오디오 잠금을 풀어야 이후 멘트가 소리로 나온다.
+    if (value !== "off") unlockCasterAudio();
+  };
+
   const switchChannel = (id) => {
     setChannel(id);
     setSelection("");
@@ -927,6 +986,13 @@ function BroadcastHub({ user, data, search }) {
             {soundOn ? <Volume2 className="h-4 w-4" /> : <VolumeX className="h-4 w-4" />}
             {soundOn ? (audioReady ? "효과음" : "효과음 · 클릭") : "음소거"}
           </button>
+          {/* AI 캐스터 — 캐스터 없이 / 한국어 / 영어 (효과음 버튼 바로 옆) */}
+          <CasterModeSwitch
+            mode={casterMode}
+            onChange={changeCasterMode}
+            caption={caster.caption}
+            speaking={caster.speaking}
+          />
           <button
             type="button"
             onClick={refresh}
