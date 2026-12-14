@@ -82,6 +82,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
   // 검증용 입력(실데이터 대신) — debug 일 때만 쓰인다
   const [testRows, setTestRows] = useState(null);
   const [testStatus, setTestStatus] = useState("");
+  const [testMatch, setTestMatch] = useState(null);
 
   const modeRef = useRef(normalizeCasterMode(mode));
   modeRef.current = normalizeCasterMode(mode);
@@ -97,6 +98,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
 
   const effectiveRows = testRows || rows;
   const effectiveStatus = testRows ? testStatus : status;
+  const effectiveMatch = testMatch || match;
   const signature = useMemo(() => rowsSignature(effectiveRows), [effectiveRows]);
 
   /* ------------------------------ 발화 큐 ------------------------------ */
@@ -279,24 +281,25 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
   /* ------------------------- 대회 경기(3:3 등) 감지 ------------------------- */
 
   useEffect(() => {
-    if (!match) return;
+    const m = effectiveMatch;
+    if (!m) return;
     const det = detRef.current;
-    const status = String(match.status || "");
-    const red = Number(match.red) || 0;
-    const blue = Number(match.blue) || 0;
+    const status = String(m.status || "");
+    const red = Number(m.red) || 0;
+    const blue = Number(m.blue) || 0;
     const started = status === "live";
     if (started && det.matchStatus !== "live") enqueue("matchStart", {});
     const side = red === blue ? "" : red > blue ? "red" : "blue";
-    const team = side === "red" ? match.redTeam || "RED" : side === "blue" ? match.blueTeam || "BLUE" : "";
+    const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
     if (started && side && det.matchSide && side !== det.matchSide) enqueue("matchLead", { team, red, blue });
     if (started && side) det.matchSide = side;
     if (status === "finished" && det.matchStatus !== "finished") {
-      const winner = match.winner || (red === blue ? "" : red > blue ? match.redTeam || "RED" : match.blueTeam || "BLUE");
+      const winner = m.winner || (red === blue ? "" : red > blue ? m.redTeam || "RED" : m.blueTeam || "BLUE");
       if (winner) enqueue("victory", { team: winner, red, blue });
     }
     det.matchStatus = status || det.matchStatus;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [match?.status, match?.red, match?.blue, match?.winner, enqueue]);
+  }, [effectiveMatch?.status, effectiveMatch?.red, effectiveMatch?.blue, effectiveMatch?.winner, enqueue]);
 
   /* --------------------------- 자막 자동 지움 --------------------------- */
 
@@ -322,6 +325,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         detRef.current = freshDetection(roomKey);
       },
       emit,
+      match: (value) => setTestMatch(value || null),
       state: () => ({
         mode: modeRef.current,
         speaking: busyRef.current,
@@ -330,6 +334,8 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         tracked: detRef.current.players.size,
         leader: detRef.current.leader,
         escaped: detRef.current.escaped.size,
+        matchStatus: detRef.current.matchStatus,
+        matchSide: detRef.current.matchSide,
         spoken: statsRef.current.spoken,
         skipped: statsRef.current.skipped,
         errors: statsRef.current.errors,

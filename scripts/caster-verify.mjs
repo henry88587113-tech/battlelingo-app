@@ -96,8 +96,24 @@ async function waitIdle(timeout = 14000) {
   return state();
 }
 
-await page.goto(`${BASE}${PREFIX}/broadcast?channel=escape&castertest=1`, { waitUntil: "domcontentloaded" });
-await page.waitForTimeout(LIVE ? 10000 : 7000);
+/** 중계화면을 연다 — 라이브(GitHub Pages)에서는 딥링크가 404.html 로 떨어지므로 앱 안에서 이동한다 */
+async function openBroadcast(pg, query = "?channel=escape") {
+  if (LIVE) {
+    await pg.goto(`${BASE}${PREFIX}/`, { waitUntil: "domcontentloaded" });
+    await pg.waitForTimeout(4500);
+    await pg.evaluate((q) => {
+      history.pushState({}, "", "broadcast" + q);
+      window.dispatchEvent(new PopStateEvent("popstate"));
+    }, query);
+    await pg.waitForTimeout(5000);
+  } else {
+    await pg.goto(`${BASE}${PREFIX}/broadcast${query}`, { waitUntil: "domcontentloaded" });
+    await pg.waitForTimeout(6000);
+  }
+}
+
+await openBroadcast(page, "?channel=escape&castertest=1");
+await page.waitForTimeout(2000);
 
 /* ───────────────────── 1) 3개 버튼이 보인다 ───────────────────── */
 const buttons = page.locator('[data-no-i18n] button[aria-pressed]');
@@ -158,9 +174,9 @@ await waitIdle(4000);
 await step("경기 시작", [P1, P2], { expect: "start", shot: "03-ko-start.png" });
 await step("첫 선두(민서 2문) — 멘트 없이 기준선만", [{ ...P1, doors: 2 }, P2], { quiet: true });
 await step("선두 교체(지훈 7문 역전)", [{ ...P1, doors: 5 }, { ...P2, doors: 7 }], { expect: "lead", settle: 12000, shot: "04-ko-lead.png" });
-await step("보스 문 진입", [{ ...P1, doors: 9, activeDoor: "B1", activeKind: "boss" }, { ...P2, doors: 7 }], { expect: "boss", shot: "05-ko-boss.png" });
-await step("오답 5초 잠금", [{ ...P1, doors: 9, penalties: 1 }, { ...P2, doors: 7 }], { expect: "lock", shot: "06-ko-lock.png" });
-await step("보스 문 돌파", [{ ...P1, doors: 12, penalties: 1, lastDoorId: "B1", lastDoorKind: "boss" }, { ...P2, doors: 7 }], { expect: "bossCleared", settle: 7500 });
+await step("보스 문 진입", [{ ...P1, doors: 6, activeDoor: "B1", activeKind: "boss" }, { ...P2, doors: 7 }], { expect: "boss", shot: "05-ko-boss.png" });
+await step("오답 5초 잠금", [{ ...P1, doors: 6, penalties: 1 }, { ...P2, doors: 7 }], { expect: "lock", shot: "06-ko-lock.png" });
+await step("보스 문 돌파", [{ ...P1, doors: 6, penalties: 1, lastDoorId: "B1", lastDoorKind: "boss" }, { ...P2, doors: 7 }], { expect: "bossCleared", settle: 7500 });
 await step("탈출·우승", [{ ...P1, doors: 25, escapedMs: 95000, penalties: 1, lastDoorId: "B1", lastDoorKind: "boss" }, { ...P2, doors: 7 }], { expect: "win", shot: "07-ko-win.png" });
 await step("추가 탈출", [{ ...P1, doors: 25, escapedMs: 95000, penalties: 1, lastDoorId: "B1", lastDoorKind: "boss" }, { ...P2, doors: 25, escapedMs: 128000 }], { expect: "escape", settle: 5000 });
 
@@ -257,8 +273,8 @@ await page.screenshot({ path: `${OUT}/11-off.png` });
 
 /* ───────────────────── 6) 모바일 폭에서도 3버튼 ───────────────────── */
 await page.setViewportSize({ width: 390, height: 844 });
-await page.goto(`${BASE}${PREFIX}/broadcast?channel=escape`, { waitUntil: "domcontentloaded" });
-await page.waitForTimeout(6000);
+await openBroadcast(page, "?channel=escape");
+await page.waitForTimeout(3000);
 const mCount = await page.locator('[data-no-i18n] button[aria-pressed]').count();
 push("모바일(390px)에서도 3버튼 표시", mCount === 3, { count: mCount });
 await page.screenshot({ path: `${OUT}/12-mobile-header.png`, clip: { x: 0, y: 0, width: 390, height: 110 } });
