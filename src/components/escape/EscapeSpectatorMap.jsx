@@ -294,7 +294,7 @@ export default function EscapeSpectatorMap({
       )}
       <div ref={wrapRef} className={`relative ${heightClass}`}>
         <canvas ref={canvasRef} className="block h-full w-full" />
-        {!player ? (
+        {!player && !showAll ? (
           <div className="absolute inset-0 grid place-items-center bg-[#040814]/70">
             <p className="text-[11px] text-slate-400">{ko ? "오른쪽 현황판에서 선수를 선택하세요." : "Pick a player on the right."}</p>
           </div>

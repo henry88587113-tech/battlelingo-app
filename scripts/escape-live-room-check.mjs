@@ -182,10 +182,13 @@ await player.screenshot({ path: `${OUT}/04-player-maze.png` });
 await player.locator("[data-escape-arena]").first().click({ position: { x: 30, y: 30 } }).catch(() => {});
 await player.waitForTimeout(300);
 const doors = await player.evaluate(() => window.__escapeTest?.doors || []);
+// 실제 학생처럼 키를 누르고 있는다(짧은 press 는 프레임 사이에 묻힐 수 있다).
 const press = async (key, times = 4) => {
   for (let i = 0; i < times; i += 1) {
-    await player.keyboard.press(key);
-    await player.waitForTimeout(400);
+    await player.keyboard.down(key);
+    await player.waitForTimeout(650);
+    await player.keyboard.up(key);
+    await player.waitForTimeout(150);
   }
 };
 // 문에 닿으면 미션 창이 뜬다 — 닫고 계속 움직여 좌표가 실제로 바뀌는지 본다.
