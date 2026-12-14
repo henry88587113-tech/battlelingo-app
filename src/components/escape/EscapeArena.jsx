@@ -3,6 +3,7 @@ import { AlertTriangle, ArrowUp, Timer, Trophy } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
 import EscapeJoystick from "@/components/escape/EscapeJoystick";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
+import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
@@ -63,6 +64,12 @@ export default function EscapeArena({
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const stickRef = useRef({ x: 0, y: 0 });
   const apiRef = useRef({ stepIntoDoor: () => {}, tryStep: () => {} });
+  const openQuizRef = useRef(() => {});
+
+  const resetMission = () => {
+    missionRef.current = { index: 0, cleared: 0 };
+    setMissionTick({ index: 0, cleared: 0 });
+  };
 
   const questionsByDoor = useMemo(() => {
     const out = new Map();
@@ -73,12 +80,29 @@ export default function EscapeArena({
     return out;
   }, [map, questions]);
 
+  // 문별 미션(4지선다·타이핑·문장 나열·보스 미션). 예전 방(문항 1개)도 그대로 읽힌다.
+  const doorMissions = useMemo(() => {
+    const out = new Map();
+    for (const door of map.doors) {
+      const question = questionsByDoor.get(door.id);
+      if (question) out.set(door.id, normalizeDoorMission(question, door.tier));
+    }
+    return out;
+  }, [map, questionsByDoor]);
+  const doorMissionsRef = useRef(doorMissions);
+  useEffect(() => {
+    doorMissionsRef.current = doorMissions;
+  }, [doorMissions]);
+
   const [doorCount, setDoorCount] = useState(() => (initialOpened || []).length);
   const [playerPos, setPlayerPos] = useState({ x: map.start.x, y: map.start.y });
   const [penalties, setPenalties] = useState(0);
   const [elapsed, setElapsed] = useState(() => Math.max(0, Date.now() - (startAt || Date.now())));
   const [quizDoor, setQuizDoor] = useState(null);
   const [lastPick, setLastPick] = useState(null);
+  // 미션 진행 — 일반 문은 index 0 하나, 보스 문은 연속으로 맞힌 수(cleared)와 지금 문제(index).
+  const [missionTick, setMissionTick] = useState({ index: 0, cleared: 0 });
+  const missionRef = useRef({ index: 0, cleared: 0 });
   const [penaltyUntil, setPenaltyUntil] = useState(0);
   const [result, setResult] = useState(null);
   const [toast, setToast] = useState("");
@@ -196,8 +220,11 @@ export default function EscapeArena({
       quizDoorRef.current = door;
       setQuizDoor(door);
       setLastPick(null);
+      missionRef.current = { index: 0, cleared: 0 };
+      setMissionTick({ index: 0, cleared: 0 });
       pushPresence(true);
     };
+    openQuizRef.current = openQuiz;
 
     const tryStep = (dx, dy) => {
       if (finishedRef.current || quizDoorRef.current) return;
@@ -249,8 +276,12 @@ export default function EscapeArena({
       return { x: move.fromX + (move.toX - move.fromX) * ease, y: move.fromY + (move.toY - move.fromY) * ease };
     };
 
+    // 문 위의 미션 배지 — 🔒 4지선다 · ⌨️ 타이핑 · 🧩 문장 나열 · 👑 보스 미션(진행 수 표시).
     const drawLock = (px, py, tile, door) => {
       const tier = ESCAPE_TIERS[door.tier] || ESCAPE_TIERS.normal;
+      const mission = doorMissionsRef.current.get(door.id);
+      const kind = mission?.kind || "choice";
+      const badge = MISSION_BADGES[kind] || MISSION_BADGES.choice;
       ctx.save();
       ctx.fillStyle = tier.soft;
       ctx.strokeStyle = tier.line;
@@ -263,7 +294,15 @@ export default function EscapeArena({
       ctx.font = `${Math.round(tile * 0.4)}px system-ui, sans-serif`;
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
-      ctx.fillText("🔒", px + tile / 2, py + tile / 2 + tile * 0.02);
+      const glyphY = kind === "boss" ? py + tile / 2 - tile * 0.02 : py + tile / 2 + tile * 0.02;
+      ctx.fillText(badge.icon, px + tile / 2, glyphY);
+      // 지금 도전 중인 보스 문은 "2/5"를 함께 보여 준다.
+      if (kind === "boss" && mission?.need) {
+        const live = quizDoorRef.current?.id === door.id ? missionRef.current.cleared : 0;
+        ctx.fillStyle = "#fde68a";
+        ctx.font = `bold ${Math.round(tile * 0.2)}px system-ui, sans-serif`;
+        ctx.fillText(`${live}/${mission.need}`, px + tile / 2, py + tile * 0.76);
+      }
       ctx.restore();
     };
 
@@ -634,44 +673,98 @@ export default function EscapeArena({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, questionsByDoor, compact, ko]);
 
-  const answerDoor = useCallback(
-    (choice) => {
+  // 검증(Playwright)용 — 주소에 ?e2e=1 이 붙었을 때만 열린다.
+  // 미로를 걷지 않고도 문 하나를 바로 열어 채점·연속 미션·문 열림을 확인할 수 있게 한다.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    if (!new URLSearchParams(window.location.search || "").has("e2e")) return undefined;
+    window.__escapeTest = {
+      doors: map.doors.map((door) => {
+        const mission = doorMissions.get(door.id);
+        return {
+          id: door.id,
+          tier: door.tier,
+          kind: mission?.kind || "choice",
+          need: mission?.need || 1,
+          steps: (mission?.steps || []).map((step) => ({ kind: step.kind, answer: step.answer, tokens: step.tokens })),
+        };
+      }),
+      open: (doorId) => {
+        const door = map.doors.find((entry) => entry.id === doorId);
+        if (door) openQuizRef.current(door);
+        return Boolean(door);
+      },
+      close: () => closeQuiz(),
+      state: () => ({ doors: openedRef.current.size, penalties: penaltiesRef.current, ...missionRef.current }),
+    };
+    return () => {
+      delete window.__escapeTest;
+    };
+  }, [map, doorMissions]);
+
+  // 문 하나를 연다 — 보스 미션은 마지막 문제까지 연속으로 맞혔을 때만.
+  const openDoor = useCallback(
+    (door) => {
+      openedRef.current.add(door.id);
+      setDoorCount(openedRef.current.size);
+      onDoorOpen?.({ doors: openedRef.current.size, penalties: penaltiesRef.current, opened: [...openedRef.current] });
+      presenceRef.current?.({
+        pos: { x: posRef.current.x, y: posRef.current.y },
+        activeDoor: "",
+        doors: openedRef.current.size,
+        penalties: penaltiesRef.current,
+      });
+      setTimeout(() => {
+        quizDoorRef.current = null;
+        setQuizDoor(null);
+        setLastPick(null);
+        missionRef.current = { index: 0, cleared: 0 };
+        setMissionTick({ index: 0, cleared: 0 });
+        apiRef.current.stepIntoDoor(door);
+      }, 420);
+    },
+    [onDoorOpen],
+  );
+
+  const submitMission = useCallback(
+    (step, input) => {
       const door = quizDoorRef.current;
-      const question = door ? questionsByDoor.get(door.id) : null;
-      if (!door || !question) return;
+      if (!door) return;
       if (Date.now() < penaltyUntilRef.current) return;
-      if (choice === question.answer) {
-        openedRef.current.add(door.id);
-        setDoorCount(openedRef.current.size);
-        setLastPick({ choice, answer: question.answer, correct: true });
-        onDoorOpen?.({ doors: openedRef.current.size, penalties: penaltiesRef.current, opened: [...openedRef.current] });
-        presenceRef.current?.({
-          pos: { x: posRef.current.x, y: posRef.current.y },
-          activeDoor: "",
-          doors: openedRef.current.size,
-          penalties: penaltiesRef.current,
-        });
-        setTimeout(() => {
-          quizDoorRef.current = null;
-          setQuizDoor(null);
-          setLastPick(null);
-          apiRef.current.stepIntoDoor(door);
-        }, 420);
-      } else {
+      const mission = doorMissionsRef.current.get(door.id);
+      if (!mission) return;
+      const current = missionRef.current;
+      const activeStep = mission.steps[Math.min(current.index, mission.steps.length - 1)] || step;
+      if (!isStepCorrect(activeStep, input)) {
         penaltiesRef.current += 1;
         setPenalties(penaltiesRef.current);
-        setLastPick({ choice, answer: question.answer, correct: false });
+        // 보스 미션은 한 문제라도 틀리면 연속이 끊긴다 → 1번 문제부터 다시.
+        missionRef.current = { index: 0, cleared: 0 };
+        setMissionTick({ index: 0, cleared: 0 });
+        setLastPick({ correct: false, value: input, answer: activeStep?.answer });
         penaltyUntilRef.current = Date.now() + ESCAPE_PENALTY_MS;
         setPenaltyUntil(penaltyUntilRef.current);
+        return;
       }
+      const cleared = mission.kind === "boss" ? current.cleared + 1 : 1;
+      if (mission.kind === "boss" && cleared < mission.need) {
+        const next = { index: Math.min(current.index + 1, mission.need - 1), cleared };
+        missionRef.current = next;
+        setMissionTick(next);
+        setLastPick({ correct: true, value: input, answer: activeStep?.answer });
+        return;
+      }
+      setLastPick({ correct: true, value: input, answer: activeStep?.answer });
+      openDoor(door);
     },
-    [questionsByDoor, onDoorOpen],
+    [openDoor],
   );
 
   const closeQuiz = () => {
     quizDoorRef.current = null;
     setQuizDoor(null);
     setLastPick(null);
+    resetMission();
   };
 
   // ── 키보드 ────────────────────────────────────────────────────────
@@ -690,12 +783,13 @@ export default function EscapeArena({
           closeQuiz();
           return;
         }
-        const question = questionsByDoor.get(quizDoorRef.current.id);
+        const mission = doorMissions.get(quizDoorRef.current.id);
+        const step = mission?.steps?.[Math.min(missionRef.current.index, mission.steps.length - 1)];
         const index = Number(event.key) - 1;
-        if (Number.isInteger(index) && index >= 0 && question?.choices?.[index] && Date.now() >= penaltyUntilRef.current) {
-          answerDoor(question.choices[index]);
+        if (Number.isInteger(index) && index >= 0 && step?.kind === "choice" && step.choices?.[index] && Date.now() >= penaltyUntilRef.current) {
+          submitMission(step, step.choices[index]);
         }
-        if (question) event.preventDefault();
+        if (step) event.preventDefault();
         return;
       }
       if (setKey(event, true)) event.preventDefault();
@@ -709,7 +803,7 @@ export default function EscapeArena({
       window.removeEventListener("keydown", down);
       window.removeEventListener("keyup", up);
     };
-  }, [questionsByDoor, answerDoor]);
+  }, [doorMissions, submitMission]);
 
   const penaltyRemaining = Math.max(0, penaltyUntil - Date.now());
   void clock; // 120ms 시계로 잠금 카운트를 다시 그린다.
@@ -721,6 +815,14 @@ export default function EscapeArena({
     }
     return out;
   }, [map, doorCount]);
+
+  // 남은 문의 미션 구성 — ⌨️ 타이핑 · 🧩 문장 나열 · 👑 보스 미션이 몇 개 남았는지.
+  const missionLeft = useMemo(() => {
+    const entries = map.doors
+      .filter((door) => !openedRef.current.has(door.id))
+      .map((door) => ({ kind: doorMissions.get(door.id)?.kind || "choice" }));
+    return missionSummary(entries);
+  }, [map, doorMissions, doorCount]);
 
   const radar = useMemo(() => {
     let best = null;
@@ -754,6 +856,18 @@ export default function EscapeArena({
                 {ESCAPE_TIERS[tier][ko ? "ko" : "en"]} {remaining[tier]}
               </span>
             ))}
+          </div>
+          <div className="mt-1 flex flex-wrap gap-1" data-escape-missions>
+            {["typing", "order", "boss"].map((kind) =>
+              missionLeft[kind] ? (
+                <span
+                  key={kind}
+                  className="inline-flex items-center gap-0.5 rounded border border-white/10 bg-white/[0.04] px-1 py-0.5 font-display text-[8px] leading-none text-slate-300"
+                >
+                  {MISSION_BADGES[kind].icon} {missionLeft[kind]}
+                </span>
+              ) : null,
+            )}
           </div>
         </div>
 
@@ -865,7 +979,9 @@ export default function EscapeArena({
           openedCount={doorCount}
           penaltyLeft={penaltyRemaining}
           lastPick={lastPick}
-          onPick={answerDoor}
+          index={missionTick.index}
+          cleared={missionTick.cleared}
+          onSubmit={submitMission}
           onClose={closeQuiz}
           language={language}
         />

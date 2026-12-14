@@ -138,7 +138,8 @@ function EscapeQualifierPage() {
     if (!event || !map) return [];
     const selection = unpackEscapeSelection(event.selection);
     const pool = escapePoolFor(event.language);
-    const resolved = resolveEscapeQuestionSet(pool, selection, event.tier_counts || undefined);
+    // 미션 배치·보스 미션 문제 수는 대회 seed로 정해져 참가자 전원이 같은 구성을 받는다.
+    const resolved = resolveEscapeQuestionSet(pool, selection, event.tier_counts || undefined, event.map_seed || 1);
     return attachQuestionsToDoors(map, resolved);
   }, [event, map]);
 
@@ -343,6 +344,9 @@ function EscapeQualifierPage() {
           ))}
           <span className="rounded-lg border border-white/10 px-2 py-1 font-display text-[10px] text-slate-400">문 {ESCAPE_DOORS}개 · 미로 #{event.map_seed}</span>
           <span className="rounded-lg border border-white/10 px-2 py-1 font-display text-[10px] text-slate-400">오답 5초 잠금</span>
+          <span className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-2 py-1 font-display text-[10px] text-cyan-100">
+            🔒 4지선다 · ⌨️ 타이핑 · 🧩 문장 나열 · 👑 보스 미션
+          </span>
         </div>
       </div>
 
@@ -356,7 +360,8 @@ function EscapeQualifierPage() {
             <h3 className="text-sm font-semibold text-white">1회 도전 · 기록 제출</h3>
           </div>
           <p className="text-[11px] leading-relaxed text-slate-400">
-            각자 같은 미로·같은 25문으로 한 번 달립니다. 완주하면 <span className="text-cyan-200">문 25개 + 탈출 시간(1/1000초)</span>이 한 번만
+            각자 같은 미로·같은 25문으로 한 번 달립니다. 문마다 <span className="text-cyan-200">4지선다·타이핑·문장 나열</span> 미션이 번갈아 나오고,
+            <span className="text-amber-200"> 보스 문은 연속 3~5문제</span>를 맞혀야 열립니다. 완주하면 문 25개 + 탈출 시간(1/1000초)이 한 번만
             저장되고, 그 기록으로 순위를 정합니다.
           </p>
           <div className="flex flex-wrap items-end gap-2">

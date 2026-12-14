@@ -107,8 +107,8 @@ export default function EscapeEventForm({
       <p className="text-[11px] leading-relaxed text-slate-500">
         {mode === "room"
           ? ko
-            ? "대기실에서 3·2·1 동시 출발 후 각자 같은 미로·같은 25문으로 겨루고, 탈출 기록으로 순위를 정합니다."
-            : "Everyone starts on 3·2·1 with the same maze and same 25 doors; escape time decides the ranking."
+            ? "대기실에서 3·2·1 동시 출발 후 각자 같은 미로·같은 25문으로 겨루고, 탈출 기록으로 순위를 정합니다. 문마다 4지선다·타이핑·문장 나열 미션이 나오고 보스 문은 연속 3~5문제를 맞혀야 열립니다."
+            : "Everyone starts on 3·2·1 with the same maze and same 25 doors; escape time decides the ranking. Doors mix multiple choice, typing and sentence order, and boss doors need 3–5 in a row."
           : ko
             ? "참가자는 각자 1회 도전해 완주 기록(문 25개 + 1/1000초)만 제출합니다. 최대 1,000명+ 규모의 예선에 맞춘 경량 구조입니다."
             : "Each player runs once and submits one record. Built for qualifiers of 1,000+ players."}
@@ -263,8 +263,8 @@ export default function EscapeEventForm({
       ) : (
         <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2.5 text-[11px] text-slate-400">
           {ko
-            ? `자동 배분: 쉬움 ${tierCounts.easy} · 보통 ${tierCounts.normal} · 보스 ${tierCounts.boss} 문항을 문제은행에서 무작위로 고르고, 참가자 전원에게 같은 문항이 출제됩니다.`
-            : `Auto: ${tierCounts.easy} easy · ${tierCounts.normal} normal · ${tierCounts.boss} boss questions drawn once and shared by every player.`}
+            ? `자동 배분: 쉬움 ${tierCounts.easy} · 보통 ${tierCounts.normal} · 보스 ${tierCounts.boss} 문항을 문제은행에서 무작위로 고르고, 참가자 전원에게 같은 문항이 출제됩니다. 문마다 🔒 4지선다 · ⌨️ 타이핑 · 🧩 문장 나열이 번갈아 나오며, 보스 문은 연속 3~5문제 미션으로 바뀌어 3문제 → 4문제 → 5문제 순서로 어려워집니다.`
+            : `Auto: ${tierCounts.easy} easy · ${tierCounts.normal} normal · ${tierCounts.boss} boss questions drawn once and shared by every player. Doors alternate 🔒 multiple choice, ⌨️ typing and 🧩 sentence order, and boss doors become 3–5 in a row (3 → 4 → 5).`}
           {status.complete ? (
             <span className="ml-1 text-emerald-300">{ko ? ` (${status.total}문 준비 완료)` : ` (${status.total} ready)`}</span>
           ) : null}

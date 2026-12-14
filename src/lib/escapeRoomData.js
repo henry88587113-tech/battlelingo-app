@@ -307,7 +307,8 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
   const mapSeed = makeEscapeSeed();
   const map = buildEscapeMap(mapSeed, tierCounts);
   const pool = escapePoolFor(language);
-  const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts);
+  // 미션 배치(타이핑·문장 나열·보스 미션 문제 수)도 seed로 정해져 참가자 전원이 같은 구성을 받는다.
+  const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts, mapSeed);
   const questionSet = attachQuestionsToDoors(map, resolved).filter(Boolean);
   const record = newEscapeRoomRecord({
     code: code || makeEscapeCode(),

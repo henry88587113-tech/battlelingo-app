@@ -20,6 +20,8 @@ import {
   subscribeEscapeRoom,
 } from "@/lib/escapeRoomData";
 import { appUrl } from "@/lib/basePath";
+import { hydrateDoorQuestions } from "@/lib/escapePool";
+import { MISSION_BADGES, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 
 export const Route = createFileRoute("/_authed/escape/room/$code")({
   head: () => ({
@@ -120,7 +122,24 @@ function EscapeRoomPage() {
     }
   }, [room]);
 
-  const questions = room?.questionSet || [];
+  const questions = useMemo(
+    () =>
+      hydrateDoorQuestions(room?.questionSet || [], {
+        seed: room?.mapSeed || 1,
+        language: room?.language,
+      }),
+    [room?.questionSet, room?.mapSeed, room?.language],
+  );
+
+  const missionMix = useMemo(
+    () =>
+      missionSummary(
+        (questions || [])
+          .filter(Boolean)
+          .map((question) => ({ kind: normalizeDoorMission(question, question.tier)?.kind || "choice" })),
+      ),
+    [questions],
+  );
 
   const copyLink = async () => {
     try {
@@ -243,7 +262,7 @@ function EscapeRoomPage() {
                 : room.status === "live"
                   ? "진행 중"
                   : "종료"}
-            {room.questionSet?.length ? ` · 문 ${ESCAPE_DOORS}개 · ${room.questionSet.length}문항` : ""}
+            {room.questionSet?.length ? ` · 문 ${ESCAPE_DOORS}개 · 4지선다·타이핑·문장 나열 + 보스 미션` : ""}
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
@@ -315,7 +334,7 @@ function EscapeRoomPage() {
               <h3 className="text-sm font-semibold text-white">대기실 참가자</h3>
             </div>
             <p className="mt-1 text-[11px] text-slate-500">
-              방장이 <span className="text-cyan-200">시작</span>을 누르면 전원이 같은 시각에 3·2·1로 출발합니다. 같은 미로·같은 25문이 적용됩니다.
+              방장이 <span className="text-cyan-200">시작</span>을 누르면 전원이 같은 시각에 3·2·1로 출발합니다. 같은 미로·같은 25문이 적용되며, 문마다 4지선다·타이핑·문장 나열 미션과 보스 문(연속 3~5문제)이 번갈아 나옵니다.
             </p>
             <ul className="mt-3 space-y-1.5">
               {players.map((entry) => (
@@ -377,6 +396,19 @@ function EscapeRoomPage() {
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
                 <span>미로</span>
                 <span className="font-display text-[10px] text-slate-300">seed #{room.mapSeed}</span>
+              </div>
+              <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
+                <span>미션 구성</span>
+                <span className="flex gap-1.5">
+                  {["typing", "order", "boss"].map((kind) => (
+                    <span
+                      key={kind}
+                      className="rounded border border-white/10 bg-white/[0.04] px-1.5 py-0.5 font-display text-[10px] text-slate-300"
+                    >
+                      {MISSION_BADGES[kind].icon} {missionMix[kind] || 0}
+                    </span>
+                  ))}
+                </span>
               </div>
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
                 <span>오답 페널티</span>

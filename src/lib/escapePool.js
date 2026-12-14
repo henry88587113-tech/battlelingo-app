@@ -1,16 +1,42 @@
-// 방탈출 25문항 풀 — 한국어·영어 문제은행에서 "4지선다형" 문항만 골라 쓴다.
+// 방탈출 25문항 풀 — 한국어·영어 문제은행에서 문항을 골라 문(door) 미션으로 만든다.
 //
-// 문항 객체는 기존 문제은행(game_type·prompt·answer·choices·difficulty)을 그대로 쓰고,
-// 방탈출에 필요한 등급(easy/normal/boss ↔ beginner/intermediate/advanced)만 붙인다.
-// 방·예선 대회 레코드에는 선택한 25문항의 key가 저장되고, 실제 문항 본문은 이 파일이
-// 같은 규칙으로 다시 찾아낸다(레코드가 가볍고, 참가자 전원이 같은 문항을 받는다).
+// 미션 종류
+//  - choice : 4지선다(빈칸 채우기·티키타카) — 예전과 같은 방식
+//  - typing : 문장/단어 타이핑(타자·동사 활용)
+//  - order  : 문장 순서 나열(단어 칩을 순서대로 조립)
+//  - boss   : 보스 문 — 위 세 종류를 섞어 3~5문제 연속으로 맞혀야 열린다.
+//
+// 방·예선 레코드에는 25문항의 key만 저장하고, 실제 문항 본문은 이 파일이 같은 규칙으로
+// 다시 찾아낸다(레코드가 가볍고, 참가자 전원이 같은 문항을 받는다).
+// 미션 배치(kind·보스 문제 수)는 seed로 결정되므로 새로고침해도 같은 구성이 나온다.
 import { QUESTION_BANK } from "./questionBank.js";
 import { ENGLISH_BANK } from "./englishBank.js";
 import { ENGLISH_BEGINNER_BANK } from "./englishBeginnerBank.js";
-import { ESCAPE_TIERS, ESCAPE_TIER_ORDER, DEFAULT_TIER_COUNTS, normalizeTierCounts, hash32, seededRandom } from "./escapeRoom.js";
+import {
+  ESCAPE_TIERS,
+  ESCAPE_TIER_ORDER,
+  DEFAULT_TIER_COUNTS,
+  normalizeTierCounts,
+  hash32,
+  seededRandom,
+} from "./escapeRoom.js";
+import {
+  bossNeedAt,
+  bossPatternFor,
+  planTierKinds,
+  stepFromItem,
+  normalizeStep,
+  MISSION_KINDS,
+} from "./escapeMissions.js";
 
-// 방탈출에 쓰는 종목: 문장을 읽고 4개 보기에서 고르는 유형만(듣기 TTS·그림 카드는 제외).
-const ESCAPE_GAME_TYPES = new Set(["fill-blank", "tikkitaka"]);
+// 문제은행 game_type → 방탈출 미션 종류(듣기 TTS·그림 카드는 제외).
+const KIND_OF_GAME_TYPE = {
+  "fill-blank": "choice",
+  tikkitaka: "choice",
+  typing: "typing",
+  "verb-typing": "typing",
+  "sentence-order": "order",
+};
 
 export const ESCAPE_TIER_OF_DIFFICULTY = {
   beginner: "easy",
@@ -18,7 +44,9 @@ export const ESCAPE_TIER_OF_DIFFICULTY = {
   advanced: "boss",
 };
 
-function cleanQuestion(raw) {
+const normalizeText = (text) => String(text ?? "").trim().replace(/\s+/g, " ");
+
+function cleanChoice(raw) {
   const choices = (raw.choices || []).map((choice) => String(choice ?? "").trim()).filter(Boolean);
   const answer = String(raw.answer ?? "").trim();
   if (choices.length < 3 || choices.length > 6) return null;
@@ -30,9 +58,37 @@ function cleanQuestion(raw) {
   return { choices, answer, prompt };
 }
 
+function cleanTyping(raw) {
+  const prompt = String(raw.prompt ?? "").trim();
+  const answer = String(raw.answer ?? "").trim();
+  if (!prompt || !answer) return null;
+  if (prompt.length > 90 || answer.length > 90) return null;
+  return { choices: [], answer, prompt };
+}
+
+function cleanOrder(raw) {
+  const answer = String(raw.answer ?? "").trim();
+  const tokens = (raw.tokens || []).map((token) => String(token ?? "").trim()).filter(Boolean);
+  const prompt = String(raw.prompt ?? "").trim() || answer;
+  if (!answer || tokens.length < 3) return null;
+  if (tokens.length > 9) return null;
+  // 칩을 정답 순서로 놓았을 때 answer와 같아야 한다(정답이 하나로 명확해진다).
+  if (normalizeText(tokens.join(" ")).toLowerCase() !== normalizeText(answer).toLowerCase()) return null;
+  return { choices: [], answer, prompt, tokens };
+}
+
+const CLEANERS = {
+  choice: cleanChoice,
+  typing: cleanTyping,
+  order: cleanOrder,
+};
+
 const cache = new Map();
 
-/** 언어별 방탈출 문항 풀. 항목: { key, game_type, difficulty, tier, prompt, prompt_en, choices, answer, explanation } */
+/**
+ * 언어별 방탈출 문항 풀.
+ * 항목: { key, kind, game_type, difficulty, tier, prompt, prompt_en, choices, tokens, answer, explanation }
+ */
 export function escapePoolFor(language = "ko") {
   const lang = language === "en" ? "en" : "ko";
   if (cache.has(lang)) return cache.get(lang);
@@ -40,8 +96,9 @@ export function escapePoolFor(language = "ko") {
   const seen = new Set();
   const items = [];
   for (const raw of bank) {
-    if (!ESCAPE_GAME_TYPES.has(raw.game_type)) continue;
-    const cleaned = cleanQuestion(raw);
+    const kind = KIND_OF_GAME_TYPE[raw.game_type];
+    if (!kind) continue;
+    const cleaned = CLEANERS[kind](raw);
     if (!cleaned) continue;
     const difficulty = ESCAPE_TIER_OF_DIFFICULTY[raw.difficulty] ? raw.difficulty : "intermediate";
     const signature = `${raw.game_type}|${difficulty}|${cleaned.prompt}|${cleaned.answer}`.replace(/\s+/g, " ").toLowerCase();
@@ -49,12 +106,14 @@ export function escapePoolFor(language = "ko") {
     seen.add(signature);
     items.push({
       key: `${raw.game_type}:${hash32(signature).toString(36)}`,
+      kind,
       game_type: raw.game_type,
       difficulty,
       tier: ESCAPE_TIER_OF_DIFFICULTY[difficulty],
       prompt: cleaned.prompt,
       prompt_en: String(raw.prompt_en || raw.hint || "").trim(),
       choices: cleaned.choices,
+      tokens: cleaned.tokens || [],
       answer: cleaned.answer,
       explanation: String(raw.explanation || "").trim(),
     });
@@ -86,26 +145,67 @@ function shuffled(list, rng) {
   return out;
 }
 
+/** 등급·종류별 후보 중 seed로 정해지는 하나(같은 seed → 같은 문항). */
+function pickFromPool(pool, { tier, kind, used, seed, salt }) {
+  const candidates = (pool || []).filter((item) => item.tier === tier && item.kind === kind && !used.has(item.key));
+  if (!candidates.length) return null;
+  const ranked = candidates
+    .map((item) => ({ item, score: hash32(`${seed}:${salt}:${item.key}`) }))
+    .sort((a, b) => a.score - b.score);
+  const picked = ranked[0].item;
+  used.add(picked.key);
+  return picked;
+}
+
 /**
- * 난이도 자동 배분: 쉬움/보통/보스 수량만큼 서로 다른 문항을 뽑는다.
+ * 난이도 자동 배분: 등급별 문항을 미션 종류까지 골고루 뽑는다.
  * seed가 같으면 결과가 같다(대회 공정성).
  */
 export function autoEscapeSelection(pool, tierCounts = DEFAULT_TIER_COUNTS, seed = 1) {
   const { counts } = normalizeTierCounts(tierCounts);
   const rng = seededRandom(hash32(`escape-questions:${seed}`));
-  const selection = [];
-  for (const tier of ESCAPE_TIER_ORDER) {
+  const used = new Set();
+  const out = [];
+
+  const pickFromSelectionPool = (tier, kind) => {
     const candidates = shuffled(
-      (pool || []).filter((item) => item.tier === tier),
+      (pool || []).filter((item) => item.tier === tier && item.kind === kind && !used.has(item.key)),
       rng,
     );
-    for (const item of candidates.slice(0, counts[tier])) selection.push({ key: item.key, tier });
+    const item = candidates[0];
+    if (!item) return null;
+    used.add(item.key);
+    return { key: item.key, tier, kind };
+  };
+
+  const pickAny = (tier, preferred = []) => {
+    for (const kind of [...preferred, ...MISSION_KINDS]) {
+      const picked = pickFromSelectionPool(tier, kind);
+      if (picked) return picked;
+    }
+    return null;
+  };
+
+  for (const tier of ["easy", "normal"]) {
+    const kinds = planTierKinds(counts[tier]);
+    for (let i = 0; i < counts[tier]; i += 1) {
+      const kind = kinds[i] || "choice";
+      const picked = pickFromSelectionPool(tier, kind) || pickAny(tier, [kind]);
+      if (picked) out.push(picked);
+    }
   }
-  return selection;
+
+  for (let i = 0; i < counts.boss; i += 1) {
+    const pattern = bossPatternFor(bossNeedAt(i));
+    const picked = pickFromSelectionPool("boss", pattern[0]) || pickAny("boss", [pattern[0]]);
+    if (picked) out.push({ ...picked, tier: "boss" });
+  }
+
+  return out;
 }
 
 /**
- * 선택 검증: 25개이고 등급별 수량이 맞는지. 부족분은 auto로 채우는 옵션도 제공.
+ * 선택 검증: 25개이고 등급별 수량이 맞는지.
  */
 export function escapeSelectionStatus(pool, selection, tierCounts = DEFAULT_TIER_COUNTS) {
   const { counts } = normalizeTierCounts(tierCounts);
@@ -168,19 +268,139 @@ export function unpackEscapeSelection(packed) {
     .map((item) => ({ key: item.key, tier: ESCAPE_TIERS[item.t] ? item.t : "normal" }));
 }
 
-/** 저장된 선택을 실제 문항(정답 포함) 25개로 편다. 방 화면이 이 값을 그대로 쓴다. */
-export function resolveEscapeQuestionSet(pool, selection, tierCounts = DEFAULT_TIER_COUNTS) {
+/** 저장된 선택을 실제 문항(정답 포함) 25개로 편다 — 미션 하나씩. */
+export function resolveEscapeQuestionSet(pool, selection, tierCounts = DEFAULT_TIER_COUNTS, seed = 1) {
+  const { counts } = normalizeTierCounts(tierCounts);
   const byKey = new Map((pool || []).map((item) => [item.key, item]));
   const buckets = { easy: [], normal: [], boss: [] };
   for (const item of selection || []) {
     const question = byKey.get(item.key);
     if (!question) continue;
-    buckets[item.tier]?.push({ ...question, tier: item.tier });
+    buckets[item.tier]?.push(question);
   }
-  const { counts } = normalizeTierCounts(tierCounts);
+
+  const used = new Set();
+  // 1) 주최자가 고른 문항 중 같은 종류 → 2) 문제은행에서 seed로 정한 같은 종류 → 3) 고른 문항 아무거나 → 4) 문제은행 아무거나
+  const take = (tier, kind, salt) => {
+    const bucket = buckets[tier] || [];
+    const bucketIndex = bucket.findIndex((item) => !used.has(item.key) && item.kind === kind);
+    if (bucketIndex >= 0) {
+      const [item] = bucket.splice(bucketIndex, 1);
+      used.add(item.key);
+      return { item, kind };
+    }
+    const fromPool = pickFromPool(pool, { tier, kind, used, seed, salt });
+    if (fromPool) return { item: fromPool, kind };
+    const fallbackIndex = bucket.findIndex((item) => !used.has(item.key));
+    if (fallbackIndex >= 0) {
+      const [item] = bucket.splice(fallbackIndex, 1);
+      used.add(item.key);
+      return { item, kind: item.kind || kind };
+    }
+    for (const other of MISSION_KINDS) {
+      const any = pickFromPool(pool, { tier, kind: other, used, seed, salt });
+      if (any) return { item: any, kind: other };
+    }
+    return null;
+  };
+
+  const specOf = (item, kind, tier) => {
+    const step = stepFromItem(item, kind);
+    return {
+      key: item.key,
+      tier,
+      kind: step.kind,
+      need: 1,
+      steps: [step],
+      prompt: step.prompt,
+      prompt_en: step.prompt_en,
+      choices: step.choices,
+      tokens: step.tokens,
+      answer: step.answer,
+      game_type: step.game_type,
+      explanation: step.explanation,
+    };
+  };
+
   const out = [];
-  for (const tier of ESCAPE_TIER_ORDER) {
-    for (const question of buckets[tier].slice(0, counts[tier])) out.push(question);
+
+  // 일반 문 — 등급 안에서 객관식·타이핑·문장 나열을 골고루.
+  for (const tier of ["easy", "normal"]) {
+    const kinds = planTierKinds(counts[tier]);
+    for (let i = 0; i < counts[tier]; i += 1) {
+      const kind = kinds[i] || "choice";
+      const taken = take(tier, kind, `${tier}:${i}`);
+      if (taken) out.push(specOf(taken.item, taken.kind, tier));
+    }
   }
+
+  // 보스 문 — 3~5문제 연속 미션. 첫 보스 문이 3문제, 마지막이 5문제.
+  for (let i = 0; i < counts.boss; i += 1) {
+    const need = bossNeedAt(i);
+    const pattern = bossPatternFor(need);
+    const steps = [];
+    for (let s = 0; s < need; s += 1) {
+      const kind = pattern[s] || "choice";
+      const taken = take("boss", kind, `boss:${i}:${s}`);
+      if (taken) steps.push(stepFromItem(taken.item, taken.kind));
+    }
+    if (!steps.length) continue;
+    const first = steps[0];
+    out.push({
+      tier: "boss",
+      kind: "boss",
+      need: steps.length,
+      steps,
+      prompt: first.prompt,
+      prompt_en: first.prompt_en,
+      choices: first.choices,
+      tokens: first.tokens,
+      answer: first.answer,
+      game_type: first.game_type,
+      explanation: first.explanation,
+    });
+  }
+
   return out;
+}
+
+/**
+ * 예전에 만들어진 방(문당 문항 1개)을 새 미션 형식으로 올린다.
+ * 보스 문에는 같은 seed로 뽑은 추가 문제를 붙여 "연속 3~5문제"로 만든다.
+ * 새 형식(steps 있음)은 그대로 돌려준다.
+ */
+export function hydrateDoorQuestions(questions, { pool = [], seed = 1, language = "ko" } = {}) {
+  const list = Array.isArray(questions) ? questions.filter(Boolean) : [];
+  if (!list.length) return [];
+  if (list.some((question) => Array.isArray(question?.steps) && question.steps.length)) return list;
+  const sourcePool = pool?.length ? pool : escapePoolFor(language);
+  const used = new Set(list.map((question) => question?.key).filter(Boolean));
+  let bossIndex = 0;
+  return list.map((question) => {
+    if (question.tier !== "boss") return question;
+    const need = bossNeedAt(bossIndex);
+    const pattern = bossPatternFor(need);
+    const steps = [normalizeStep(question)].filter(Boolean);
+    for (let s = steps.length; s < need; s += 1) {
+      const kind = pattern[s] || "choice";
+      const item =
+        pickFromPool(sourcePool, { tier: "boss", kind, used, seed, salt: `hydrate:${bossIndex}:${s}` }) ||
+        pickFromPool(sourcePool, { tier: "boss", kind: "choice", used, seed, salt: `hydrate:${bossIndex}:${s}` });
+      if (!item) break;
+      steps.push(stepFromItem(item, kind));
+    }
+    bossIndex += 1;
+    const first = steps[0];
+    return {
+      ...question,
+      kind: "boss",
+      need: steps.length,
+      steps,
+      prompt: first?.prompt ?? question.prompt,
+      prompt_en: first?.prompt_en ?? question.prompt_en,
+      choices: first?.choices ?? question.choices ?? [],
+      answer: first?.answer ?? question.answer,
+      tokens: first?.tokens ?? [],
+    };
+  });
 }

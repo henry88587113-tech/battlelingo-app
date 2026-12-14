@@ -5,6 +5,7 @@ import {
   ESCAPE_TIER_ORDER,
   normalizeTierCounts,
 } from "@/lib/escapeRoom";
+import { MISSION_BADGES } from "@/lib/escapeMissions";
 import { useLang } from "@/lib/utils";
 import {
   autoEscapeSelection,
@@ -182,8 +183,9 @@ export default function EscapeQuestionPicker({ language = "ko", tierCounts, sele
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[12px] text-slate-200">{item.prompt}</span>
                   <span className="mt-0.5 block truncate text-[10px] text-slate-500">
-                    <span style={{ color: meta.color }}>{ko ? meta.ko : meta.en}</span> · {ko ? "정답" : "answer"} {item.answer} ·{" "}
-                    {item.game_type}
+                    <span style={{ color: meta.color }}>{ko ? meta.ko : meta.en}</span> ·{" "}
+                    {MISSION_BADGES[item.kind]?.icon} {item.kind === "typing" ? (ko ? "타이핑" : "typing") : item.kind === "order" ? (ko ? "문장 나열" : "order") : ko ? "4지선다" : "choice"} ·{" "}
+                    {ko ? "정답" : "answer"} {item.answer}
                   </span>
                 </span>
               </button>

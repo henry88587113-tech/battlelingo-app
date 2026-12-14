@@ -4,6 +4,7 @@ import { Gamepad2, RotateCcw, Sparkles } from "lucide-react";
 import EscapeArena from "@/components/escape/EscapeArena";
 import { DEFAULT_TIER_COUNTS, ESCAPE_DOORS, attachQuestionsToDoors, buildEscapeMap } from "@/lib/escapeRoom";
 import { autoEscapeSelection, escapePoolFor, resolveEscapeQuestionSet } from "@/lib/escapePool";
+import { MISSION_BADGES, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { useLang } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/escape/practice")({
@@ -37,11 +38,18 @@ function EscapePractice() {
     const map = buildEscapeMap(seed, counts);
     const pool = escapePoolFor(language);
     const selection = autoEscapeSelection(pool, counts, seed);
-    const resolved = resolveEscapeQuestionSet(pool, selection, counts);
+    const resolved = resolveEscapeQuestionSet(pool, selection, counts, seed);
     const questions = attachQuestionsToDoors(map, resolved);
     setLastResult(null);
     setRun({ map, questions, seed, startAt: Date.now() + 3200 });
   };
+
+  const runMissions = useMemo(() => {
+    if (!run?.questions) return null;
+    return missionSummary(
+      run.questions.filter(Boolean).map((question) => ({ kind: normalizeDoorMission(question, question.tier)?.kind || "choice" })),
+    );
+  }, [run]);
 
   return (
     <div className="space-y-4">
@@ -53,8 +61,8 @@ function EscapePractice() {
           </div>
           <p className="text-[11px] leading-relaxed text-slate-400">
             {ko
-              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 기록은 저장되지 않습니다.`
-              : `Same rules as the real event (${ESCAPE_DOORS} doors · 5s lock · same maze), solo. Records are not stored.`}
+              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 문마다 4지선다·타이핑·문장 나열 미션이 번갈아 나오고, 보스 문은 연속 3~5문제를 맞혀야 열립니다. 기록은 저장되지 않습니다.`
+              : `Same rules as the real event (${ESCAPE_DOORS} doors · 5s lock · same maze), solo. Doors alternate multiple choice, typing and sentence order, and boss doors need 3–5 correct answers in a row. Records are not stored.`}
           </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -103,6 +111,40 @@ function EscapePractice() {
             {ko ? "보스" : "Boss"} {counts.boss}
           </div>
 
+          <div className="grid gap-1.5 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[11px] text-slate-400 sm:grid-cols-2">
+            {["choice", "typing", "order", "boss"].map((kind) => (
+              <p key={kind} className="flex items-center gap-1.5">
+                <span className="text-[13px] leading-none">{MISSION_BADGES[kind].icon}</span>
+                <span className="font-medium text-slate-200">
+                  {kind === "boss"
+                    ? ko
+                      ? "보스 미션 · 연속 3~5문제"
+                      : "Boss mission · 3–5 in a row"
+                    : ko
+                      ? MISSION_BADGES[kind].ko
+                      : MISSION_BADGES[kind].en}
+                </span>
+                <span className="text-slate-500">
+                  {kind === "choice"
+                    ? ko
+                      ? "보기 4개에서 고르기"
+                      : "Pick from 4 choices"
+                    : kind === "typing"
+                      ? ko
+                        ? "문장을 그대로 입력"
+                        : "Type the sentence"
+                      : kind === "order"
+                        ? ko
+                          ? "단어 칩으로 문장 조립"
+                          : "Build it with chips"
+                        : ko
+                          ? "틀리면 처음부터"
+                          : "Miss one and restart"}
+                </span>
+              </p>
+            ))}
+          </div>
+
           <button
             type="button"
             onClick={start}
@@ -113,7 +155,7 @@ function EscapePractice() {
 
           <div className="grid gap-2 text-[11px] text-slate-500 sm:grid-cols-2">
             <p>· PC: 방향키 / WASD · 모바일: 화면 왼쪽 조이스틱</p>
-            <p>· 문에 닿으면 퀴즈 · 시간 제한 없이 풀고, 정답이면 열리고 오답이면 5초 잠금</p>
+            <p>· 문에 닿으면 미션 · 시간 제한 없이 풀고, 정답이면 열리고 오답이면 5초 잠금</p>
             <p>· 미니맵(오른쪽 아래)과 가까운 문 화살표를 보세요</p>
             <p>· 문 25개를 모두 열어야 EXIT가 열립니다</p>
           </div>
@@ -142,12 +184,24 @@ function EscapePractice() {
             </div>
           </div>
 
+          {runMissions ? (
+            <div className="flex flex-wrap gap-1.5 text-[10px] text-slate-400" data-run-missions>
+              {["choice", "typing", "order", "boss"].map((kind) =>
+                runMissions[kind] ? (
+                  <span key={kind} className="rounded-lg border border-white/10 bg-white/[0.03] px-2 py-1">
+                    {MISSION_BADGES[kind].icon} {ko ? MISSION_BADGES[kind].ko : MISSION_BADGES[kind].en} {runMissions[kind]}
+                  </span>
+                ) : null,
+              )}
+            </div>
+          ) : null}
+
           <EscapeArena
             key={run.seed}
             map={run.map}
             questions={run.questions}
             startAt={run.startAt}
-            language="ko"
+            language={language}
             onFinish={(payload) => setLastResult(payload)}
           />
 

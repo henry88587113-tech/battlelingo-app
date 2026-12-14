@@ -1,116 +1,344 @@
-import { Lock, Unlock, X, AlertTriangle, CheckCircle2 } from "lucide-react";
-import { ESCAPE_TIERS, ESCAPE_DOORS } from "@/lib/escapeRoom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { AlertTriangle, CheckCircle2, Crown, Lock, RotateCcw, Unlock, X } from "lucide-react";
+import { ESCAPE_DOORS, ESCAPE_TIERS } from "@/lib/escapeRoom";
+import {
+  MISSION_BADGES,
+  normalizeDoorMission,
+  shuffledTokens,
+  typingIsCopy,
+} from "@/lib/escapeMissions";
 
-// 문 앞에서 뜨는 퀴즈 팝업. 제한 시간은 두지 않는다(천천히 풀어도 된다).
-// 정답이면 문이 열리고, 오답이면 5초 잠금 뒤 다시 도전한다.
+// 문 앞에서 뜨는 미션 팝업. 제한 시간은 두지 않는다(천천히 풀어도 된다).
+//  - 일반 문: 4지선다 · 타이핑 · 문장 나열 중 1문제 → 정답이면 문이 열리고, 오답이면 5초 잠금
+//  - 보스 문: 미션 3~5문제를 연속으로 맞춰야 문이 열린다(하나라도 틀리면 처음부터 + 5초 잠금)
 export default function EscapeQuiz({
   door,
   question,
   openedCount = 0,
   penaltyLeft = 0,
   lastPick = null,
-  onPick,
+  index = 0,
+  cleared = 0,
+  onSubmit,
   onClose,
   language = "ko",
 }) {
   const tier = ESCAPE_TIERS[door?.tier] || ESCAPE_TIERS.normal;
   const ko = language !== "en";
   const locked = penaltyLeft > 0;
-  const hint = ko ? question?.prompt_en : question?.prompt_en;
+  const mission = useMemo(() => normalizeDoorMission(question, door?.tier), [question, door?.tier]);
+  const step = mission?.steps?.[Math.min(index, (mission?.steps?.length || 1) - 1)] || null;
+  const isBoss = mission?.kind === "boss";
+  const badge = MISSION_BADGES[isBoss ? "boss" : step?.kind || "choice"] || MISSION_BADGES.choice;
+
+  const [typed, setTyped] = useState("");
+  const [picks, setPicks] = useState([]);
+  const inputRef = useRef(null);
+  const stepKey = `${door?.id || ""}:${index}:${step?.answer || ""}`;
+
+  // 문제가 바뀌면 입력·칩을 초기화하고(보스 미션 다음 문제), 데스크톱이면 입력창에 포커스를 준다.
+  useEffect(() => {
+    setTyped("");
+    setPicks([]);
+    if (step?.kind === "typing" && typeof window !== "undefined") {
+      const fine = window.matchMedia?.("(pointer: fine)")?.matches;
+      if (fine) {
+        const timer = setTimeout(() => inputRef.current?.focus(), 120);
+        return () => clearTimeout(timer);
+      }
+    }
+    return undefined;
+  }, [stepKey, step?.kind]);
+
+  const chips = useMemo(() => (step?.kind === "order" ? shuffledTokens(step) : []), [step]);
+  const placed = picks.map((pick) => chips[pick]).filter((token) => token != null);
+  const allPlaced = step?.kind === "order" && chips.length > 0 && picks.length === chips.length;
+  const feedbackWrong = lastPick && lastPick.correct === false;
+  const feedbackStep = lastPick && lastPick.correct === true;
+  const canSubmitTyping = step?.kind === "typing" && typed.trim().length > 0 && !locked;
+
+  const submitTyping = () => {
+    if (!canSubmitTyping) return;
+    onSubmit?.(step, typed);
+  };
+
+  const submitOrder = () => {
+    if (!allPlaced || locked) return;
+    onSubmit?.(step, placed.join(" "));
+  };
+
+  const title = isBoss
+    ? `${badge.icon} ${ko ? "보스 미션" : "Boss mission"}`
+    : `${badge.icon} ${ko ? badge.ko : badge.en}`;
+  const subtitle = isBoss
+    ? ko
+      ? `연속 ${cleared}/${mission.need} · 하나라도 틀리면 처음부터`
+      : `Streak ${cleared}/${mission.need} · one miss resets`
+    : `${door?.id} · ${ko ? "문" : "Door"} ${openedCount}/${ESCAPE_DOORS} ${ko ? "통과" : "cleared"}`;
 
   return (
     <div
       data-escape-quiz={door?.id || ""}
       data-door-tier={door?.tier || ""}
+      data-mission-kind={isBoss ? "boss" : step?.kind || "choice"}
+      data-boss-need={isBoss ? mission.need : ""}
+      data-boss-cleared={isBoss ? cleared : ""}
+      data-mission-index={index}
       data-prompt={question?.prompt || ""}
       className="fixed inset-0 z-[160] flex items-end justify-center bg-[#03060f]/80 p-3 backdrop-blur-sm sm:items-center"
     >
       <div
-        className="w-full max-w-lg overflow-hidden rounded-2xl border bg-[#070d1f] shadow-2xl"
+        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border bg-[#070d1f] shadow-2xl"
         style={{ borderColor: tier.line, boxShadow: `0 0 40px ${tier.soft}` }}
       >
-        <div className="flex items-center justify-between gap-2 px-4 py-3" style={{ background: tier.soft }}>
-          <div className="flex items-center gap-2">
+        <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-4 py-3 backdrop-blur" style={{ background: `linear-gradient(180deg, ${tier.soft}, rgba(7,13,31,0.92))` }}>
+          <div className="flex min-w-0 items-center gap-2">
             <span
-              className="grid h-8 w-8 place-items-center rounded-lg font-display text-[11px] font-bold"
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg font-display text-[11px] font-bold"
               style={{ background: tier.color, color: "#04101a" }}
             >
-              {door?.tier === "boss" ? "B" : door?.id?.slice(1) || "?"}
+              {isBoss ? <Crown className="h-4 w-4" /> : door?.id?.slice(1) || "?"}
             </span>
-            <div className="leading-tight">
-              <p className="font-display text-[11px] uppercase tracking-[0.18em]" style={{ color: tier.color }}>
-                {door?.tier === "boss" ? (ko ? "보스 문 · 지름길" : "Boss Door · Shortcut") : ko ? `${tier.ko} 문` : `${tier.en} Door`}
+            <div className="min-w-0 leading-tight">
+              <p className="truncate font-display text-[11px] uppercase tracking-[0.14em]" style={{ color: tier.color }}>
+                {title}
+                {isBoss ? <span className="ml-1 text-white">· {cleared}/{mission.need}</span> : null}
               </p>
-              <p className="text-[10px] text-slate-400">
-                {door?.id} · {ko ? "문" : "Door"} {openedCount}/{ESCAPE_DOORS} {ko ? "통과" : "cleared"}
-              </p>
+              <p className="truncate text-[10px] text-slate-400">{subtitle}</p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
             aria-label={ko ? "닫기" : "Close"}
-            className="grid h-8 w-8 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:text-white"
+            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-400 transition hover:text-white"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-3 px-4 py-4">
-          <p className="text-[15px] font-semibold leading-relaxed text-white">{question?.prompt}</p>
-          {hint ? <p className="text-[11px] leading-relaxed text-slate-500">{hint}</p> : null}
-
-          <div className="grid gap-2">
-            {(question?.choices || []).map((choice, index) => {
-              const picked = lastPick?.choice === choice;
-              const isAnswer = lastPick && choice === lastPick.answer;
-              return (
-                <button
-                  key={`${choice}-${index}`}
-                  type="button"
-                  data-choice={choice}
-                  disabled={locked}
-                  onClick={() => onPick?.(choice)}
-                  className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition ${
-                    isAnswer
-                      ? "border-emerald-400/70 bg-emerald-400/15 text-emerald-100"
-                      : picked
-                        ? "border-rose-400/70 bg-rose-400/15 text-rose-100"
-                        : "border-white/12 bg-white/[0.04] text-slate-200 hover:border-white/30"
-                  } ${locked ? "opacity-60" : ""}`}
-                >
-                  <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-white/10 font-display text-[10px] text-slate-300">
-                    {index + 1}
-                  </span>
-                  <span className="min-w-0 flex-1">{choice}</span>
-                </button>
-              );
-            })}
+        {isBoss ? (
+          <div className="flex gap-1 px-4 pt-3" data-boss-progress>
+            {Array.from({ length: mission.need }).map((_, segment) => (
+              <span
+                key={segment}
+                className="h-1.5 flex-1 rounded-full"
+                style={{ background: segment < cleared ? "#fbbf24" : "rgba(255,255,255,0.14)" }}
+              />
+            ))}
           </div>
+        ) : null}
+
+        <div className="space-y-3 px-4 py-4">
+          {step?.kind === "choice" ? (
+            <>
+              <p className="text-[15px] font-semibold leading-relaxed text-white">{step.prompt}</p>
+              {step.prompt_en ? <p className="text-[11px] leading-relaxed text-slate-500">{step.prompt_en}</p> : null}
+              <div className="grid gap-2">
+                {step.choices.map((choice, choiceIndex) => {
+                  const picked = lastPick?.value === choice;
+                  const isAnswer = lastPick && choice === lastPick.answer;
+                  return (
+                    <button
+                      key={`${choice}-${choiceIndex}`}
+                      type="button"
+                      data-choice={choice}
+                      disabled={locked}
+                      onClick={() => onSubmit?.(step, choice)}
+                      className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition ${
+                        isAnswer
+                          ? "border-emerald-400/70 bg-emerald-400/15 text-emerald-100"
+                          : picked
+                            ? "border-rose-400/70 bg-rose-400/15 text-rose-100"
+                            : "border-white/12 bg-white/[0.04] text-slate-200 hover:border-white/30"
+                      } ${locked ? "opacity-60" : ""}`}
+                    >
+                      <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-white/10 font-display text-[10px] text-slate-300">
+                        {choiceIndex + 1}
+                      </span>
+                      <span className="min-w-0 flex-1">{choice}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </>
+          ) : null}
+
+          {step?.kind === "typing" ? (
+            <>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+                <p className="font-display text-[9px] uppercase tracking-[0.18em] text-cyan-300/80">
+                  {typingIsCopy(step)
+                    ? ko
+                      ? "이 문장을 그대로 입력하세요"
+                      : "Type this sentence exactly"
+                    : ko
+                      ? "정답을 입력하세요"
+                      : "Type the answer"}
+                </p>
+                <p data-typing-prompt className="mt-1 text-[15px] font-semibold leading-relaxed text-white">
+                  {step.prompt}
+                </p>
+                {step.prompt_en ? <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{step.prompt_en}</p> : null}
+              </div>
+              <input
+                ref={inputRef}
+                data-typing-input
+                value={typed}
+                onChange={(event) => setTyped(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    submitTyping();
+                  }
+                }}
+                disabled={locked}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
+                placeholder={ko ? "여기에 입력" : "Type here"}
+                className="w-full rounded-xl border border-cyan-400/30 bg-[#040a18] px-3 py-3 text-[15px] text-white outline-none placeholder:text-slate-600 focus:border-cyan-300/70 disabled:opacity-60"
+              />
+              <button
+                type="button"
+                data-typing-submit
+                onClick={submitTyping}
+                disabled={!canSubmitTyping}
+                className="w-full rounded-xl bg-cyan-400 py-2.5 font-display text-[13px] font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-40"
+              >
+                {ko ? "확인" : "Check"} <span className="ml-1 text-[10px] opacity-70">Enter</span>
+              </button>
+              <p className="text-[10px] text-slate-500">
+                {ko ? "한글은 띄어쓰기가 달라도 정답으로 인정합니다." : "English answers ignore case and the final period."}
+              </p>
+            </>
+          ) : null}
+
+          {step?.kind === "order" ? (
+            <>
+              <div className="rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5">
+                <p className="font-display text-[9px] uppercase tracking-[0.18em] text-cyan-300/80">
+                  {ko ? "단어 칩을 순서대로 눌러 문장을 완성하세요" : "Tap the word chips in order"}
+                </p>
+                {step.prompt_en ? (
+                  <p data-order-hint className="mt-1 text-[12px] leading-relaxed text-slate-400">
+                    {step.prompt_en}
+                  </p>
+                ) : null}
+              </div>
+
+              <div
+                data-order-slots
+                className="flex min-h-[54px] flex-wrap items-center gap-1.5 rounded-xl border border-cyan-400/25 bg-[#040a18] px-2.5 py-2"
+              >
+                {placed.length === 0 ? (
+                  <span className="text-[11px] text-slate-600">{ko ? "여기에 문장이 조립됩니다" : "Your sentence appears here"}</span>
+                ) : (
+                  placed.map((token, position) => (
+                    <button
+                      key={`${token}-${position}`}
+                      type="button"
+                      disabled={locked}
+                      onClick={() => setPicks((current) => current.filter((__, at) => at !== position))}
+                      className="rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-2 py-1.5 text-[13px] text-cyan-50"
+                    >
+                      {token}
+                    </button>
+                  ))
+                )}
+              </div>
+
+              <div className="flex flex-wrap gap-1.5">
+                {chips.map((token, chipIndex) => {
+                  const used = picks.includes(chipIndex);
+                  return (
+                    <button
+                      key={`${token}-${chipIndex}`}
+                      type="button"
+                      data-token={token}
+                      disabled={locked || used}
+                      onClick={() => setPicks((current) => [...current, chipIndex])}
+                      className={`rounded-lg border px-2.5 py-2 text-[13px] transition ${
+                        used
+                          ? "border-white/5 bg-white/[0.02] text-slate-600"
+                          : "border-white/15 bg-white/[0.06] text-slate-100 hover:border-cyan-400/50"
+                      }`}
+                    >
+                      {token}
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="flex gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setPicks([])}
+                  disabled={locked || !picks.length}
+                  className="inline-flex items-center gap-1 rounded-xl border border-white/15 px-3 py-2 text-[11px] text-slate-300 transition hover:border-white/35 disabled:opacity-40"
+                >
+                  <RotateCcw className="h-3.5 w-3.5" /> {ko ? "다시" : "Reset"}
+                </button>
+                <button
+                  type="button"
+                  data-order-submit
+                  onClick={submitOrder}
+                  disabled={!allPlaced || locked}
+                  className="flex-1 rounded-xl bg-cyan-400 py-2.5 font-display text-[13px] font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-40"
+                >
+                  {ko ? "확인" : "Check"}
+                </button>
+              </div>
+            </>
+          ) : null}
 
           {locked ? (
             <div className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span className="font-display tabular-nums">
-                {ko ? "오답! 문이 잠겼습니다" : "Wrong! Door locked"} · {(penaltyLeft / 1000).toFixed(1)}s
+                {ko ? "오답! 문이 잠겼습니다" : "Wrong! Door locked"}
+                {isBoss ? (ko ? " · 연속 처음부터" : " · streak reset") : ""} · {(penaltyLeft / 1000).toFixed(1)}s
               </span>
             </div>
-          ) : lastPick?.correct ? (
+          ) : feedbackStep ? (
             <div className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5 text-[12px] text-emerald-200">
-              <Unlock className="h-4 w-4 shrink-0" />
-              {ko ? "정답 — 문이 열렸습니다!" : "Correct — the door opened!"}
+              <CheckCircle2 className="h-4 w-4 shrink-0" />
+              {isBoss
+                ? ko
+                  ? `정답! 연속 ${cleared}/${mission.need}`
+                  : `Correct! Streak ${cleared}/${mission.need}`
+                : ko
+                  ? "정답 — 문이 열렸습니다!"
+                  : "Correct — the door opened!"}
             </div>
-          ) : lastPick ? (
+          ) : feedbackWrong ? (
             <div className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              {ko ? "오답입니다. 잠금이 풀린 뒤 다시 도전하세요." : "Wrong answer. Try again after the lock clears."}
+              <span className="min-w-0">
+                {ko ? "오답입니다. 정답: " : "Wrong. Answer: "}
+                <span className="font-semibold text-rose-100">{step?.answer}</span>
+                {isBoss ? (ko ? " · 잠금이 풀리면 1번부터 다시" : " · restart after the lock") : ""}
+              </span>
             </div>
           ) : (
             <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
-              <Lock className="h-3.5 w-3.5" />
-              {ko ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 오답이면 5초 잠금" : "No time limit · pick the answer to open · wrong answer = 5s lock"}
+              {isBoss ? <Crown className="h-3.5 w-3.5 text-amber-300" /> : <Lock className="h-3.5 w-3.5" />}
+              {isBoss
+                ? ko
+                  ? `보스 미션 ${mission.need}문제를 연속으로 맞혀야 지름길이 열립니다 · 오답이면 5초 잠금`
+                  : `Clear ${mission.need} in a row to open the shortcut · wrong answer = 5s lock`
+                : ko
+                  ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 오답이면 5초 잠금"
+                  : "No time limit · correct opens the door · wrong = 5s lock"}
             </p>
           )}
+
+          {feedbackStep && isBoss ? (
+            <p className="flex items-center gap-1.5 text-[11px] text-emerald-300/80">
+              <Unlock className="h-3.5 w-3.5" /> {ko ? "다음 문제로 이어집니다" : "Next mission problem"}
+            </p>
+          ) : null}
         </div>
       </div>
     </div>

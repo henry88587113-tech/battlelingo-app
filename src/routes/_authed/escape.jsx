@@ -35,7 +35,8 @@ function EscapeLayout() {
           </h1>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-slate-400">
             미로를 누비며 잠긴 문 25개를 풀고 탈출구로 나가세요. 참가자 전원이 <span className="text-cyan-200">같은 미로·같은 25문</span>,
-            3·2·1 동시 출발로 겨루고 <span className="text-cyan-200">탈출 기록(1/1000초) + 통과 문 수</span>로 순위를 정합니다. 오답이면 문이 5초 잠깁니다.
+            3·2·1 동시 출발로 겨루고 <span className="text-cyan-200">탈출 기록(1/1000초) + 통과 문 수</span>로 순위를 정합니다. 문마다 <span className="text-cyan-200">4지선다·타이핑·문장 나열</span> 미션이 번갈아 나오고,
+            <span className="text-amber-200">보스 문은 연속 3~5문제</span>를 맞혀야 열립니다. 오답이면 문이 5초 잠깁니다.
           </p>
         </div>
       </header>

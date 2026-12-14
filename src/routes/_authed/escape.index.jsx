@@ -321,10 +321,16 @@ function EscapeHub() {
       <section className="panel border-white/10 p-4 sm:p-5">
         <p className="eyebrow">Rules</p>
         <h2 className="mt-1 text-sm font-semibold text-white">방탈출 규칙</h2>
-        <div className="mt-3 grid gap-2 text-[11px] leading-relaxed text-slate-400 sm:grid-cols-3">
+        <div className="mt-3 grid gap-2 text-[11px] leading-relaxed text-slate-400 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <p className="font-semibold text-slate-200">잠긴 문 {ESCAPE_DOORS}개</p>
-            <p className="mt-1">문에 닿으면 퀴즈가 뜹니다. 시간 제한은 없으니 천천히 풀어도 됩니다. 정답이면 열리고, 오답이면 5초 동안 잠깁니다.</p>
+            <p className="mt-1">문에 닿으면 미션이 뜹니다. 시간 제한은 없으니 천천히 풀어도 됩니다. 정답이면 열리고, 오답이면 5초 동안 잠깁니다.</p>
+          </div>
+          <div className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.06] p-3">
+            <p className="font-semibold text-cyan-100">문마다 다른 미션</p>
+            <p className="mt-1">
+              🔒 4지선다 · ⌨️ 타이핑 · 🧩 문장 나열이 번갈아 나옵니다. 👑 보스 문은 타이핑·객관식·나열을 섞어 <span className="text-amber-200">연속 3~5문제</span>를 맞혀야 열리고, 하나라도 틀리면 처음부터 다시 풉니다.
+            </p>
           </div>
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <p className="font-semibold text-slate-200">전원 같은 조건</p>
