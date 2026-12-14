@@ -1,0 +1,1 @@
+import{P as e}from"./index-Cm88aVEG.js";var t=e;export{t as errorComponent};
