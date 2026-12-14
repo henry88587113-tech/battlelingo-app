@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-BiX_BIZ9.js";import{N as t}from"./index-D8_c15BY.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};

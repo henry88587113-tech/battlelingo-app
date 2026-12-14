@@ -1,1 +1,0 @@
-import{Po as e,Ro as t}from"./index-CDozD77c.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};

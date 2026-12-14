@@ -1,1 +1,0 @@
-import{Eo as e,So as t}from"./index-Bo9_SWsx.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};

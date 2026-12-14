@@ -1,1 +1,0 @@
-import{t as e}from"./AuthGate-C_Gmmbwg.js";var t=e;export{t as errorComponent};

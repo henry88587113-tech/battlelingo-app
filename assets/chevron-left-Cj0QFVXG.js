@@ -1,1 +1,0 @@
-import{ka as e}from"./index-Bo9_SWsx.js";var t=e(`ChevronLeft`,[[`path`,{d:`m15 18-6-6 6-6`,key:`1wnfg3`}]]);export{t};

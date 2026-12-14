@@ -1,1 +1,0 @@
-import{t as e}from"./jsx-runtime-BiX_BIZ9.js";import{t}from"./RoomsBoard-BWjHs5LJ.js";var n=e();function r(){return(0,n.jsx)(t,{language:`en`,basePath:`/english-battle/rooms`})}export{r as component};

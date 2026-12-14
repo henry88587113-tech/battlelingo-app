@@ -1,1 +1,0 @@
-import{t as e}from"./RoomsBoard-CD_WMuJc.js";import{Ro as t}from"./index-CDozD77c.js";var n=t();function r(){return(0,n.jsx)(e,{language:`ko`})}export{r as component};

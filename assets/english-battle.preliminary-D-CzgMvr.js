@@ -1,1 +1,0 @@
-import{Eo as e,h as t,wo as n}from"./index-Bo9_SWsx.js";import{t as r}from"./PreliminaryRunner-9Of_9ODw.js";var i=e();function a(){let{questions:e}=t.useLoaderData(),a=n();return(0,i.jsx)(r,{questions:e,backTo:`/english-battle/preliminary`,onExit:()=>a({to:`/english-battle`})})}export{a as component};
