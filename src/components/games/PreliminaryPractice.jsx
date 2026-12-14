@@ -42,6 +42,10 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
   // 화면에 적는 문항 수는 실제 출제 목록(pool)과 같아야 한다(난이도 문항이 모자라
   // 다른 난이도로 채운 경우에도 표기와 실제가 어긋나지 않게, 2026-12-14 수정).
   const questionCount = pool.length;
+  // 한 라운드에서 실제로 푸는 문항 수(카드의 roundSize). 타자는 60초 동안 계속 나온다.
+  const roundSize = game?.roundSize || 0;
+  const timedRound = roundSize === 0;
+  const playedCount = Math.min(questionCount, roundSize || questionCount);
 
   const totalScore = results.reduce((sum, row) => sum + (row.score || 0), 0);
   const totalAccuracy = results.length
@@ -186,7 +190,13 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
             </div>
             <span className="inline-flex items-center gap-1 text-[11px] text-slate-500">
               <Trophy className="h-3.5 w-3.5" />{" "}
-              {count ? `${count}${en ? " questions" : "문제"}` : `${questionCount}${en ? " questions" : "문항"}`}
+              {count
+                ? `${count}${en ? " questions" : "문제"}`
+                : timedRound
+                  ? en
+                    ? `60-second round · ${questionCount}-question pool`
+                    : `60초 라운드 · ${questionCount}문항 풀`
+                  : `${playedCount}${en ? " questions" : "문항"}`}
             </span>
           </div>
 
@@ -194,7 +204,7 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
             key={`${step}-${difficulty}-${runKey}`}
             gameId={gameId}
             questions={pool}
-            count={count || undefined}
+            count={count || roundSize || undefined}
             language={language}
             onComplete={handleComplete}
             onRestart={() => setRunKey((value) => value + 1)}

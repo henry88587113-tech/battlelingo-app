@@ -25,17 +25,19 @@ export default function TikitakaReview({ turns = [], showHint = false, en = fals
                     : "border-rose-400/40 bg-rose-500/10 text-rose-300"
                 }`}
               >
-                {turn.correct ? "정답" : "오답"}
+                {turn.correct ? (en ? "CORRECT" : "정답") : en ? "WRONG" : "오답"}
               </span>
             </div>
-            {showHint && turn.prompt_en && <p className="mt-1 text-[11px] text-slate-500">{turn.prompt_en}</p>}
+            {showHint && !en && turn.prompt_en && <p className="mt-1 text-[11px] text-slate-500">{turn.prompt_en}</p>}
 
             <p className="mt-2 text-xs text-slate-400">
-              내 응답: <span className={turn.correct ? "text-emerald-300" : "text-rose-300"}>{turn.picked || "(시간 초과)"}</span>
+              {en ? "Your reply: " : "내 응답: "}
+              <span className={turn.correct ? "text-emerald-300" : "text-rose-300"}>{turn.picked || (en ? "(time out)" : "(시간 초과)")}</span>
             </p>
             {!turn.correct && (
               <p className="mt-1 text-xs text-slate-400">
-                정답: <span className="text-emerald-300">{turn.answer}</span>
+                {en ? "Answer: " : "정답: "}
+                <span className="text-emerald-300">{turn.answer}</span>
               </p>
             )}
             {turn.tip && (

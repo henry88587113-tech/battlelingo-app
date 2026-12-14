@@ -50,7 +50,7 @@ const NAV = [
   { to: "/english-battle", label: "영어 배틀", en: "English", icon: Languages },
   { to: "/escape", label: "방탈출 대회", en: "Escape 25", icon: Castle },
   { to: "/rankings", label: "랭킹", en: "Ranking", icon: BarChart3 },
-  { to: "/community", label: "글로벌 커뮤니티", en: "Global Community", icon: MessagesSquare },
+  { to: "/community", label: "글로벌 커뮤니티", en: "Community", icon: MessagesSquare },
   { to: "/announcements", label: "공지사항", en: "Notice", icon: Megaphone },
   { to: "/faq", label: "자주 묻는 질문", en: "FAQ", icon: HelpCircle },
   { to: "/mypage", label: "마이페이지", en: "My Page", icon: UserRound },
@@ -113,7 +113,10 @@ function NavList({ onNavigate, unread, isAdmin, hasUser }) {
                 live ? "text-rose-300" : active ? "text-cyan-300" : "text-slate-500 group-hover:text-cyan-300/80",
               )}
             />
-            <span className={cn("flex-1 text-sm font-medium", live && "font-semibold text-white")}>{item.label}</span>
+            {
+              /* 한글 메뉴가 좁은 사이드바에서 글자 단위로 쪼개지거나 줄바꿈되지 않게 한 줄로 고정한다. */
+            }
+            <span className={cn("min-w-0 flex-1 whitespace-nowrap break-keep text-sm font-medium leading-snug", live && "font-semibold text-white")}>{item.label}</span>
             {item.to === "/announcements" && unread > 0 && (
               <span className="grid h-5 min-w-5 place-items-center rounded-full bg-rose-500 px-1.5 font-display text-[10px] font-bold text-white">
                 {unread > 99 ? "99+" : unread}
@@ -125,7 +128,7 @@ function NavList({ onNavigate, unread, isAdmin, hasUser }) {
               </span>
             ) : (
               lang !== "en" && (
-                <span className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-600">{item.en}</span>
+                <span className="shrink-0 whitespace-nowrap font-display text-[8px] uppercase leading-tight tracking-[0.1em] text-slate-600">{item.en}</span>
               )
             )}
           </Link>

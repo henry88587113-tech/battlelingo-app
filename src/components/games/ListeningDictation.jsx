@@ -4,7 +4,7 @@ import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
-import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 20;
@@ -186,7 +186,7 @@ export default function ListeningDictation({ questions, count, language, onCompl
             disabled={!value.trim() || result !== null}
             className="rounded-xl bg-cyan-400 px-4 py-2 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-50"
           >
-            제출 · ENTER
+            {en ? "Submit · ENTER" : "제출 · ENTER"}
           </button>
           {result && (
             <span
@@ -202,7 +202,7 @@ export default function ListeningDictation({ questions, count, language, onCompl
 
         <p className="mt-3 text-[11px] text-slate-500">
           띄어쓰기와 문장부호는 채점에서 제외됩니다. 정답은 하나만 인정됩니다.
-          {current.prompt_en && <span className="ml-1 text-slate-600">({current.prompt_en})</span>}
+          {hintFor(current, en) && <span className="ml-1 text-slate-600">({hintFor(current, en)})</span>}
         </p>
       </div>
     </div>

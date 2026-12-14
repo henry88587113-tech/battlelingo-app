@@ -131,7 +131,13 @@ function EnglishGameRoute() {
           {DIFFICULTY_MAP[difficulty]?.en}
         </span>
         <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5">English · en-US</span>
-        <span>{pool.length} questions</span>
+        <span>
+          {gameId === "tikkitaka"
+            ? `${Math.min(pool.length, TIKITAKA_TURNS)} turns · ${picked.length}-question pool`
+            : gameId === "typing"
+              ? `60-second round · ${pool.length}-question pool`
+              : `${Math.min(pool.length, game.roundSize || pool.length)} questions`}
+        </span>
         {mixed && (
           <span className="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-amber-200">
             Not enough questions at this level — other levels fill the rest

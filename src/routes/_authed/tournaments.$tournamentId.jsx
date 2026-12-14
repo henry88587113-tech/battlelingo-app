@@ -87,6 +87,11 @@ function TournamentDetail() {
   });
   const qualifier = stages.find((stage) => stage.key === "QUALIFIER");
   const entryStatus = myEntry ? ENTRY_STATUS[myEntry.status] : null;
+  // 정원(team_capacity)과 현재 확정 팀(size)을 한 줄에 같이 적어 16팀/14팀 혼용을 없앤다.
+  const teamCapacity = Number(tournament.team_capacity) || Number(tournament.size) || 0;
+  const teamCount = Number(tournament.size) || 0;
+  const capacityLabel =
+    teamCapacity > teamCount && teamCount > 0 ? `정원 ${teamCapacity}팀 · 참가 ${teamCount}팀` : `정원 ${teamCapacity}팀`;
   const games = relayGamesOf(tournament);
   const perGame = questionsPerGameOf(tournament) || TOURNAMENT_QUESTIONS_PER_GAME;
   const showGuide = tournament.pipeline === "open" || Boolean(myEntry);
@@ -110,8 +115,8 @@ function TournamentDetail() {
         <div className="flex items-center gap-2">
           <span className="rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-display text-[9px] uppercase tracking-[0.16em] text-slate-400">
             {tournament.pipeline === "open"
-              ? `오픈 챔피언십 · ${tournament.size}팀 · ${tournament.mode}`
-              : `${tournament.size}팀 · ${bracketState} · ${tournament.mode}`}
+              ? `오픈 챔피언십 · ${capacityLabel} · ${tournament.mode}`
+              : `${capacityLabel} · ${bracketState} · ${tournament.mode}`}
           </span>
           {tournament.pipeline !== "open" && (
             <Link

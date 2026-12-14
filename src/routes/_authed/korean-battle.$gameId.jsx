@@ -174,7 +174,13 @@ function KoreanGameRoute() {
           </>
         ) : (
           <>
-            <span>{pool.length}문항으로 진행</span>
+            <span>
+              {gameId === "tikkitaka"
+                ? `총 ${picked.length}문항 풀 · ${Math.min(pool.length, TIKITAKA_TURNS)}턴 진행`
+                : gameId === "typing"
+                  ? `60초 동안 진행 · ${pool.length}문항 풀`
+                  : `${Math.min(pool.length, game.roundSize || pool.length)}문항으로 진행`}
+            </span>
             {mixed && (
               <span className="rounded-md border border-amber-400/30 bg-amber-400/10 px-2 py-0.5 text-amber-200">
                 선택한 난이도 문항이 부족해 다른 난이도 문항으로 채웁니다

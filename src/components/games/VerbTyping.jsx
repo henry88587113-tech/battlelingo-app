@@ -3,7 +3,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 18;
@@ -142,7 +142,7 @@ export default function VerbTyping({ questions, count, language, onComplete, onP
       <div className="panel p-5 sm:p-7">
         <p className="eyebrow text-[9px]">{en ? "Type the correct form" : "활용형을 입력하세요"}</p>
         <h3 className="mt-3 font-heading text-2xl font-semibold text-white">{current.prompt}</h3>
-        {current.prompt_en && <p className="mt-1.5 text-xs text-slate-500">{current.prompt_en}</p>}
+        {hintFor(current, en) && <p className="mt-1.5 text-xs text-slate-500">{hintFor(current, en)}</p>}
 
         <Input
           ref={inputRef}
@@ -166,7 +166,7 @@ export default function VerbTyping({ questions, count, language, onComplete, onP
             disabled={!value.trim() || result !== null}
             className="rounded-xl bg-violet-400 px-4 py-2 font-display text-xs font-semibold tracking-[0.1em] text-[#0d0718] transition hover:bg-violet-300 disabled:opacity-50"
           >
-            제출 · ENTER
+            {en ? "Submit · ENTER" : "제출 · ENTER"}
           </button>
           {result && (
             <span className={`inline-flex items-center gap-1.5 text-xs ${result === "correct" ? "text-emerald-300" : "text-amber-300"}`}>

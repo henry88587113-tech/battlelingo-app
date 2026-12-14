@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 15;
@@ -151,7 +151,7 @@ export default function ImageClick({ questions, count, language, onComplete, onP
         ) : (
           <div className="mt-3 flex flex-col items-center gap-1">
             <span className="text-6xl leading-none sm:text-7xl">{current.image}</span>
-            <p className="text-xs text-slate-500">{current.prompt_en}</p>
+            <p className="text-xs text-slate-500">{hintFor(current, en)}</p>
           </div>
         )}
 

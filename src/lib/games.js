@@ -26,6 +26,8 @@ export const GAMES = [
     icon: Keyboard,
     accent: "cyan",
     duration: 60,
+    // 타자는 60초 동안 문제를 계속 내므로 문항 수 대신 시간으로 안내한다.
+    roundSize: 0,
   },
   {
     id: "sentence-order",
@@ -41,6 +43,7 @@ export const GAMES = [
     icon: ListOrdered,
     accent: "emerald",
     duration: 25,
+    roundSize: 6,
   },
   {
     id: "verb-typing",
@@ -56,6 +59,7 @@ export const GAMES = [
     icon: Type,
     accent: "violet",
     duration: 18,
+    roundSize: 8,
   },
   {
     id: "fill-blank",
@@ -71,6 +75,7 @@ export const GAMES = [
     icon: TextCursorInput,
     accent: "gold",
     duration: 15,
+    roundSize: 6,
   },
   {
     id: "listening",
@@ -86,6 +91,7 @@ export const GAMES = [
     icon: Headphones,
     accent: "rose",
     duration: 20,
+    roundSize: 6,
   },
   {
     id: "listening-dictation",
@@ -101,6 +107,7 @@ export const GAMES = [
     icon: PenLine,
     accent: "cyan",
     duration: 20,
+    roundSize: 6,
   },
   {
     id: "image-click",
@@ -116,6 +123,7 @@ export const GAMES = [
     icon: Images,
     accent: "gold",
     duration: 15,
+    roundSize: 8,
   },
   {
     id: "tikkitaka",
@@ -130,7 +138,9 @@ export const GAMES = [
     desc: "실전 상황에서 가장 자연스러운 한국어 응답을 골라 대화를 이어가세요.",
     icon: MessagesSquare,
     accent: "violet",
-    duration: 15,
+    // 티키타카 턴 제한시간은 초급 9초(중급 7.5초 · 고급 6.5초)다.
+    duration: 9,
+    roundSize: 6,
   },
 ];
 

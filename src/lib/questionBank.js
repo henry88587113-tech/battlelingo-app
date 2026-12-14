@@ -1022,7 +1022,7 @@ const EXTRA_KO_ROWS = [
 ["fill-blank", "beginner", "동생이 어제 학교에 ___.", "갔어요", "My younger sibling went to school yesterday.", "‘어제’는 지난 일이므로 과거형 ‘갔어요’만 맞습니다.", ["갔어요", "가요", "갈 거예요", "가세요"]],
 ["fill-blank", "beginner", "가방___ 무거워요.", "이", "The bag is heavy.", "‘가방’은 받침이 있어 주격 조사 ‘이’를 씁니다.", ["이", "를", "에", "와"]],
 ["fill-blank", "beginner", "물을 한 잔 ___.", "마셨어요", "I drank a glass of water.", "‘마시다’의 과거형은 ‘마셨어요’입니다. 나머지는 쓰지 않는 형태입니다.", ["마셨어요", "마시었어요", "마시요", "마시어요"]],
-["fill-blank", "beginner", "이 책은 제 ___ 아니에요.", "것이", "This book is not mine.", "‘제 것이 아니에요’처럼 ‘것이’를 씁니다. 나머지는 맞지 않는 형태입니다.", ["것이", "거이", "것를", "거를"]],
+["fill-blank", "beginner", "이 옷은 너무 ___.", "비싸요", "These clothes are too expensive.", "‘너무’ 뒤에는 형용사 기본형 ‘비싸요’가 옵니다. 나머지는 문장이 끝나지 않습니다.", ["비싸요", "비싼", "비쌌", "비싸서"]],
 ["fill-blank", "beginner", "내일 아침에 비가 ___.", "오겠습니다", "It will rain tomorrow morning.", "‘내일’은 앞으로의 일이므로 ‘오겠습니다’만 맞습니다.", ["오겠습니다", "왔습니다", "왔어요", "오셨습니다"]],
 ["fill-blank", "beginner", "저는 사과___ 좋아해요.", "를", "I like apples.", "‘좋아해요’의 대상에는 목적격 조사 ‘를’을 씁니다.", ["를", "가", "이", "에"]],
 ["fill-blank", "beginner", "한국어___ 배우고 있어요.", "를", "I am learning Korean.", "‘배우다’의 대상에는 목적격 조사 ‘를’을 씁니다.", ["를", "가", "에", "와"]],

@@ -38,3 +38,28 @@ export function isCorrectAnswer(typed, answer) {
   const value = normalizeKo(typed);
   return value.length > 0 && value === normalizeKo(answer);
 }
+// English rounds show their hint line in English only. The question banks keep
+// the Korean meaning in prompt_en, so English mode builds a short English hint
+// from the item itself (length / first letter) instead of showing Korean
+// (2026-12-14, 재검수 반영).
+export function englishHintFor(question) {
+  const q = question || {};
+  const type = q.game_type || "";
+  const answer = String(q.answer || q.prompt || "").trim();
+  if (!answer || type === "tikkitaka") return "";
+  const words = answer.split(/\s+/).filter(Boolean).length;
+  const letters = answer.replace(/[^A-Za-z]/g, "").length;
+  const first = answer.replace(/[^A-Za-z]/g, "").charAt(0).toLowerCase();
+  if (type === "fill-blank" || type === "verb-typing" || type === "image-click") {
+    if (!letters) return "";
+    return `Hint · ${letters} ${letters === 1 ? "letter" : "letters"}${first ? ` · starts with “${first}”` : ""}`;
+  }
+  if (!letters) return "";
+  return `Hint · ${words} ${words === 1 ? "word" : "words"} · ${letters} letters`;
+}
+
+// Same hint slot for both languages: Korean keeps the bank's meaning hint,
+// English gets the generated English hint.
+export function hintFor(question, en) {
+  return en ? englishHintFor(question) : question?.prompt_en || "";
+}

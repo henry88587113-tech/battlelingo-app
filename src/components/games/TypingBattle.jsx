@@ -3,7 +3,7 @@ import { Check, CornerDownLeft, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 
 const TOTAL_TIME = 60;
@@ -180,7 +180,9 @@ export default function TypingBattle({ questions, count, language, onComplete, o
         <div className="flex items-center justify-between gap-2">
           <p className="eyebrow shrink-0 text-[9px]">{en ? "Type the sentence" : "문장을 그대로 입력하세요"}</p>
           {/* 힌트가 길어도 잘리지 않게: 모바일에서는 줄바꿈, 넓은 화면에서만 한 줄 처리 */}
-          <p className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500 sm:truncate">{current.prompt_en}</p>
+          <p className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500 sm:truncate">
+            {en ? hintFor(current, true) : current.prompt_en}
+          </p>
         </div>
 
         <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
@@ -253,7 +255,7 @@ export default function TypingBattle({ questions, count, language, onComplete, o
                 )}
               </span>
               <span className="font-display tracking-[0.14em] text-slate-400">
-                Q {(index % pool.length) + 1}/{pool.length}
+                Q {(index % pool.length) + 1}
               </span>
             </div>
           )}

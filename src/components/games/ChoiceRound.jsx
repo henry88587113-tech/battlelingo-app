@@ -3,7 +3,7 @@ import { CheckCircle2, Volume2, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
-import { accuracyOf, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 
 export default function ChoiceRound({
@@ -184,7 +184,7 @@ export default function ChoiceRound({
         ) : (
           <h3 className="mt-3 text-xl font-semibold leading-snug text-white sm:text-2xl">{current.prompt}</h3>
         )}
-        {current.prompt_en && !speakMode && <p className="mt-2 text-xs text-slate-500">{current.prompt_en}</p>}
+        {!speakMode && hintFor(current, en) && <p className="mt-2 text-xs text-slate-500">{hintFor(current, en)}</p>}
 
         <div className="mt-6 grid gap-2">
           {choices.map((choice) => {

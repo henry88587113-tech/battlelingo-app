@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { GoogleIcon } from "./GoogleIcon";
 import { signInWithProvider } from "@/lib/authMfaFlow";
 import { returnToSearch } from "@/lib/authReturnTo";
+import { useLang } from "@/lib/utils";
 
 // Small pieces the auth pages share.
 
@@ -34,6 +35,8 @@ export function SubmitButton({ busy, busyLabel, children, ...props }) {
 
 export function GoogleButton({ returnTo, onError }) {
   const [busy, setBusy] = useState(false);
+  const [lang] = useLang();
+  const ko = lang === "ko";
 
   async function signIn() {
     if (busy) return;
@@ -57,19 +60,21 @@ export function GoogleButton({ returnTo, onError }) {
       onClick={signIn}
     >
       {busy ? <Loader2 className="mr-2 h-5 w-5 animate-spin" aria-hidden="true" /> : <GoogleIcon className="mr-2 h-5 w-5" />}
-      {busy ? "Opening Google..." : "Continue with Google"}
+      {busy ? (ko ? "Google 여는 중…" : "Opening Google...") : ko ? "Google로 계속하기" : "Continue with Google"}
     </Button>
   );
 }
 
 export function OrDivider() {
+  const [lang] = useLang();
+  const ko = lang === "ko";
   return (
     <div className="relative mb-6">
       <div className="absolute inset-0 flex items-center">
         <div className="w-full border-t border-border" />
       </div>
       <div className="relative flex justify-center text-xs uppercase">
-        <span className="bg-card px-3 text-muted-foreground">or</span>
+        <span className="bg-card px-3 text-muted-foreground">{ko ? "또는" : "or"}</span>
       </div>
     </div>
   );

@@ -4,7 +4,7 @@
 export default function TikitakaThread({ turns = [], current = null, showHint = false, en = false }) {
   const bubbles = [];
   turns.forEach((turn) => {
-    bubbles.push({ key: `o-${bubbles.length}`, side: "them", text: turn.prompt, hint: turn.prompt_en });
+    bubbles.push({ key: `o-${bubbles.length}`, side: "them", text: turn.prompt, hint: en ? "" : turn.prompt_en });
     bubbles.push({
       key: `m-${bubbles.length}`,
       side: "me",
@@ -13,7 +13,7 @@ export default function TikitakaThread({ turns = [], current = null, showHint = 
     });
   });
   if (current) {
-    bubbles.push({ key: "live", side: "them", text: current.prompt, hint: current.prompt_en, live: true });
+    bubbles.push({ key: "live", side: "them", text: current.prompt, hint: en ? "" : current.prompt_en, live: true });
   }
 
   return (

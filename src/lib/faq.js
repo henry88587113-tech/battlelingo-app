@@ -859,9 +859,11 @@ export const TOURNAMENT_FAQ = {
       kind1: "개인전 (1:1)",
       formatRelay: "5게임 릴레이",
       formatSingle: "단판",
-      cap: "모집",
+      cap: "정원",
       capValue: "{size}팀 · 팀당 {teamSize}명",
       capValueSolo: "{size}명",
+      capNote: "현재 {entered}팀 확정 · 잔여 {slots}팀 접수 중",
+      capNoteSolo: "현재 {entered}명 확정 · 잔여 {slots}명 접수 중",
       perGame: "게임당 문제",
       perGameValue: "{perGame}문제 · 5게임 총 {total}문제",
       perGameValueSingle: "{perGame}문제",
@@ -970,6 +972,8 @@ export const TOURNAMENT_FAQ = {
       cap: "Field",
       capValue: "{size} teams · {teamSize} players each",
       capValueSolo: "{size} players",
+      capNote: "{entered} confirmed · {slots} still open",
+      capNoteSolo: "{entered} confirmed · {slots} still open",
       perGame: "Questions per game",
       perGameValue: "{perGame} per game · {total} in total (5 games)",
       perGameValueSingle: "{perGame} questions",
@@ -1696,7 +1700,11 @@ export function tournamentFaqData(tournament, lang, options = {}) {
   const gameCount = relay ? Math.max(1, (t.relay_games || []).length || 5) : 1;
   const perGame = Math.max(1, Number(t.questions_per_game) || 10);
   const total = perGame * gameCount;
-  const size = Number(t.size) || Number(t.team_capacity) || 0;
+  // 정원은 team_capacity(예: 16팀), 현재 확정 팀 수는 size(예: 14팀)로 따로 표기한다
+  // (2026-12-14 재검수: "14팀 모집" 같은 혼용 제거).
+  const capacity = Number(t.team_capacity) || Number(t.size) || 0;
+  const entered = Number(t.size) || 0;
+  const size = capacity;
   const photoRequired = Boolean(t.photo_required);
   const name = String(t.name || "");
   const rehearsal = /리허설|rehearsal|リハーサル|彩排| rehearsal |tổng duyệt/i.test(name);
@@ -1714,6 +1722,8 @@ export function tournamentFaqData(tournament, lang, options = {}) {
   const vars = {
     teamSize,
     size,
+    entered,
+    slots: Math.max(0, capacity - entered),
     perGame,
     total,
     difficulty: L.facts[difficultyKey],
@@ -1727,9 +1737,12 @@ export function tournamentFaqData(tournament, lang, options = {}) {
     },
   ];
   if (size) {
+    const capValue = fill(teamGame ? L.facts.capValue : L.facts.capValueSolo, vars);
+    const capNote = teamGame ? L.facts.capNote : L.facts.capNoteSolo;
+    const note = capNote && capacity > entered && entered > 0 ? fill(capNote, vars) : "";
     facts.push({
       label: L.facts.cap,
-      value: fill(teamGame ? L.facts.capValue : L.facts.capValueSolo, vars),
+      value: note ? `${capValue} (${note})` : capValue,
     });
   }
   facts.push({

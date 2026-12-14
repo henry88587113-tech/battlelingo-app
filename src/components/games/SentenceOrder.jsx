@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 25;
@@ -171,7 +171,7 @@ export default function SentenceOrder({ questions, count, language, onComplete, 
         <div className="flex items-center justify-between">
           <p className="eyebrow shrink-0 text-[9px]">{en ? "Tap the words in order" : "단어를 순서대로 탭하세요"}</p>
           <p className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500">
-            {en ? `Meaning · ${current.prompt_en}` : current.prompt_en}
+            {hintFor(current, en)}
           </p>
         </div>
 
