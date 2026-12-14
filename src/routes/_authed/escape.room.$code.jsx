@@ -125,13 +125,13 @@ function EscapeRoomPage() {
     }
   };
 
-  // 닉네임을 바꾸면 이미 참가한 기록에도 바로 반영된다.
+  // 닉네임을 바꾸면 참가 기록에 바로 반영한다(중계 화면 이름도 같이 바뀐다).
   const applyNickname = async () => {
     const saved = rememberEscapeName(nickname);
     setNickname(saved);
-    if (!me) return;
     try {
       await joinEscapeRoom(code, { ...player, name: saved || player.name });
+      joinedRef.current = true;
     } catch {
       /* noop */
     }

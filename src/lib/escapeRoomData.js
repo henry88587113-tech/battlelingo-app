@@ -90,7 +90,7 @@ export function escapePlayerOf(user) {
       guest: false,
     };
   }
-  return { uid: guestUid(), name: escapeNameOf() || "게스트", email: "", guest: true };
+  return { uid: guestUid(), name: escapeNameOf() || `게스트${guestUid().slice(-2).toUpperCase()}`, email: "", guest: true };
 }
 
 /* ------------------------------ 방장 열쇠 ------------------------------ */
