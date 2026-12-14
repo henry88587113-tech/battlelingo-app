@@ -14,6 +14,7 @@ import MyTeamCard from "@/components/tournaments/MyTeamCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
+import ShareButton, { MYPAGE_SHARE_TEXT } from "@/components/share/ShareButton";
 import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/mypage")({
@@ -147,6 +148,16 @@ function MyPage() {
           <p className="mt-0.5 text-xs text-slate-500">
             {profile?.team || "소속팀 미설정"} · {preferred === "en" ? "영어 배틀" : "한국어 배틀"} 선호
           </p>
+        </div>
+        {/* 🔗 공유하기 — 내 기록을 보고 온 친구에게 링크를 건네는 자리 */}
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <ShareButton
+            label="공유하기"
+            title={`${nickname} · BATTLE LINGO`}
+            text={MYPAGE_SHARE_TEXT}
+            tone="solid"
+            size="md"
+          />
         </div>
       </header>
 

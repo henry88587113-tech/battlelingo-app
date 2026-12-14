@@ -732,3 +732,17 @@ Object.assign(UI_EN_ONLY, {
   "명예 등록증을 준비하는 중…": "Preparing your honor certificate…",
   "내 등록증을 준비하는 중…": "Preparing your certificate…",
 });
+
+// 🔗 사이트 공유하기(메인·마이페이지) — 공유 버튼·토스트 문구(8개 언어)
+Object.assign(UI_DICT, {
+  // 🔗 사이트 공유하기(메인·마이페이지)
+  "공유하기": ["Share", "Bagikan", "مشاركة", "シェア", "分享", "မျှဝေရန်", "Chia sẻ"],
+  "링크가 복사되었습니다": ["Link copied", "Tautan disalin", "تم نسخ الرابط", "リンクをコピーしました", "链接已复制", "လင့်ခ် ကူးယူပြီးပါပြီ", "Đã sao chép liên kết"],
+  "붙여넣기만 하면 공유됩니다.": ["Just paste it to share.", "Tinggal tempel untuk membagikan.", "الصقه لمشاركته.", "貼り付けるだけで共有できます。", "粘贴即可分享。", "ကူးထည့်လိုက်ရုံဖြင့် မျှဝေနိုင်သည်။", "Chỉ cần dán là chia sẻ được."],
+  "공유하지 못했어요.": ["Could not share.", "Gagal membagikan.", "تعذّرت المشاركة.", "共有できませんでした。", "未能分享。", "မျှဝေ၍ မရပါ။", "Không thể chia sẻ."],
+  "주소창의 주소를 복사해 친구에게 보내 주세요.": ["Copy the address from the address bar and send it to your friend.", "Salin alamat dari bilah alamat lalu kirim ke teman Anda.", "انسخ العنوان من شريط العنوان وأرسله إلى صديقك.", "アドレスバーのURLをコピーして友だちに送ってください。", "请复制地址栏中的链接发送给朋友。", "လိပ်စာဘားမှ လိပ်စာကို ကူးယူပြီး သူငယ်ချင်းထံ ပို့ပါ။", "Hãy sao chép địa chỉ trên thanh địa chỉ và gửi cho bạn bè."],
+  "친구에게 배틀링고를 알려 주세요": ["Invite your friends to BATTLE LINGO", "Ajak temanmu ke BATTLE LINGO", "ادعُ أصدقاءك إلى BATTLE LINGO", "友だちにBATTLE LINGOを教えてあげましょう", "把 BATTLE LINGO 推荐给朋友", "သူငယ်ချင်းများကို BATTLE LINGO သို့ ဖိတ်ပါ", "Mời bạn bè đến BATTLE LINGO"],
+  "3명만 모이면 3:3 배틀 · 링크 하나로 바로 입장": ["3 players make a 3:3 battle · one link to join", "3 pemain jadi pertandingan 3:3 · satu tautan untuk masuk", "٣ لاعبين تكفي لمباراة ٣:٣ · رابط واحد للدخول", "3人集まれば3対3バトル・リンク1つで入室", "凑齐 3 人即可 3:3 对战 · 一个链接直接入场", "၃ ဦးရှိလျှင် 3:3 တိုက်ပွဲ · လင့်ခ်တစ်ခုဖြင့် ဝင်နိုင်", "Đủ 3 người là đấu 3:3 · một liên kết để vào ngay"],
+  "친구와 함께 배틀링고에서 언어 배틀 한 판! 8개 종목 · 실시간 대전 · 한국어 월드컵": ["Let's battle in BATTLE LINGO! 8 events · live matches · Korean World Cup", "Ayo bertanding di BATTLE LINGO! 8 cabang · pertandingan langsung · Piala Dunia Bahasa Korea", "هيا نتنافس في BATTLE LINGO! 8 أحداث · مباريات مباشرة · كأس العالم للكورية", "BATTLE LINGOで言語バトルしよう！8種目・リアルタイム対戦・韓国語ワールドカップ", "来 BATTLE LINGO 打一场语言对战！8 个项目 · 实时对战 · 韩语世界杯", "BATTLE LINGO တွင် ဘာသာစကားတိုက်ပွဲ ကစားကြရအောင်! ပွဲစဉ် ၈ မျိုး · တိုက်ရိုက်ယှဉ်ပြိုင်မှု · ကိုရီးယားဘာသာ ကမ္ဘာ့ဖလား", "Cùng đấu ngôn ngữ tại BATTLE LINGO! 8 nội dung · đấu trực tiếp · World Cup tiếng Hàn"],
+  "배틀링고에서 나와 함께 언어 배틀해요! 8개 종목 · 실시간 대전": ["Battle with me on BATTLE LINGO! 8 events · live matches", "Bertanding denganku di BATTLE LINGO! 8 cabang · pertandingan langsung", "تنافس معي في BATTLE LINGO! 8 أحداث · مباريات مباشرة", "BATTLE LINGOで一緒に言語バトルしよう！8種目・リアルタイム対戦", "来 BATTLE LINGO 和我一起对战！8 个项目 · 实时对战", "BATTLE LINGO တွင် ကျွန်ုပ်နှင့်အတူ တိုက်ပွဲဝင်ပါ! ပွဲစဉ် ၈ မျိုး · တိုက်ရိုက်ယှဉ်ပြိုင်မှု", "Đấu cùng tôi tại BATTLE LINGO! 8 nội dung · đấu trực tiếp"],
+});

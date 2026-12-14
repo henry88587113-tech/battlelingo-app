@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { Gamepad2, Radio, Swords, Trophy } from "lucide-react";
 import { Image } from "@/components/ui/image";
+import ShareButton from "@/components/share/ShareButton";
 import { useAuth } from "@/lib/AuthContext";
 
 const HERO_IMAGE =
@@ -49,6 +50,8 @@ export default function HeroBanner() {
           {actions.map((action) => (
             <ActionButton key={action.to} action={action} />
           ))}
+          {/* 🔗 공유하기 — 메인에서 가장 눈에 띄는 히어로 바에 둔다 */}
+          <ShareButton label="공유하기" tone="solid" size="hero" />
         </div>
       </div>
 
@@ -66,6 +69,10 @@ export default function HeroBanner() {
           {actions.map((action) => (
             <ActionButton key={action.to} action={action} dense />
           ))}
+          {/* 🔗 공유하기 — 모바일은 2×2 그리드 아래 한 줄 전체 */}
+          <div className="col-span-2">
+            <ShareButton label="공유하기" tone="solid" size="md" className="w-full" />
+          </div>
         </div>
       </div>
     </section>
