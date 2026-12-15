@@ -119,3 +119,87 @@ export default function BroadcastSponsorBar({ config, sponsorText = "", classNam
     </div>
   );
 }
+
+// 오른쪽 사이드바 전용 — "공식 스폰서" 카드(세로형). 같은 배너 데이터를 8초마다 돌린다.
+export function SponsorCard({ config, className = "" }) {
+  const [lang] = useLang();
+  const sponsors = useMemo(() => sponsorsOf(config, lang), [config, lang]);
+  const total = sponsors.length || 1;
+  const [index, setIndex] = useState(0);
+
+  useEffect(() => {
+    if (total < 2) return undefined;
+    const timer = setInterval(() => setIndex((value) => (value + 1) % total), 8000);
+    return () => clearInterval(timer);
+  }, [total]);
+
+  useEffect(() => {
+    if (index >= total) setIndex(0);
+  }, [index, total]);
+
+  const sponsor = sponsors[index % total] || sponsors[0];
+  if (!sponsor) return null;
+  const accent = sponsor.accent || "#e6c46a";
+
+  return (
+    <div className={`bt-gold relative flex h-[168px] shrink-0 flex-col overflow-hidden p-2.5 ${className}`}>
+      <div className="flex shrink-0 items-center justify-between">
+        <div>
+          <p className="font-display text-[10.5px] font-bold uppercase leading-none tracking-[0.18em] text-amber-100/90">공식 스폰서</p>
+          <p className="mt-0.5 font-display text-[7.5px] uppercase leading-none tracking-[0.24em] text-slate-500">Official Sponsors</p>
+        </div>
+        <span className="font-display text-[9.5px] tabular-nums text-slate-400">
+          {(index % total) + 1}/{total}
+        </span>
+      </div>
+
+      <div className="relative mt-1.5 flex min-h-0 flex-1 items-center overflow-hidden rounded-xl border border-amber-200/25 bg-[linear-gradient(150deg,#0a1226,#050a18)] px-2.5">
+        <div
+          className="pointer-events-none absolute inset-0"
+          style={{ background: `radial-gradient(circle at 18% 30%, ${accent}2e, transparent 64%)` }}
+        />
+        <div className="pointer-events-none absolute inset-x-4 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/60 to-transparent" />
+        {sponsor.image ? (
+          <img src={sponsor.image} alt={`${sponsor.brand || "공식 스폰서"} 배너`} className="relative max-h-full w-full object-contain p-1" />
+        ) : (
+          <div className="relative flex min-w-0 items-center gap-2.5">
+            <span
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/20 font-display text-[16px] font-black text-[#0a0f1e]"
+              style={{ backgroundColor: accent, boxShadow: `0 0 34px -10px ${accent}` }}
+            >
+              {(sponsor.brand || "B").slice(0, 1).toUpperCase()}
+            </span>
+            <div className="min-w-0">
+              <p data-no-i18n className="truncate font-display text-[15px] font-black leading-none" style={{ color: accent }}>
+                {sponsor.brand || "BATTLE LINGO"}
+              </p>
+              {sponsor.headline && (
+                <p data-no-i18n className="mt-1 line-clamp-2 text-[10.5px] font-semibold leading-snug text-white">
+                  {sponsor.headline}
+                </p>
+              )}
+            </div>
+          </div>
+        )}
+      </div>
+
+      <div className="mt-1.5 flex shrink-0 items-center gap-1">
+        {sponsors.slice(0, 5).map((item, dot) => {
+          const active = dot === index % total;
+          return (
+            <button
+              key={`${item.brand || "sponsor"}-${dot}`}
+              type="button"
+              onClick={() => setIndex(dot)}
+              className={`min-w-0 flex-1 truncate rounded border px-1 py-0.5 font-display text-[8px] uppercase tracking-[0.04em] transition ${
+                active ? "border-amber-200/60 bg-amber-200/15 text-amber-100" : "border-white/10 bg-white/[0.03] text-slate-500 hover:text-slate-300"
+              }`}
+            >
+              {(item.brand || "SPONSOR").slice(0, 6)}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

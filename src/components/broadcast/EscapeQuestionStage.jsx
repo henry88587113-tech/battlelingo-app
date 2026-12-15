@@ -266,7 +266,7 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
   const badge = MISSION_BADGES[mission?.kind === "boss" ? "boss" : mission?.kind || "choice"] || MISSION_BADGES.choice;
 
   return (
-    <div className="bt-gold relative flex h-[598px] min-h-0 flex-col overflow-hidden">
+    <div className="bt-gold relative flex h-full min-h-0 flex-col overflow-hidden">
       {/* 패널 머리 — 누구의 어떤 문제인지 */}
       <div className="relative flex h-[58px] shrink-0 items-center gap-2.5 border-b border-amber-200/20 px-3.5">
         <span className="shrink-0 rounded-md border border-cyan-400/50 bg-cyan-500/15 px-2 py-1 font-display text-[10.5px] font-bold tracking-[0.14em] text-cyan-100">
