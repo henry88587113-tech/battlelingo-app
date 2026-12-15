@@ -81,39 +81,68 @@ function EscapeHub() {
 
   // 원클릭 연계 — 열려 있는 3:3 팀전 대기실을 찾아 바로 입장시킨다.
   // 없으면 방 만들기 폼을 3:3 팀전으로 미리 골라 열어, 버튼 한 번으로 대기실을 열게 한다.
-  // (방 목록은 실시간 구독으로 늦게 도착할 수 있으므로, 도착할 때마다 확인하고
-  //  3.5초가 지나도 없을 때만 '방 만들기'로 넘긴다.)
-  const jumpToEventRoom = useCallback(() => {
-    if (eventHandledRef.current) return true;
-    const now = Date.now();
-    const open = (roomsRef.current || []).filter((room) => {
-      if (!room?.code || room.status !== "waiting") return false;
-      if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
-      const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
-      const count = Number(room.playerCount) || 0;
-      if (count >= max) return false;
-      // 참가자가 있거나, 방금(3분 안) 열린 방 — 방장이 막 만든 방은 명단이 아직 0으로 보일 수 있다.
-      if (count > 0) return true;
-      return now - Number(room.createdAt || room.updatedAt || 0) < 3 * 60 * 1000;
-    });
-    if (!open.length) return false;
-    open.sort((a, b) => (Number(b.playerCount) || 0) - (Number(a.playerCount) || 0));
-    eventHandledRef.current = true;
-    window.location.assign(
-      appPath(escapeEventPath({ nick: incoming.nick, team: incoming.team, from: incoming.from, code: open[0].code })),
-    );
-    return true;
+  //
+  // 목록(lobby)의 playerCount 는 갱신이 늦거나 0으로 남을 수 있어, 후보 방은 방 문서를 직접 읽어
+  // "지금 몇 명이 들어와 있는지"로 판단한다(후보가 몇 개 안 되므로 읽기도 몇 건뿐).
+  const checkingRef = useRef(false);
+  const jumpToEventRoom = useCallback(async () => {
+    if (eventHandledRef.current || checkingRef.current) return;
+    checkingRef.current = true;
+    try {
+      const now = Date.now();
+      const lobbyRows = (roomsRef.current || []).filter((room) => {
+        if (!room?.code || room.status !== "waiting") return false;
+        if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
+        const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
+        return (Number(room.playerCount) || 0) < max;
+      });
+      const ranked = [];
+      for (const row of lobbyRows.slice(0, 8)) {
+        let doc = null;
+        try {
+          doc = await getEscapeRoom(row.code);
+        } catch {
+          doc = null;
+        }
+        const live = doc && doc.code ? doc : row;
+        if ((live.status || row.status) !== "waiting") continue;
+        const players = Object.keys(live.players || {}).length;
+        const max = Number(live.maxPlayers || row.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
+        if (players >= max) continue;
+        const openedAt = Number(live.createdAt || 0);
+        // 참가자가 있거나, 방금(3분 안) 열린 방 — 방장이 막 만든 방은 명단이 아직 0으로 보일 수 있다.
+        if (players > 0) ranked.push({ code: row.code, rank: 2, players });
+        else if (openedAt && now - openedAt < 3 * 60 * 1000) ranked.push({ code: row.code, rank: 1, players: 0 });
+      }
+      if (!ranked.length) return;
+      ranked.sort((a, b) => b.rank - a.rank || b.players - a.players);
+      eventHandledRef.current = true;
+      window.location.assign(
+        appPath(escapeEventPath({ nick: incoming.nick, team: incoming.team, from: incoming.from, code: ranked[0].code })),
+      );
+    } finally {
+      checkingRef.current = false;
+    }
   }, [incoming]);
 
   useEffect(() => {
     if (!fromResult) return undefined;
     jumpToEventRoom();
-    const timer = setTimeout(() => {
+    // 방 목록이 늦게 도착하거나 이미 확인 중이면 조금 뒤에 한 번 더 시도한다.
+    let attempts = 0;
+    let timer = null;
+    const tick = () => {
       if (eventHandledRef.current) return;
+      if (checkingRef.current && attempts < 4) {
+        attempts += 1;
+        timer = setTimeout(tick, 800);
+        return;
+      }
       eventHandledRef.current = true;
       setShowCreate(true);
       setEventPhase("ready");
-    }, 3500);
+    };
+    timer = setTimeout(tick, 3500);
     return () => clearTimeout(timer);
   }, [fromResult, jumpToEventRoom]);
 
