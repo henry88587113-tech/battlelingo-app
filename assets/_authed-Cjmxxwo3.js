@@ -1,0 +1,1 @@
+import{P as e}from"./index-BlH9-HkX.js";var t=e;export{t as errorComponent};
