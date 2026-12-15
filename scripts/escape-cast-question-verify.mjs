@@ -109,8 +109,9 @@ await host.goto(`${BASE}/escape/room/${code}?e2e=1`, { waitUntil: "domcontentloa
 await host.waitForTimeout(6000);
 
 // ── 4) 게스트 선수가 타이핑 문을 열어 둔다 (방장은 문을 열지 않아 대조군이 된다) ──
-const doorGuest = await openDoor(guest, "typing");
-check("게스트 선수가 타이핑 문을 엶", Boolean(doorGuest?.id), JSON.stringify(doorGuest?.id || doorGuest || null));
+const DOOR_KIND = process.env.DOOR_KIND || "typing";
+const doorGuest = await openDoor(guest, DOOR_KIND);
+check(`게스트 선수가 ${DOOR_KIND} 문을 엶`, Boolean(doorGuest?.id), JSON.stringify(doorGuest?.id || doorGuest || null));
 await guest.waitForTimeout(2600);
 
 // ── 5) 타이핑 입력창에 wasd friend water ─────────────────────────
