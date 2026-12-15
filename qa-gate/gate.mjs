@@ -16,9 +16,53 @@ import { QUESTION_BANK, TOPIK_BANK } from '../src/lib/questionBank.js';
 import { ENGLISH_BANK } from '../src/lib/englishBank.js';
 import { ENGLISH_BEGINNER_BANK } from '../src/lib/englishBeginnerBank.js';
 import { escapePoolFor, autoEscapeSelection, resolveEscapeQuestionSet } from '../src/lib/escapePool.js';
-import { DEFAULT_TIER_COUNTS, ESCAPE_DOORS, buildEscapeMap, validateEscapeMap } from '../src/lib/escapeRoom.js';
+import { DEFAULT_TIER_COUNTS, ESCAPE_DOORS, buildEscapeMap, validateEscapeMap, escapeDoorRegionOf, ESCAPE_DOOR_REGION_COLS, ESCAPE_DOOR_REGION_ROWS } from '../src/lib/escapeRoom.js';
+
+// 문 25개가 미로 전체에 골고루 깔렸는지 — 한쪽 구역에 몰리는 회귀를 막는다.
+// 사분면(4×4 구역의 2×2)과 구역별 문 수, 문끼리 최소 간격을 본다.
+function gateDoorSpread(r, { seeds, buildMap }) {
+  const quadOf = (door) => {
+    const region = escapeDoorRegionOf(door.x, door.y);
+    const rx = region % ESCAPE_DOOR_REGION_COLS;
+    const ry = Math.floor(region / ESCAPE_DOOR_REGION_COLS);
+    return `${ry < ESCAPE_DOOR_REGION_ROWS / 2 ? 'n' : 's'}${rx < ESCAPE_DOOR_REGION_COLS / 2 ? 'w' : 'e'}`;
+  };
+  let quadMin = Infinity;
+  let quadMax = 0;
+  let regionMax = 0;
+  let minGap = Infinity;
+  for (let seed = 1; seed <= seeds; seed += 1) {
+    const map = buildMap(seed);
+    const quads = { nw: 0, ne: 0, sw: 0, se: 0 };
+    const regions = new Map();
+    for (const door of map.doors || []) {
+      quads[quadOf(door)] += 1;
+      const key = escapeDoorRegionOf(door.x, door.y);
+      regions.set(key, (regions.get(key) || 0) + 1);
+    }
+    const counts = Object.values(quads);
+    quadMin = Math.min(quadMin, ...counts);
+    quadMax = Math.max(quadMax, ...counts);
+    regionMax = Math.max(regionMax, ...regions.values());
+    // 한 사분면이 비었거나(0) 절반 가까이 차면 한쪽 몰림.
+    if (Math.min(...counts) === 0) r.fail(`분산 seed ${seed}`, `문이 없는 사분면: ${JSON.stringify(quads)}`);
+    if (Math.max(...counts) > 12) r.fail(`분산 seed ${seed}`, `한 사분면에 문 ${Math.max(...counts)}개: ${JSON.stringify(quads)}`);
+    if (Math.max(...regions.values()) > 6) r.fail(`분산 seed ${seed}`, `한 구역에 문 ${Math.max(...regions.values())}개`);
+    let gap = Infinity;
+    const doors = map.doors || [];
+    for (let i = 0; i < doors.length; i += 1) {
+      for (let j = i + 1; j < doors.length; j += 1) {
+        gap = Math.min(gap, Math.abs(doors[i].x - doors[j].x) + Math.abs(doors[i].y - doors[j].y));
+      }
+    }
+    minGap = Math.min(minGap, gap);
+    if (gap < 2) r.fail(`분산 seed ${seed}`, `문끼리 너무 가까움(맨해튼 ${gap}칸)`);
+  }
+  return { quadMin, quadMax, regionMax, minGap };
+}
 
 const SEEDS = Number(process.env.SEEDS || 120);
+const SPREAD_SEEDS = Number(process.env.SPREAD_SEEDS || 60);
 const r = makeReporter('배틀링고');
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 
@@ -112,6 +156,14 @@ console.log(`== 4) 미로 도달성 (시드 ${SEEDS})`);
 if (!process.env.SKIP_MAZE) {
   const maze = gateMazeWalls(r, { seeds: SEEDS, buildMap: buildEscapeMap, validateMap: validateEscapeMap });
   console.log(`   ${maze.checked}판 · 문 ${maze.doors}개 · 모든 문/출구 도달 검사`);
+}
+
+console.log(`== 5) 문 25개 균등 분산 (시드 ${SPREAD_SEEDS})`);
+if (!process.env.SKIP_MAZE) {
+  const spread = gateDoorSpread(r, { seeds: SPREAD_SEEDS, buildMap: buildEscapeMap });
+  console.log(
+    `   사분면 최소 ${spread.quadMin}·최대 ${spread.quadMax} · 구역 최대 ${spread.regionMax} · 최소 문간격 ${spread.minGap}`,
+  );
 }
 
 reportAndExit(r, { title: '배틀링고(battlelingo-app) 배포 전 차단기' });

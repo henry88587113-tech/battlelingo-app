@@ -327,20 +327,232 @@ function openCellCount(walls, cols, rows) {
   return n;
 }
 
-// 후보를 최소 간격을 두고 골라 낸다(문이 한곳에 몰리지 않게).
-function pickSpread(candidates, count, minGap) {
-  const picked = [];
-  for (const cell of candidates) {
-    if (picked.length >= count) break;
-    if (picked.some((p) => Math.abs(p.x - cell.x) + Math.abs(p.y - cell.y) < minGap)) continue;
-    picked.push(cell);
+/* ------------------------- 문 배치: 미로 전체 균등 분산 -------------------------
+   문 25개가 한쪽(출발점 근처·위쪽 복도 등)에 몰리지 않도록 미로를 4×4 구역으로
+   나누고, 구역마다 돌아가며 하나씩 놓는다(16구역 → 한 구역에 1~2개).
+   4×4는 미로의 사분면(상하좌우)과 정확히 맞아떨어져 25문이 네 사분면에 고르게 깔린다.
+   구역 안에서도 이미 뽑힌 문에서 가장 먼 후보를 골라 문끼리 붙지 않게 하고,
+   최소 맨해튼 간격 4칸을 우선하고, 그 간격으로 자리가 모자라면 3칸까지 내려간다. */
+export const ESCAPE_DOOR_REGION_COLS = 4;
+export const ESCAPE_DOOR_REGION_ROWS = 4;
+
+function doorRegionOf(cell, cols, rows) {
+  const rx = Math.min(ESCAPE_DOOR_REGION_COLS - 1, Math.floor((cell.x * ESCAPE_DOOR_REGION_COLS) / cols));
+  const ry = Math.min(ESCAPE_DOOR_REGION_ROWS - 1, Math.floor((cell.y * ESCAPE_DOOR_REGION_ROWS) / rows));
+  return ry * ESCAPE_DOOR_REGION_COLS + rx;
+}
+
+// 바깥(검증 스크립트·배포 차단기)에서 문 구역을 확인할 때 쓰는 공개 헬퍼.
+export function escapeDoorRegionOf(x, y, cols = ESCAPE_MAP_COLS, rows = ESCAPE_MAP_ROWS) {
+  return doorRegionOf({ x, y }, cols, rows);
+}
+
+// 미로 사분면 — 4×4 구역 격자와 경계가 일치한다.
+function doorQuadrantOf(cell, cols, rows) {
+  const left = cell.x * 2 < cols - 1;
+  const top = cell.y * 2 < rows - 1;
+  return `${top ? "n" : "s"}${left ? "w" : "e"}`;
+}
+
+// 구역별 문 수 배분 — 문이 있는 구역마다 1개씩 먼저, 남는 문은 후보가 2개 이상인
+// 구역에 seed로 정한 순서대로 하나씩 더 준다(특정 모서리만 늘 받는 치우침 방지).
+function planRegionQuotas(regions, total, seed = 1) {
+  let left = total;
+  for (const region of regions) {
+    if (left <= 0) break;
+    region.quota = 1;
+    left -= 1;
   }
+  const extraOrder = regions
+    .filter((region) => region.cells.length > 1)
+    .map((region) => ({ region, score: hash32(`escape-door-quota:${seed}:${region.index}`) }))
+    .sort((a, b) => a.score - b.score || a.region.index - b.region.index)
+    .map((entry) => entry.region);
+  let guard = 0;
+  while (left > 0 && guard < 200) {
+    let moved = false;
+    for (const region of extraOrder) {
+      if (left <= 0) break;
+      if (region.quota >= region.cells.length || region.quota >= 3) continue;
+      region.quota += 1;
+      left -= 1;
+      moved = true;
+    }
+    if (!moved) break;
+    guard += 1;
+  }
+  return left;
+}
+
+// 미로 전체에 문을 고르게 깔아 뽑는다(위치만).
+function pickDoorsAcrossRegions(candidates, cols, rows, total, seed = 1) {
+  const buckets = new Map();
+  for (const cell of candidates) {
+    const region = doorRegionOf(cell, cols, rows);
+    if (!buckets.has(region)) buckets.set(region, []);
+    buckets.get(region).push({ ...cell, region, quadrant: doorQuadrantOf(cell, cols, rows) });
+  }
+  const regions = [...buckets.entries()]
+    .map(([index, cells]) => ({ index, cells, target: 0, taken: 0 }))
+    .sort((a, b) => a.index - b.index);
+  planRegionQuotas(regions, total, seed);
+  for (const region of regions) region.target = region.quota;
+
+  const picked = [];
+  const taken = new Set();
+  const gapToPicked = (cell) =>
+    picked.reduce((min, p) => Math.min(min, Math.abs(p.x - cell.x) + Math.abs(p.y - cell.y)), 999);
+  const shortOf = () => regions.reduce((sum, region) => sum + Math.max(0, region.target - region.taken), 0);
+
+  // 구역 안에서 "이미 뽑힌 문에서 가장 먼 후보"를 하나 고른다.
+  const takeFrom = (region, gap) => {
+    let best = null;
+    let bestGap = -1;
+    for (const cell of region.cells) {
+      if (taken.has(keyOf(cell.x, cell.y))) continue;
+      const gapNow = gapToPicked(cell);
+      if (gapNow < gap) continue;
+      if (gapNow > bestGap || (gapNow === bestGap && best && (cell.x < best.x || (cell.x === best.x && cell.y < best.y)))) {
+        bestGap = gapNow;
+        best = cell;
+      }
+    }
+    if (!best) return null;
+    taken.add(keyOf(best.x, best.y));
+    picked.push(best);
+    region.taken += 1;
+    return best;
+  };
+
+  // 이 간격으로 구역마다 돌아가며 한 개씩 채운다.
+  const fillAtGap = (gap) => {
+    let moved = true;
+    while (moved && picked.length < total) {
+      moved = false;
+      for (const region of regions) {
+        if (picked.length >= total) break;
+        if (region.taken >= region.target) continue;
+        if (takeFrom(region, gap)) moved = true;
+      }
+    }
+  };
+
+  // 이 간격으로는 자기 몫을 못 채운 구역의 몫을, 자리가 남은 다른 구역이 대신 받는다.
+  // (구역마다 고르게 놓는 것을 우선하되, 문끼리 붙는 것보다는 낫다.)
+  const absorbShortfall = () => {
+    const short = shortOf();
+    if (!short) return false;
+    const donors = regions
+      .filter((region) => region.taken < region.cells.length && region.target <= region.taken)
+      .map((region) => ({ region, score: hash32(`escape-door-absorb:${seed}:${region.index}`) }))
+      .sort((a, b) => a.score - b.score || a.region.index - b.region.index)
+      .map((entry) => entry.region);
+    let pool = short;
+    let moved = false;
+    while (pool > 0) {
+      let any = false;
+      for (const region of donors) {
+        if (pool <= 0) break;
+        if (region.target >= 4 || region.target >= region.cells.length) continue;
+        region.target += 1;
+        pool -= 1;
+        moved = true;
+        any = true;
+      }
+      if (!any) break;
+    }
+    return moved;
+  };
+
+  // 간격 4 → 3으로 먼저 구역 몫을 그대로 채우고, 그 간격으로 다 못 놓으면
+  // 그때만 몫을 다른 구역에 넘긴다(문끼리 붙는 것보다 구역이 조금 더 차는 편이 낫다).
+  for (const gap of [4, 3]) {
+    if (picked.length >= total) break;
+    fillAtGap(gap);
+  }
+  let guard = 0;
+  while (picked.length < total && guard < 6) {
+    guard += 1;
+    if (!absorbShortfall()) break;
+    const before = picked.length;
+    for (const gap of [3, 2, 1]) {
+      fillAtGap(gap);
+      if (picked.length > before) break;
+    }
+    if (picked.length === before) break;
+  }
+
+  // 구역 후보가 모자란 극단 seed — 남은 후보에서 가장 먼 곳부터 채워 25개를 지킨다.
+  if (picked.length < total) {
+    const byGapDesc = [...candidates].sort(
+      (a, b) => gapToPicked(b) - gapToPicked(a) || a.y - b.y || a.x - b.x,
+    );
+    for (const cell of byGapDesc) {
+      if (picked.length >= total) break;
+      if (taken.has(keyOf(cell.x, cell.y))) continue;
+      taken.add(keyOf(cell.x, cell.y));
+      picked.push({ ...cell, region: doorRegionOf(cell, cols, rows), quadrant: doorQuadrantOf(cell, cols, rows) });
+    }
+  }
+
   return picked;
+}
+
+// 등급 배분 — 보스는 서로 다른 사분면·구역에(지름길 상위), 쉬움·보통은 구역 순서대로 번갈아
+// 놓아 같은 등급이 한쪽에 몰리지 않게 한다(등급별 수량은 정확히 지킨다).
+function assignDoorTiers(cells, counts, seed = 1) {
+  const bossCount = Math.max(0, Math.round(Number(counts?.boss) || 0));
+  const bySavingDesc = [...cells].sort((a, b) => b.saving - a.saving || a.y - b.y || a.x - b.x);
+  const bosses = new Set();
+  const bossRegions = new Set();
+  const quadrants = ["nw", "ne", "sw", "se"];
+  // seed마다 사분면 시작점을 돌려, 어느 한 사분면에만 보스가 몰리는 일을 막는다.
+  const turn = hash32(`escape-door-boss:${seed}`) % quadrants.length;
+  const quadOrder = [...quadrants.slice(turn), ...quadrants.slice(0, turn)];
+  for (const quadrant of quadOrder) {
+    if (bosses.size >= bossCount) break;
+    const cell = bySavingDesc.find((pick) => pick.quadrant === quadrant && !bossRegions.has(pick.region));
+    if (!cell) continue;
+    bossRegions.add(cell.region);
+    bosses.add(cell);
+  }
+  for (const cell of bySavingDesc) {
+    if (bosses.size >= bossCount) break;
+    if (bossRegions.has(cell.region)) continue;
+    bossRegions.add(cell.region);
+    bosses.add(cell);
+  }
+  for (const cell of bySavingDesc) {
+    if (bosses.size >= bossCount) break;
+    bosses.add(cell);
+  }
+
+  const rest = cells
+    .filter((cell) => !bosses.has(cell))
+    .sort((a, b) => a.region - b.region || a.saving - b.saving || a.y - b.y || a.x - b.x);
+  const easyTotal = Math.max(0, Math.round(Number(counts?.easy) || 0));
+  const normalTotal = Math.max(0, Math.round(Number(counts?.normal) || 0));
+  let easyLeft = easyTotal;
+  let normalLeft = normalTotal;
+  const tierOf = new Map();
+
+  for (const cell of rest) {
+    let tier;
+    if (easyLeft > normalLeft) tier = "easy";
+    else if (normalLeft > 0) tier = "normal";
+    else tier = "easy";
+    if (tier === "easy") easyLeft = Math.max(0, easyLeft - 1);
+    else normalLeft = Math.max(0, normalLeft - 1);
+    tierOf.set(cell, tier);
+  }
+
+  return cells.map((cell) => ({ ...cell, tier: tierOf.get(cell) || "boss" }));
 }
 
 /**
  * seed 하나로 미로·출발점·탈출구·25개 문을 결정적으로 만든다.
- * - 문은 "지름길"일수록 높은 등급(보스), "돌아가는 길"일수록 낮은 등급(쉬움)에 놓인다.
+ * - 문은 미로 전체에 구역별로 고르게 깔리고(한쪽 몰림 없음), 보스는 서로 다른
+ *   사분면·구역의 지름길에, 쉬움·보통은 번갈아 놓인다.
  * - 문 칸은 지도에서 없애도 나머지가 모두 이어지는 칸(비단절점)만 쓴다 → 문에 막혀
  *   다른 문을 영영 못 여는 일이 없다.
  */
@@ -450,53 +662,11 @@ export function buildEscapeMap(seed = 1, tierCounts = DEFAULT_TIER_COUNTS) {
     scored.push({ ...cell, saving: Math.max(0, detour - direct), viaCell });
   }
 
-  // 문 후보가 25개보다 적으면 문 등급을 지키면서 최대한 채운다(정상 seed에서는 60개 이상).
-  const bySavingDesc = [...scored].sort((a, b) => b.saving - a.saving || a.y - b.y || a.x - b.x);
-  const bySavingAsc = [...scored].sort((a, b) => a.saving - b.saving || a.y - b.y || a.x - b.x);
+  // 5) 문 25개 — 미로 전체 구역에 골고루 나눠 놓고 등급도 섞는다(아래 헬퍼).
+  //    위치·등급 모두 seed로만 정해지므로 참가자 전원이 같은 문을 본다.
+  const chosen = assignDoorTiers(pickDoorsAcrossRegions(scored, cols, rows, ESCAPE_DOORS, seed), counts, seed);
 
-  const chosen = new Map();
-  const add = (cell, tier) => {
-    if (!cell) return;
-    const k = keyOf(cell.x, cell.y);
-    if (chosen.has(k)) return;
-    chosen.set(k, { x: cell.x, y: cell.y, tier, saving: cell.saving });
-  };
-
-  // 등급별로 정확히 필요한 수만큼 담는다. 간격(문이 붙지 않게)을 4→1로 풀어 가며
-  // 채우고, 그래도 모자라면 남은 후보에서 채운다. 그래서 어떤 seed에서도
-  // 쉬움/보통/보스 수량이 정확히 맞는다.
-  const tierFilled = { easy: 0, normal: 0, boss: 0 };
-  const takenCount = (tier) => tierFilled[tier];
-  const fillTier = (tier, count, ordered, gaps) => {
-    if (count <= 0) return;
-    for (const gap of gaps) {
-      for (const cell of ordered) {
-        if (takenCount(tier) >= count) return;
-        if (chosen.has(keyOf(cell.x, cell.y))) continue;
-        if (gap > 0 && [...chosen.values()].some((p) => Math.abs(p.x - cell.x) + Math.abs(p.y - cell.y) < gap)) continue;
-        add(cell, tier);
-        tierFilled[tier] += 1;
-      }
-      if (takenCount(tier) >= count) return;
-    }
-  };
-
-  // 보스 = 지름길(절약 칸 수 상위), 쉬움 = 돌아가는 길(하위), 보통 = 그 사이.
-  // 간격 2 이상을 우선해 문끼리 붙어 서지 않게 한다(문 사이에 끼어 사방이 막힌 것처럼 보이는 일 방지).
-  fillTier("boss", counts.boss, bySavingDesc, [4, 3, 2, 1]);
-  fillTier("easy", counts.easy, bySavingAsc, [2, 1]);
-  fillTier("normal", counts.normal, [...bySavingAsc].reverse(), [2, 1]);
-
-  // 남는 칸이 있으면(후보가 모자란 극단적 seed) 아무 후보로나 채워 25개를 지킨다.
-  for (const cell of [...bySavingAsc, ...bySavingDesc]) {
-    if (chosen.size >= ESCAPE_DOORS) break;
-    const tier = tierFilled.easy < counts.easy ? "easy" : tierFilled.normal < counts.normal ? "normal" : "boss";
-    if (chosen.has(keyOf(cell.x, cell.y))) continue;
-    add(cell, tier);
-    tierFilled[tier] += 1;
-  }
-
-  const doors = [...chosen.values()]
+  const doors = chosen
     .map((door) => ({ ...door, dist: distFromStart.get(keyOf(door.x, door.y)) || 0 }))
     .sort((a, b) => a.dist - b.dist || a.y - b.y || a.x - b.x)
     .map((door, index) => ({ ...door, id: `D${String(index + 1).padStart(2, "0")}` }));
@@ -592,13 +762,28 @@ export function resolveQuestionSet(pool, selection, tierCounts = DEFAULT_TIER_CO
 
 // 문 등급 순서대로 뽑힌 문항을 미로의 문(D01~D25)에 차례로 붙인다.
 // 방에 저장하는 순서 = map.doors 순서 → 화면은 index로 바로 찾는다.
+// 같은 등급 안에서는 구역(지도 위치) 순서로 붙인다 — 미션 종류(타이핑·문장 나열)가
+// 등급 안에서 골고루 배치되므로, 종류도 미로 전체에 섞여 나온다.
 export function attachQuestionsToDoors(map, questionSet) {
   const buckets = { easy: [], normal: [], boss: [] };
   for (const question of questionSet || []) {
     if (buckets[question.tier]) buckets[question.tier].push(question);
   }
-  return (map?.doors || []).map((door) => {
-    const question = buckets[door.tier].shift();
+  const doors = map?.doors || [];
+  const cols = map?.cols || ESCAPE_MAP_COLS;
+  const rows = map?.rows || ESCAPE_MAP_ROWS;
+  const byDoorId = new Map();
+  for (const tier of ESCAPE_TIER_ORDER) {
+    const doorsOfTier = doors
+      .filter((door) => door.tier === tier)
+      .sort((a, b) => doorRegionOf(a, cols, rows) - doorRegionOf(b, cols, rows) || a.y - b.y || a.x - b.x);
+    doorsOfTier.forEach((door, index) => {
+      const question = buckets[tier][index];
+      if (question) byDoorId.set(door.id, question);
+    });
+  }
+  return doors.map((door) => {
+    const question = byDoorId.get(door.id);
     return question ? { ...question, doorId: door.id, tier: door.tier } : null;
   });
 }
