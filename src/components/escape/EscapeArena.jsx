@@ -162,6 +162,28 @@ export default function EscapeArena({
   }, [onPresence]);
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const stickRef = useRef({ x: 0, y: 0 });
+  // 문제 창을 X·ESC로 닫아도, 손을 떼지 않은 이동키(자동 반복 keydown 포함) 때문에
+  // 같은 문에 곧바로 다시 부딪혀 창이 즉시 다시 열리던 문제를 막는다.
+  //  - 닫을 때 눌려 있던 키는 곧바로 false로 비우고,
+  //  - 그 키는 실제로 손을 뗄 때(keyup)까지 눌리지 않은 것으로 본다.
+  const suppressMoveKeysRef = useRef(new Set());
+  // 방금 닫은 문은 400ms 동안 다시 열지 않는다(이동 애니메이션·남은 조이스틱 입력 대비).
+  const reopenGuardRef = useRef({ doorId: "", until: 0 });
+  const [joystickReset, setJoystickReset] = useState(0);
+  // 이동 입력(키보드·조이스틱)을 한 번에 비운다. suppress면 손을 뗄 때까지 무시 목록에 넣는다.
+  const clearMoveInput = (suppress = false) => {
+    const keys = keysRef.current;
+    Object.keys(keys).forEach((name) => {
+      if (keys[name] && suppress) suppressMoveKeysRef.current.add(name);
+      keys[name] = false;
+    });
+    stickRef.current = { x: 0, y: 0 };
+    // 조이스틱 썸도 가운데로 돌린다(모달이 포인터를 가로채 pointerup을 놓쳐도 굳지 않게).
+    setJoystickReset((count) => count + 1);
+  };
+  const setStick = useCallback((vector) => {
+    stickRef.current = { x: vector?.x || 0, y: vector?.y || 0 };
+  }, []);
   const apiRef = useRef({ stepIntoDoor: () => {}, tryStep: () => {} });
   const openQuizRef = useRef(() => {});
   const pushPresenceRef = useRef(() => {});
@@ -433,6 +455,8 @@ export default function EscapeArena({
 
     const openQuiz = (door) => {
       if (!door || quizDoorRef.current || finishedRef.current) return;
+      // 방금 닫은 문 — 남은 이동 입력으로 같은 프레임에 다시 열리지 않게 한다.
+      if (reopenGuardRef.current.doorId === door.id && Date.now() < reopenGuardRef.current.until) return;
       // 문제가 붙지 않은 문은 잠기지 않는다 — 잠기면 그 문을 영영 지나갈 수 없다.
       if (!doorMissionsRef.current.get(door.id)) {
         setToast(ko ? `${door.id} 문은 문제 없이 열렸습니다` : `${door.id} opened`);
@@ -440,6 +464,8 @@ export default function EscapeArena({
         return;
       }
       quizDoorRef.current = door;
+      // 문에 닿은 순간 이동 입력을 비운다 — 창을 닫았을 때 눌린 채로 남지 않게.
+      clearMoveInput(true);
       setQuizDoor(door);
       setLastPick(null);
       missionRef.current = { index: 0, cleared: 0 };
@@ -460,6 +486,8 @@ export default function EscapeArena({
       if (map.walls[ny][nx] !== 0) return;
       const door = map.doorAt.get(keyAt(nx, ny));
       if (door && !openedRef.current.has(door.id)) {
+        // 방금 닫은 문은 쿨다운 동안 다시 열지 않는다(키를 누른 채 닫아도 바로 재진입하지 않게).
+        if (reopenGuardRef.current.doorId === door.id && Date.now() < reopenGuardRef.current.until) return;
         if (dx) facingRef.current = { x: dx, y: 0 };
         else facingRef.current = { x: 0, y: dy };
         openQuiz(door);
@@ -997,6 +1025,7 @@ export default function EscapeArena({
       close: () => closeQuiz(),
       debug: () => ({
         keys: { ...keysRef.current },
+        stick: { ...stickRef.current },
         start: map.start,
         pos: { ...posRef.current },
         size: { w: map.cols, h: map.rows },
@@ -1184,6 +1213,8 @@ export default function EscapeArena({
         setLastPick(null);
         missionRef.current = { index: 0, cleared: 0 };
         setMissionTick({ index: 0, cleared: 0 });
+        // 문으로 걸어 들어가기 전에 남은 이동 입력을 비운다(입력이 남아 문을 건너뛰지 않게).
+        clearMoveInput(false);
         apiRef.current.stepIntoDoor(door);
       }, 420);
       persistProgressRef.current();
@@ -1240,10 +1271,15 @@ export default function EscapeArena({
   );
 
   const closeQuiz = () => {
+    const doorId = quizDoorRef.current?.id || "";
     quizDoorRef.current = null;
     setQuizDoor(null);
     setLastPick(null);
     resetMission();
+    // 누르고 있던 이동키·조이스틱을 비우고, 그 키는 손을 뗄 때까지 무시한다.
+    // (이걸 빼면 X를 누른 다음 프레임에 같은 문에 다시 부딪혀 창이 곧바로 다시 열렸다)
+    clearMoveInput(true);
+    reopenGuardRef.current = { doorId, until: Date.now() + 400 };
   };
 
   // 내 발밑(상하좌우)에 잠긴 문이 있으면 미션을 연다 — 화면 버튼과 E 키가 같이 쓴다.
@@ -1290,12 +1326,14 @@ export default function EscapeArena({
       return Boolean(active && active !== document.body && isTextField(active));
     };
     const down = (event) => {
+      // ESC는 입력창(타이핑 문제)에 포커스가 있어도 창을 닫는다.
+      if (event.key === "Escape" && quizDoorRef.current) {
+        event.preventDefault();
+        closeQuiz();
+        return;
+      }
       if (inTextField(event)) return;
       if (quizDoorRef.current) {
-        if (event.key === "Escape") {
-          closeQuiz();
-          return;
-        }
         const mission = doorMissions.get(quizDoorRef.current.id);
         const step = mission?.steps?.[Math.min(missionRef.current.index, mission.steps.length - 1)];
         const index = Number(event.key) - 1;
@@ -1313,6 +1351,12 @@ export default function EscapeArena({
           return;
         }
       }
+      // 방금 창을 닫으며 누르고 있던 키 — 손을 떼기 전에는 다시 눌린 것으로 보지 않는다.
+      const pending = keyMap[event.key.toLowerCase()];
+      if (pending && suppressMoveKeysRef.current.has(pending)) {
+        event.preventDefault();
+        return;
+      }
       if (setKey(event, true)) {
         event.preventDefault();
         // 키를 짧게 톡 누르는 경우(로봇·모바일 키보드) 프레임 사이에 keydown/keyup 이 끝나
@@ -1328,12 +1372,17 @@ export default function EscapeArena({
       }
     };
     const up = (event) => {
-      if (inTextField(event)) return;
-      if (setKey(event, false)) event.preventDefault();
+      // 입력창에 글자를 치는 중이어도, 눌렸던 이동키가 떨어지면 반드시 해제한다.
+      // 여기서 return 하면 그 키가 눌린 채로 남아 문에 계속 부딪힌다(문제 창이 안 닫히던 원인).
+      const held = keyMap[event.key.toLowerCase()];
+      if (held) suppressMoveKeysRef.current.delete(held);
+      const wasMoveKey = setKey(event, false);
+      if (wasMoveKey && !inTextField(event)) event.preventDefault();
     };
     // 창을 잃으면(Alt+Tab·탭 전환·중계 화면으로 이동) 키를 놓친 것으로 본다.
     // keyup 을 받지 못하면 캐릭터가 같은 방향으로 계속 달려 문에 들어가지 못한다.
     const releaseAll = () => {
+      suppressMoveKeysRef.current.clear();
       keysRef.current = { up: false, down: false, left: false, right: false };
       stickRef.current = { x: 0, y: 0 };
     };
@@ -1484,9 +1533,8 @@ export default function EscapeArena({
         {!result ? (
           <div className="md:hidden">
             <EscapeJoystick
-              onChange={(vector) => {
-                stickRef.current = vector;
-              }}
+              onChange={setStick}
+              resetSignal={joystickReset}
               disabled={Boolean(quizDoor)}
             />
           </div>

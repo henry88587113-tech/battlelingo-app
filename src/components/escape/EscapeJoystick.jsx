@@ -1,12 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 
 // 모바일 터치 조이스틱. 손가락을 떼면 0으로 돌아가고, 상하좌우 우세 축만 쓴다.
-export default function EscapeJoystick({ onChange, disabled = false }) {
+// resetSignal 이 바뀌면(문제 창 열림·닫힘) 썸과 포인터 상태를 강제로 가운데로 돌린다.
+// 모달이 포인터를 가로채 pointerup 을 놓치면 입력이 0으로 안 돌아가 캐릭터가 계속 달리게 되기 때문이다.
+export default function EscapeJoystick({ onChange, disabled = false, resetSignal = 0 }) {
   const padRef = useRef(null);
   const [thumb, setThumb] = useState({ x: 0, y: 0 });
   const activeRef = useRef(false);
 
   useEffect(() => () => onChange?.({ x: 0, y: 0 }), [onChange]);
+
+  useEffect(() => {
+    activeRef.current = false;
+    setThumb({ x: 0, y: 0 });
+    onChange?.({ x: 0, y: 0 });
+    // resetSignal 만 신호로 받는다(onChange 는 매 렌더 새 함수일 수 있어 넣지 않는다).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetSignal]);
 
   const update = (event) => {
     const pad = padRef.current;
