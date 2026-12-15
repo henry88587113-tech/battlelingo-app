@@ -85,13 +85,16 @@ function EscapeHub() {
   //  3.5초가 지나도 없을 때만 '방 만들기'로 넘긴다.)
   const jumpToEventRoom = useCallback(() => {
     if (eventHandledRef.current) return true;
+    const now = Date.now();
     const open = (roomsRef.current || []).filter((room) => {
       if (!room?.code || room.status !== "waiting") return false;
       if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
       const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
       const count = Number(room.playerCount) || 0;
-      if (count <= 0) return false; // 방장이 나간 빈 방은 건너뛴다
-      return count < max;
+      if (count >= max) return false;
+      // 참가자가 있거나, 방금(3분 안) 열린 방 — 방장이 막 만든 방은 명단이 아직 0으로 보일 수 있다.
+      if (count > 0) return true;
+      return now - Number(room.createdAt || room.updatedAt || 0) < 3 * 60 * 1000;
     });
     if (!open.length) return false;
     open.sort((a, b) => (Number(b.playerCount) || 0) - (Number(a.playerCount) || 0));
