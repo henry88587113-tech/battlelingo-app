@@ -195,7 +195,8 @@ function BroadcastHub({ user, data, search }) {
   const [autoRotate, setAutoRotate] = useState(isAdmin);
   const [mobileOpen, setMobileOpen] = useState(false);
   // 왼쪽 방 목록(레일) 접기/펼치기 — 16:9 중계 화면을 화면 끝까지 넓게 볼 때 접는다.
-  const [railOpen, setRailOpen] = useState(true);
+  // 처음 열면 접힌 채로 시작해 가운데 2분할 중계가 바로 크게 보이고, 필요할 때 왼쪽 가장자리 "방 목록" 버튼으로 펼친다.
+  const [railOpen, setRailOpen] = useState(false);
   const [nowTick, setNowTick] = useState(Date.now());
   const [soundOn, setSoundOn] = useState(true);
   const [audioReady, setAudioReady] = useState(false);
