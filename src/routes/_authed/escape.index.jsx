@@ -156,6 +156,13 @@ function EscapeHub() {
     setFormError("");
     try {
       const room = await openEscapeRoomFor({ ...payload, host: player });
+      // 경기 결과에서 이어진 경우: 만든 대기실로도 닉네임·팀을 들고 가서 그대로 이어진다.
+      if (fromResult) {
+        window.location.assign(
+          appPath(escapeEventPath({ nick: incoming.nick, team: incoming.team, from: incoming.from, code: room.code })),
+        );
+        return;
+      }
       navigate({ to: "/escape/room/$code", params: { code: room.code } });
     } catch (error) {
       setFormError(error?.message || "방을 만들지 못했습니다.");

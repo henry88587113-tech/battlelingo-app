@@ -1,6 +1,7 @@
 // 👉 [스페셜 이벤트] 3:3 방탈출 팀전 바로 입장하기 — 경기 결과 화면 공용 버튼.
 // 누르면 내 닉네임(과 응원 팀)을 들고 방탈출로 넘어간다 → 대기실 닉네임 자동 입력.
 import { DoorOpen, Sparkles } from "lucide-react";
+import { appPath } from "@/lib/basePath";
 import { ESCAPE_EVENT_LABEL, ESCAPE_EVENT_TEAM_LABEL, escapeEventPath, normalizeEscapeEventTeam, normalizeEscapeEventNick } from "@/lib/escapeEvent";
 
 export default function EscapeEventLink({
@@ -12,7 +13,8 @@ export default function EscapeEventLink({
   label = ESCAPE_EVENT_LABEL,
   note = "",
 }) {
-  const href = escapeEventPath({ nick, team, from });
+  // GitHub Pages 하위 경로(/battlelingo-app/)를 붙인 실제 주소 — 하위 경로가 빠지면 404가 난다.
+  const href = appPath(escapeEventPath({ nick, team, from }));
   const cleanNick = normalizeEscapeEventNick(nick);
   const cleanTeam = normalizeEscapeEventTeam(team);
 
