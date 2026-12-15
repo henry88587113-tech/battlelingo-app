@@ -100,6 +100,22 @@ function normalize(text) {
     .trim();
 }
 
+/** 사이트가 지금 쓰는 언어(ko/en). 사이트의 <html lang> → 저장된 언어 → 브라우저 순. */
+function siteLang() {
+  try {
+    const docLang = String(document.documentElement.getAttribute('lang') || '').toLowerCase();
+    if (docLang) return docLang.startsWith('ko') ? 'ko' : 'en';
+    const keys = ['lang', 'language', 'site_lang', 'battlelingo_lang', 'younggo_lang', 'malmun_lang', 'playon_lang'];
+    for (const k of keys) {
+      const v = String((typeof localStorage !== 'undefined' && localStorage.getItem(k)) || '').toLowerCase();
+      if (v) return v.startsWith('ko') ? 'ko' : 'en';
+    }
+  } catch {
+    /* 저장소 접근이 막히면 브라우저 언어로 */
+  }
+  return String((typeof navigator !== 'undefined' && navigator.language) || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en';
+}
+
 function detectLang(text) {
   return /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(String(text || '')) ? 'ko' : 'en';
 }
@@ -441,6 +457,9 @@ export function installAiHelp(siteConfig, options = {}) {
 
   const root = document.createElement('div');
   root.id = 'ahw-root';
+  // 배틀링고처럼 화면 글자를 자동 번역하는 사이트가 위젯 문장을 반만 바꾸지 않게 표시한다.
+  root.setAttribute('data-no-i18n', '');
+  root.className = 'notranslate-skip';
   const fab = document.createElement('button');
   fab.type = 'button';
   fab.className = 'ahw-fab';
@@ -491,7 +510,7 @@ export function installAiHelp(siteConfig, options = {}) {
   const siteEl = q('site');
   const langBtn = q('lang');
 
-  let lang = options.lang === 'en' ? 'en' : 'ko';
+  let lang = options.lang === 'en' || options.lang === 'ko' ? options.lang : siteLang();
   let opened = false;
   let busy = false;
   const history = []; // {role, content} 최근 대화만 서버로 보낸다
