@@ -27,6 +27,7 @@ export default function CasterModeSwitch({
   caption = "",
   speaking = false,
   source = "",
+  llm = false,
   onRetry = null,
   disabled = false,
 }) {
@@ -97,6 +98,11 @@ export default function CasterModeSwitch({
             <span className="mr-1 align-[-1px]">🎙️</span>
             {caption || "캐스터를 켰습니다. 잠시만 기다려 주세요…"}
           </p>
+          {llm && caption ? (
+            <span className="mt-1 inline-flex items-center gap-1 rounded border border-violet-300/40 bg-violet-500/20 px-1.5 py-0.5 font-display text-[9.5px] font-bold tracking-[0.06em] text-violet-100">
+              🧠 LLM 실시간 해설
+            </span>
+          ) : null}
           {blocked ? (
             <div className="mt-1.5 flex items-center gap-2 rounded border border-rose-300/30 bg-rose-500/10 px-2 py-1">
               <span className="text-rose-100">브라우저가 소리를 막았습니다(태블릿·아이패드 자주 발생).</span>

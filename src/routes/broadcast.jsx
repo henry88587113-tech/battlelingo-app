@@ -791,6 +791,19 @@ function BroadcastHub({ user, data, search }) {
     selectedItem?.kind === "escape"
       ? escapeRoom?.status || selectedItem?.status || ""
       : pickStatus(stageRoom?.status, liveActive?.status) || "";
+  // 가장 뜨거운 콤보(3연속 이상) — 대회 경기 해설에 "4연속 정답!"을 넣기 위해 라이브 선수에서 고른다.
+  const casterCombo = useMemo(() => {
+    const players = liveActive?.players || [];
+    let best = null;
+    players.forEach((player) => {
+      const combo = Number(player?.combo) || 0;
+      if (combo < 3) return;
+      if (!best || combo > best.combo) {
+        best = { combo, comboName: player?.name || "", comboTeam: player?.team || "" };
+      }
+    });
+    return best || {};
+  }, [liveActive]);
   const casterMatch =
     selectedItem?.kind === "escape" || !stageRoom
       ? null
@@ -800,6 +813,8 @@ function BroadcastHub({ user, data, search }) {
           blue: Number(stageRoom.blue_score) || 0,
           redTeam: stageRoom.red_label || (stageRoom.red_names || [])[0] || "RED",
           blueTeam: stageRoom.blue_label || (stageRoom.blue_names || [])[0] || "BLUE",
+          // 지금 가장 뜨거운 콤보 — LLM 해설이 "4연속 정답"을 말할 수 있게 넘긴다.
+          ...casterCombo,
         };
   const caster = useAiCaster({
     mode: casterMode,
@@ -1017,6 +1032,7 @@ function BroadcastHub({ user, data, search }) {
             caption={caster.caption}
             speaking={caster.speaking}
             source={caster.source}
+            llm={caster.llm}
             onRetry={() => {
               unlockCasterAudio();
               caster.emit("hello", {});

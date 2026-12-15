@@ -1,12 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildCasterLine, normalizeCasterMode } from "@/lib/casterLines";
 import { speakCasterLine, stopCasterSpeech } from "@/lib/casterVoice";
+import { canUseCasterLlm, casterLlmStats, requestCasterLine } from "@/lib/casterLlm";
 
 // ================================================================
 // AI 캐스터 — 중계 데이터를 읽어 스포츠 아나운서 멘트를 실시간으로 낸다
 // ----------------------------------------------------------------
 //  · 데이터(방탈출 선수 상태·경기 스코어)의 변화만 보고 '핵심 순간'을 잡는다.
 //      경기 시작 / 선두 교체 / 보스 문 진입·돌파 / 오답 5초 잠금 / 탈출·우승
+//  · 멘트는 두 갈래로 만든다.
+//      ① LLM(younggo-voice-api /api/tutor) — 지금 점수 차·역전·남은 문·추격을 읽은 진짜 해설
+//      ② 내장 템플릿(casterLines.js) — LLM 이 늦거나 실패하면 즉시 이 문장으로 폴백
+//    LLM 호출은 20~25초에 한 번(주요 순간만 더 자주)이고, 응답이 늦으면 기다리지 않고
+//    템플릿으로 내보낸다 → 방송이 절대 비지 않는다.
 //  · 여러 선수가 동시에 움직여도 목소리가 겹치지 않게
 //      ① 큐에 담아 1회 1멘트만 발화 ② 종류별 쿨다운 ③ 같은 문장 중복 방지
 //  · 모드를 끄면(off) 대기 중인 멘트를 모두 버리고 즉시 멈춘다.
@@ -45,6 +51,9 @@ const freshDetection = (key = "") => ({
   escaped: new Set(),
   matchStatus: "",
   matchSide: "",
+  matchRed: 0,
+  matchBlue: 0,
+  matchLeader: "",
 });
 
 const uidOf = (row) => String(row?.uid || row?.name || "");
@@ -72,7 +81,7 @@ const rowsSignature = (list) =>
  * @param {string} [opts.roomKey] 방/경기 코드 — 바뀌면 감지를 새로 시작한다
  * @param {Array} opts.rows 방탈출 선수 행(rankEscapePlayers 결과 등)
  * @param {string} [opts.status] 방 상태(waiting·countdown·live·finished)
- * @param {{status?:string, red?:number, blue?:number, redTeam?:string, blueTeam?:string}} [opts.match]
+ * @param {{status?:string, red?:number, blue?:number, redTeam?:string, blueTeam?:string, combo?:number, comboName?:string, comboTeam?:string, clockS?:number}} [opts.match]
  * @param {boolean} [opts.debug] true 면 window.__casterTest 로 검증용 입력을 열어 준다
  */
 export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = "", match = null, debug = false } = {}) {
@@ -87,23 +96,64 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
   const modeRef = useRef(normalizeCasterMode(mode));
   modeRef.current = normalizeCasterMode(mode);
 
-  const queueRef = useRef([]);
+  const queueRef = useRef([]); // 대기 중인 멘트
+  const headRef = useRef(null); // 지금 문장을 만들거나 발화 중인 멘트
   const busyRef = useRef(false);
   const cooldownRef = useRef({});
   const lastTextRef = useRef({ text: "", at: 0 });
+  const lastSigRef = useRef({ sig: "", at: 0 });
   const detRef = useRef(freshDetection(roomKey));
-  const statsRef = useRef({ spoken: 0, skipped: 0, errors: 0, lastSource: "", lastLine: "", lastKind: "" });
+  const statsRef = useRef({
+    spoken: 0,
+    skipped: 0,
+    errors: 0,
+    lastSource: "",
+    lastLine: "",
+    lastKind: "",
+    llm: 0,
+    template: 0,
+    lastOrigin: "",
+  });
   const pumpRef = useRef(null);
   const firstModeRef = useRef(true);
   // 마지막 발화가 어느 경로로 나갔는지 — api(성우) / synth(브라우저 음성) / error(소리 막힘)
   const [source, setSource] = useState("");
+  // 마지막 멘트가 LLM 이 만든 것인지(자막 옆 LLM 배지)
+  const [llm, setLlm] = useState(false);
 
   const effectiveRows = testRows || rows;
   const effectiveStatus = testRows ? testStatus : status;
   const effectiveMatch = testMatch || match;
   const signature = useMemo(() => rowsSignature(effectiveRows), [effectiveRows]);
 
+  // LLM 에 보낼 상황 스냅샷 — 렌더마다 최신값으로 갱신한다
+  const snapshotRef = useRef({ rows: [], match: null });
+  snapshotRef.current = { rows: effectiveRows || [], match: effectiveMatch || null };
+
   /* ------------------------------ 발화 큐 ------------------------------ */
+
+  // 멘트 한 줄 만들기 — LLM 먼저, 실패·지연이면 내장 템플릿(0ms 폴백)
+  const makeLine = useCallback(async (item) => {
+    const language = item.mode === "en" ? "en" : "ko";
+    const snapshot = snapshotRef.current;
+    if (item.useLlm) {
+      try {
+        const line = await requestCasterLine({
+          kind: item.kind,
+          data: item.data,
+          rows: snapshot.rows,
+          match: snapshot.match,
+          language,
+        });
+        const text = String(line || "").trim();
+        if (text) return { text, origin: "llm" };
+      } catch {
+        /* 어떤 오류든 템플릿으로 내려간다 */
+      }
+    }
+    const text = buildCasterLine(item.kind, item.data, language, Date.now() + Math.floor(Math.random() * 13));
+    return { text, origin: "template" };
+  }, []);
 
   const pump = useCallback(async () => {
     if (busyRef.current) return;
@@ -114,28 +164,51 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       return;
     }
     busyRef.current = true;
+    headRef.current = item;
+    let made = { text: "", origin: "template" };
+    try {
+      made = await makeLine(item);
+    } catch {
+      made = { text: "", origin: "template" };
+    }
+    if (modeRef.current === "off") {
+      // 문장을 만드는 사이 캐스터가 꺼졌다 — 소리 내지 않고 버린다.
+      busyRef.current = false;
+      headRef.current = null;
+      queueRef.current = [];
+      return;
+    }
+    let text = String(made.text || "").trim();
+    if (!text) {
+      text = buildCasterLine(item.kind, item.data, item.mode === "en" ? "en" : "ko", Date.now());
+    }
     setSpeaking(true);
-    setCaption(item.text);
-    statsRef.current.lastLine = item.text;
+    setCaption(text);
+    setLlm(made.origin === "llm");
+    statsRef.current.lastLine = text;
     statsRef.current.lastKind = item.kind;
+    statsRef.current.lastOrigin = made.origin;
+    if (made.origin === "llm") statsRef.current.llm += 1;
+    else statsRef.current.template += 1;
     let next = 0;
     try {
-      const source = await speakCasterLine({ text: item.text, mode: item.mode });
-      statsRef.current.lastSource = source;
-      if (source === "cancelled") setSource((prev) => prev);
-      else setSource(source);
-      if (source === "error") statsRef.current.errors += 1;
-      else if (source !== "cancelled") statsRef.current.spoken += 1;
+      const voiceSource = await speakCasterLine({ text, mode: item.mode });
+      statsRef.current.lastSource = voiceSource;
+      if (voiceSource === "cancelled") setSource((prev) => prev);
+      else setSource(voiceSource);
+      if (voiceSource === "error") statsRef.current.errors += 1;
+      else if (voiceSource !== "cancelled") statsRef.current.spoken += 1;
     } catch {
       statsRef.current.errors += 1;
       setSource("error");
     } finally {
       busyRef.current = false;
+      headRef.current = null;
       setSpeaking(false);
       if (queueRef.current.length && modeRef.current !== "off") next = setTimeout(() => pumpRef.current?.(), GAP_MS);
     }
     return () => clearTimeout(next);
-  }, []);
+  }, [makeLine]);
   pumpRef.current = pump;
 
   const enqueue = useCallback((kind, data = {}, opts = {}) => {
@@ -147,12 +220,15 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       statsRef.current.skipped += 1;
       return false;
     }
-    const text = buildCasterLine(kind, data, currentMode === "en" ? "en" : "ko", now + Math.floor(Math.random() * 13));
-    if (!text) return false;
-    if (!opts.force && lastTextRef.current.text === text && now - lastTextRef.current.at < SAME_TEXT_MS) {
+    const language = currentMode === "en" ? "en" : "ko";
+    // 중복 판정은 문장이 아니라 '사건' 기준 — LLM 문장은 매번 달라서 문장 비교가 안 통한다.
+    const sig = [kind, data?.name || "", data?.doors ?? "", data?.team ?? "", data?.red ?? "", data?.blue ?? ""].join("|");
+    if (!opts.force && lastSigRef.current.sig === sig && now - lastSigRef.current.at < SAME_TEXT_MS) {
       statsRef.current.skipped += 1;
       return false;
     }
+    const template = buildCasterLine(kind, data, language, now + Math.floor(Math.random() * 13));
+    if (!opts.force && !template) return false;
     // 목소리가 겹치지 않게 — 대기 1건까지만. 중요한 순간은 대기 중인 멘트를 밀어낸다.
     if (queueRef.current.length >= MAX_QUEUE) {
       if (PRIORITY.has(kind)) queueRef.current = queueRef.current.slice(-1);
@@ -161,9 +237,11 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         return false;
       }
     }
+    const useLlm = !opts.force && opts.llm !== false && canUseCasterLlm(kind);
     cooldownRef.current[kind] = now;
-    lastTextRef.current = { text, at: now };
-    queueRef.current.push({ text, mode: currentMode, kind });
+    lastSigRef.current = { sig, at: now };
+    lastTextRef.current = { text: template, at: now };
+    queueRef.current.push({ kind, data: { ...data }, mode: currentMode, useLlm });
     pumpRef.current?.();
     return true;
   }, []);
@@ -178,6 +256,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     if (next === "off") {
       setCaption("");
       setSource("");
+      setLlm(false);
       firstModeRef.current = false;
       return;
     }
@@ -246,8 +325,8 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         return;
       }
       if (penalties > before.penalties) enqueue("lock", { name });
-      if (activeDoor && activeKind === "boss" && before.activeDoor !== activeDoor) enqueue("boss", { name });
-      if (lastDoorKind === "boss" && lastDoorId && before.lastDoorId !== lastDoorId) enqueue("bossCleared", { name });
+      if (activeDoor && activeKind === "boss" && before.activeDoor !== activeDoor) enqueue("boss", { name, team: row.team || "" });
+      if (lastDoorKind === "boss" && lastDoorId && before.lastDoorId !== lastDoorId) enqueue("bossCleared", { name, team: row.team || "" });
     });
     det.players = nextPlayers;
 
@@ -277,7 +356,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       // 진짜 '역전'만 멘트로 낸다 — 선두가 탈출해 빠지거나 뒤에서 올라온 경우는
       // 관중이 보기엔 순위표가 조용히 바뀐 것뿐이라 소리로 외치지 않는다.
       const overtook = det.leader && uid && uid !== det.leader && doors > (det.leaderDoors || 0);
-      if (overtook) enqueue("lead", { name: leaderRow.name || "선수", doors });
+      if (overtook) enqueue("lead", { name: leaderRow.name || "선수", doors, team: leaderRow.team || "" });
       if (uid) {
         det.leader = uid;
         det.leaderDoors = doors;
@@ -299,12 +378,17 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     if (started && det.matchStatus !== "live") enqueue("matchStart", {});
     const side = red === blue ? "" : red > blue ? "red" : "blue";
     const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
-    if (started && side && det.matchSide && side !== det.matchSide) enqueue("matchLead", { team, red, blue });
+    // 직전 스코어를 함께 넘긴다 — LLM 이 "동점에서 역전"·"점수 차가 줄었다"를 읽을 수 있게.
+    const prev = { red: det.matchRed || 0, blue: det.matchBlue || 0, leader: det.matchLeader || "" };
+    if (started && side && det.matchSide && side !== det.matchSide) enqueue("matchLead", { team, red, blue, prev });
     if (started && side) det.matchSide = side;
     if (status === "finished" && det.matchStatus !== "finished") {
       const winner = m.winner || (red === blue ? "" : red > blue ? m.redTeam || "RED" : m.blueTeam || "BLUE");
-      if (winner) enqueue("victory", { team: winner, red, blue });
+      if (winner) enqueue("victory", { team: winner, red, blue, prev });
     }
+    det.matchRed = red;
+    det.matchBlue = blue;
+    det.matchLeader = team;
     det.matchStatus = status || det.matchStatus;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [effectiveMatch?.status, effectiveMatch?.red, effectiveMatch?.blue, effectiveMatch?.winner, enqueue]);
@@ -334,10 +418,11 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       },
       emit,
       match: (value) => setTestMatch(value || null),
+      llm: () => casterLlmStats(),
       state: () => ({
         mode: modeRef.current,
         speaking: busyRef.current,
-        queued: queueRef.current.map((item) => item.text),
+        queued: [...queueRef.current, ...(headRef.current ? [headRef.current] : [])].map((item) => item.text || item.kind),
         caption,
         tracked: detRef.current.players.size,
         leader: detRef.current.leader,
@@ -350,13 +435,17 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         lastSource: statsRef.current.lastSource,
         lastLine: statsRef.current.lastLine,
         lastKind: statsRef.current.lastKind,
+        lastOrigin: statsRef.current.lastOrigin,
+        llmLines: statsRef.current.llm,
+        templateLines: statsRef.current.template,
+        captionIsLlm: llm,
       }),
     };
     window.__casterTest = api;
     return () => {
       if (window.__casterTest === api) delete window.__casterTest;
     };
-  }, [debug, emit, roomKey, caption]);
+  }, [debug, emit, roomKey, caption, llm]);
 
-  return { caption, speaking, emit, source, errors: statsRef.current.errors };
+  return { caption, speaking, emit, source, llm, errors: statsRef.current.errors };
 }
