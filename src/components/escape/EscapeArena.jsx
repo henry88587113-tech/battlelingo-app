@@ -1275,8 +1275,22 @@ export default function EscapeArena({
       keysRef.current[name] = value;
       return true;
     };
+    // 입력창(타이핑 문제·닉네임 등)에 글자를 치는 중에는 이동키 처리에서 손을 뗀다.
+    // 그렇지 않으면 friend·water·school 처럼 W·A·S·D 가 든 단어에서 그 글자가 이동키로 먹힌다.
+    const TEXT_TAGS = ["INPUT", "TEXTAREA", "SELECT"];
+    const isTextField = (node) => {
+      if (!(node instanceof HTMLElement)) return false;
+      if (node.isContentEditable) return true;
+      if (TEXT_TAGS.includes(node.tagName)) return true;
+      return Boolean(node.closest?.("input, textarea, select, [contenteditable='true']"));
+    };
+    const inTextField = (event) => {
+      if (isTextField(event.target)) return true;
+      const active = document.activeElement;
+      return Boolean(active && active !== document.body && isTextField(active));
+    };
     const down = (event) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement) return;
+      if (inTextField(event)) return;
       if (quizDoorRef.current) {
         if (event.key === "Escape") {
           closeQuiz();
@@ -1314,6 +1328,7 @@ export default function EscapeArena({
       }
     };
     const up = (event) => {
+      if (inTextField(event)) return;
       if (setKey(event, false)) event.preventDefault();
     };
     // 창을 잃으면(Alt+Tab·탭 전환·중계 화면으로 이동) 키를 놓친 것으로 본다.

@@ -225,6 +225,8 @@ export default function CreateRoomDialog({ language = "ko", basePath = "/rooms",
                     if (!Number.isFinite(next)) return;
                     setQuestionsPerGame(Math.max(MIN_QUESTIONS_PER_GAME, Math.min(MAX_QUESTIONS_PER_GAME, Math.round(next))));
                   }}
+                  // 정원 입력과 같은 사고 방지 — 휠 스크롤이 숫자를 바꾸지 않게 포커스를 먼저 뺀다.
+                  onWheel={(event) => event.currentTarget.blur()}
                   className="w-12 rounded border border-white/15 bg-black/30 px-1.5 py-0.5 text-center text-[11px] text-white outline-none focus:border-cyan-400/60"
                 />
               </label>

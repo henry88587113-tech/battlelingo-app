@@ -15,6 +15,23 @@ import { MISSION_BADGES, shuffledTokens } from "@/lib/escapeMissions";
 const KIND_ICON = { choice: "🔒", typing: "⌨️", order: "🧩", boss: "👑" };
 const FRESH_MS = 5000;
 
+// 선수가 아직 문을 열지 않았을 때 — 미로에서 가장 가까운(아직 안 연) 문까지의 거리.
+// 미로 좌표는 방 DB에 1.2초마다 올라오는 스냅샷(pos)을 쓴다.
+function nearestDoorOf(map, player) {
+  if (!map?.doors?.length || !player?.pos) return null;
+  const x = Number(player.pos.x);
+  const y = Number(player.pos.y);
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+  const opened = new Set(player.opened || []);
+  let best = null;
+  for (const door of map.doors) {
+    if (opened.has(door.id)) continue;
+    const dist = Math.abs(door.x - x) + Math.abs(door.y - y);
+    if (!best || dist < best.dist) best = { door, dist };
+  }
+  return best;
+}
+
 function missionOf(question) {
   if (!question) return null;
   const steps = Array.isArray(question.steps) && question.steps.length ? question.steps : [question];
@@ -147,7 +164,7 @@ const STATE_TEXT = {
   waiting: { ko: "대기", en: "Waiting" },
 };
 
-function FeedbackStrip({ state, player, now, ko, doors }) {
+function FeedbackStrip({ state, player, now, ko, doors, nearest = null }) {
   const lockLeft = Math.max(0, Number(player?.lockedUntil) - now);
   if (state === "wrong") {
     return (
@@ -209,7 +226,13 @@ function FeedbackStrip({ state, player, now, ko, doors }) {
         <div className="min-w-0">
           <p className="font-display text-[21px] font-black leading-none text-amber-50">{ko ? "다음 문을 찾는 중" : "Looking for the next door"}</p>
           <p className="mt-1 text-[12.5px] leading-none text-amber-100/70">
-            {ko ? "미로에서 문에 닿으면 문제가 여기에 뜹니다" : "A question appears here when the player reaches a door"}
+            {nearest
+              ? ko
+                ? `가장 가까운 ${nearest.door.id} 문까지 ${nearest.dist}칸 · 문에 닿으면 문제가 여기에 뜹니다`
+                : `${nearest.dist} tiles to ${nearest.door.id} · the question appears on arrival`
+              : ko
+                ? "미로에서 문에 닿으면 문제가 여기에 뜹니다"
+                : "A question appears here when the player reaches a door"}
           </p>
         </div>
         <div className="ml-auto text-right">
@@ -242,10 +265,14 @@ function FeedbackStrip({ state, player, now, ko, doors }) {
   );
 }
 
-export default function EscapeQuestionStage({ room, player, now = Date.now(), ko = true }) {
+export default function EscapeQuestionStage({ room, player, now = Date.now(), ko = true, questions = null, map = null }) {
   const doorId = player?.activeDoor || "";
   const doorIndex = Number(String(doorId).replace(/[^0-9]/g, "")) - 1;
-  const question = doorIndex >= 0 ? (room?.questionSet || [])[doorIndex] : null;
+  // 보스 문은 steps 를 채운(hydrate) 문항이 필요하다 — 넘겨받은 목록이 있으면 그것을 먼저 쓴다.
+  const questionSet = Array.isArray(questions) && questions.length ? questions : room?.questionSet || [];
+  const question = doorIndex >= 0 ? questionSet[doorIndex] : null;
+  const nearest = useMemo(() => nearestDoorOf(map, player), [map, player?.pos?.x, player?.pos?.y, player?.opened]);
+  const nearestTier = nearest ? ESCAPE_TIERS[nearest.door.tier] || ESCAPE_TIERS.normal : null;
   const mission = useMemo(() => missionOf(question), [question]);
   const stepIndex = Math.max(0, Math.min(Number(player?.activeStepIndex) || 0, (mission?.steps?.length || 1) - 1));
   const step = mission?.steps?.[stepIndex] || null;
@@ -326,6 +353,28 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
             <p className="text-[13px] text-slate-400">
               {ko ? "문에 닿는 순간 문제가 이 화면에 뜹니다." : "The question appears the moment they reach a door."}
             </p>
+            {nearest ? (
+              <div className="mt-1 inline-flex flex-wrap items-center justify-center gap-2 rounded-xl border border-amber-200/30 bg-amber-300/[0.08] px-3 py-2">
+                <DoorOpen className="h-4 w-4 shrink-0 text-amber-200" />
+                <span className="font-display text-[12.5px] font-bold text-amber-100">
+                  {ko ? "가장 가까운 문" : "Nearest door"} · <span data-no-i18n>{nearest.door.id}</span>
+                </span>
+                <span
+                  className="rounded px-1.5 py-0.5 font-display text-[11px] font-bold leading-none"
+                  style={{ background: nearestTier.soft, color: nearestTier.color }}
+                >
+                  {nearestTier.ko}
+                </span>
+                <span className="font-display text-[11.5px] tabular-nums text-slate-300">
+                  {nearest.dist}
+                  {ko ? "칸 앞" : " tiles away"}
+                </span>
+              </div>
+            ) : (
+              <p className="text-[12px] text-slate-500">
+                {ko ? "선수 위치를 기다리는 중입니다 — 곧 문제가 뜹니다." : "Waiting for the player's position — the question follows."}
+              </p>
+            )}
           </div>
         ) : doorId && step ? (
           <>
@@ -381,7 +430,7 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
         )}
       </div>
 
-      <FeedbackStrip state={state} player={player} now={now} ko={ko} doors={doors} />
+      <FeedbackStrip state={state} player={player} now={now} ko={ko} doors={doors} nearest={nearest} />
     </div>
   );
 }

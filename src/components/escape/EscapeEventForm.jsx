@@ -170,6 +170,8 @@ export default function EscapeEventForm({
               value={capacity}
               onChange={(event) => setCapacity(String(event.target.value).replace(/[^0-9]/g, "").slice(0, 4))}
               onBlur={() => setCapacity(String(capacityNum))}
+              // 마우스 휠로 스크롤할 때 숫자가 1씩 바뀌는 사고(1명→0명)를 막는다 — 휠이 오면 포커스를 먼저 뺀다.
+              onWheel={(event) => event.currentTarget.blur()}
               className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/50"
             />
             <span className="shrink-0 text-[11px] text-slate-500">{ko ? "명" : "players"}</span>

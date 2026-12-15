@@ -5,6 +5,7 @@ import EscapeArena from "@/components/escape/EscapeArena";
 import EscapeLeaderboard from "@/components/escape/EscapeLeaderboard";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
 import EscapeStatusBoard from "@/components/escape/EscapeStatusBoard";
+import EscapeQuestionStage from "@/components/broadcast/EscapeQuestionStage";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, ESCAPE_TIERS, buildEscapeMap, formatEscapeTime } from "@/lib/escapeRoom";
 import {
@@ -59,6 +60,8 @@ function EscapeRoomPage() {
   const [error, setError] = useState("");
   const [spectate, setSpectate] = useState(false);
   const joinedRef = useRef(false);
+  // 중계 대상 — 사용자가 순위 행을 직접 눌렀는지. 직접 고른 선수는 자동 전환에서 건드리지 않는다.
+  const pickedByUserRef = useRef(false);
   const lastBoardAt = useRef(0);
   const [now, setNow] = useState(Date.now());
   // 내 닉네임 — 중계 화면에 이 이름이 따라다닌다(게스트도 구분되게).
@@ -250,13 +253,30 @@ function EscapeRoomPage() {
     [code, player.uid],
   );
 
-  // 중계 대상이 사라지면(퇴장 등) 첫 선수로 되돌린다.
+  // 실시간 선수 목록(1.2초 갱신) — 순위표용 3초 스냅샷(boardPlayers)보다 먼저 최신 상태를 잡는다.
+  const livePlayers = useMemo(
+    () => Object.entries(room?.players || {}).map(([uid, value]) => ({ uid, ...value })),
+    [room?.players],
+  );
+
+  // 중계 대상이 사라지거나 이미 탈출했으면(더 볼 문제가 없음) 아직 달리는 선수로 되돌린다.
+  // - 사용자가 행을 눌러 고른 선수는 그대로 유지한다.
+  // - 보고 있던 선수가 문을 열지 않았는데 다른 선수가 문제를 풀고 있으면 그 선수로 옮긴다.
+  //   (중계 오른쪽이 "지금 푸는 문제"로 비지 않게 — 방금 문을 연 선수를 우선한다)
+  // - 아무도 안 골랐으면 지금 문제를 풀고 있는 선수 → 달리는 선수 → 1순위 순으로 잡는다.
   useEffect(() => {
-    if (!boardPlayers.length) return;
-    if (selectedUid && boardPlayers.some((entry) => entry.uid === selectedUid)) return;
-    const first = boardPlayers.find((entry) => entry.escapedMs != null) || boardPlayers[0];
-    setSelectedUid(first?.uid || "");
-  }, [boardPlayers, selectedUid]);
+    if (!livePlayers.length) return;
+    const chosen = livePlayers.find((entry) => entry.uid === selectedUid) || null;
+    if (pickedByUserRef.current && chosen) return;
+    const solving = livePlayers.find((entry) => entry.escapedMs == null && entry.activeDoor) || null;
+    if (solving && !(chosen && chosen.escapedMs == null && chosen.activeDoor)) {
+      if (solving.uid !== selectedUid) setSelectedUid(solving.uid);
+      return;
+    }
+    if (chosen && chosen.escapedMs == null) return;
+    const next = chosen || livePlayers[0];
+    if (next && next.uid !== selectedUid) setSelectedUid(next.uid);
+  }, [livePlayers, selectedUid]);
 
   if (loading) {
     return (
@@ -283,10 +303,16 @@ function EscapeRoomPage() {
     );
   }
 
-  const players = Object.entries(room.players || {}).map(([uid, value]) => ({ uid, ...value }));
+  const players = livePlayers;
   const inGame = Boolean(me) && !spectate && room.status !== "closed";
   const showMaze = inGame && started && map;
-  const selectedPlayer = boardPlayers.find((entry) => entry.uid === selectedUid) || players.find((entry) => entry.uid === selectedUid) || null;
+  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
+  const selectedPlayer = players.find((entry) => entry.uid === selectedUid) || boardPlayers.find((entry) => entry.uid === selectedUid) || null;
+  const pickCastPlayer = (uid) => {
+    if (!uid) return;
+    pickedByUserRef.current = true;
+    setSelectedUid(uid);
+  };
   const liveTab = tab === "maze" && !inGame ? "cast" : tab;
 
   return (
@@ -636,23 +662,61 @@ function EscapeRoomPage() {
           ) : null}
 
           {liveTab === "cast" ? (
-            <div className="grid gap-3 lg:grid-cols-[1.75fr_1fr]">
-              <EscapeSpectatorMap
-                map={map}
-                player={selectedPlayer}
-                others={players.filter((entry) => entry.uid !== selectedUid)}
-                language={room.language}
-                startedAt={room.startedAt}
-                now={now}
-              />
-              <EscapeStatusBoard
-                players={boardPlayers}
-                language={room.language}
-                startedAt={room.startedAt}
-                selectedUid={selectedUid}
-                onSelect={setSelectedUid}
-                now={now}
-              />
+            <div className="grid gap-3 lg:grid-cols-[1.45fr_1fr]">
+              {/* SPLIT A — 미로(전체 통합). 누구를 보든 전체 위치가 그대로 보인다. */}
+              <section className="min-w-0 space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 rounded-md border border-cyan-400/50 bg-cyan-500/15 px-1.5 py-0.5 font-display text-[9.5px] font-bold tracking-[0.12em] text-cyan-100">
+                    SPLIT A
+                  </span>
+                  <p className="min-w-0 flex-1 truncate text-[11px] text-slate-400">
+                    미로 · {players.filter((entry) => entry.escapedMs == null).length}명 달리는 중 · 1.2초 동기화
+                  </p>
+                </div>
+                <EscapeSpectatorMap
+                  map={map}
+                  player={selectedPlayer}
+                  others={players.filter((entry) => entry.uid !== selectedUid)}
+                  language={room.language}
+                  startedAt={room.startedAt}
+                  now={now}
+                  heightClass="h-[300px] w-full sm:h-[360px]"
+                />
+              </section>
+
+              {/* SPLIT B — 선택한 선수가 지금 푸는 문제. 아래 선수 현황 행을 누르면 바로 그 선수로 바뀐다. */}
+              <section className="flex min-w-0 flex-col gap-2">
+                <div className="flex items-center gap-2">
+                  <span className="shrink-0 rounded-md border border-violet-400/50 bg-violet-500/15 px-1.5 py-0.5 font-display text-[9.5px] font-bold tracking-[0.12em] text-violet-100">
+                    SPLIT B
+                  </span>
+                  <p data-no-i18n className="min-w-0 flex-1 truncate text-[11px] font-semibold text-slate-300">
+                    {selectedPlayer?.name || (room.language === "en" ? "Waiting for a player" : "선수 대기")}
+                    {selectedPlayer?.activeDoor ? ` · ${selectedPlayer.activeDoor}` : ""}
+                  </p>
+                  <p className="shrink-0 text-[10px] text-slate-500">
+                    {room.language === "en" ? "click a player to switch" : "선수 행을 누르면 전환"}
+                  </p>
+                </div>
+                <div className="h-[420px] min-h-0">
+                  <EscapeQuestionStage
+                    room={room}
+                    player={selectedPlayer}
+                    now={now}
+                    ko={room.language !== "en"}
+                    questions={questions}
+                    map={map}
+                  />
+                </div>
+                <EscapeStatusBoard
+                  players={players}
+                  language={room.language}
+                  startedAt={room.startedAt}
+                  selectedUid={selectedUid}
+                  onSelect={pickCastPlayer}
+                  now={now}
+                />
+              </section>
             </div>
           ) : null}
 

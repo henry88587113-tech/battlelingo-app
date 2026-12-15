@@ -191,6 +191,7 @@ export default function EscapeBroadcastBoard({
   focusUids = [],
   onFocus,
   map,
+  questions = null,
   siteUrl = "",
   eventName = "",
   config = null,
@@ -216,7 +217,11 @@ export default function EscapeBroadcastBoard({
   const escapedRows = rows.filter((row) => row.escaped);
   const runningCount = rows.filter((row) => !row.escaped).length;
   const focus = focusUids.map((uid) => rows.find((row) => row.uid === uid)).filter(Boolean);
-  const selectedRow = rows.find((row) => row.uid === selectedUid) || focus[0] || rows[0] || null;
+  // 기본 대상 — 손으로 고른 선수 → 지금 문제를 풀고 있는 선수 → 달리는 선수 → 집중 선수 → 1순위.
+  // (탈출을 마친 선수만 잡혀 오른쪽에 "탈출 완료" 카드만 뜨는 일을 막는다.)
+  const explicitRow = rows.find((row) => row.uid === selectedUid) || null;
+  const liveRow = rows.find((row) => row.escapedMs == null && row.activeDoor) || rows.find((row) => row.escapedMs == null) || null;
+  const selectedRow = explicitRow || liveRow || focus[0] || rows[0] || null;
   const averageDoors = rows.length
     ? (rows.reduce((sum, row) => sum + Math.min(ESCAPE_DOORS, Number(row.doors) || 0), 0) / rows.length).toFixed(1)
     : "0.0";
@@ -404,7 +409,7 @@ export default function EscapeBroadcastBoard({
 
             {/* SPLIT B — 선택한 선수가 지금 푸는 문제 */}
             <div className="min-h-0 min-w-0">
-              <EscapeQuestionStage room={room} player={selectedRow} now={now} ko={ko} />
+              <EscapeQuestionStage room={room} player={selectedRow} now={now} ko={ko} questions={questions} map={map} />
             </div>
           </div>
         </div>

@@ -43,6 +43,7 @@ import { rtdbSubscribe } from "@/lib/firebase";
 import { BROADCAST_ROOT } from "@/lib/rtdbBroadcast";
 import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
+import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
@@ -737,6 +738,17 @@ function BroadcastHub({ user, data, search }) {
   );
   const escapeMapSeed = Number(escapeRoom?.mapSeed) || 0;
   const escapeTierKey = `${escapeRoom?.tierCounts?.easy ?? 12}-${escapeRoom?.tierCounts?.normal ?? 10}-${escapeRoom?.tierCounts?.boss ?? 3}`;
+  // SPLIT B(지금 푸는 문제)는 보스 문의 단계(steps)까지 있어야 문제를 다 보여 준다 — 방과 같은 방식으로 채운다.
+  const escapeQuestionKey = `${escapeMapSeed}|${escapeRoom?.questionSet?.length || 0}|${escapeRoom?.language || "ko"}`;
+  const escapeQuestions = useMemo(
+    () =>
+      hydrateDoorQuestions(escapeRoom?.questionSet || [], {
+        seed: escapeRoom?.mapSeed || 1,
+        language: escapeRoom?.language,
+      }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [escapeQuestionKey],
+  );
   const escapeMap = useMemo(() => {
     if (!escapeRoom) return null;
     try {
@@ -884,6 +896,7 @@ function BroadcastHub({ user, data, search }) {
         <EscapeBroadcastBoard
           room={escapeRoom}
           map={escapeMap}
+          questions={escapeQuestions}
           players={escapePlayers}
           focusUids={focusUids}
           onFocus={focusEscape}
