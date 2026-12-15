@@ -1,0 +1,1 @@
+import{P as e}from"./index-ChWFbjd9.js";var t=e;export{t as errorComponent};
