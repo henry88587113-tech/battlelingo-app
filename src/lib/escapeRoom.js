@@ -347,10 +347,14 @@ export function escapeDoorRegionOf(x, y, cols = ESCAPE_MAP_COLS, rows = ESCAPE_M
   return doorRegionOf({ x, y }, cols, rows);
 }
 
-// 미로 사분면 — 4×4 구역 격자와 경계가 일치한다.
+// 미로 사분면 — 4×4 구역 격자에서 그대로 읽는다(구역 2×2 = 사분면 하나).
+// 격자 경계와 어긋나지 않게 해야 보스 사분면 배분이 실제 화면 위치와 맞는다.
 function doorQuadrantOf(cell, cols, rows) {
-  const left = cell.x * 2 < cols - 1;
-  const top = cell.y * 2 < rows - 1;
+  const region = doorRegionOf(cell, cols, rows);
+  const rx = region % ESCAPE_DOOR_REGION_COLS;
+  const ry = Math.floor(region / ESCAPE_DOOR_REGION_COLS);
+  const left = rx < ESCAPE_DOOR_REGION_COLS / 2;
+  const top = ry < ESCAPE_DOOR_REGION_ROWS / 2;
   return `${top ? "n" : "s"}${left ? "w" : "e"}`;
 }
 
@@ -500,28 +504,38 @@ function pickDoorsAcrossRegions(candidates, cols, rows, total, seed = 1) {
 
 // 등급 배분 — 보스는 서로 다른 사분면·구역에(지름길 상위), 쉬움·보통은 구역 순서대로 번갈아
 // 놓아 같은 등급이 한쪽에 몰리지 않게 한다(등급별 수량은 정확히 지킨다).
-function assignDoorTiers(cells, counts, seed = 1) {
+// nearKeys(출발점에서 가까운 문 몇 개)는 보스로 쓰지 않는다 — 첫 문부터 3~5문제 보스가
+// 나오면 너무 가혹하고, 미로를 어느 정도 건너야 보스가 보이는 편이 자연스럽다.
+function assignDoorTiers(cells, counts, seed = 1, nearKeys = new Set()) {
   const bossCount = Math.max(0, Math.round(Number(counts?.boss) || 0));
   const bySavingDesc = [...cells].sort((a, b) => b.saving - a.saving || a.y - b.y || a.x - b.x);
   const bosses = new Set();
   const bossRegions = new Set();
   const quadrants = ["nw", "ne", "sw", "se"];
+  const isNear = (cell) => nearKeys.has(`${cell.x},${cell.y}`);
+  const available = bySavingDesc.filter((cell) => !isNear(cell));
   // seed마다 사분면 시작점을 돌려, 어느 한 사분면에만 보스가 몰리는 일을 막는다.
-  const turn = hash32(`escape-door-boss:${seed}`) % quadrants.length;
+  // (hash32의 낮은 비트는 짧은 문자열에서 치우치므로 위쪽 비트를 쓴다.)
+  const turn = Math.floor((hash32(`escape-door-boss:${seed}`) / 4294967296) * quadrants.length) % quadrants.length;
   const quadOrder = [...quadrants.slice(turn), ...quadrants.slice(0, turn)];
   for (const quadrant of quadOrder) {
     if (bosses.size >= bossCount) break;
-    const cell = bySavingDesc.find((pick) => pick.quadrant === quadrant && !bossRegions.has(pick.region));
+    const cell = available.find((pick) => pick.quadrant === quadrant && !bossRegions.has(pick.region));
     if (!cell) continue;
     bossRegions.add(cell.region);
     bosses.add(cell);
   }
-  for (const cell of bySavingDesc) {
+  for (const cell of available) {
     if (bosses.size >= bossCount) break;
     if (bossRegions.has(cell.region)) continue;
     bossRegions.add(cell.region);
     bosses.add(cell);
   }
+  for (const cell of available) {
+    if (bosses.size >= bossCount) break;
+    bosses.add(cell);
+  }
+  // 보스로 쓸 수 있는 문이 모자라는 극단적 경우에만 가까운 문도 보스로 쓴다.
   for (const cell of bySavingDesc) {
     if (bosses.size >= bossCount) break;
     bosses.add(cell);
@@ -664,7 +678,14 @@ export function buildEscapeMap(seed = 1, tierCounts = DEFAULT_TIER_COUNTS) {
 
   // 5) 문 25개 — 미로 전체 구역에 골고루 나눠 놓고 등급도 섞는다(아래 헬퍼).
   //    위치·등급 모두 seed로만 정해지므로 참가자 전원이 같은 문을 본다.
-  const chosen = assignDoorTiers(pickDoorsAcrossRegions(scored, cols, rows, ESCAPE_DOORS, seed), counts, seed);
+  const placed = pickDoorsAcrossRegions(scored, cols, rows, ESCAPE_DOORS, seed);
+  const nearKeys = new Set(
+    [...placed]
+      .sort((a, b) => (distFromStart.get(keyOf(a.x, a.y)) || 0) - (distFromStart.get(keyOf(b.x, b.y)) || 0) || a.y - b.y || a.x - b.x)
+      .slice(0, 4)
+      .map((cell) => keyOf(cell.x, cell.y)),
+  );
+  const chosen = assignDoorTiers(placed, counts, seed, nearKeys);
 
   const doors = chosen
     .map((door) => ({ ...door, dist: distFromStart.get(keyOf(door.x, door.y)) || 0 }))
@@ -762,8 +783,9 @@ export function resolveQuestionSet(pool, selection, tierCounts = DEFAULT_TIER_CO
 
 // 문 등급 순서대로 뽑힌 문항을 미로의 문(D01~D25)에 차례로 붙인다.
 // 방에 저장하는 순서 = map.doors 순서 → 화면은 index로 바로 찾는다.
-// 같은 등급 안에서는 구역(지도 위치) 순서로 붙인다 — 미션 종류(타이핑·문장 나열)가
-// 등급 안에서 골고루 배치되므로, 종류도 미로 전체에 섞여 나온다.
+// 일반 문(쉬움·보통)은 구역(지도 위치) 순서로 붙인다 — 미션 종류(타이핑·문장 나열)가
+// 등급 안에서 골고루 배치되므로 종류도 미로 전체에 섞여 나온다.
+// 보스 문은 가까운 문부터 차례로(3→4→5문제) — 어려워지는 순서를 지킨다.
 export function attachQuestionsToDoors(map, questionSet) {
   const buckets = { easy: [], normal: [], boss: [] };
   for (const question of questionSet || []) {
@@ -774,10 +796,11 @@ export function attachQuestionsToDoors(map, questionSet) {
   const rows = map?.rows || ESCAPE_MAP_ROWS;
   const byDoorId = new Map();
   for (const tier of ESCAPE_TIER_ORDER) {
-    const doorsOfTier = doors
-      .filter((door) => door.tier === tier)
-      .sort((a, b) => doorRegionOf(a, cols, rows) - doorRegionOf(b, cols, rows) || a.y - b.y || a.x - b.x);
-    doorsOfTier.forEach((door, index) => {
+    const doorsOfTier = doors.filter((door) => door.tier === tier);
+    const ordered = tier === "boss"
+      ? doorsOfTier
+      : [...doorsOfTier].sort((a, b) => doorRegionOf(a, cols, rows) - doorRegionOf(b, cols, rows) || a.y - b.y || a.x - b.x);
+    ordered.forEach((door, index) => {
       const question = buckets[tier][index];
       if (question) byDoorId.set(door.id, question);
     });
