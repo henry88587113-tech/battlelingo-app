@@ -24,6 +24,8 @@ const PRESETS = [
  */
 export default function EscapeEventForm({
   defaultMode = "room",
+  // 스페셜 이벤트(경기 결과 → 3:3 방탈출)처럼 게임 방식을 미리 골라 두고 열 때 쓴다.
+  defaultTeamMode = "solo",
   busy = false,
   error = "",
   submitLabel,
@@ -32,10 +34,14 @@ export default function EscapeEventForm({
 }) {
   const [mode, setMode] = useState(defaultMode);
   // 방 게임 방식 — 개인전 / 2:2 팀전(블루 2 vs 레드 2) / 3:3 팀전(블루 3 vs 레드 3).
-  const [teamMode, setTeamMode] = useState("solo");
+  const [teamMode, setTeamMode] = useState(defaultTeamMode);
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("ko");
-  const [capacity, setCapacity] = useState(defaultMode === "qualifier" ? "100" : "8");
+  const [capacity, setCapacity] = useState(() => {
+    if (defaultMode === "qualifier") return "100";
+    const preset = escapeTeamSizeOfMode(defaultTeamMode);
+    return preset ? String(preset * 2) : "8";
+  });
   const [startsAt, setStartsAt] = useState("");
   const [tierCounts, setTierCounts] = useState(DEFAULT_TIER_COUNTS);
   const [questionMode, setQuestionMode] = useState("auto");

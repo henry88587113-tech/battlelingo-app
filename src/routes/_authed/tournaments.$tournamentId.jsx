@@ -3,6 +3,8 @@ import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft, Loader2, Radio, ShieldCheck, Users } from "lucide-react";
 import BracketView from "@/components/tournaments/BracketView";
 import ChampionBanner from "@/components/tournaments/ChampionBanner";
+import EscapeEventLink from "@/components/escape/EscapeEventLink";
+import { nickOfUser } from "@/lib/escapeEvent";
 import EntryDialog from "@/components/tournaments/EntryDialog";
 import GuideStepper from "@/components/tournaments/GuideStepper";
 import GroupTables from "@/components/tournaments/GroupTables";
@@ -171,6 +173,9 @@ function TournamentDetail() {
       <NextMatchBanner match={nextMatch} myNames={myNames} onChanged={load} calendar={nextCalendar} />
 
       <ChampionBanner champion={tournament.champion} prize={tournament.prize} />
+
+      {/* 🎮 스페셜 이벤트 — 경기(예선·본선)를 마친 참가자를 3:3 방탈출 팀전으로 한 번에 이어 준다. */}
+      <EscapeEventLink variant="panel" nick={nickOfUser(user)} from="1219" />
 
       <section className="panel p-3">
         <div className="mb-2 flex items-center justify-between">

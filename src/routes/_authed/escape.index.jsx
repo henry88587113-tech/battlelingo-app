@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Copy, DoorOpen, Gamepad2, Hash, Loader2, RefreshCw, Rocket, Trophy, Users } from "lucide-react";
+import { ArrowRight, Copy, DoorOpen, Gamepad2, Hash, Loader2, RefreshCw, Rocket, Sparkles, Trophy, Users } from "lucide-react";
 import EscapeEventForm from "@/components/escape/EscapeEventForm";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, formatEscapeTime } from "@/lib/escapeRoom";
@@ -12,9 +12,18 @@ import {
   normalizeEscapeCapacity,
   normalizeEscapeCode,
   openEscapeRoomFor,
+  rememberEscapeName,
   subscribeEscapeLobby,
 } from "@/lib/escapeRoomData";
-import { appUrl } from "@/lib/basePath";
+import {
+  ESCAPE_EVENT_ROOM_PLAYERS,
+  ESCAPE_EVENT_TEAM_LABEL,
+  ESCAPE_EVENT_TEAM_MODE,
+  ESCAPE_EVENT_TEAM_SIZE,
+  escapeEventPath,
+  readEscapeEventQuery,
+} from "@/lib/escapeEvent";
+import { appPath, appUrl } from "@/lib/basePath";
 import { formatKst } from "@/lib/tournament";
 
 export const Route = createFileRoute("/_authed/escape/")({
@@ -51,7 +60,53 @@ function EscapeHub() {
   const [showCreate, setShowCreate] = useState(false);
   const [copied, setCopied] = useState("");
 
+  // 🎮 경기 결과 화면에서 넘어온 연계 정보(닉네임·팀·from) — 다시 입력하지 않고 그대로 이어진다.
+  const incoming = useMemo(() => readEscapeEventQuery(), []);
+  const fromResult = Boolean(incoming.from);
+  // searching: 결과 화면에서 넘어와 열린 3:3 방을 찾는 중 / ready: 방 만들기로 안내
+  const [eventPhase, setEventPhase] = useState(fromResult ? "searching" : "idle");
+  const roomsRef = useRef([]);
+  const eventHandledRef = useRef(!fromResult);
+
   useEffect(() => subscribeEscapeLobby(setRooms), []);
+
+  useEffect(() => {
+    roomsRef.current = rooms;
+  }, [rooms]);
+
+  // 결과 화면이 넘겨준 닉네임은 방탈출 대기실 이름으로 바로 저장한다(입장·방 만들기 모두 이 이름을 쓴다).
+  useEffect(() => {
+    if (incoming.nick) rememberEscapeName(incoming.nick);
+  }, [incoming.nick]);
+
+  // 원클릭 연계 — 열려 있는 3:3 팀전 대기실을 찾아 바로 입장시킨다.
+  // 없으면 방 만들기 폼을 3:3 팀전으로 미리 골라 열어, 버튼 한 번으로 대기실을 열게 한다.
+  useEffect(() => {
+    if (eventHandledRef.current) return undefined;
+    const timer = setTimeout(() => {
+      if (eventHandledRef.current) return;
+      eventHandledRef.current = true;
+      const open = (roomsRef.current || []).filter((room) => {
+        if (!room?.code || room.status !== "waiting") return false;
+        if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
+        const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
+        const count = Number(room.playerCount) || 0;
+        if (count <= 0) return false; // 방장이 나간 빈 방은 건너뛴다
+        return count < max;
+      });
+      if (open.length) {
+        open.sort((a, b) => (Number(b.playerCount) || 0) - (Number(a.playerCount) || 0));
+        const target = open[0];
+        window.location.assign(
+          appPath(escapeEventPath({ nick: incoming.nick, team: incoming.team, from: incoming.from, code: target.code })),
+        );
+        return;
+      }
+      setShowCreate(true);
+      setEventPhase("ready");
+    }, 1600);
+    return () => clearTimeout(timer);
+  }, [incoming]);
 
   const loadEvents = useCallback(async () => {
     setLoadingEvents(true);
@@ -137,6 +192,57 @@ function EscapeHub() {
 
   return (
     <div className="space-y-5">
+      {fromResult ? (
+        <section
+          data-testid="escape-event-from-match"
+          className="panel border-amber-300/45 bg-gradient-to-br from-amber-400/[0.14] via-transparent to-cyan-400/[0.08] p-4 sm:p-5"
+        >
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-amber-300/20 text-amber-200">
+              <Sparkles className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className="font-display text-[10px] uppercase tracking-[0.22em] text-amber-200">Special Event</p>
+              <h2 className="mt-0.5 text-base font-semibold text-white">🎮 경기 결과에서 이어졌습니다 · 3:3 방탈출 팀전</h2>
+              <p className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px] text-slate-300">
+                {incoming.nick ? (
+                  <>
+                    닉네임
+                    <span data-testid="escape-event-nick" className="rounded-md border border-cyan-300/40 bg-cyan-400/10 px-1.5 py-0.5 font-display text-[11px] font-semibold text-cyan-100">
+                      {incoming.nick}
+                    </span>
+                  </>
+                ) : (
+                  "닉네임은 자동으로 채워집니다"
+                )}
+                {incoming.team ? (
+                  <span
+                    data-testid="escape-event-team"
+                    className={`rounded-md border px-1.5 py-0.5 font-display text-[11px] font-semibold ${
+                      incoming.team === "blue"
+                        ? "border-[#3B82F6]/50 bg-[#3B82F6]/15 text-[#93c5fd]"
+                        : "border-[#EF4444]/50 bg-[#EF4444]/15 text-[#fca5a5]"
+                    }`}
+                  >
+                    {ESCAPE_EVENT_TEAM_LABEL[incoming.team]}팀 우선 배정
+                  </span>
+                ) : null}
+              </p>
+              <p className="mt-1.5 text-[11px] text-slate-400">
+                {eventPhase === "searching" ? (
+                  <span className="inline-flex items-center gap-1.5 text-amber-100">
+                    <Loader2 className="h-3 w-3 animate-spin" /> 열려 있는 3:3 팀전 대기실을 찾고 있습니다 — 있으면 바로 들어갑니다.
+                  </span>
+                ) : (
+                  <span className="text-slate-300">
+                    지금 열린 3:3 방이 없습니다. 아래 <span className="text-cyan-200">‘방 만들고 대기실 열기’</span>를 누르면 3:3 팀전(정원 6명) 대기실이 바로 열리고, 친구들은 같은 링크로 한 번에 들어옵니다.
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+        </section>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-3">
         <button
           type="button"
@@ -195,7 +301,14 @@ function EscapeHub() {
               닫기
             </button>
           </div>
-          <EscapeEventForm defaultMode="room" busy={busy} error={formError} onSubmit={createRoom} submitLabel="방 만들고 대기실 열기" />
+          <EscapeEventForm
+            defaultMode="room"
+            defaultTeamMode={fromResult ? ESCAPE_EVENT_TEAM_MODE : "solo"}
+            busy={busy}
+            error={formError}
+            onSubmit={createRoom}
+            submitLabel="방 만들고 대기실 열기"
+          />
         </section>
       ) : null}
 

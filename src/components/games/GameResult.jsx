@@ -1,6 +1,8 @@
 import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react";
 import { useSaveStatus } from "@/components/games/SaveStatus";
+import EscapeEventLink from "@/components/escape/EscapeEventLink";
 import { useAuth } from "@/lib/AuthContext";
+import { nickOfUser } from "@/lib/escapeEvent";
 
 function formatElapsed(ms, en = false) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
@@ -96,6 +98,9 @@ export default function GameResult({
           {en ? "Exit" : "나가기"}
         </button>
       </div>
+
+      {/* 🎮 스페셜 이벤트 — 경기가 끝난 자리에서 닉네임 그대로 3:3 방탈출 팀전으로 이어진다. */}
+      <EscapeEventLink nick={nickOfUser(user)} from="match" />
     </div>
   );
 }

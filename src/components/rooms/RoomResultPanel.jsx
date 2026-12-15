@@ -2,6 +2,9 @@
 // 단판은 선수별 점수·시간·정확도, 5게임 릴레이는 라운드(종목)별 점수·시간과 합계.
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
+import EscapeEventLink from "@/components/escape/EscapeEventLink";
+import { useAuth } from "@/lib/AuthContext";
+import { nickOfUser } from "@/lib/escapeEvent";
 import { toast } from "sonner";
 import { buildScoreSheet } from "@/lib/broadcast";
 import { shareBattleLink } from "@/lib/games";
@@ -45,6 +48,7 @@ const REASON_TEXT = {
 };
 
 export default function RoomResultPanel({ room, mySide, scores = [], players = [], games = [], teamSize = 1 }) {
+  const { user } = useAuth();
   if (!mySide) return null;
 
   const relay = (games || []).length > 1;
@@ -256,6 +260,9 @@ export default function RoomResultPanel({ room, mySide, scores = [], players = [
           </div>
         </div>
       )}
+
+      {/* 🎮 스페셜 이벤트 — 끝난 경기의 닉네임·팀을 그대로 들고 3:3 방탈출 팀전으로 이어진다. */}
+      <EscapeEventLink nick={nickOfUser(user)} team={mySide} from="match" />
     </div>
   );
 }

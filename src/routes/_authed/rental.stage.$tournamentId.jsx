@@ -2,6 +2,9 @@ import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { ArrowLeft, Loader2, Timer, Trophy, Users } from "lucide-react";
 import { base44 } from "@/api/base44Client";
+import EscapeEventLink from "@/components/escape/EscapeEventLink";
+import { useAuth } from "@/lib/AuthContext";
+import { nickOfUser } from "@/lib/escapeEvent";
 import { formatKstDateTime, planOf, rentalReport } from "@/lib/rental";
 import { listRentalMatches, listRentalTeams } from "@/lib/rentalData";
 
@@ -12,6 +15,7 @@ export const Route = createFileRoute("/_authed/rental/stage/$tournamentId")({
 
 function RentalStagePage() {
   const { tournamentId } = Route.useParams();
+  const { user } = useAuth();
   const [tournament, setTournament] = useState(null);
   const [teams, setTeams] = useState([]);
   const [matches, setMatches] = useState([]);
@@ -187,6 +191,9 @@ function RentalStagePage() {
           </div>
         </section>
       )}
+
+      {/* 🎮 스페셜 이벤트 — 대회를 마친 참가자를 3:3 방탈출 팀전으로 이어 준다. */}
+      <EscapeEventLink variant="panel" nick={nickOfUser(user)} from="rental" />
 
       {rounds.length === 0 ? (
         <section className="panel px-5 py-12 text-center">

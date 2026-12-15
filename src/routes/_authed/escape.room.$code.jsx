@@ -26,7 +26,8 @@ import {
   subscribeEscapeRoom,
   switchEscapeTeam,
 } from "@/lib/escapeRoomData";
-import { appUrl } from "@/lib/basePath";
+import { appPath, appUrl } from "@/lib/basePath";
+import { ESCAPE_EVENT_TEAM_LABEL, readEscapeEventQuery } from "@/lib/escapeEvent";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { MISSION_BADGES, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 
@@ -50,6 +51,8 @@ function EscapeRoomPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const player = useMemo(() => escapePlayerOf(user), [user]);
+  // 🎮 경기 결과 화면에서 넘겨준 닉네임·팀 — 대기실 입장과 팀 배정에 그대로 쓴다.
+  const incoming = useMemo(() => readEscapeEventQuery(), []);
 
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -67,8 +70,13 @@ function EscapeRoomPage() {
   const lastBoardAt = useRef(0);
   const [now, setNow] = useState(Date.now());
   // 내 닉네임 — 중계 화면에 이 이름이 따라다닌다(게스트도 구분되게).
-  const [nickname, setNickname] = useState(() => (user?.id ? player.name : escapeNameOf()));
+  const [nickname, setNickname] = useState(() => incoming.nick || (user?.id ? player.name : escapeNameOf()));
   const displayName = (nickname || "").trim() || player.name;
+
+  // 결과 화면이 넘겨준 닉네임은 저장해서 새로고침·새 탭에서도 유지한다.
+  useEffect(() => {
+    if (incoming.nick) rememberEscapeName(incoming.nick);
+  }, [incoming.nick]);
 
   useEffect(() => {
     const id = setInterval(() => setNow(Date.now()), 500);
@@ -93,6 +101,26 @@ function EscapeRoomPage() {
   }, [room]);
 
   const me = room?.players?.[player.uid] || null;
+  // 🎮 결과 화면이 정해 준 팀으로 대기실에서 한 번만 맞춘다(그 팀이 이미 찼으면 자동 배정을 그대로 둔다).
+  const teamAppliedRef = useRef(false);
+  useEffect(() => {
+    if (teamAppliedRef.current) return;
+    if (!incoming.team || !room || !me) return;
+    if (room.status !== "waiting") {
+      teamAppliedRef.current = true;
+      return;
+    }
+    if (escapeTeamSizeOfRoom(room) <= 0) {
+      teamAppliedRef.current = true;
+      return;
+    }
+    if (me.team === incoming.team) {
+      teamAppliedRef.current = true;
+      return;
+    }
+    teamAppliedRef.current = true;
+    switchEscapeTeam(code, player.uid, incoming.team).catch(() => {});
+  }, [room, me, incoming.team, code, player.uid]);
   // 이번 판에서 남긴 위치만 복원한다 — 방을 다시 시작했는데 예전 판 위치로 끖고 가지 않게.
   const sameRunPos = me?.pos && (!room?.startedAt || Number(me?.seenAt || 0) >= Number(room.startedAt)) ? me.pos : null;
   // 방장 판별: uid → 방을 만든 브라우저 열쇠 → (방장이 명단에 없으면) 첫 참가자.
@@ -456,6 +484,22 @@ function EscapeRoomPage() {
         <div className="panel space-y-2 p-6 text-center">
           <p className="text-sm font-semibold text-white">방이 닫혔습니다</p>
           <p className="text-[11px] text-slate-400">수고하셨습니다. 아래 순위표에서 최종 기록을 확인하세요.</p>
+          <div className="flex flex-wrap justify-center gap-2">
+            <a
+              href={appPath("/rooms")}
+              data-testid="escape-after-next-match"
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-[12px] font-bold text-[#04101a] transition hover:bg-cyan-300"
+            >
+              ▶ 다음 경기 바로가기
+            </a>
+            <a
+              href={appPath("/escape")}
+              data-testid="escape-after-new-room"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 px-4 py-2.5 font-display text-[12px] font-semibold text-slate-100 transition hover:border-cyan-400/50 hover:bg-white/5"
+            >
+              🔁 새 방탈출 시작
+            </a>
+          </div>
           <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} showHeader={false} teamSize={teamSize} />
         </div>
       ) : null}
@@ -488,6 +532,16 @@ function EscapeRoomPage() {
               </label>
               <p className="pb-1 text-[10px] text-slate-400">이 이름이 미로와 중계 화면에 따라붙습니다.</p>
             </div>
+            {incoming.from || incoming.nick ? (
+              <div
+                data-testid="escape-event-banner"
+                className="mt-2 flex flex-wrap items-center gap-1.5 rounded-xl border border-amber-300/40 bg-amber-300/[0.08] px-3 py-2 text-[11px] text-amber-100"
+              >
+                <span className="font-display text-[9px] font-bold uppercase tracking-[0.16em] text-amber-200">Special Event</span>
+                경기 결과에서 이어졌습니다 · 닉네임 <b className="text-white">{displayName}</b>
+                {teamRoom && me?.team ? <span>· {ESCAPE_EVENT_TEAM_LABEL[me.team]}팀</span> : null}
+              </div>
+            ) : null}
             <p className="mt-1 text-[11px] text-slate-500">
               방장이 <span className="text-cyan-200">시작</span>을 누르면 전원이 같은 시각에 3·2·1로 출발합니다. 같은 미로·같은 25문이 적용되며, 문마다 4지선다·타이핑·문장 나열 미션과 보스 문(연속 3~5문제)이 번갈아 나옵니다.
             </p>
@@ -710,6 +764,22 @@ function EscapeRoomPage() {
                     <p className="mt-1 text-[11px] text-slate-400">
                       {formatEscapeTime(result.escapedMs)} · 문 {result.doors}/{ESCAPE_DOORS} · 점수 {result.score ?? 0} · 오답 {result.penalties}
                     </p>
+                    <div className="mt-3 flex flex-wrap gap-2">
+                      <a
+                        href={appPath("/rooms")}
+                        data-testid="escape-after-next-match"
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-[12px] font-bold text-[#04101a] transition hover:bg-cyan-300"
+                      >
+                        ▶ 다음 경기 바로가기
+                      </a>
+                      <a
+                        href={appPath("/escape")}
+                        data-testid="escape-after-new-room"
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-white/20 px-4 py-2.5 font-display text-[12px] font-semibold text-slate-100 transition hover:border-cyan-400/50 hover:bg-white/5"
+                      >
+                        🔁 새 방탈출 시작
+                      </a>
+                    </div>
                   </div>
                 ) : (
                   <div className="panel grid min-h-[280px] place-items-center p-6 text-center">
