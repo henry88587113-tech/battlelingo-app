@@ -81,32 +81,44 @@ function EscapeHub() {
 
   // 원클릭 연계 — 열려 있는 3:3 팀전 대기실을 찾아 바로 입장시킨다.
   // 없으면 방 만들기 폼을 3:3 팀전으로 미리 골라 열어, 버튼 한 번으로 대기실을 열게 한다.
+  // (방 목록은 실시간 구독으로 늦게 도착할 수 있으므로, 도착할 때마다 확인하고
+  //  3.5초가 지나도 없을 때만 '방 만들기'로 넘긴다.)
+  const jumpToEventRoom = useCallback(() => {
+    if (eventHandledRef.current) return true;
+    const open = (roomsRef.current || []).filter((room) => {
+      if (!room?.code || room.status !== "waiting") return false;
+      if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
+      const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
+      const count = Number(room.playerCount) || 0;
+      if (count <= 0) return false; // 방장이 나간 빈 방은 건너뛴다
+      return count < max;
+    });
+    if (!open.length) return false;
+    open.sort((a, b) => (Number(b.playerCount) || 0) - (Number(a.playerCount) || 0));
+    eventHandledRef.current = true;
+    window.location.assign(
+      appPath(escapeEventPath({ nick: incoming.nick, team: incoming.team, from: incoming.from, code: open[0].code })),
+    );
+    return true;
+  }, [incoming]);
+
   useEffect(() => {
-    if (eventHandledRef.current) return undefined;
+    if (!fromResult) return undefined;
+    jumpToEventRoom();
     const timer = setTimeout(() => {
       if (eventHandledRef.current) return;
       eventHandledRef.current = true;
-      const open = (roomsRef.current || []).filter((room) => {
-        if (!room?.code || room.status !== "waiting") return false;
-        if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
-        const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
-        const count = Number(room.playerCount) || 0;
-        if (count <= 0) return false; // 방장이 나간 빈 방은 건너뛴다
-        return count < max;
-      });
-      if (open.length) {
-        open.sort((a, b) => (Number(b.playerCount) || 0) - (Number(a.playerCount) || 0));
-        const target = open[0];
-        window.location.assign(
-          appPath(escapeEventPath({ nick: incoming.nick, team: incoming.team, from: incoming.from, code: target.code })),
-        );
-        return;
-      }
       setShowCreate(true);
       setEventPhase("ready");
-    }, 1600);
+    }, 3500);
     return () => clearTimeout(timer);
-  }, [incoming]);
+  }, [fromResult, jumpToEventRoom]);
+
+  // 방 목록이 늦게 도착해도 그때 한 번 더 확인한다(이미 처리됐으면 그대로).
+  useEffect(() => {
+    if (!fromResult) return;
+    jumpToEventRoom();
+  }, [rooms, fromResult, jumpToEventRoom]);
 
   const loadEvents = useCallback(async () => {
     setLoadingEvents(true);
