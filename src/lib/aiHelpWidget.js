@@ -191,7 +191,11 @@ function resolveLinks(site, ids, lang) {
     const raw = typeof item === 'string' ? item : item && item.href ? item.href : item && item.id;
     const key = String(raw || '').trim();
     if (!key) continue;
-    let link = site.links[key.toLowerCase()];
+    // id 는 camelCase('teamBattle')로 두고 AI 는 소문자로 돌려주기도 한다 — 둘 다 받는다.
+    let link =
+      site.links[key] ||
+      site.links[key.toLowerCase()] ||
+      Object.entries(site.links).find(([k]) => k.toLowerCase() === key.toLowerCase())?.[1];
     if (!link) {
       // id 대신 주소를 준 경우: 우리가 아는 주소와 정확히 같을 때만 받는다.
       link = Object.values(site.links).find((l) => l.href === key);
@@ -753,6 +757,10 @@ export function installAiHelp(siteConfig, options = {}) {
 }
 
 // 시험용: 어떤 질문이 어느 의도로 잡히는지 본다(화면에는 영향 없음).
+export function __debugResolve(siteConfig, ids) {
+  return resolveLinks(siteConfig, ids, 'ko').map((l) => l.href);
+}
+
 export function __debugMatch(siteConfig, question) {
   const m = matchIntent(siteConfig, question);
   if (!m) return null;
