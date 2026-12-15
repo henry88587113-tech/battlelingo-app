@@ -58,6 +58,7 @@ export const AI_HELP_SITE = {
   intents: [
     {
       id: 'join-tournament',
+      strong: ['대회 참가', '참가 신청', '대회'],
       keywords: {
         ko: ['대회', '참가', '참가신청', '토너먼트', '출전', '경기 참가', '신청'],
         en: ['tournament', 'join a tournament', 'compete', 'enter the', 'sign up'],
@@ -90,6 +91,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'escape',
+      strong: ['방탈출'],
       keywords: {
         ko: ['방탈출', '미로', '탈출', '25문', '25 문제', '문 열기', '잠긴 문'],
         en: ['escape', 'maze', 'escape room', 'doors'],
@@ -106,6 +108,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'rental',
+      strong: ['가맹', '대여', '학교', '단체'],
       keywords: {
         ko: ['대여', '가맹', '학교', '학원', '단체', '기관', '행사', '수업에'],
         en: ['rental', 'school', 'academy', 'franchise', 'group', 'organization', 'event'],
@@ -122,6 +125,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'guide',
+      strong: ['가이드', '사용법'],
       keywords: {
         ko: ['가이드', '사용법', '사용 가이드', '어떻게 하', '설명', '30초', '설명서'],
         en: ['guide', 'how to use', 'manual', 'tutorial', 'instructions'],
@@ -138,6 +142,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'login',
+      strong: ['로그인', '회원가입'],
       keywords: {
         ko: ['로그인', '회원가입', '가입', '계정', '비밀번호', '아이디'],
         en: ['login', 'log in', 'sign up', 'register', 'account', 'password'],
@@ -154,6 +159,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'ranking',
+      strong: ['랭킹', '순위'],
       keywords: {
         ko: ['랭킹', '순위', '점수', '기록', '등수'],
         en: ['ranking', 'leaderboard', 'score', 'points'],
@@ -170,6 +176,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'games',
+      strong: ['게임'],
       keywords: {
         ko: ['게임', '게임 종류', '종류', '무슨 게임', '몇 개'],
         en: ['games', 'what games', 'game list', 'kinds of games'],
@@ -218,6 +225,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'trouble',
+      strong: ['오류', '버그', '안 돼', '에러'],
       keywords: {
         ko: ['오류', '에러', '버그', '안 돼', '안돼', '먹통', '안 열려', '로딩', '멈춰'],
         en: ['bug', 'error', 'not working', "doesn't work", 'broken', 'crash', 'stuck'],
@@ -234,6 +242,7 @@ export const AI_HELP_SITE = {
     },
     {
       id: 'contact',
+      strong: ['문의', '상담', '연락'],
       keywords: {
         ko: ['문의', '연락', '전화', '이메일', '상담', '사람'],
         en: ['contact', 'inquiry', 'email', 'phone', 'support', 'human'],
