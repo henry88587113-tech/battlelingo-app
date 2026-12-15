@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Crown, Flag, Timer } from "lucide-react";
-import { ESCAPE_DOORS, escapePlayerSummary, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TEAM_SIZE, escapePlayerSummary, escapeTeamOf, escapeTeamTotals, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
 
 // 방탈출 순위표 — 방(실시간)·예선(기록전)·주최자 화면이 같은 규칙을 쓴다.
 // 정렬: 탈출 완료(빠른 기록) → 통과 문 수 → 오답 적은 순.
@@ -20,6 +20,8 @@ export default function EscapeLeaderboard({
     const list = Array.isArray(players) ? players : Object.values(players || {});
     return rankEscapePlayers(Object.fromEntries(list.map((player, index) => [player.uid || `p${index}`, player]))).slice(0, limit);
   }, [players, limit]);
+  // 3:3 팀전이면 순위표 위에 팀 합산(통과 문 수 · 점수)을 같이 보여 준다.
+  const totals = useMemo(() => escapeTeamTotals(rows), [rows]);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02]">
@@ -34,6 +36,42 @@ export default function EscapeLeaderboard({
           </p>
         </div>
       ) :null}
+
+      {totals.players ? (
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-1.5 border-b border-white/10 bg-black/20 px-2 py-1.5">
+          {["blue", "red"].flatMap((teamId, index) => {
+            const team = totals[teamId];
+            const meta = ESCAPE_TEAMS[teamId];
+            const cell = (
+              <div
+                key={teamId}
+                data-escape-team={teamId}
+                className={`flex min-w-0 items-center gap-1.5 rounded-lg border px-2 py-1 ${
+                  totals.leader === teamId ? "border-white/30" : "border-white/10"
+                } ${teamId === "red" ? "flex-row-reverse text-right" : ""}`}
+                style={{ background: meta.soft }}
+              >
+                <span className="shrink-0 font-display text-[11px] font-bold" style={{ color: meta.color }}>
+                  {meta.icon} {ko ? meta.ko : meta.en}
+                </span>
+                <span className="shrink-0 font-display text-[13px] font-black tabular-nums text-white">
+                  {team.doors}
+                  <span className="text-[9px] font-semibold text-slate-400"> / {team.maxDoors}</span>
+                </span>
+                <span className="truncate font-display text-[10px] tabular-nums" style={{ color: meta.color }}>
+                  {team.score}{ko ? "점" : "pt"}
+                </span>
+                <span className="ml-auto shrink-0 font-display text-[9px] text-slate-400">
+                  {team.members.length}/{ESCAPE_TEAM_SIZE}
+                </span>
+                {totals.leader === teamId ? <Crown className="h-3 w-3 shrink-0 text-amber-300" /> : null}
+              </div>
+            );
+            if (index === 1) return [cell];
+            return [cell, <span key="vs" className="px-1 font-display text-[10px] font-black text-amber-200/80">VS</span>];
+          })}
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <p className="px-3 py-6 text-center text-[11px] text-slate-500">
@@ -61,9 +99,12 @@ export default function EscapeLeaderboard({
                 </span>
 
                 <div className="min-w-0 flex-1">
-                  <p data-no-i18n className={`truncate text-[12px] font-medium ${mine ? "text-cyan-100" : "text-slate-200"}`}>
-                    {row.name || "PLAYER"}
-                    {row.guest ? <span className="ml-1 text-[9px] text-slate-500">GUEST</span> : null}
+                  <p data-no-i18n className={`flex items-center gap-1 truncate text-[12px] font-medium ${mine ? "text-cyan-100" : "text-slate-200"}`}>
+                    {escapeTeamOf(row) ? (
+                      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: ESCAPE_TEAMS[escapeTeamOf(row)].color }} />
+                    ) : null}
+                    <span className="truncate">{row.name || "PLAYER"}</span>
+                    {row.guest ? <span className="ml-1 shrink-0 text-[9px] text-slate-500">GUEST</span> : null}
                   </p>
                   <div className="mt-1 flex items-center gap-2">
                     <div className="h-1.5 w-full max-w-[150px] overflow-hidden rounded-full bg-white/10">

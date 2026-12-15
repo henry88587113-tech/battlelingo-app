@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { CheckCircle2, DoorOpen, Lock, Timer, Trophy, XCircle } from "lucide-react";
-import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, formatEscapeTime } from "@/lib/escapeRoom";
 import { MISSION_BADGES, shuffledTokens } from "@/lib/escapeMissions";
 
 // ================================================================
@@ -307,6 +307,14 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
         <p data-no-i18n className="min-w-0 flex-1 truncate font-display text-[23px] font-black leading-none text-white">
           {player?.name || (ko ? "선수 대기" : "Waiting")}
         </p>
+        {escapeTeamOf(player) ? (
+          <span
+            className="shrink-0 rounded-md px-2 py-1 font-display text-[11px] font-bold leading-none"
+            style={{ background: ESCAPE_TEAMS[escapeTeamOf(player)].soft, color: ESCAPE_TEAMS[escapeTeamOf(player)].color }}
+          >
+            {ESCAPE_TEAMS[escapeTeamOf(player)].icon} {ko ? ESCAPE_TEAMS[escapeTeamOf(player)].ko : ESCAPE_TEAMS[escapeTeamOf(player)].en}
+          </span>
+        ) : null}
         <span className={`shrink-0 rounded-full border px-2.5 py-1 font-display text-[11.5px] font-bold ${STATE_TONE[state]}`}>
           {ko ? STATE_TEXT[state].ko : STATE_TEXT[state].en}
         </span>

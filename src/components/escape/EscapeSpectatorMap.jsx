@@ -1,9 +1,14 @@
 import { useEffect, useMemo, useRef } from "react";
 import { Radio, Timer } from "lucide-react";
-import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, formatEscapeTime } from "@/lib/escapeRoom";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 
 const keyAt = (x, y) => `${x},${y}`;
+// 선수별 색 — 3:3 팀전에서는 팀 색(블루 #3B82F6 · 레드 #EF4444), 개인전은 기존 팔레트.
+function entryColor(entry) {
+  const team = escapeTeamOf(entry);
+  return team ? ESCAPE_TEAMS[team].color : paletteColor(entry?.uid);
+}
 
 /**
  * 중계용 미로 화면 — 선택한 선수의 아바타 위치·열린 문·현재 푼 문제 상태를 보여 준다.
@@ -25,10 +30,13 @@ export default function EscapeSpectatorMap({
   showLive = true,
   bare = false,
   showAll = false,
+  onSelectPlayer = null,
 }) {
   const ko = language !== "en";
   const canvasRef = useRef(null);
   const wrapRef = useRef(null);
+  // 선수 아이콘 클릭 판정용 — 그리기 루프가 매 프레임 채운다(화면 좌표).
+  const hitsRef = useRef([]);
   const opened = useMemo(() => new Set(player?.opened || []), [player?.opened]);
   const activeDoor = player?.activeDoor || "";
   const escaped = player?.escapedMs != null;
@@ -37,6 +45,9 @@ export default function EscapeSpectatorMap({
   // 매 렌더마다 최신 값만 담아 둔다(그리기 루프는 이 값만 읽는다).
   const stateRef = useRef({ player, others, opened, activeDoor, accent, showAll });
   stateRef.current = { player, others, opened, activeDoor, accent, showAll };
+  // 클릭 → 오른쪽 문제 전환. 그리기 루프가 이 값으로 "누를 수 있는 선수"를 표시한다.
+  const onSelectPlayerRef = useRef(onSelectPlayer);
+  onSelectPlayerRef.current = onSelectPlayer;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -168,14 +179,25 @@ export default function EscapeSpectatorMap({
       const othersList = (others || [])
         .filter((entry) => entry && entry.uid !== player?.uid)
         .slice(0, state.showAll ? 16 : 10);
+      const hits = [];
       for (const other of othersList) {
         const otherPos = other.pos || map.start;
         const ox = offsetX + (otherPos.x + 0.5) * tile;
         const oy = offsetY + (otherPos.y + 0.5) * tile;
-        const color = paletteColor(other.uid);
+        const color = entryColor(other);
         const gone = other.escapedMs != null;
         ctx.save();
         ctx.globalAlpha = gone ? 0.5 : 0.92;
+        // 팀전이면 아이콘 둘레에 팀 색 링을 한 겹 더 그린다(색만으로도 팀이 바로 보이게).
+        if (escapeTeamOf(other)) {
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = gone ? 0.28 : 0.55;
+          ctx.lineWidth = Math.max(1.5, tile * 0.16);
+          ctx.beginPath();
+          ctx.arc(ox, oy, Math.max(4, tile * 0.5), 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.globalAlpha = gone ? 0.5 : 0.92;
+        }
         ctx.fillStyle = color;
         ctx.beginPath();
         ctx.arc(ox, oy, Math.max(2, tile * 0.32), 0, Math.PI * 2);
@@ -190,20 +212,30 @@ export default function EscapeSpectatorMap({
           fontPx: Math.max(9, tile * 0.6),
           maxWidth: 190,
         });
+        hits.push({ uid: other.uid, x: ox, y: oy, r: Math.max(12, tile * 0.75) });
       }
 
       // 아바타
       const pos = player?.pos || map.start;
       const ax = offsetX + (pos.x + 0.5) * tile;
       const ay = offsetY + (pos.y + 0.5) * tile;
+      const playerColor = player ? entryColor(player) : accent;
       const pulse = 0.35 + 0.3 * Math.sin(time / 320);
-      ctx.fillStyle = accent;
+      if (player && onSelectPlayerRef.current) {
+        // 클릭할 수 있는 선수 — 테두리 링으로 "누를 수 있음"을 보여 준다.
+        ctx.strokeStyle = "rgba(255,255,255,0.5)";
+        ctx.lineWidth = Math.max(1, tile * 0.08);
+        ctx.beginPath();
+        ctx.arc(ax, ay, Math.max(6, tile * 0.62), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.fillStyle = playerColor;
       ctx.globalAlpha = pulse;
       ctx.beginPath();
       ctx.arc(ax, ay, tile * 1.1, 0, Math.PI * 2);
       ctx.fill();
       ctx.globalAlpha = 1;
-      ctx.fillStyle = accent;
+      ctx.fillStyle = playerColor;
       ctx.beginPath();
       ctx.arc(ax, ay, Math.max(2.4, tile * 0.42), 0, Math.PI * 2);
       ctx.fill();
@@ -213,11 +245,13 @@ export default function EscapeSpectatorMap({
       if (player) {
         drawNameTag(ctx, ax, Math.max(tile * 1.9, ay - tile * 0.62), {
           text: player.name,
-          color: accent,
+          color: playerColor,
           fontPx: Math.max(10, tile * 0.72),
           maxWidth: 240,
         });
+        hits.push({ uid: player.uid, x: ax, y: ay, r: Math.max(14, tile * 0.85) });
       }
+      hitsRef.current = hits;
 
       // 검증용 — 중계 화면이 실제로 받은 좌표와 닉네임 배지 목록.
       const castPositions = {};
@@ -230,6 +264,13 @@ export default function EscapeSpectatorMap({
       canvas.dataset.castLabels = [...othersList.map((other) => other.name || ""), player?.name || ""]
         .filter(Boolean)
         .join("|");
+      const castTeams = {};
+      othersList.forEach((other) => {
+        const team = escapeTeamOf(other);
+        if (team) castTeams[other.uid] = team;
+      });
+      if (player && escapeTeamOf(player)) castTeams[player.uid] = escapeTeamOf(player);
+      canvas.dataset.castTeams = JSON.stringify(castTeams);
 
       raf = requestAnimationFrame(draw);
     };
@@ -241,6 +282,38 @@ export default function EscapeSpectatorMap({
     // map 이 바뀔 때만 다시 시작한다(선수 위치·이름은 stateRef 로 들어온다).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map]);
+
+  // 클릭 판정 — 캔버스는 CSS 크기와 내부 픽셀(dpr)이 달라 비율로 환산한다.
+  // 중계 보드는 transform:scale() 로 즐어 있으므로 getBoundingClientRect 비율을 쓴다.
+  const hitTest = (event) => {
+    const canvas = canvasRef.current;
+    if (!canvas || !onSelectPlayerRef.current) return "";
+    const rect = canvas.getBoundingClientRect();
+    if (!rect.width || !rect.height) return "";
+    const px = ((event.clientX - rect.left) / rect.width) * canvas.clientWidth;
+    const py = ((event.clientY - rect.top) / rect.height) * canvas.clientHeight;
+    let best = null;
+    for (const hit of hitsRef.current) {
+      const d = Math.hypot(hit.x - px, hit.y - py);
+      if (d <= hit.r && (!best || d < best.d)) best = { uid: hit.uid, d };
+    }
+    return best?.uid || "";
+  };
+
+  const handleClick = (event) => {
+    const uid = hitTest(event);
+    if (uid) onSelectPlayerRef.current?.(uid);
+  };
+
+  const handleMove = (event) => {
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    if (!onSelectPlayerRef.current) {
+      canvas.style.cursor = "default";
+      return;
+    }
+    canvas.style.cursor = hitTest(event) ? "pointer" : "default";
+  };
 
   const name = player?.name || (ko ? "선수" : "Player");
   const status = escaped
@@ -293,11 +366,36 @@ export default function EscapeSpectatorMap({
       </div>
       )}
       <div ref={wrapRef} className={`relative ${heightClass}`}>
-        <canvas ref={canvasRef} className="block h-full w-full" />
+        <canvas
+          ref={canvasRef}
+          onClick={handleClick}
+          onMouseMove={handleMove}
+          title={
+            onSelectPlayer
+              ? ko
+                ? "선수 아이콘을 누르면 오른쪽 화면이 그 선수 문제로 바뀝니다"
+                : "Click a player icon to switch the right screen"
+              : undefined
+          }
+          className="block h-full w-full"
+        />
         {!player && !showAll ? (
           <div className="absolute inset-0 grid place-items-center bg-[#040814]/70">
-            <p className="text-[11px] text-slate-400">{ko ? "오른쪽 현황판에서 선수를 선택하세요." : "Pick a player on the right."}</p>
+            <p className="text-[11px] text-slate-400">
+              {onSelectPlayer
+                ? ko
+                  ? "미로의 선수 아이콘을 클릭하세요."
+                  : "Click a player icon on the maze."
+                : ko
+                  ? "오른쪽 현황판에서 선수를 선택하세요."
+                  : "Pick a player on the right."}
+            </p>
           </div>
+        ) : null}
+        {onSelectPlayer ? (
+          <span className="pointer-events-none absolute bottom-2 left-2 rounded-md border border-white/15 bg-black/55 px-2 py-1 text-[10px] font-semibold text-white/80">
+            👆 {ko ? "선수 아이콘 클릭 → 오른쪽 문제 전환" : "Click a player → switch the right screen"}
+          </span>
         ) : null}
       </div>
       {!bare && (

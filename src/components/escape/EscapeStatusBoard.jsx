@@ -1,6 +1,6 @@
 import { useMemo } from "react";
 import { Crown, Radio, Timer } from "lucide-react";
-import { ESCAPE_DOORS, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, escapeTeamOf, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
 
 // 중계 오른쪽 패널 — 참가한 모든 선수의 실시간 현황(탈출 완료/탈출 중, 통과 문, 시간).
 // 행을 누르면 왼쪽 중계 화면의 대상이 바로 바뀐다.
@@ -50,6 +50,14 @@ export default function EscapeStatusBoard({ players, language = "ko", startedAt 
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="flex items-center gap-1.5">
+                      {escapeTeamOf(row) ? (
+                        <span
+                          className="shrink-0 rounded px-1 py-0.5 font-display text-[8px] font-bold leading-none"
+                          style={{ background: ESCAPE_TEAMS[escapeTeamOf(row)].soft, color: ESCAPE_TEAMS[escapeTeamOf(row)].color }}
+                        >
+                          {ESCAPE_TEAMS[escapeTeamOf(row)].icon}
+                        </span>
+                      ) : null}
                       <span data-no-i18n className={`truncate text-[12px] ${selected ? "text-cyan-100" : "text-slate-200"}`}>
                         {row.name || "PLAYER"}
                       </span>

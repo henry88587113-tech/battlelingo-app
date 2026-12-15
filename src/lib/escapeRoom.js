@@ -46,6 +46,128 @@ export const ESCAPE_TIERS = {
 
 export const ESCAPE_TIER_ORDER = ["easy", "normal", "boss"];
 
+/* ------------------------------ 3:3 팀전(블루 vs 레드) ------------------------------
+   방 하나에 블루팀 3명 · 레드팀 3명이 같이 들어가 각자 미로를 달린다.
+   개인 순위는 그대로 두고, 팀 합산(통과 문 수·점수)으로 이기는 팀을 가린다. */
+export const ESCAPE_TEAM_SIZE = 3;
+export const ESCAPE_TEAM_ROOM_PLAYERS = ESCAPE_TEAM_SIZE * 2;
+export const ESCAPE_TEAM_ORDER = ["blue", "red"];
+export const ESCAPE_TEAMS = {
+  blue: {
+    id: "blue",
+    ko: "블루팀",
+    en: "BLUE",
+    short: "블루",
+    icon: "🔵",
+    color: "#3B82F6",
+    soft: "rgba(59, 130, 246, 0.16)",
+    line: "rgba(59, 130, 246, 0.55)",
+  },
+  red: {
+    id: "red",
+    ko: "레드팀",
+    en: "RED",
+    short: "레드",
+    icon: "🔴",
+    color: "#EF4444",
+    soft: "rgba(239, 68, 68, 0.16)",
+    line: "rgba(239, 68, 68, 0.55)",
+  },
+};
+
+// 방 설정값 — "solo"(개인전) 또는 "team3v3"(블루 3 vs 레드 3).
+export function normalizeEscapeTeamMode(value) {
+  return String(value || "") === "team3v3" ? "team3v3" : "solo";
+}
+
+export function isEscapeTeamMode(value) {
+  return normalizeEscapeTeamMode(value) === "team3v3";
+}
+
+// 선수 레코드의 팀 — 없거나 이상하면 ""(개인전 선수).
+export function escapeTeamOf(player) {
+  const team = player?.team;
+  return team === "blue" || team === "red" ? team : "";
+}
+
+export function escapeTeamColor(team, fallback = "#22d3ee") {
+  return ESCAPE_TEAMS[team]?.color || fallback;
+}
+
+function escapePlayerList(players) {
+  if (Array.isArray(players)) return players.filter(Boolean).map((player, index) => ({ uid: player.uid || `p${index}`, ...player }));
+  return Object.entries(players || {}).map(([uid, value]) => ({ uid, ...value }));
+}
+
+// 새로 들어온 선수가 들어갈 팀 — 이미 팀이 있으면 그대로, 없으면 인원이 적은 팀(블루 우선).
+// 두 팀이 모두 3명이면 ""(자리 없음).
+export function pickEscapeTeam(players, uid = "") {
+  const list = escapePlayerList(players);
+  const mine = list.find((player) => player.uid === uid);
+  const mineTeam = escapeTeamOf(mine);
+  if (mineTeam) return mineTeam;
+  const counts = { blue: 0, red: 0 };
+  for (const player of list) {
+    const team = escapeTeamOf(player);
+    if (team) counts[team] += 1;
+  }
+  if (counts.blue >= ESCAPE_TEAM_SIZE && counts.red >= ESCAPE_TEAM_SIZE) return "";
+  return counts.blue <= counts.red ? "blue" : "red";
+}
+
+// 이 선수가 지금까지 연 문으로 얻은 점수(쉬움 10·보통 20·보스 30).
+// 완주 기록(score)이 있으면 그 값을 그대로 쓴다.
+export function escapePlayerTeamScore(player, map) {
+  if (player?.escapedMs != null && Number(player?.score) > 0) return Number(player.score);
+  const openedIds = Array.isArray(player?.opened) ? player.opened : [];
+  if (!map?.doors?.length || !openedIds.length) return Number(player?.score) || 0;
+  const opened = new Set(openedIds);
+  const byTier = { easy: 0, normal: 0, boss: 0 };
+  for (const door of map.doors) {
+    if (opened.has(door.id)) byTier[door.tier] += 1;
+  }
+  return escapeScoreOf(byTier);
+}
+
+// 팀 합산 — 통과 문 수 합 · 점수 합 · 완주 인원 · 현재 앞선 팀.
+// map 이 있으면 문 등급까지 반영해 점수를 정확히 계산한다.
+export function escapeTeamTotals(players, map) {
+  const list = escapePlayerList(players);
+  const out = {};
+  for (const team of ESCAPE_TEAM_ORDER) {
+    out[team] = {
+      team,
+      meta: ESCAPE_TEAMS[team],
+      members: [],
+      doors: 0,
+      score: 0,
+      escaped: 0,
+      maxDoors: ESCAPE_DOORS * ESCAPE_TEAM_SIZE,
+      maxScore: escapeScoreOf(DEFAULT_TIER_COUNTS) * ESCAPE_TEAM_SIZE,
+    };
+  }
+  for (const player of list) {
+    const team = escapeTeamOf(player);
+    if (!team) continue;
+    const bucket = out[team];
+    bucket.members.push(player);
+    bucket.doors += Math.max(0, Math.min(ESCAPE_DOORS, Number(player.doors) || 0));
+    if (player.escapedMs != null) bucket.escaped += 1;
+    bucket.score += escapePlayerTeamScore(player, map);
+  }
+  const leader =
+    out.blue.doors === out.red.doors
+      ? out.blue.score === out.red.score
+        ? ""
+        : out.blue.score > out.red.score
+          ? "blue"
+          : "red"
+      : out.blue.doors > out.red.doors
+        ? "blue"
+        : "red";
+  return Object.assign(out, { leader, players: out.blue.members.length + out.red.members.length });
+}
+
 // 기본 배분: 쉬움 12 · 보통 10 · 보스 3 = 25문.
 export const DEFAULT_TIER_COUNTS = { easy: 12, normal: 10, boss: 3 };
 

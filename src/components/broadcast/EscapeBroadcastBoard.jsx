@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
 import { Crown, DoorOpen, Eye, Flame, QrCode, Radio, Timer, TrendingUp, Trophy } from "lucide-react";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
+import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
 import BroadcastTicker from "./BroadcastTicker";
 import BroadcastSponsorBar, { SponsorCard } from "./BroadcastSponsorBar";
 import EscapeQuestionStage from "./EscapeQuestionStage";
-import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, formatEscapeTime, isEscapeTeamMode, rankEscapePlayers } from "@/lib/escapeRoom";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
 // ================================================================
@@ -117,8 +118,18 @@ function SplitCard({ tone = "cyan", label, player, now = Date.now(), ko = true, 
       </div>
 
       <div className="relative flex items-end justify-between gap-2">
-        <p data-no-i18n className="min-w-0 truncate font-display text-[21px] font-bold leading-none text-white">
-          {player?.name || (ko ? "선수 대기" : "Waiting")}
+        <p className="flex min-w-0 items-center gap-1.5">
+          {escapeTeamOf(player) ? (
+            <span
+              className="shrink-0 rounded px-1.5 py-0.5 font-display text-[10px] font-bold leading-none"
+              style={{ background: ESCAPE_TEAMS[escapeTeamOf(player)].soft, color: ESCAPE_TEAMS[escapeTeamOf(player)].color }}
+            >
+              {ESCAPE_TEAMS[escapeTeamOf(player)].icon} {ESCAPE_TEAMS[escapeTeamOf(player)].ko}
+            </span>
+          ) : null}
+          <span data-no-i18n className="min-w-0 truncate font-display text-[21px] font-bold leading-none text-white">
+            {player?.name || (ko ? "선수 대기" : "Waiting")}
+          </span>
         </p>
         <p className="shrink-0 font-display text-[19px] font-bold leading-none tabular-nums text-white">
           <span className={cyan ? "text-cyan-200" : "text-violet-200"}>{doors}</span>
@@ -149,6 +160,9 @@ function RankRow({ row, active, onPick, now = Date.now(), ko = true, questionSet
         active ? "bg-amber-200/[0.09]" : "hover:bg-white/[0.04]"
       }`}
     >
+      {escapeTeamOf(row) ? (
+        <span className="h-6 w-[3px] shrink-0 rounded-full" style={{ background: ESCAPE_TEAMS[escapeTeamOf(row)].color }} />
+      ) : null}
       <span
         className={`grid h-5 w-5 shrink-0 place-items-center rounded font-display text-[10.5px] font-bold ${
           row.rank === 1
@@ -229,6 +243,7 @@ export default function EscapeBroadcastBoard({
   const tierCounts = room?.tierCounts || { easy: 12, normal: 10, boss: 3 };
 
   const ko = room?.language !== "en";
+  const teamRoom = isEscapeTeamMode(room?.teamMode);
   const [tickerLang, setTickerLang] = useTickerLang();
   const feed = useEscapeFeed({ rows, lang: tickerLang, eventName: eventName || room?.title || "" });
 
@@ -278,6 +293,10 @@ export default function EscapeBroadcastBoard({
           <span className="h-4 w-px bg-amber-200/25" />
           <span className="font-display text-[14px] font-bold text-white">CODE {room?.code || "----"}</span>
         </div>
+
+        {teamRoom ? (
+          <EscapeTeamScoreboard players={rows} map={map} language={room?.language} compact className="shrink-0" />
+        ) : null}
 
         <div className="ml-auto flex items-center justify-end gap-3">
           <span className={`inline-flex items-center gap-2 rounded-full border px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] ${ui.tone}`}>
@@ -391,6 +410,7 @@ export default function EscapeBroadcastBoard({
                 startedAt={startedAt}
                 now={now}
                 heightClass="h-[612px] w-full"
+                onSelectPlayer={pickPlayer}
               />
               <div className="flex h-[34px] shrink-0 items-center gap-2.5 border-t border-amber-200/15 bg-[#050b18]/80 px-2.5 text-[11px] text-slate-400">
                 <span className="inline-flex items-center gap-1.5">
@@ -402,7 +422,9 @@ export default function EscapeBroadcastBoard({
                   </span>
                 ))}
                 <span className="ml-auto truncate font-display text-[10.5px] text-slate-500">
-                  {viewMode === "all" ? "선수마다 다른 색 · 닉네임 · 1.2초 동기화" : "닉네임·위치 1.2초 동기화"}
+                  {viewMode === "all"
+                    ? "선수 아이콘을 클릭하면 오른쪽이 그 선수 문제로 바뀝니다"
+                    : "아이콘 클릭 · 닉네임·위치 1.2초 동기화"}
                 </span>
               </div>
             </div>

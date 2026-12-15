@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Minus, Plus, Rocket, Timer, Trophy, Users } from "lucide-react";
+import { Loader2, Minus, Plus, Rocket, Swords, Timer, Trophy, Users } from "lucide-react";
 import EscapeQuestionPicker from "@/components/escape/EscapeQuestionPicker";
 import {
   DEFAULT_TIER_COUNTS,
   ESCAPE_DOORS,
+  ESCAPE_TEAM_ROOM_PLAYERS,
+  ESCAPE_TEAM_SIZE,
   ESCAPE_TIER_ORDER,
   ESCAPE_TIERS,
   normalizeTierCounts,
@@ -30,6 +32,8 @@ export default function EscapeEventForm({
   showStartsAt = true,
 }) {
   const [mode, setMode] = useState(defaultMode);
+  // 방 게임 방식 — 개인전 / 3:3 팀전(블루 3 vs 레드 3).
+  const [teamMode, setTeamMode] = useState("solo");
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("ko");
   const [capacity, setCapacity] = useState(defaultMode === "qualifier" ? "100" : "8");
@@ -57,16 +61,24 @@ export default function EscapeEventForm({
 
   const changeMode = (next) => {
     setMode(next);
-    setCapacity(next === "qualifier" ? "100" : "8");
+    setCapacity(next === "qualifier" ? "100" : teamMode === "team3v3" ? String(ESCAPE_TEAM_ROOM_PLAYERS) : "8");
   };
+
+  // 3:3 팀전을 고르면 정원은 6명(블루 3 · 레드 3)으로 고정된다.
+  const changeTeamMode = (next) => {
+    setTeamMode(next);
+    setCapacity(next === "team3v3" ? String(ESCAPE_TEAM_ROOM_PLAYERS) : "8");
+  };
+  const teamRoom = mode === "room" && teamMode === "team3v3";
 
   // 정원 — 입력한 숫자 그대로가 방의 정원이 된다. 비었거나 0 이면 기본값(8, 예선 100).
   const capacityMax = mode === "qualifier" ? 2000 : 100;
   const capacityNum = useMemo(() => {
+    if (teamRoom) return ESCAPE_TEAM_ROOM_PLAYERS;
     const n = Math.round(Number(String(capacity).replace(/[^0-9]/g, "")));
     if (!Number.isFinite(n) || n < 1) return mode === "qualifier" ? 100 : 8;
     return Math.max(1, Math.min(capacityMax, n));
-  }, [capacity, capacityMax, mode]);
+  }, [capacity, capacityMax, mode, teamRoom]);
 
   const changeTier = (tier, delta) => {
     const next = { ...tierCounts, [tier]: Math.max(0, Math.min(25, (tierCounts[tier] || 0) + delta)) };
@@ -85,6 +97,7 @@ export default function EscapeEventForm({
       tierCounts,
       selection,
       questionMode,
+      teamMode: mode === "room" ? teamMode : "solo",
     };
     onSubmit?.(payload);
   };
@@ -123,6 +136,54 @@ export default function EscapeEventForm({
       </p>
 
       <div className="grid gap-2 sm:grid-cols-2">
+        {mode === "room" ? (
+          <div className="sm:col-span-2">
+            <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+              {ko ? "게임 방식" : "Game mode"}
+            </p>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              <button
+                type="button"
+                onClick={() => changeTeamMode("solo")}
+                data-testid="escape-teammode-solo"
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                  teamMode === "solo"
+                    ? "border-cyan-400/60 bg-cyan-400/12 text-white"
+                    : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/25"
+                }`}
+              >
+                <Users className="h-4 w-4 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block text-[12px] font-semibold">{ko ? "개인전" : "Solo"}</span>
+                  <span className="block text-[10px] text-slate-400">{ko ? "각자 기록으로 순위" : "Ranked individually"}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => changeTeamMode("team3v3")}
+                data-testid="escape-teammode-3v3"
+                className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                  teamMode === "team3v3"
+                    ? "border-amber-300/60 bg-amber-300/12 text-white"
+                    : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/25"
+                }`}
+              >
+                <Swords className="h-4 w-4 shrink-0" />
+                <span className="min-w-0">
+                  <span className="block text-[12px] font-semibold">
+                    {ko ? "3:3 팀전 (블루 vs 레드)" : "3 vs 3 teams (Blue vs Red)"}
+                  </span>
+                  <span className="block text-[10px]">
+                    <span className="text-[#93c5fd]">🔵 {ko ? "블루" : "Blue"} {ESCAPE_TEAM_SIZE}</span>
+                    <span className="mx-1 text-slate-500">vs</span>
+                    <span className="text-[#fca5a5]">🔴 {ko ? "레드" : "Red"} {ESCAPE_TEAM_SIZE}</span>
+                    <span className="ml-1 text-slate-400">{ko ? "· 팀 합산 점수" : "· team total"}</span>
+                  </span>
+                </span>
+              </button>
+            </div>
+          </div>
+        ) : null}
         <div>
           <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">{ko ? "대회 이름" : "Name"}</p>
           <input
@@ -155,7 +216,19 @@ export default function EscapeEventForm({
         </div>
         <div>
           <p className="mb-1.5 flex items-center justify-between gap-2 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
-            <span>{mode === "qualifier" ? (ko ? "정원 (최대 2,000)" : "Capacity (max 2,000)") : ko ? "방 인원" : "Room size"}</span>
+            <span>
+              {teamRoom
+                ? ko
+                  ? `방 인원 (${ESCAPE_TEAM_SIZE}:${ESCAPE_TEAM_SIZE} 고정)`
+                  : `Room size (${ESCAPE_TEAM_SIZE}v${ESCAPE_TEAM_SIZE})`
+                : mode === "qualifier"
+                  ? ko
+                    ? "정원 (최대 2,000)"
+                    : "Capacity (max 2,000)"
+                  : ko
+                    ? "방 인원"
+                    : "Room size"}
+            </span>
             {/* 입력한 숫자가 실제 방 정원으로 만들어지는지 바로 보이게 한다 */}
             <span data-testid="escape-capacity-preview" className="font-normal tracking-normal text-cyan-300">
               {ko ? `정원 ${capacityNum}명` : `${capacityNum} players`}
@@ -167,15 +240,23 @@ export default function EscapeEventForm({
               inputMode="numeric"
               min={1}
               max={capacityMax}
-              value={capacity}
+              value={teamRoom ? String(ESCAPE_TEAM_ROOM_PLAYERS) : capacity}
+              disabled={teamRoom}
               onChange={(event) => setCapacity(String(event.target.value).replace(/[^0-9]/g, "").slice(0, 4))}
               onBlur={() => setCapacity(String(capacityNum))}
               // 마우스 휠로 스크롤할 때 숫자가 1씩 바뀌는 사고(1명→0명)를 막는다 — 휠이 오면 포커스를 먼저 뺀다.
               onWheel={(event) => event.currentTarget.blur()}
-              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/50"
+              className="w-full rounded-xl border border-white/15 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none focus:border-cyan-400/50 disabled:opacity-70"
             />
             <span className="shrink-0 text-[11px] text-slate-500">{ko ? "명" : "players"}</span>
           </div>
+          {teamRoom ? (
+            <p className="mt-1 text-[10px] text-slate-500">
+              {ko
+                ? `블루 ${ESCAPE_TEAM_SIZE}명 + 레드 ${ESCAPE_TEAM_SIZE}명 — 들어오는 순서대로 인원이 적은 팀에 배정되고, 대기실에서 바꿀 수 있습니다.`
+                : `Blue ${ESCAPE_TEAM_SIZE} + Red ${ESCAPE_TEAM_SIZE} — a new player joins the smaller team; teams can be switched in the lobby.`}
+            </p>
+          ) : null}
         </div>
         {showStartsAt ? (
           <div>
