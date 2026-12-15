@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, Timer, Trophy, Unlock } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
 import EscapeJoystick from "@/components/escape/EscapeJoystick";
+import EscapeMapModal from "@/components/escape/EscapeMapModal";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
@@ -294,6 +295,10 @@ export default function EscapeArena({
   const [penaltyUntil, setPenaltyUntil] = useState(0);
   const [result, setResult] = useState(null);
   const [toast, setToast] = useState("");
+  // 전체 지도(미니맵을 누르면 크게 보기) — 경기 중에도 열 수 있다.
+  const [mapOpen, setMapOpen] = useState(false);
+  const mapOpenRef = useRef(false);
+  mapOpenRef.current = mapOpen;
   const [clock, setClock] = useState(0);
   const [counting, setCounting] = useState(() => Boolean(startAt && startAt > Date.now()));
 
@@ -325,6 +330,17 @@ export default function EscapeArena({
     const rect = group.getBoundingClientRect();
     if (rect.top >= 0 && rect.bottom <= window.innerHeight) return;
     group.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, []);
+
+  // 미로에 들어오면 키보드 포커스를 놀이판으로 가져온다.
+  // (방 화면의 닉네임 입력·버튼에 포커스가 남아 있으면 방향키·WASD가 그쪽으로 새어 나가
+  //  "조이스틱만 움직인다"가 된다. 문제 모달을 열어 둔 경우에는 건드리지 않는다.)
+  useEffect(() => {
+    const active = document.activeElement;
+    if (active && active !== document.body && !active.closest?.("[data-escape-quiz]")) {
+      active.blur?.();
+    }
+    groupRef.current?.focus?.({ preventScroll: true });
   }, []);
 
   // ── 게임 루프: 이동·타이머·그리기 ──────────────────────────────────
@@ -945,7 +961,7 @@ export default function EscapeArena({
           }
         }
         const started = startAtRef.current <= Date.now();
-        if (started && !finishedRef.current) {
+        if (started && !finishedRef.current && !mapOpenRef.current) {
           const dir = inputDir();
           if (dir) tryStep(dir[0], dir[1]);
           pushPresence(false);
@@ -1216,6 +1232,7 @@ export default function EscapeArena({
         // 문으로 걸어 들어가기 전에 남은 이동 입력을 비운다(입력이 남아 문을 건너뛰지 않게).
         clearMoveInput(false);
         apiRef.current.stepIntoDoor(door);
+        groupRef.current?.focus?.({ preventScroll: true });
       }, 420);
       persistProgressRef.current();
     },
@@ -1280,6 +1297,8 @@ export default function EscapeArena({
     // (이걸 빼면 X를 누른 다음 프레임에 같은 문에 다시 부딪혀 창이 곧바로 다시 열렸다)
     clearMoveInput(true);
     reopenGuardRef.current = { doorId, until: Date.now() + 400 };
+    // 닫은 뒤 포커스를 놀이판으로 되돌린다 — "닫으면 바로 방향키가 먹히는" 조건.
+    groupRef.current?.focus?.({ preventScroll: true });
   };
 
   // 내 발밑(상하좌우)에 잠긴 문이 있으면 미션을 연다 — 화면 버튼과 E 키가 같이 쓴다.
@@ -1320,12 +1339,23 @@ export default function EscapeArena({
       if (TEXT_TAGS.includes(node.tagName)) return true;
       return Boolean(node.closest?.("input, textarea, select, [contenteditable='true']"));
     };
+    // 키보드를 양보하는 곳은 **문제 모달 안의 입력창**뿐이다.
+    // 방 화면의 닉네임 입력·버튼 등에 포커스가 남아 있어도 방향키·WASD는 항상 미로 이동으로 간다
+    // (예전엔 다른 입력창에 포커스가 있으면 조이스틱만 움직였다).
     const inTextField = (event) => {
-      if (isTextField(event.target)) return true;
+      const target = event.target;
+      if (isTextField(target)) return Boolean(target.closest?.("[data-escape-quiz]"));
       const active = document.activeElement;
-      return Boolean(active && active !== document.body && isTextField(active));
+      if (!active || active === document.body) return false;
+      if (!isTextField(active)) return false;
+      return Boolean(active.closest?.("[data-escape-quiz]"));
     };
     const down = (event) => {
+      // 전체 지도 창이 열려 있으면 이동키는 지도에만 쓰인다(캐릭터가 뒤에서 움직이지 않게).
+      if (mapOpenRef.current) {
+        if (event.key === "Escape") setMapOpen(false);
+        return;
+      }
       // ESC는 입력창(타이핑 문제)에 포커스가 있어도 창을 닫는다.
       if (event.key === "Escape" && quizDoorRef.current) {
         event.preventDefault();
@@ -1413,6 +1443,10 @@ export default function EscapeArena({
     return out;
   }, [map, doorCount]);
 
+  // 지금까지 얻은 점수 — 중계화면(팀 점수판)과 **같은 계산**(escapeResultScore: 쉬움10·보통20·보스30)을 쓴다.
+  // 화면 상단에 이 값을 그대로 보여 줘 "중계는 70점인데 내 화면은 0점"이 생기지 않게 한다.
+  const liveScore = useMemo(() => escapeResultScore(map, [...openedRef.current]), [map, doorCount]);
+
   // 남은 문의 미션 구성 — ⌨️ 타이핑 · 🧩 문장 나열 · 👑 보스 미션이 몇 개 남았는지.
   const missionLeft = useMemo(() => {
     const entries = map.doors
@@ -1434,9 +1468,9 @@ export default function EscapeArena({
   const activeQuestion = quizDoor ? questionsByDoor.get(quizDoor.id) : null;
 
   return (
-    <div className="space-y-2.5" ref={groupRef} data-escape-board data-testid="escape-play">
+    <div className="space-y-2.5 outline-none" ref={groupRef} tabIndex={-1} data-escape-board data-testid="escape-play">
       {/* HUD — 미로 바깥 상단 줄. 미로 칸을 1픽셀도 가리지 않는다. */}
-      <div className="grid grid-cols-[1.25fr_1fr_0.75fr] items-stretch gap-1.5 sm:gap-2" data-escape-hud>
+      <div className="grid grid-cols-[1.2fr_0.8fr_0.8fr_0.75fr] items-stretch gap-1.5 sm:gap-2" data-escape-hud>
         <div className="rounded-xl border border-white/10 bg-[#050b18]/80 px-2 py-1.5">
           <p className="font-display text-[9px] uppercase tracking-[0.14em] text-slate-400">{ko ? "통과한 문" : "Doors"}</p>
           <p className="font-display text-[15px] font-bold leading-tight tabular-nums text-white">
@@ -1479,6 +1513,15 @@ export default function EscapeArena({
           <p className="font-display text-[9px] uppercase tracking-[0.14em] text-slate-400">{ko ? "오답" : "Misses"}</p>
           <p className={`font-display text-[15px] font-bold leading-tight tabular-nums ${penalties ? "text-rose-300" : "text-white"}`}>
             {penalties}
+          </p>
+        </div>
+
+        {/* 점수 — 중계화면 팀 점수판과 같은 계산·같은 값(문 등급별 10·20·30점). */}
+        <div data-escape-score={liveScore.score} className="flex flex-col justify-center rounded-xl border border-emerald-400/25 bg-[#050b18]/80 px-2 py-1.5 text-right">
+          <p className="font-display text-[9px] uppercase tracking-[0.14em] text-emerald-300/80">{ko ? "점수" : "Score"}</p>
+          <p className="font-display text-[15px] font-bold leading-tight tabular-nums text-emerald-200">
+            {liveScore.score}
+            <span className="text-[10px] text-slate-500">/{liveScore.maxScore}</span>
           </p>
         </div>
       </div>
@@ -1570,17 +1613,42 @@ export default function EscapeArena({
           ) : null}
 
           <div className="flex flex-col items-end gap-1">
-            <div className="h-[66px] w-[97px] md:h-[84px] md:w-[124px]">
+            <button
+              type="button"
+              onClick={() => setMapOpen(true)}
+              data-testid="escape-minimap-open"
+              aria-label={ko ? "전체 지도 크게 보기" : "Open full map"}
+              title={ko ? "눌러서 전체 지도 크게 보기" : "Open full map"}
+              className="group relative block h-[66px] w-[97px] cursor-zoom-in rounded-lg outline-none ring-cyan-400/0 transition hover:ring-2 hover:ring-cyan-400/50 focus-visible:ring-2 focus-visible:ring-cyan-400/70 md:h-[84px] md:w-[124px]"
+            >
               <canvas
                 ref={minimapRef}
                 data-escape-minimap
-                className="block h-full w-full rounded-lg border border-white/10 bg-[#030712]/85"
+                className="pointer-events-none block h-full w-full rounded-lg border border-white/10 bg-[#030712]/85"
               />
-            </div>
+              <span className="pointer-events-none absolute inset-0 grid place-items-center rounded-lg bg-[#030712]/0 text-[9px] font-bold text-cyan-100 opacity-0 transition group-hover:bg-[#030712]/55 group-hover:opacity-100 group-focus-visible:bg-[#030712]/55 group-focus-visible:opacity-100">
+                {ko ? "전체 지도" : "Full map"}
+              </span>
+            </button>
             <p className="font-display text-[8px] uppercase tracking-[0.14em] text-slate-600 md:hidden">{ko ? "전체 지도" : "Map"}</p>
           </div>
         </div>
       </div>
+
+      {mapOpen ? (
+        <EscapeMapModal
+          map={map}
+          opened={[...openedRef.current]}
+          pos={playerPos}
+          language={language}
+          playerName={playerName}
+          onClose={() => {
+            setMapOpen(false);
+            // 지도를 닫으면 바로 방향키·WASD로 다시 달릴 수 있게 포커스를 되돌린다.
+            groupRef.current?.focus?.({ preventScroll: true });
+          }}
+        />
+      ) : null}
 
       {quizDoor && activeQuestion ? (
         <EscapeQuiz

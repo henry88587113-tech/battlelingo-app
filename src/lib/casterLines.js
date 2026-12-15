@@ -66,6 +66,13 @@ const KO = {
     "판이 뒤집혔습니다! {name} 선수가 {doors}문에서 선두를 가져갑니다!",
     "순위표가 요동칩니다! {name} 선수가 이제 맨 앞, {doors}문입니다!",
   ],
+  // 문 하나를 통과할 때마다 나가는 진행 멘트 — 도입 인사 뒤에도 자막·음성이 계속 움직이게 한다.
+  door: [
+    "{name} 선수, {doors}번째 문 통과! 지금 흐름이 뜨겁습니다!",
+    "{name} 선수 {doors}문 완료입니다. 남은 문은 {left}개!",
+    "{name} 선수 계속 달립니다, {doors}문 돌파! 관중석이 들썩입니다!",
+    "{name} 선수 {doors}문까지 왔습니다. 아직 끝나지 않았습니다!",
+  ],
   boss: [
     "드디어 보스 문입니다! {name} 선수가 마지막 관문에 들어섰습니다!",
     "보스 문 앞에 {name} 선수! 여기서 막히면 모든 것이 물거품이 됩니다. 집중하세요!",
@@ -124,6 +131,12 @@ const EN = {
     "{name} takes over the top spot — {doors} doors down! The crowd is on their feet!",
     "The board just flipped! {name} is your new leader at {doors} doors!",
     "Momentum shift! {name} moves to the front with {doors} doors open!",
+  ],
+  door: [
+    "{name} clears door number {doors}! The pace is picking up!",
+    "That's {doors} doors for {name} — {left} to go!",
+    "{name} keeps rolling, {doors} doors down!",
+    "{name} is through {doors} doors now. Still plenty of maze left!",
   ],
   boss: [
     "Here comes the boss door! {name} steps into the final gate!",

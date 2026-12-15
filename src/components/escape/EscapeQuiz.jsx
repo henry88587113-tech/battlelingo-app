@@ -70,6 +70,11 @@ export default function EscapeQuiz({
   const title = isBoss
     ? `${badge.icon} ${ko ? "보스 미션" : "Boss mission"}`
     : `${badge.icon} ${ko ? badge.ko : badge.en}`;
+  // 문제 문장이 실제로 존댓말(어요/아요/습니다)로 끝날 때만 "존댓말 어미까지"를 요구한다.
+  // 반말 문장을 그대로 입력하는 문제에 그 안내를 붙이면 안내문과 정답이 서로 모순된다.
+  const politeSentence = /(니다|어요|아요|해요|예요|이에요|세요|으세요|까요|나요|지요|네요)[.!?]?$/.test(
+    String(step?.prompt || "").trim(),
+  );
   const subtitle = isBoss
     ? ko
       ? `연속 ${cleared}/${mission.need} · 하나라도 틀리면 처음부터`
@@ -174,8 +179,12 @@ export default function EscapeQuiz({
                   {typingIsCopy(step)
                     ? ko
                       ? isBoss
-                        ? "이 문장을 그대로 입력하세요 · 존댓말 어미(어요/아요/습니다)까지"
-                        : "이 문장을 그대로 입력하세요"
+                        ? politeSentence
+                          ? "이 문장을 그대로 입력하세요 · 존댓말 어미(어요/아요/습니다)까지"
+                          : "이 문장을 그대로 입력하세요"
+                        : politeSentence
+                          ? "이 문장을 그대로 입력하세요 · 존댓말 어미(어요/아요/습니다)까지"
+                          : "이 문장을 그대로 입력하세요"
                       : isBoss
                         ? "Type this sentence exactly — including the ending (어요/아요/습니다)"
                         : "Type this sentence exactly"
@@ -221,11 +230,13 @@ export default function EscapeQuiz({
               <p data-testid="escape-typing-hint" className="text-[10px] leading-relaxed text-slate-500">
                 {ko
                   ? isBoss
-                    ? "보스 미션은 문제 문장을 그대로 — 존댓말 어미(어요/아요/습니다)까지 — 입력해야 정답입니다. 띄어쓰기만 달라도 정답으로 인정합니다."
-                    : "한글은 띄어쓰기가 달라도 정답으로 인정합니다. 문장이 그대로 나오는 문제는 존댓말 어미(어요/아요/습니다)까지 문제 문장과 같게 써 주세요."
+                    ? politeSentence
+                      ? "보스 미션은 문제 문장을 그대로 — 존댓말 어미(어요/아요/습니다)까지 — 입력해야 정답입니다. 띄어쓰기만 달라도 정답으로 인정합니다."
+                      : "보스 미션은 문제 문장을 그대로 입력해야 정답입니다. 띄어쓰기만 달라도 정답으로 인정합니다."
+                    : "한글은 띄어쓰기가 달라도 정답으로 인정합니다. 문장이 그대로 나오는 문제는 문제 문장과 같게(어미까지) 써 주세요."
                   : isBoss
-                    ? "Boss missions need the sentence exactly as shown, ending included (어요/아요/습니다). Only spacing is forgiven."
-                    : "Korean answers forgive spacing. When the sentence is given, keep the ending (어요/아요/습니다) the same as shown."}
+                    ? "Boss missions need the sentence exactly as shown, ending included. Only spacing is forgiven."
+                    : "Korean answers forgive spacing. When the sentence is given, keep the ending the same as shown."}
               </p>
             </>
           ) : null}

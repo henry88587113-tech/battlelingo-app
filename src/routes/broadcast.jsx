@@ -1034,8 +1034,9 @@ function BroadcastHub({ user, data, search }) {
             source={caster.source}
             llm={caster.llm}
             onRetry={() => {
+              // 소리 잠금 해제 + 안내 내리기 + 인사말 재발화를 한 번에(캐스터 훅의 retry).
               unlockCasterAudio();
-              caster.emit("hello", {});
+              caster.retry();
             }}
           />
           <button

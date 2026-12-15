@@ -152,6 +152,106 @@ for (const language of ['ko', 'en']) {
   console.log(`   ${language}: 풀 ${pool.length}문항 · 한 판 ${set.length}문`);
 }
 
+// 방탈출 전 문항의 "보기"를 화면에서 읽는 그대로 비교한다 — 앞뒤 공백·문장부호·대소문자·
+// 전각/반각(NFKC)이 달라도 같은 글자면 중복으로 본다(예: '예요' / '예요.' / '예요 ').
+const choiceKey = (value) =>
+  String(value ?? '')
+    .normalize('NFKC')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .replace(/[.!?。！？~]+$/g, '')
+    .toLowerCase();
+
+// 문장 끝 높임말 — 복사 타이핑 안내가 "존댓말 어미까지"라고 말하므로 반말 문장은 어긋난다.
+const POLITE_END = /(니다|십시오|하세요|으세요|세요|어요|아요|해요|예요|이에요|까요|나요|지요|네요)$/;
+const PLAIN_END = /(다|라|자|냐|니|구나|더라)$/;
+const bareEnding = (text) =>
+  String(text ?? '')
+    .normalize('NFC')
+    .trim()
+    .replace(/[.!?。！？"'”’)]+$/g, '')
+    .replace(/\s+/g, ' ');
+
+function gateEscapeChoiceDuplicates(r, language, rows, label) {
+  let choiceRows = 0;
+  for (const [index, raw] of rows.entries()) {
+    const options = Array.isArray(raw?.choices) ? raw.choices : null;
+    if (!options || !options.length) continue;
+    choiceRows += 1;
+    const where = `${label} ${raw?.game_type || ''} #${index} "${String(raw?.prompt || '').slice(0, 24)}"`;
+    const keys = options.map(choiceKey);
+    if (keys.some((key) => !key)) r.fail(where, '빈 보기');
+    const dupes = keys.filter((key, i) => keys.indexOf(key) !== i);
+    if (dupes.length) r.fail(where, `보기 중복(화면에서 같은 글자): ${JSON.stringify(options).slice(0, 90)}`);
+    const answerHits = keys.filter((key) => key === choiceKey(raw?.answer)).length;
+    if (answerHits !== 1) r.fail(where, `정답이 보기에 ${answerHits}개: "${raw?.answer}"`);
+  }
+  console.log(`   ${language}: 보기 있는 문항 ${choiceRows}건 · 보기 중복 ${choiceRows ? '검사 완료' : '없음'}`);
+}
+
+console.log('== 3b) 방탈출 문제은행 전수 — 보기 중복·복사 타이핑 높임말');
+// 원본 문제은행 기준으로 검사한다(풀은 중복을 걸러 내므로 원본에서 중복이 숨어 있으면 못 잡는다).
+const ESCAPE_SOURCE = {
+  ko: QUESTION_BANK,
+  en: [...ENGLISH_BANK, ...ENGLISH_BEGINNER_BANK],
+};
+const TYPING_GAME_TYPES = ['typing', 'verb-typing'];
+for (const language of ['ko', 'en']) {
+  gateEscapeChoiceDuplicates(r, language, ESCAPE_SOURCE[language], `원본 ${language}`);
+  const copyTyping = ESCAPE_SOURCE[language].filter((raw) => {
+    if (!TYPING_GAME_TYPES.includes(raw?.game_type)) return false;
+    const answer = String(raw.answer ?? '').trim();
+    return Boolean(answer) && norm(raw.prompt) === norm(answer);
+  });
+  if (language === 'ko') {
+    let plain = 0;
+    for (const raw of copyTyping) {
+      const ending = bareEnding(raw.answer);
+      if (POLITE_END.test(ending)) continue;
+      if (!PLAIN_END.test(ending)) continue;
+      plain += 1;
+      r.fail(
+        `복사 타이핑 "${String(raw.prompt).slice(0, 24)}"`,
+        `안내문은 존댓말(어요/습니다)까지 그대로 입력하라고 하는데 정답이 반말입니다: "${ending.slice(-12)}"`,
+      );
+    }
+    console.log(`   ko: 그대로 입력하는 타이핑 ${copyTyping.length}건 · 반말 종결 위반 ${plain}건`);
+  }
+}
+
+// 한 판(문 25개)에 실제로 붙는 문항도 시드별로 전수 확인 — 풀에서 정상이어도 조립 과정에서
+// 같은 보기가 두 번 들어가면 화면에서 중복으로 보인다.
+const SET_SEEDS = Number(process.env.SET_SEEDS || 60);
+console.log(`== 3c) 한 판 문항 조립 보기 중복 (시드 ${SET_SEEDS})`);
+for (const language of ['ko', 'en']) {
+  const pool = escapePoolFor(language);
+  let steps = 0;
+  for (let seed = 1; seed <= SET_SEEDS; seed += 1) {
+    const selection = autoEscapeSelection(pool, DEFAULT_TIER_COUNTS, seed);
+    const set = resolveEscapeQuestionSet(pool, selection, DEFAULT_TIER_COUNTS, seed);
+    set.forEach((question, index) => {
+      const list = Array.isArray(question?.steps) && question.steps.length ? question.steps : [question];
+      list.forEach((step, stepIndex) => {
+        const options = Array.isArray(step?.choices) ? step.choices : [];
+        if (!options.length) return;
+        steps += 1;
+        const keys = options.map(choiceKey);
+        if (new Set(keys).size !== keys.length) {
+          r.fail(
+            `한판 ${language} 시드${seed} 문${index + 1}${stepIndex ? `-${stepIndex + 1}` : ''}`,
+            `보기 중복: ${JSON.stringify(options).slice(0, 90)}`,
+          );
+        }
+        if (keys.filter((key) => key === choiceKey(step.answer)).length !== 1) {
+          r.fail(`한판 ${language} 시드${seed} 문${index + 1}`, '정답이 보기에 정확히 1개가 아님');
+        }
+      });
+    });
+  }
+  console.log(`   ${language}: 한 판 문항 ${SET_SEEDS}시드 · 보기 있는 문제 ${steps}건 검사`);
+}
+
 console.log(`== 4) 미로 도달성 (시드 ${SEEDS})`);
 if (!process.env.SKIP_MAZE) {
   const maze = gateMazeWalls(r, { seeds: SEEDS, buildMap: buildEscapeMap, validateMap: validateEscapeMap });

@@ -202,6 +202,7 @@ export async function createEscapeRoom(record) {
 }
 
 export function lobbySummaryOf(room) {
+  const players = Object.keys(room?.players || {}).length;
   return {
     code: room.code,
     title: room.title,
@@ -209,13 +210,35 @@ export function lobbySummaryOf(room) {
     teamMode: normalizeEscapeTeamMode(room.teamMode),
     teamSize: escapeTeamSizeOfRoom(room),
     maxPlayers: escapeRoomCapacity(room),
-    playerCount: Number(room.playerCount) || Object.keys(room.players || {}).length,
+    // 인원은 방 문서의 실제 명단 수를 기준으로 한다 — playerCount 값이 오래됐어도 방과 어긋나지 않게.
+    playerCount: Math.max(0, players || Number(room.playerCount) || 0),
     status: room.status || "waiting",
     hostName: room.hostName || "",
     tierCounts: room.tierCounts || null,
     updatedAt: Date.now(),
     createdAt: room.createdAt || Date.now(),
   };
+}
+
+/**
+ * 로비 요약(중계 목록 카드의 "2/6명")을 방 기록과 한 번에 맞춘다.
+ * 예전에는 playerCount 만 부분 갱신(rtdbUpdate)했는데, 방을 만든 직후의 요약본(playerCount 0)과
+ * 부분 갱신 값이 따로 저장돼 목록이 "0/6명"으로 남는 일이 있었다.
+ * 요약 전체를 방 기록에서 다시 써서 어느 쪽을 읽어도 같은 인원이 보이게 한다.
+ */
+export async function syncEscapeLobby(code, knownRoom = null) {
+  const normalized = normalizeEscapeCode(code);
+  if (!normalized) return null;
+  const room = knownRoom && knownRoom.code ? knownRoom : await rtdbGet(escapeRoomPath(normalized));
+  if (!room || !room.code) return null;
+  // 방이 이미 지워졌으면 로비 카드도 남기지 않는다(빈 방이 목록에 뜨는 일 방지).
+  if (!Object.keys(room.players || {}).length && room.status === "closed") {
+    await rtdbRemove(escapeLobbyPath(normalized));
+    return null;
+  }
+  const summary = lobbySummaryOf(room);
+  await rtdbSet(escapeLobbyPath(normalized), summary);
+  return summary;
 }
 
 export async function getEscapeRoom(code) {
@@ -291,7 +314,8 @@ export async function joinEscapeRoom(code, player) {
   const room = await rtdbGet(escapeRoomPath(code));
   const count = Object.keys(room?.players || {}).length;
   await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
-  await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
+  // 로비 카드 인원도 방 기록과 함께 맞춘다(요약 전체를 다시 쓴다).
+  if (room) await syncEscapeLobby(code, { ...room, playerCount: count });
   return result;
   });
   joinInFlight.set(key, job);
@@ -390,7 +414,7 @@ export async function leaveEscapeRoom(code, uid) {
     return;
   }
   await rtdbUpdate(escapeRoomPath(code), { playerCount: count, updatedAt: Date.now() });
-  await rtdbUpdate(escapeLobbyPath(code), { playerCount: count, updatedAt: Date.now() });
+  await syncEscapeLobby(code, { ...room, playerCount: count });
 }
 
 // 방장 시작: 전원이 같은 절대 시각(countdownEndsAt)으로 출발한다.
@@ -403,19 +427,19 @@ export async function startEscapeRoom(code, leadMs = 3200) {
     startedAt: countdownEndsAt,
     updatedAt: now,
   });
-  await rtdbUpdate(escapeLobbyPath(code), { status: "countdown", updatedAt: now });
+  await syncEscapeLobby(code);
   return countdownEndsAt;
 }
 
 // 출발 시각이 지나면 방장 화면이 상태를 live로 바꾼다(참가자 전원이 같은 상태를 본다).
 export async function markEscapeRoomLive(code) {
   await rtdbUpdate(escapeRoomPath(code), { status: "live", updatedAt: Date.now() });
-  await rtdbUpdate(escapeLobbyPath(code), { status: "live", updatedAt: Date.now() });
+  await syncEscapeLobby(code);
 }
 
 export async function closeEscapeRoom(code) {
   await rtdbUpdate(escapeRoomPath(code), { status: "closed", closedAt: Date.now(), updatedAt: Date.now() });
-  await rtdbUpdate(escapeLobbyPath(code), { status: "closed", updatedAt: Date.now() });
+  await syncEscapeLobby(code);
 }
 
 export async function removeEscapeRoom(code) {

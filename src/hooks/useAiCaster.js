@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildCasterLine, normalizeCasterMode } from "@/lib/casterLines";
-import { speakCasterLine, stopCasterSpeech } from "@/lib/casterVoice";
+import { speakCasterLine, stopCasterSpeech, unlockCasterAudio } from "@/lib/casterVoice";
 import { canUseCasterLlm, casterLlmStats, requestCasterLine } from "@/lib/casterLlm";
 
 // ================================================================
@@ -24,6 +24,7 @@ const COOLDOWN = {
   intro: 0,
   start: 20000,
   lead: 11000,
+  door: 6000,
   boss: 7000,
   bossCleared: 7000,
   lock: 6000,
@@ -37,7 +38,7 @@ const COOLDOWN = {
 /** 대기 중인 멘트를 밀어내고 먼저 낼 수 있는 중요한 순간 */
 const PRIORITY = new Set(["win", "victory", "boss", "bossCleared", "start"]);
 
-const MAX_QUEUE = 2; // 발화 중 1 + 대기 1 → 목소리가 겹치지 않는다
+const MAX_QUEUE = 3; // 발화 중 1 + 대기 2 → 목소리가 겹치지 않으면서 진행 멘트가 밀리지 않는다
 const SAME_TEXT_MS = 25000; // 같은 문장 반복 금지
 const GAP_MS = 700; // 멘트 사이 숨 고르기
 
@@ -229,10 +230,15 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     }
     const template = buildCasterLine(kind, data, language, now + Math.floor(Math.random() * 13));
     if (!opts.force && !template) return false;
-    // 목소리가 겹치지 않게 — 대기 1건까지만. 중요한 순간은 대기 중인 멘트를 밀어낸다.
+    // 목소리가 겹치지 않게 — 대기 2건까지. 넘치면 오래된 '진행' 멘트를 밀어내고 최신 상황을 남긴다.
     if (queueRef.current.length >= MAX_QUEUE) {
       if (PRIORITY.has(kind)) queueRef.current = queueRef.current.slice(-1);
-      else {
+      else if (queueRef.current.some((item) => !PRIORITY.has(item.kind))) {
+        // 가장 오래된 비중요 멘트 하나를 버리고 새 멘트를 넣는다(도입 인사 뒤에 진행 멘트가 계속 이어지게).
+        const dropAt = queueRef.current.findIndex((item) => !PRIORITY.has(item.kind));
+        queueRef.current.splice(dropAt, 1);
+        statsRef.current.skipped += 1;
+      } else {
         statsRef.current.skipped += 1;
         return false;
       }
@@ -325,6 +331,10 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         return;
       }
       if (penalties > before.penalties) enqueue("lock", { name });
+      // 문을 하나 열 때마다 진행 멘트 — 도입 인사로 끝나지 않고 실제 플레이를 계속 말한다.
+      if (doors > before.doors) {
+        enqueue("door", { name, doors, left: Math.max(0, 25 - doors), team: row.team || "" });
+      }
       if (activeDoor && activeKind === "boss" && before.activeDoor !== activeDoor) enqueue("boss", { name, team: row.team || "" });
       if (lastDoorKind === "boss" && lastDoorId && before.lastDoorId !== lastDoorId) enqueue("bossCleared", { name, team: row.team || "" });
     });
@@ -397,9 +407,22 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
 
   useEffect(() => {
     if (!caption) return undefined;
-    const timer = setTimeout(() => setCaption(""), 9000);
+    const timer = setTimeout(() => setCaption(""), 12000);
     return () => clearTimeout(timer);
   }, [caption]);
+
+  /* ------------------- 소리 막힘 안내 → 다시 켜기 ------------------- */
+
+  // [소리 다시 켜기] — 오디오 잠금을 풀고, 안내를 바로 내린 뒤 인사말을 한 번 더 발화한다.
+  // (예전엔 새 멘트가 성공해야만 안내가 사라졌는데, 큐가 밀리면 안내가 계속 남아 있었다.)
+  const retry = useCallback(() => {
+    // 이 클릭(사용자 제스처) 안에서 오디오 잠금을 먼저 풀어야 다음 멘트가 실제로 들린다.
+    unlockCasterAudio();
+    setSource("");
+    queueRef.current = [];
+    cooldownRef.current = {};
+    enqueue("hello", {}, { force: true });
+  }, [enqueue]);
 
   /* --------------------------- 검증용 손잡이 --------------------------- */
 
@@ -447,5 +470,5 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     };
   }, [debug, emit, roomKey, caption, llm]);
 
-  return { caption, speaking, emit, source, llm, errors: statsRef.current.errors };
+  return { caption, speaking, emit, retry, source, llm, errors: statsRef.current.errors };
 }

@@ -79,6 +79,7 @@ const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const FOCUS = {
   start: "Open the race: name the leader and the doors ahead (if all_at_start, say the players are level on the start line — no leader yet).",
   lead: "Say the lead change out loud and the exact door gap.",
+  door: "Say who just cleared a door, how many doors they have now, and how many are left.",
   boss: "Say who reached the boss door and how many doors are left.",
   bossCleared: "Say the boss door is broken and the escape is close.",
   lock: "Say the 5-second lockout and what it costs right now.",
@@ -174,6 +175,7 @@ export function buildCasterSituation({ kind = "", data = {}, rows = [], match = 
 
   if (data?.name) s.player = String(data.name);
   if (data?.doors != null) s.player_doors = num(data.doors);
+  if (data?.left != null) s.player_doors_left = num(data.left);
   if (data?.team) s.player_team = String(data.team);
   if (kind === "win" || kind === "escape") {
     if (data?.timeMs != null) s.time = speakMs(data.timeMs, language);

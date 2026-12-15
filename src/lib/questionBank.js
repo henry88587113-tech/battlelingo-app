@@ -49,7 +49,9 @@ const verbTyping = [
 const fillBlank = [
   { difficulty: "beginner", prompt: "저는 아침에 빵___ 먹어요.", prompt_en: "I eat bread in the morning.", choices: ["을", "를", "이", "가"], answer: "을", explanation: "빵은 받침이 있어 목적격 조사 '을'을 씁니다." },
   { difficulty: "beginner", prompt: "이것은 제 책___ 아니에요.", prompt_en: "This is not my book.", choices: ["이", "가", "도", "을"], answer: "이", explanation: "'책이 아니에요'처럼 서술격 부정문에는 '이/가'를 씁니다." },
-  { difficulty: "beginner", prompt: "지금 몇 시___?", prompt_en: "What time is it now?", choices: ["예요", "이에요", "에요", "였어요"], answer: "예요", explanation: "받침 없는 '시' 뒤에는 '예요'를 씁니다." },
+  // 보기가 '예요/이에요/에요'처럼 서로 너무 비슷하면 화면에서 같은 보기로 읽힌다(중복 신고) —
+  // 정답과 확실히 구분되는 보기(과거·미래·의문)로 바꾼다.
+  { difficulty: "beginner", prompt: "지금 몇 시___?", prompt_en: "What time is it now?", choices: ["예요", "이었어요", "일 거예요", "이에요"], answer: "예요", explanation: "받침 없는 '시' 뒤에는 '예요'를 씁니다." },
   { difficulty: "beginner", prompt: "커피___ 주세요.", prompt_en: "One cup of coffee, please.", choices: ["한 잔", "한 개", "한 명", "한 마리"], answer: "한 잔", explanation: "음료는 '잔'으로 셉니다." },
   { difficulty: "beginner", prompt: "학교___ 갑니다.", prompt_en: "I am going to school.", choices: ["에", "에서", "를", "와"], answer: "에", explanation: "도착 장소에는 방향 조사 '에'를 씁니다." },
   { difficulty: "intermediate", prompt: "한국어를 ___ 수 있어요.", prompt_en: "I can speak Korean.", choices: ["할", "한", "하는", "했"], answer: "할", explanation: "'-(으)ㄹ 수 있다'는 능력 표현입니다." },
@@ -964,11 +966,11 @@ const EXTRA_KO_ROWS = [
 ["typing", "advanced", "어려운 일이 생기더라도 끝까지 포기하지 마세요.", "Even if something difficult happens, do not give up until the end.", "조언"],
 ["typing", "advanced", "이번 발표는 지난번보다 준비를 철저히 했습니다.", "I prepared this presentation more thoroughly than the last one.", "발표"],
 ["typing", "advanced", "건강을 위해서는 규칙적으로 운동하는 습관이 필요합니다.", "A habit of exercising regularly is necessary for your health.", "건강"],
-["typing", "advanced", "그는 화가 났지만 아무 말도 하지 않고 자리를 떴다.", "He was angry, but he left without saying a word.", "감정"],
-["typing", "advanced", "날씨가 좋아서 창문을 열어 두었더니 벌레가 들어왔다.", "The weather was nice, so I left the window open, and some bugs flew in.", "집"],
+["typing", "advanced", "그는 화가 났지만 아무 말도 하지 않고 자리를 떴습니다.", "He was angry, but he left without saying a word.", "감정"],
+["typing", "advanced", "날씨가 좋아서 창문을 열어 두었더니 벌레가 들어왔습니다.", "The weather was nice, so I left the window open, and some bugs flew in.", "집"],
 ["typing", "advanced", "회의에서 나온 의견을 정리해서 메일로 보내 드리겠습니다.", "I will organize the opinions from the meeting and send them by email.", "업무"],
 ["typing", "advanced", "처음에는 어색했지만 지금은 서로 편하게 이야기합니다.", "It was awkward at first, but now we talk comfortably.", "관계"],
-["typing", "advanced", "계획을 세우는 것보다 꾸준히 실천하는 것이 더 어렵다.", "Following through is harder than making a plan.", "학습"],
+["typing", "advanced", "계획을 세우는 것보다 꾸준히 실천하는 것이 더 어렵습니다.", "Following through is harder than making a plan.", "학습"],
 ["sentence-order", "beginner", ["날씨가", "좋아서", "산책을", "했어요"], "The weather was nice, so I took a walk."],
 ["sentence-order", "beginner", ["배가", "아파서", "약을", "먹었어요"], "My stomach hurt, so I took medicine."],
 ["sentence-order", "beginner", ["비가", "와서", "우산을", "샀어요"], "It rained, so I bought an umbrella."],

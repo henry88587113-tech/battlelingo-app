@@ -25,6 +25,7 @@ import {
   startEscapeRoom,
   subscribeEscapeRoom,
   switchEscapeTeam,
+  syncEscapeLobby,
 } from "@/lib/escapeRoomData";
 import { appPath, appUrl } from "@/lib/basePath";
 import { ESCAPE_EVENT_TEAM_LABEL, readEscapeEventQuery } from "@/lib/escapeEvent";
@@ -133,13 +134,26 @@ function EscapeRoomPage() {
   // 카운트다운이 끝났는데도 live로 넘어가지 못한 경우(방장 화면이 닫혔거나 쓰기가 실패) — 누구든 다시 시작할 수 있게
   const startStuck = Boolean(room?.status === "countdown" && !showCountdown);
 
-  // 방장 화면이 출발 시각이 지난 뒤 상태를 live로 확정한다.
+  // 방장 화면이 출발 시각이 지났는지 확인해 상태를 live로 확정한다.
   useEffect(() => {
     if (!room || !isHost) return;
     if (room.status !== "countdown") return;
     if (!room.startedAt || now < room.startedAt) return;
     markEscapeRoomLive(code).catch(() => {});
   }, [room, isHost, now, code]);
+
+  // 중계 목록 카드의 인원("2/6명")이 대기실과 어긋나지 않게, 방장 화면이 20초마다 로비 요약을
+  // 방 기록에서 다시 쓴다(예전에 목록만 0/6명으로 남던 문제).
+  useEffect(() => {
+    if (!room || !isHost) return undefined;
+    if (!["waiting", "countdown", "live"].includes(room.status)) return undefined;
+    const timer = setInterval(() => {
+      syncEscapeLobby(code).catch(() => {});
+    }, 20000);
+    return () => clearInterval(timer);
+    // room 스냅샷은 1.2초마다 새 객체라, 상태가 바뀔 때만 타이머를 다시 건다.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isHost, code, room?.status]);
 
   // 대기실 단계에서만 자동 입장한다. 이미 시작된 방은 관전(중계)이 기본이고,
   // 늦게 합류하려면 "참가하기"를 눌러야 한다.
@@ -230,8 +244,22 @@ function EscapeRoomPage() {
   };
 
   const start = async () => {
-    setBusy(true);
     setError("");
+    // 팀전은 양 팀에 최소 1명씩 있어야 시작한다(빈 팀으로 달리면 그 팀은 아예 출발선에 서지 못한다).
+    const size = escapeTeamSizeOfRoom(room);
+    if (size) {
+      const counts = { blue: 0, red: 0 };
+      Object.values(room?.players || {}).forEach((entry) => {
+        const team = escapeTeamOf(entry);
+        if (team) counts[team] += 1;
+      });
+      if (!counts.blue || !counts.red) {
+        const missing = !counts.blue ? (!counts.red ? "블루·레드" : "블루") : "레드";
+        setError(`${missing} 팀에 선수가 없어 시작할 수 없습니다. 두 팀 모두 최소 1명이 필요합니다.`);
+        return;
+      }
+    }
+    setBusy(true);
     try {
       await startEscapeRoom(code, 3200);
     } catch (err) {
@@ -337,8 +365,7 @@ function EscapeRoomPage() {
 
   const players = livePlayers;
   const inGame = Boolean(me) && !spectate && room.status !== "closed";
-  const showMaze = inGame && started && map;
-  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
+  const showMaze = inGame && started && map;  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
   const selectedPlayer = players.find((entry) => entry.uid === selectedUid) || boardPlayers.find((entry) => entry.uid === selectedUid) || null;
   const pickCastPlayer = (uid) => {
     if (!uid) return;
@@ -347,6 +374,22 @@ function EscapeRoomPage() {
   };
   const teamSize = escapeTeamSizeOfRoom(room);
   const teamRoom = teamSize > 0;
+  // 팀전 시작 조건 — 블루·레드 두 팀 모두 최소 1명이 있어야 시작할 수 있다.
+  // (예전에는 1명만 있어도 시작 버튼이 눌려 레드 팀이 빈 채로 경기가 열렸다.)
+  const teamCounts = { blue: 0, red: 0 };
+  players.forEach((entry) => {
+    const team = escapeTeamOf(entry);
+    if (team) teamCounts[team] += 1;
+  });
+  const teamStartReady = !teamRoom || (teamCounts.blue > 0 && teamCounts.red > 0);
+  const startReady = players.length > 0 && teamStartReady;
+  const startBlockReason = teamStartReady
+    ? players.length > 0
+      ? ""
+      : "참가자가 없습니다. 먼저 대기실에 들어와 주세요."
+    : `${
+        !teamCounts.blue && !teamCounts.red ? "블루·레드" : !teamCounts.blue ? "블루" : "레드"
+      } 팀에 선수가 없습니다 · 두 팀 모두 최소 1명이 필요합니다 (지금 🔵 ${teamCounts.blue} · 🔴 ${teamCounts.red})`;
   const switchTeam = async (team) => {
     setError("");
     try {
@@ -417,7 +460,9 @@ function EscapeRoomPage() {
             <button
               type="button"
               onClick={start}
-              disabled={busy || players.length === 0}
+              disabled={busy || !startReady}
+              title={startReady ? "" : startBlockReason}
+              data-testid="escape-start-top"
               className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3 py-1.5 font-display text-[11px] font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-50"
             >
               {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} 시작 (3·2·1)
@@ -446,7 +491,8 @@ function EscapeRoomPage() {
               <p className="font-display text-[10px] uppercase tracking-[0.2em] text-cyan-300/80">HOST · START</p>
               <p className="mt-1 text-sm font-bold text-white">준비되면 🚀 게임 시작을 누르세요</p>
               <p className="mt-1 text-[11px] text-slate-400">
-                3·2·1 카운트다운 뒤 참가자 전원이 같은 미로에서 동시에 출발합니다. (참가 {players.length}명)
+                3·2·1 카운트다운 뒤 참가자 전원이 같은 미로에서 동시에 출발합니다. (참가 {players.length}명
+                {teamRoom ? ` · 🔵 ${teamCounts.blue}/${teamSize} · 🔴 ${teamCounts.red}/${teamSize}` : ""})
               </p>
               {hostCheck.reason === "takeover" ? (
                 <p className="mt-1 text-[10px] text-amber-300">원래 방장이 이 방에 없어 첫 참가자에게 방장 권한이 있습니다.</p>
@@ -455,12 +501,19 @@ function EscapeRoomPage() {
             <button
               type="button"
               onClick={start}
-              disabled={busy}
+              disabled={busy || !startReady}
+              title={startReady ? "" : startBlockReason}
+              data-testid="escape-start-cta"
               className="inline-flex w-full shrink-0 items-center justify-center gap-2 rounded-xl bg-cyan-400 px-6 py-3.5 font-display text-base font-bold text-[#04101a] shadow-[0_10px_30px_-10px_rgba(34,211,238,0.9)] transition hover:bg-cyan-300 disabled:opacity-50 sm:w-auto"
             >
               {busy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5" />} 🚀 게임 시작 (3·2·1)
             </button>
           </div>
+          {startReady ? null : (
+            <p data-testid="escape-start-blocked" className="mt-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-100">
+              ⚠ {startBlockReason}
+            </p>
+          )}
         </section>
       ) : null}
 
