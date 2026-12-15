@@ -5,7 +5,7 @@ import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
 import BroadcastTicker from "./BroadcastTicker";
 import BroadcastSponsorBar, { SponsorCard } from "./BroadcastSponsorBar";
 import EscapeQuestionStage from "./EscapeQuestionStage";
-import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, formatEscapeTime, isEscapeTeamMode, rankEscapePlayers } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
 // ================================================================
@@ -243,7 +243,8 @@ export default function EscapeBroadcastBoard({
   const tierCounts = room?.tierCounts || { easy: 12, normal: 10, boss: 3 };
 
   const ko = room?.language !== "en";
-  const teamRoom = isEscapeTeamMode(room?.teamMode);
+  const teamSize = escapeTeamSizeOfRoom(room);
+  const teamRoom = teamSize > 0;
   const [tickerLang, setTickerLang] = useTickerLang();
   const feed = useEscapeFeed({ rows, lang: tickerLang, eventName: eventName || room?.title || "" });
 
@@ -295,7 +296,7 @@ export default function EscapeBroadcastBoard({
         </div>
 
         {teamRoom ? (
-          <EscapeTeamScoreboard players={rows} map={map} language={room?.language} compact className="shrink-0" />
+          <EscapeTeamScoreboard players={rows} map={map} language={room?.language} compact teamSize={teamSize} className="shrink-0" />
         ) : null}
 
         <div className="ml-auto flex items-center justify-end gap-3">

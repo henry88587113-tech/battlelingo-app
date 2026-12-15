@@ -46,11 +46,15 @@ export const ESCAPE_TIERS = {
 
 export const ESCAPE_TIER_ORDER = ["easy", "normal", "boss"];
 
-/* ------------------------------ 3:3 팀전(블루 vs 레드) ------------------------------
-   방 하나에 블루팀 3명 · 레드팀 3명이 같이 들어가 각자 미로를 달린다.
-   개인 순위는 그대로 두고, 팀 합산(통과 문 수·점수)으로 이기는 팀을 가린다. */
-export const ESCAPE_TEAM_SIZE = 3;
-export const ESCAPE_TEAM_ROOM_PLAYERS = ESCAPE_TEAM_SIZE * 2;
+/* --------------------- 팀전(블루 vs 레드) — 2:2 · 3:3 ---------------------
+   방 하나에 블루팀 · 레드팀이 같이 들어가 각자 미로를 달린다.
+   개인 순위는 그대로 두고, 팀 합산(통과 문 수·점수)으로 이기는 팀을 가린다.
+   teamMode: "solo"(개인전) · "team2v2"(블루 2 vs 레드 2) · "team3v3"(블루 3 vs 레드 3).
+   방 레코드에는 teamSize(2/3)도 같이 저장한다 — teamSize 가 없던 예전 방은 teamMode로 판별. */
+export const ESCAPE_TEAM_SIZE = 3; // 기본값(3:3) — teamSize를 넘기지 않는 옛 호출용
+export const ESCAPE_TEAM_SIZES = [2, 3];
+export const ESCAPE_TEAM_ROOM_PLAYERS = ESCAPE_TEAM_SIZE * 2; // 3:3 정원(6)
+export const ESCAPE_TEAM_MODES = { team2v2: 2, team3v3: 3 };
 export const ESCAPE_TEAM_ORDER = ["blue", "red"];
 export const ESCAPE_TEAMS = {
   blue: {
@@ -75,13 +79,42 @@ export const ESCAPE_TEAMS = {
   },
 };
 
-// 방 설정값 — "solo"(개인전) 또는 "team3v3"(블루 3 vs 레드 3).
+// 방 설정값 — "solo" | "team2v2" | "team3v3" (옛 표기 "2v2"/"3v3"도 받아 준다).
 export function normalizeEscapeTeamMode(value) {
-  return String(value || "") === "team3v3" ? "team3v3" : "solo";
+  const raw = String(value || "").trim().toLowerCase();
+  if (raw === "team2v2" || raw === "2v2" || raw === "team2") return "team2v2";
+  if (raw === "team3v3" || raw === "3v3" || raw === "team3") return "team3v3";
+  return "solo";
+}
+
+// 팀전 모드의 한 팀 정원(개인전이면 0).
+export function escapeTeamSizeOfMode(value) {
+  return ESCAPE_TEAM_MODES[normalizeEscapeTeamMode(value)] || 0;
+}
+
+// 한 팀 정원(2/3) → 팀전 모드 이름. 그 밖의 값은 개인전.
+export function escapeTeamModeOfSize(size) {
+  const n = Math.round(Number(size) || 0);
+  return ESCAPE_TEAM_SIZES.includes(n) ? `team${n}v${n}` : "solo";
+}
+
+// 팀전 모드의 방 정원(블루 + 레드).
+export function escapeTeamRoomPlayersOfMode(value) {
+  return escapeTeamSizeOfMode(value) * 2;
+}
+
+// 방 레코드에서 한 팀 정원을 읽는다 — teamSize가 없던 예전 방(3:3만 있던 시절)은 teamMode로 판별.
+export function escapeTeamSizeOfRoom(room) {
+  if (!room) return 0;
+  const mode = normalizeEscapeTeamMode(room.teamMode);
+  if (mode === "solo") return 0;
+  const size = Math.round(Number(room.teamSize) || 0);
+  if (ESCAPE_TEAM_SIZES.includes(size)) return size;
+  return escapeTeamSizeOfMode(mode) || ESCAPE_TEAM_SIZE;
 }
 
 export function isEscapeTeamMode(value) {
-  return normalizeEscapeTeamMode(value) === "team3v3";
+  return normalizeEscapeTeamMode(value) !== "solo";
 }
 
 // 선수 레코드의 팀 — 없거나 이상하면 ""(개인전 선수).
@@ -100,8 +133,9 @@ function escapePlayerList(players) {
 }
 
 // 새로 들어온 선수가 들어갈 팀 — 이미 팀이 있으면 그대로, 없으면 인원이 적은 팀(블루 우선).
-// 두 팀이 모두 3명이면 ""(자리 없음).
-export function pickEscapeTeam(players, uid = "") {
+// 두 팀이 모두 teamSize명(2:2는 2명, 3:3은 3명)이면 ""(자리 없음).
+export function pickEscapeTeam(players, uid = "", teamSize = ESCAPE_TEAM_SIZE) {
+  const size = Math.max(1, Math.round(Number(teamSize) || ESCAPE_TEAM_SIZE));
   const list = escapePlayerList(players);
   const mine = list.find((player) => player.uid === uid);
   const mineTeam = escapeTeamOf(mine);
@@ -111,7 +145,7 @@ export function pickEscapeTeam(players, uid = "") {
     const team = escapeTeamOf(player);
     if (team) counts[team] += 1;
   }
-  if (counts.blue >= ESCAPE_TEAM_SIZE && counts.red >= ESCAPE_TEAM_SIZE) return "";
+  if (counts.blue >= size && counts.red >= size) return "";
   return counts.blue <= counts.red ? "blue" : "red";
 }
 
@@ -131,19 +165,22 @@ export function escapePlayerTeamScore(player, map) {
 
 // 팀 합산 — 통과 문 수 합 · 점수 합 · 완주 인원 · 현재 앞선 팀.
 // map 이 있으면 문 등급까지 반영해 점수를 정확히 계산한다.
-export function escapeTeamTotals(players, map) {
+// teamSize: 한 팀 정원(2:2면 2 → 만점 문 수 /50, 3:3이면 3 → /75).
+export function escapeTeamTotals(players, map, teamSize = ESCAPE_TEAM_SIZE) {
+  const size = Math.max(1, Math.round(Number(teamSize) || ESCAPE_TEAM_SIZE));
   const list = escapePlayerList(players);
   const out = {};
   for (const team of ESCAPE_TEAM_ORDER) {
     out[team] = {
       team,
       meta: ESCAPE_TEAMS[team],
+      size,
       members: [],
       doors: 0,
       score: 0,
       escaped: 0,
-      maxDoors: ESCAPE_DOORS * ESCAPE_TEAM_SIZE,
-      maxScore: escapeScoreOf(DEFAULT_TIER_COUNTS) * ESCAPE_TEAM_SIZE,
+      maxDoors: ESCAPE_DOORS * size,
+      maxScore: escapeScoreOf(DEFAULT_TIER_COUNTS) * size,
     };
   }
   for (const player of list) {
@@ -165,7 +202,7 @@ export function escapeTeamTotals(players, map) {
       : out.blue.doors > out.red.doors
         ? "blue"
         : "red";
-  return Object.assign(out, { leader, players: out.blue.members.length + out.red.members.length });
+  return Object.assign(out, { leader, size, players: out.blue.members.length + out.red.members.length });
 }
 
 // 기본 배분: 쉬움 12 · 보통 10 · 보스 3 = 25문.

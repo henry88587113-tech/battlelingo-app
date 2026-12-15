@@ -1,7 +1,6 @@
 import { useMemo } from "react";
 import { Crown, Flag, Timer } from "lucide-react";
 import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TEAM_SIZE, escapePlayerSummary, escapeTeamOf, escapeTeamTotals, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
-
 // 방탈출 순위표 — 방(실시간)·예선(기록전)·주최자 화면이 같은 규칙을 쓴다.
 // 정렬: 탈출 완료(빠른 기록) → 통과 문 수 → 오답 적은 순.
 export default function EscapeLeaderboard({
@@ -12,6 +11,7 @@ export default function EscapeLeaderboard({
   emptyText,
   compact = false,
   showHeader = true,
+  teamSize = ESCAPE_TEAM_SIZE,
   startedAt = 0,
   now = Date.now(),
 }) {
@@ -20,8 +20,8 @@ export default function EscapeLeaderboard({
     const list = Array.isArray(players) ? players : Object.values(players || {});
     return rankEscapePlayers(Object.fromEntries(list.map((player, index) => [player.uid || `p${index}`, player]))).slice(0, limit);
   }, [players, limit]);
-  // 3:3 팀전이면 순위표 위에 팀 합산(통과 문 수 · 점수)을 같이 보여 준다.
-  const totals = useMemo(() => escapeTeamTotals(rows), [rows]);
+  // 팀전이면 순위표 위에 팀 합산(통과 문 수 · 점수)을 같이 보여 준다. teamSize로 2:2(/50)·3:3(/75)을 가른다.
+  const totals = useMemo(() => escapeTeamTotals(rows, null, teamSize), [rows, teamSize]);
 
   return (
     <div className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.02]">
@@ -62,7 +62,7 @@ export default function EscapeLeaderboard({
                   {team.score}{ko ? "점" : "pt"}
                 </span>
                 <span className="ml-auto shrink-0 font-display text-[9px] text-slate-400">
-                  {team.members.length}/{ESCAPE_TEAM_SIZE}
+                  {team.members.length}/{team.size || teamSize}
                 </span>
                 {totals.leader === teamId ? <Crown className="h-3 w-3 shrink-0 text-amber-300" /> : null}
               </div>

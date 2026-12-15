@@ -8,7 +8,7 @@ import EscapeStatusBoard from "@/components/escape/EscapeStatusBoard";
 import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
 import EscapeQuestionStage from "@/components/broadcast/EscapeQuestionStage";
 import { useAuth } from "@/lib/AuthContext";
-import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TEAM_SIZE, ESCAPE_TIERS, buildEscapeMap, escapeTeamOf, formatEscapeTime, isEscapeTeamMode } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, buildEscapeMap, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime } from "@/lib/escapeRoom";
 import {
   escapePlayerOf,
   escapeNameOf,
@@ -317,7 +317,8 @@ function EscapeRoomPage() {
     pickedByUserRef.current = true;
     setSelectedUid(uid);
   };
-  const teamRoom = isEscapeTeamMode(room.teamMode);
+  const teamSize = escapeTeamSizeOfRoom(room);
+  const teamRoom = teamSize > 0;
   const switchTeam = async (team) => {
     setError("");
     try {
@@ -341,7 +342,7 @@ function EscapeRoomPage() {
             {room.language === "en" ? "English" : "한국어"} ·{" "}
             {teamRoom ? (
               <span className="font-semibold text-amber-200">
-                🔵 {ESCAPE_TEAMS.blue.ko} {ESCAPE_TEAM_SIZE} vs 🔴 {ESCAPE_TEAMS.red.ko} {ESCAPE_TEAM_SIZE} · 3:3 팀전
+                🔵 {ESCAPE_TEAMS.blue.ko} {teamSize} vs 🔴 {ESCAPE_TEAMS.red.ko} {teamSize} · {teamSize}:{teamSize} 팀전
               </span>
             ) : null}
             {teamRoom ? " · " : ""}
@@ -455,7 +456,7 @@ function EscapeRoomPage() {
         <div className="panel space-y-2 p-6 text-center">
           <p className="text-sm font-semibold text-white">방이 닫혔습니다</p>
           <p className="text-[11px] text-slate-400">수고하셨습니다. 아래 순위표에서 최종 기록을 확인하세요.</p>
-          <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} showHeader={false} />
+          <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} showHeader={false} teamSize={teamSize} />
         </div>
       ) : null}
 
@@ -491,10 +492,10 @@ function EscapeRoomPage() {
               방장이 <span className="text-cyan-200">시작</span>을 누르면 전원이 같은 시각에 3·2·1로 출발합니다. 같은 미로·같은 25문이 적용되며, 문마다 4지선다·타이핑·문장 나열 미션과 보스 문(연속 3~5문제)이 번갈아 나옵니다.
             </p>
 
-            {/* 3:3 팀전 — 블루 3 vs 레드 3 배정 현황과 팀 바꾸기 */}
+            {/* 팀전(2:2·3:3) — 블루 vs 레드 배정 현황과 팀 바꾸기 */}
             {teamRoom ? (
               <div className="mt-3 space-y-2">
-                <EscapeTeamScoreboard players={players} language={room.language} />
+                <EscapeTeamScoreboard players={players} language={room.language} teamSize={teamSize} />
                 <div className="grid grid-cols-2 gap-2">
                   {["blue", "red"].map((teamId) => {
                     const meta = ESCAPE_TEAMS[teamId];
@@ -509,7 +510,7 @@ function EscapeRoomPage() {
                       >
                         <p className="flex items-center gap-1.5 font-display text-[11px] font-bold" style={{ color: meta.color }}>
                           {meta.icon} {meta.ko}
-                          <span className="ml-auto text-slate-400">{members.length}/{ESCAPE_TEAM_SIZE}</span>
+                          <span className="ml-auto text-slate-400">{members.length}/{teamSize}</span>
                         </p>
                         <ul className="mt-1.5 space-y-1">
                           {members.map((entry) => (
@@ -529,7 +530,7 @@ function EscapeRoomPage() {
                               ) : null}
                             </li>
                           ))}
-                          {Array.from({ length: Math.max(0, ESCAPE_TEAM_SIZE - members.length) }).map((_, index) => (
+                          {Array.from({ length: Math.max(0, teamSize - members.length) }).map((_, index) => (
                             <li key={`empty-${teamId}-${index}`} className="text-[10.5px] text-slate-500">
                               빈 자리 — 친구를 초대하세요
                             </li>
@@ -733,7 +734,7 @@ function EscapeRoomPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} startedAt={room.startedAt} />
+                <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} startedAt={room.startedAt} teamSize={teamSize} />
                 <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[10px] leading-relaxed text-slate-500">
                   <Flag className="mb-1 inline h-3 w-3 text-emerald-400" /> 먼저 탈출한 순서대로 1·2·3위가 정해집니다. 아직 달리는 중인 참가자는 통과 문 수로 줄을 섭니다.
                 </div>
@@ -743,7 +744,7 @@ function EscapeRoomPage() {
 
           {liveTab === "cast" ? (
             <div className="space-y-3">
-              {teamRoom ? <EscapeTeamScoreboard players={players} map={map} language={room.language} /> : null}
+              {teamRoom ? <EscapeTeamScoreboard players={players} map={map} language={room.language} teamSize={teamSize} /> : null}
             <div className="grid gap-3 lg:grid-cols-[1.45fr_1fr]">
               {/* SPLIT A — 미로(전체 통합). 누구를 보든 전체 위치가 그대로 보인다. */}
               <section className="min-w-0 space-y-2">
@@ -806,7 +807,7 @@ function EscapeRoomPage() {
           ) : null}
 
           {liveTab === "board" ? (
-            <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} startedAt={room.startedAt} limit={200} />
+            <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} startedAt={room.startedAt} limit={200} teamSize={teamSize} />
           ) : null}
         </>
       ) : null}

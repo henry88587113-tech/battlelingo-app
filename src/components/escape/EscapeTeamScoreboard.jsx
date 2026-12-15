@@ -2,13 +2,14 @@ import { Crown, Users } from "lucide-react";
 import { ESCAPE_TEAM_ORDER, ESCAPE_TEAMS, ESCAPE_TEAM_SIZE, escapeTeamTotals } from "@/lib/escapeRoom";
 
 /**
- * 3:3 팀전 점수판 — 🔵 블루팀 vs 🔴 레드팀의 실시간 합산(통과 문 수 · 점수 · 완주 인원).
+ * 팀전 점수판 — 🔵 블루팀 vs 🔴 레드팀의 실시간 합산(통과 문 수 · 점수 · 완주 인원).
+ * 2:2 팀전이면 만점이 /50(25문×2명), 3:3 팀전이면 /75(25문×3명)로 표시된다(teamSize prop).
  * 중계 보드(16:9)에서는 compact, 방 안 중계·대기실에서는 기본 크기로 쓴다.
  * 선수 레코드의 team(blue/red)만 있으면 되고, map 이 있으면 문 등급까지 반영해 점수를 정확히 센다.
  */
-export default function EscapeTeamScoreboard({ players, map = null, language = "ko", compact = false, className = "" }) {
+export default function EscapeTeamScoreboard({ players, map = null, language = "ko", compact = false, className = "", teamSize = ESCAPE_TEAM_SIZE }) {
   const ko = language !== "en";
-  const totals = escapeTeamTotals(players, map);
+  const totals = escapeTeamTotals(players, map, teamSize);
   if (!totals.players) return null;
 
   const side = (teamId) => {
@@ -16,6 +17,7 @@ export default function EscapeTeamScoreboard({ players, map = null, language = "
     const meta = ESCAPE_TEAMS[teamId];
     const leading = totals.leader === teamId;
     const members = team.members.length;
+    const size = team.size || teamSize;
     const ratio = team.maxDoors ? Math.min(1, team.doors / team.maxDoors) : 0;
     return (
       <div
@@ -34,7 +36,7 @@ export default function EscapeTeamScoreboard({ players, map = null, language = "
           {leading ? <Crown className={compact ? "h-3.5 w-3.5 text-amber-300" : "h-4 w-4 text-amber-300"} /> : null}
           <span className={`ml-auto inline-flex items-center gap-0.5 font-display tabular-nums text-slate-300 ${compact ? "text-[11px]" : "text-[12px]"}`}>
             <Users className="h-3 w-3" />
-            {members}/{ESCAPE_TEAM_SIZE}
+            {members}/{size}
           </span>
         </div>
         <div className="flex items-end justify-between gap-2">
@@ -54,7 +56,7 @@ export default function EscapeTeamScoreboard({ players, map = null, language = "
         ) : null}
         {!compact ? (
           <p className="text-[10.5px] leading-none text-slate-400">
-            {ko ? "통과 문 합계" : "doors"} · {ko ? "완주" : "escaped"} {team.escaped}/{ESCAPE_TEAM_SIZE}
+            {ko ? "통과 문 합계" : "doors"} · {ko ? "완주" : "escaped"} {team.escaped}/{size}
           </p>
         ) : null}
       </div>
@@ -64,6 +66,7 @@ export default function EscapeTeamScoreboard({ players, map = null, language = "
   return (
     <div
       data-escape-team-board=""
+      data-escape-team-size={teamSize}
       className={`grid items-stretch ${
         compact ? "w-[420px] grid-cols-[1fr_auto_1fr] gap-1" : "grid-cols-[1fr_auto_1fr] gap-1.5"
       } ${className}`}

@@ -7,7 +7,7 @@
 //    문서 1,000건 읽기 ≈ 미화 0.01달러 수준이다.
 import { rtdbGet, rtdbRemove, rtdbSet, rtdbSubscribe, rtdbTransaction, rtdbUpdate } from "@/lib/firebase";
 import { base44 } from "@/api/base44Client";
-import { ESCAPE_DOORS, ESCAPE_TEAM_ROOM_PLAYERS, attachQuestionsToDoors, buildEscapeMap, escapeTeamOf, isEscapeTeamMode, normalizeEscapeTeamMode, pickEscapeTeam } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAM_SIZES, attachQuestionsToDoors, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfMode, escapeTeamSizeOfRoom, isEscapeTeamMode, normalizeEscapeTeamMode, pickEscapeTeam } from "@/lib/escapeRoom";
 import { escapePoolFor, packEscapeSelection, resolveEscapeQuestionSet } from "@/lib/escapePool";
 
 export const ESCAPE_ROOT = "arenaV5/escape";
@@ -152,22 +152,29 @@ export function resolveEscapeHost(room, player) {
 
 /* ------------------------------ 방(실시간) ------------------------------ */
 
-// 방 정원 — 3:3 팀전 방은 블루 3 + 레드 3 = 6명 고정이다.
+// 방 정원 — 팀전 방은 블루 N + 레드 N(2:2는 4명, 3:3은 6명) 고정이다.
 export function escapeRoomCapacity(room) {
-  if (isEscapeTeamMode(room?.teamMode)) return ESCAPE_TEAM_ROOM_PLAYERS;
+  const teamSize = escapeTeamSizeOfRoom(room);
+  if (teamSize) return teamSize * 2;
   return normalizeEscapeCapacity(room?.maxPlayers);
 }
 
-export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey, teamMode }) {
+export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey, teamMode, teamSize }) {
   const now = Date.now();
-  const mode = normalizeEscapeTeamMode(teamMode);
+  // teamSize(2/3)를 직접 받으면 그쪽을 우선한다 — 폼이 고른 "2:2 / 3:3"이 그대로 방에 남는다.
+  const wanted = Math.round(Number(teamSize) || 0);
+  const mode = ESCAPE_TEAM_SIZES.includes(wanted) && !isEscapeTeamMode(teamMode)
+    ? escapeTeamModeOfSize(wanted)
+    : normalizeEscapeTeamMode(teamMode);
+  const size = escapeTeamSizeOfMode(mode);
   return {
     kind: "room",
     code,
     title: title || "25문항 방탈출 대회",
     language: language === "en" ? "en" : "ko",
     teamMode: mode,
-    maxPlayers: isEscapeTeamMode(mode) ? ESCAPE_TEAM_ROOM_PLAYERS : normalizeEscapeCapacity(maxPlayers),
+    teamSize: size,
+    maxPlayers: size ? size * 2 : normalizeEscapeCapacity(maxPlayers),
     hostUid: host?.uid || "",
     hostName: host?.name || "",
     hostEmail: host?.email || "",
@@ -200,6 +207,7 @@ export function lobbySummaryOf(room) {
     title: room.title,
     language: room.language,
     teamMode: normalizeEscapeTeamMode(room.teamMode),
+    teamSize: escapeTeamSizeOfRoom(room),
     maxPlayers: escapeRoomCapacity(room),
     playerCount: Number(room.playerCount) || Object.keys(room.players || {}).length,
     status: room.status || "waiting",
@@ -238,20 +246,21 @@ export async function joinEscapeRoom(code, player) {
   const job = prev.catch(() => {}).then(async () => {
   // 정원 확인 — 새로 들어오는 사람은 정원을 넘을 수 없다(이미 들어온 사람은 닉네임 변경 등 그대로 통과).
   const snapshot = await rtdbGet(escapeRoomPath(code));
-  const teamMode = isEscapeTeamMode(snapshot?.teamMode);
+  const teamSize = escapeTeamSizeOfRoom(snapshot);
+  const teamMode = teamSize > 0;
   if (snapshot) {
     const uids = Object.keys(snapshot.players || {});
-    const max = teamMode ? ESCAPE_TEAM_ROOM_PLAYERS : normalizeEscapeCapacity(snapshot.maxPlayers);
+    const max = teamMode ? teamSize * 2 : normalizeEscapeCapacity(snapshot.maxPlayers);
     if (!uids.includes(player.uid) && uids.length >= max) {
       throw new Error(`방이 가득 찼습니다(정원 ${max}명).`);
     }
   }
-  // 3:3 팀전 — 인원이 적은 팀(블루 우선)으로 배정한다. 두 팀이 다 차면 들어갈 자리가 없다.
+  // 팀전 — 인원이 적은 팀(블루 우선)으로 배정한다. 두 팀이 다 차면 들어갈 자리가 없다.
   let team = "";
   if (teamMode) {
-    team = pickEscapeTeam(snapshot?.players, player.uid);
+    team = pickEscapeTeam(snapshot?.players, player.uid, teamSize);
     const already = Object.keys(snapshot?.players || {}).includes(player.uid);
-    if (!team && !already) throw new Error("팀이 가득 찼습니다(블루 3 · 레드 3).");
+    if (!team && !already) throw new Error(`팀이 가득 찼습니다(블루 ${teamSize} · 레드 ${teamSize}).`);
   }
   const path = `${escapeRoomPath(code)}/players/${player.uid}`;
   const base = {
@@ -349,12 +358,13 @@ export async function publishEscapeFinish(code, uid, { escapedMs, doors, penalti
   });
 }
 
-// 대기실에서 팀 바꾸기 — 옮기려는 팀에 자리(3명)가 있어야 한다. 경기가 시작된 뒤에는 바꿀 수 없다.
+// 대기실에서 팀 바꾸기 — 옮기려는 팀에 자리(2:2는 2명, 3:3은 3명)가 있어야 한다. 경기가 시작된 뒤에는 바꿀 수 없다.
 export async function switchEscapeTeam(code, uid, team) {
   if (!code || !uid) return null;
   const next = team === "red" ? "red" : "blue";
   const room = await rtdbGet(escapeRoomPath(code));
-  if (!room || !isEscapeTeamMode(room.teamMode)) return null;
+  const teamSize = escapeTeamSizeOfRoom(room);
+  if (!room || !teamSize) return null;
   if (String(room.status || "waiting") !== "waiting") return null;
   const counts = { blue: 0, red: 0 };
   for (const [key, value] of Object.entries(room.players || {})) {
@@ -362,7 +372,7 @@ export async function switchEscapeTeam(code, uid, team) {
     const current = escapeTeamOf(value);
     if (current) counts[current] += 1;
   }
-  if (counts[next] >= ESCAPE_TEAM_ROOM_PLAYERS / 2) {
+  if (counts[next] >= teamSize) {
     throw new Error(`${next === "red" ? "레드팀" : "블루팀"}이 가득 찼습니다.`);
   }
   await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, { team: next, updatedAt: Date.now() });
@@ -477,7 +487,7 @@ export async function updateEscapeEvent(id, patch) {
 /* ------------------------------ 생성 도우미 ------------------------------ */
 
 // 미로 seed와 25문항을 확정해 방을 연다(참가자 전원이 같은 미로·같은 문항).
-export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code, teamMode }) {
+export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code, teamMode, teamSize }) {
   const mapSeed = makeEscapeSeed();
   const map = buildEscapeMap(mapSeed, tierCounts);
   const pool = escapePoolFor(language);
@@ -497,6 +507,7 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
     eventId,
     hostKey,
     teamMode,
+    teamSize,
   });
   const created = await createEscapeRoom(record);
   rememberEscapeHost(created.code, hostKey);
