@@ -30,6 +30,11 @@ function ChoiceBody({ step, ko }) {
   if (!step) return null;
   return (
     <div className="flex min-h-0 flex-1 flex-col justify-center gap-2.5">
+      {step.prompt ? (
+        <p data-no-i18n className="mb-0.5 text-[25px] font-bold leading-snug text-white">
+          {step.prompt}
+        </p>
+      ) : null}
       {(step.choices || []).map((choice, index) => (
         <div
           key={`${choice}-${index}`}
@@ -356,8 +361,8 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
               ) : null}
             </div>
 
-            {/* 문제 문장 */}
-            {step.kind !== "typing" && step.prompt ? (
+            {/* 문제 문장 — 4지선다는 보기 카드 안에서 함께 가운데로 모아 띄운다. */}
+            {step.prompt && step.kind !== "typing" && step.kind !== "choice" ? (
               <p data-no-i18n className="shrink-0 text-[26px] font-bold leading-snug text-white">
                 {step.prompt}
               </p>
