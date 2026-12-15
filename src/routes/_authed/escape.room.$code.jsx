@@ -268,8 +268,10 @@ function EscapeRoomPage() {
   // - 아무도 안 골랐으면 지금 문제를 풀고 있는 선수 → 달리는 선수 → 1순위 순으로 잡는다.
   useEffect(() => {
     if (!livePlayers.length) return;
+    // 사용자가 미로 아이콘이나 순위 행으로 직접 고른 선수는 그 선수가 잠깐 목록에서 빠져도
+    // 중계가 임의로 다른 선수로 바꾸지 않는다(클릭한 화면이 곧바로 되돌아가던 문제).
+    if (pickedByUserRef.current) return;
     const chosen = livePlayers.find((entry) => entry.uid === selectedUid) || null;
-    if (pickedByUserRef.current && chosen) return;
     const solving = livePlayers.find((entry) => entry.escapedMs == null && entry.activeDoor) || null;
     if (solving && !(chosen && chosen.escapedMs == null && chosen.activeDoor)) {
       if (solving.uid !== selectedUid) setSelectedUid(solving.uid);
