@@ -33,9 +33,7 @@ do {
     if (!m) continue;
     const [, code, field] = m;
     const row = rooms.get(code) || { code };
-    row[field] = val(doc.fields?.value ?? doc.fields?.data ?? null);
-    // 단순 필드(문자열)는 value 필드에 들어 있다
-    if (row[field] === null || row[field] === undefined) row[field] = val(doc.fields) ?? null;
+    row[field] = val(doc.fields?.v ?? null);
     rooms.set(code, row);
   }
   pageToken = data.nextPageToken || "";
@@ -43,6 +41,7 @@ do {
 
 const list = [...rooms.values()].filter((row) => !FILTER || JSON.stringify(row).toLowerCase().includes(FILTER));
 for (const row of list) {
-  console.log(`${row.code} | ${row.status ?? "?"} | ${row.title ?? ""} | players=${row.playerCount ?? Object.keys(row.players || {}).length}`);
+  const players = row.players ? Object.keys(row.players).length : 0;
+  console.log(`${row.code} | ${row.status ?? "?"} | ${row.title ?? ""} | players=${row.playerCount ?? players}`);
 }
 console.log(`rooms listed: ${list.length} (전체 ${rooms.size})`);
