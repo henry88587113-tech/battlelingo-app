@@ -48,6 +48,8 @@ export function speakTime(ms, mode = "ko") {
 /* ------------------------------- 한국어 ------------------------------- */
 
 const KO = {
+  // 캐스터를 켠 직후 반드시 나가는 인사 — 한 문장으로 고정해 "켜졌다"는 것이 바로 들리게 한다.
+  hello: ["자, 캐스터 마이크 켰습니다! 지금부터 배틀링고 중계를 함께 하겠습니다."],
   intro: [
     "안녕하세요, 배틀링고 중계석입니다. 지금부터 25개의 문을 뚫고 탈출을 노리는 선수들의 레이스를 생생하게 전해 드립니다.",
     "배틀링고 중계석입니다. 긴장감 넘치는 이 미로, 지금부터 끝까지 함께 달리겠습니다.",
@@ -106,6 +108,7 @@ const KO = {
 /* -------------------------------- 영어 -------------------------------- */
 
 const EN = {
+  hello: ["Caster mic is on! Let's call the BattleLingo broadcast together."],
   intro: [
     "Welcome to the Battlelingo broadcast booth. Twenty-five doors, one escape — and the race starts right now.",
     "This is the Battlelingo broadcast booth. Sit tight, the maze is about to get loud.",

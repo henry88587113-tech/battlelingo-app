@@ -5,6 +5,7 @@ import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
 import BroadcastTicker from "./BroadcastTicker";
 import BroadcastSponsorBar, { SponsorCard } from "./BroadcastSponsorBar";
 import EscapeQuestionStage from "./EscapeQuestionStage";
+import AudienceQrModal, { qrImageUrl } from "./AudienceQr";
 import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
@@ -212,6 +213,8 @@ export default function EscapeBroadcastBoard({
 }) {
   const now = useClock(Boolean(room));
   const status = statusOf(room, now);
+  // 아직 시작 전(대기실)인지 — 미로가 열리지 않았으므로 "달리는 중" 대신 대기실로 보여 준다.
+  const inLobby = status === "waiting";
   const ui = STATUS[status] || STATUS.waiting;
   const startedAt = Number(room?.startedAt) || 0;
   const elapsed = startedAt ? Math.max(0, now - startedAt) : 0;
@@ -248,9 +251,10 @@ export default function EscapeBroadcastBoard({
   const [tickerLang, setTickerLang] = useTickerLang();
   const feed = useEscapeFeed({ rows, lang: tickerLang, eventName: eventName || room?.title || "" });
 
-  const qrSrc = siteUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=180x180&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
-    : "";
+  // QR 은 1920→화면 축소율(0.5~0.75)을 감안해 기본 카드에서도 크게 그린다.
+  // 카드를 누르면 화면 중앙에 초대형 QR 모달이 뜬다(AudienceQrModal).
+  const qrSrc = qrImageUrl(siteUrl, 560);
+  const [qrZoom, setQrZoom] = useState(false);
 
   const pickPlayer = (uid) => {
     if (!uid) return;
@@ -336,7 +340,9 @@ export default function EscapeBroadcastBoard({
               ko={ko}
               subtitle={
                 viewMode === "all"
-                  ? `🌐 전체 통합 · ${runningCount}명 달리는 중`
+                  ? inLobby
+                    ? `🌐 전체 통합 · 대기실 ${rows.length}명`
+                    : `🌐 전체 통합 · ${runningCount}명 달리는 중`
                   : `👤 ${selectedRow?.name || "선수"} 개인 추적`
               }
               right={viewMode === "all" ? `완주 ${escapedRows.length}/${rows.length || 0}` : `오답 ${Number(selectedRow?.penalties) || 0}`}
@@ -349,11 +355,13 @@ export default function EscapeBroadcastBoard({
               now={now}
               ko={ko}
               subtitle={
-                selectedRow?.activeDoor
-                  ? `${KIND_ICON[activeKind] || "🔒"} ${selectedRow.activeDoor} ${ko ? "푸는 중" : "solving"}`
-                  : selectedRow?.escapedMs != null
-                    ? ko ? "탈출 완료 · 기록" : "escaped"
-                    : ko ? "다음 문을 찾는 중" : "looking for a door"
+                inLobby && !selectedRow?.activeDoor
+                  ? ko ? "대기실 · 경기 시작 전" : "Lobby · not started"
+                  : selectedRow?.activeDoor
+                    ? `${KIND_ICON[activeKind] || "🔒"} ${selectedRow.activeDoor} ${ko ? "푸는 중" : "solving"}`
+                    : selectedRow?.escapedMs != null
+                      ? ko ? "탈출 완료 · 기록" : "escaped"
+                      : ko ? "다음 문을 찾는 중" : "looking for a door"
               }
               right={`오답 ${Number(selectedRow?.penalties) || 0}`}
             />
@@ -389,7 +397,7 @@ export default function EscapeBroadcastBoard({
                   ))}
                 </div>
                 <p data-no-i18n className="min-w-0 flex-1 truncate text-[12.5px] font-bold text-white">
-                  {viewMode === "all" ? `${runningCount}명 달리는 중` : selectedRow?.name || "선수 대기"}
+                  {viewMode === "all" ? (inLobby ? `${rows.length}명 대기실` : `${runningCount}명 달리는 중`) : selectedRow?.name || "선수 대기"}
                 </p>
                 <span className="shrink-0 rounded border border-amber-200/20 bg-black/35 px-1.5 py-0.5 font-display text-[10.5px] tabular-nums text-amber-100">
                   {viewMode === "single"
@@ -503,21 +511,35 @@ export default function EscapeBroadcastBoard({
           {/* 공식 스폰서 배너 전용 공간 (관리자 배너 연동) */}
           <SponsorCard config={config} />
 
-          {/* 관중 QR */}
-          <div className="bt-gold flex h-[70px] shrink-0 items-center gap-2.5 px-2.5">
+          {/* 관중 QR — 기본 크기부터 큼직하게, 누르면 중앙에 초대형 QR */}
+          <button
+            type="button"
+            onClick={() => setQrZoom(true)}
+            title="눌러서 QR 크게 보기"
+            className="bt-gold group/qr relative flex h-[148px] shrink-0 items-center gap-3 px-2.5 text-left transition hover:ring-1 hover:ring-amber-200/50"
+          >
             {qrSrc ? (
-              <img src={qrSrc} alt="배틀링고 접속 QR" className="h-[54px] w-[54px] shrink-0 rounded-lg border border-amber-200/40 bg-white p-1" />
+              <img
+                src={qrSrc}
+                alt="배틀링고 접속 QR"
+                className="h-[124px] w-[124px] shrink-0 rounded-xl border border-amber-200/40 bg-white p-2"
+              />
             ) : (
-              <span className="grid h-[54px] w-[54px] shrink-0 place-items-center rounded-lg border border-amber-200/40 text-slate-600">
-                <QrCode className="h-6 w-6" />
+              <span className="grid h-[124px] w-[124px] shrink-0 place-items-center rounded-xl border border-amber-200/40 text-slate-600">
+                <QrCode className="h-12 w-12" />
               </span>
             )}
-            <div className="min-w-0 leading-tight">
-              <p className="font-display text-[9px] uppercase tracking-[0.18em] text-amber-100/60">Join the audience</p>
-              <p className="mt-0.5 truncate text-[12px] font-bold text-white">관중도 함께 풀어보세요!</p>
-              <p className="mt-0.5 line-clamp-1 text-[10px] text-slate-400">QR로 접속하면 중계 화면이 열립니다</p>
+            <div className="min-w-0 flex-1 leading-tight">
+              <p className="font-display text-[9.5px] uppercase tracking-[0.18em] text-amber-100/60">Join the audience</p>
+              <p className="mt-1 truncate text-[14px] font-bold text-white">관중도 함께 풀어보세요!</p>
+              <p className="mt-1 line-clamp-2 text-[11px] leading-snug text-slate-400">
+                휴대폰으로 QR을 찍으면 중계·참여 화면이 열립니다
+              </p>
+              <p className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-amber-200/30 bg-black/35 px-1.5 py-0.5 font-display text-[10px] font-bold text-amber-100 group-hover/qr:border-amber-200/70">
+                <QrCode className="h-3 w-3" /> QR 크게 보기
+              </p>
             </div>
-          </div>
+          </button>
 
           {/* 방 정보 */}
           <div className="bt-gold flex h-[52px] shrink-0 items-center gap-2 px-2.5">
@@ -536,6 +558,15 @@ export default function EscapeBroadcastBoard({
           </div>
         </aside>
       </div>
+
+      {/* ── 관중 QR 확대 모달 ─────────────────────────────────── */}
+      <AudienceQrModal
+        open={qrZoom}
+        onClose={() => setQrZoom(false)}
+        siteUrl={siteUrl}
+        code={room?.code || ""}
+        label="관중 참여 QR"
+      />
 
       {/* ── 공식 스폰서 배너 바 ───────────────────────────────── */}
       <BroadcastSponsorBar config={config} sponsorText={`${eventName || room?.title || "BATTLELINGO"} · ESCAPE 25`} />

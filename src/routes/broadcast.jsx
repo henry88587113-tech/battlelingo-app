@@ -812,6 +812,7 @@ function BroadcastHub({ user, data, search }) {
 
   const changeCasterMode = (next) => {
     const value = normalizeCasterMode(next);
+    const same = value === casterMode;
     setCasterMode(value);
     try {
       window.localStorage.setItem(CASTER_MODE_KEY, value);
@@ -819,7 +820,12 @@ function BroadcastHub({ user, data, search }) {
       /* 저장 실패는 이번 세션에만 영향 */
     }
     // 켜는 클릭 안에서 오디오 잠금을 풀어야 이후 멘트가 소리로 나온다.
-    if (value !== "off") unlockCasterAudio();
+    if (value !== "off") {
+      unlockCasterAudio();
+      // 생존된 모드(새로고침으로 되살아나 조용한 상태)나 같은 언어를 다시 눌렀을 때도
+      // "켜졌다"는 것이 바로 보이고 들리도록 고정 인사를 다시 낸다.
+      if (same) caster.emit("hello", {});
+    }
   };
 
   const switchChannel = (id) => {
@@ -954,7 +960,7 @@ function BroadcastHub({ user, data, search }) {
         </div>
       ) : (
         <>
-      <header className="flex h-14 shrink-0 items-center gap-2.5 border-b border-amber-200/15 bg-[#04070f] px-3 sm:px-4">
+      <header className="flex min-h-14 shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-amber-200/15 bg-[#04070f] px-3 py-1.5 sm:px-4">
         <Link
           to="/"
           className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 text-[12px] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
@@ -973,7 +979,7 @@ function BroadcastHub({ user, data, search }) {
           </p>
         </div>
 
-        <div className="ml-auto flex items-center gap-1.5">
+        <div className="ml-auto flex shrink-0 items-center gap-1.5 whitespace-nowrap">
           <button
             type="button"
             onClick={enterFullscreen}
@@ -1010,12 +1016,17 @@ function BroadcastHub({ user, data, search }) {
             onChange={changeCasterMode}
             caption={caster.caption}
             speaking={caster.speaking}
+            source={caster.source}
+            onRetry={() => {
+              unlockCasterAudio();
+              caster.emit("hello", {});
+            }}
           />
           <button
             type="button"
             onClick={refresh}
             aria-label="새로고침"
-            className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
+            className="hidden h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 bg-white/[0.04] text-slate-300 transition hover:border-cyan-400/40 hover:text-white sm:grid"
           >
             <RotateCw className="h-4 w-4" />
           </button>

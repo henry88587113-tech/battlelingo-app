@@ -152,6 +152,7 @@ const STATE_TONE = {
   correct: "border-emerald-300/60 bg-emerald-400/18 text-emerald-100",
   escaped: "border-emerald-300/60 bg-emerald-400/18 text-emerald-100",
   exploring: "border-amber-200/45 bg-amber-300/12 text-amber-100",
+  lobby: "border-emerald-300/45 bg-emerald-400/12 text-emerald-100",
   waiting: "border-white/20 bg-white/[0.06] text-slate-300",
 };
 
@@ -161,6 +162,7 @@ const STATE_TEXT = {
   correct: { ko: "정답", en: "Correct" },
   escaped: { ko: "탈출 완료", en: "Escaped" },
   exploring: { ko: "미로 탐색", en: "Exploring" },
+  lobby: { ko: "대기실", en: "Lobby" },
   waiting: { ko: "대기", en: "Waiting" },
 };
 
@@ -215,6 +217,22 @@ function FeedbackStrip({ state, player, now, ko, doors, nearest = null }) {
         <p className="relative ml-auto font-display text-[30px] font-black leading-none tabular-nums text-white">
           {doors}
           <span className="text-[15px] font-bold text-emerald-200/80"> / {ESCAPE_DOORS}</span>
+        </p>
+      </div>
+    );
+  }
+  if (state === "lobby") {
+    return (
+      <div className="flex h-[92px] shrink-0 items-center gap-3 border-t border-emerald-300/25 bg-emerald-400/[0.07] px-4">
+        <Timer className="h-10 w-10 shrink-0 text-emerald-200/85" />
+        <div className="min-w-0">
+          <p className="font-display text-[21px] font-black leading-none text-emerald-50">{ko ? "경기 시작을 기다리는 중" : "Waiting for the start"}</p>
+          <p className="mt-1 text-[12.5px] leading-none text-emerald-100/70">
+            {ko ? "방장이 시작을 누르면 미로가 열리고, 문에 닿는 순간 문제가 여기에 뜹니다" : "The maze opens when the host starts; questions appear here"}
+          </p>
+        </div>
+        <p className="relative ml-auto inline-flex items-center gap-1 font-display text-[12px] text-emerald-200/70">
+          <Timer className="h-3.5 w-3.5" /> {ko ? "1.2초 동기화" : "sync 1.2s"}
         </p>
       </div>
     );
@@ -282,6 +300,17 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
   const escaped = player?.escapedMs != null;
   const lastDoorAt = Number(player?.lastDoorAt) || 0;
   const freshCorrect = !escaped && lockLeft <= 0 && lastDoorAt > 0 && now - lastDoorAt < FRESH_MS;
+  // 방이 아직 시작 전(대기실)인지 — 이때 미로는 열려 있지 않으므로 "미로를 달리는 중"이 아니라 대기실로 보여 준다.
+  const roomStatus = String(room?.status || "waiting");
+  const startedAtMs = Number(room?.startedAt) || 0;
+  const roomStarted =
+    roomStatus === "live" ||
+    roomStatus === "playing" ||
+    (roomStatus === "countdown" && startedAtMs > 0 && now >= startedAtMs) ||
+    escaped ||
+    Boolean(doorId) ||
+    lastDoorAt > 0 ||
+    Number(player?.doors) > 0;
 
   const state = !player
     ? "waiting"
@@ -293,7 +322,9 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
           ? "solving"
           : freshCorrect
             ? "correct"
-            : "exploring";
+            : !roomStarted
+              ? "lobby"
+              : "exploring";
 
   const badge = MISSION_BADGES[mission?.kind === "boss" ? "boss" : mission?.kind || "choice"] || MISSION_BADGES.choice;
 
@@ -357,6 +388,24 @@ export default function EscapeQuestionStage({ room, player, now = Date.now(), ko
                   <p className="font-display text-[19px] font-bold tabular-nums text-white">{item.value}</p>
                 </div>
               ))}
+            </div>
+          </div>
+        ) : state === "lobby" ? (
+          <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
+            <p className="text-[40px] leading-none">⏳</p>
+            <p className="font-display text-[23px] font-black text-white">
+              {ko ? "대기실 · 경기 시작을 기다리는 중" : "Lobby · waiting for the start"}
+            </p>
+            <p data-no-i18n className="text-[13.5px] text-slate-400">
+              {player?.name || (ko ? "선수" : "Player")}
+              {ko ? " 님은 대기실에 있습니다. 방장이 시작하면 미로가 열리고, 문에 닿는 순간 문제가 이 화면에 뜹니다." : " is in the lobby. When the host starts, the maze opens and questions appear here."}
+            </p>
+            <div className="mt-1 inline-flex items-center gap-2 rounded-xl border border-emerald-300/30 bg-emerald-400/[0.08] px-3 py-2">
+              <Timer className="h-4 w-4 shrink-0 text-emerald-200" />
+              <span className="font-display text-[12.5px] font-bold text-emerald-100">
+                {roomStatus === "countdown" ? (ko ? "곧 출발합니다" : "Starting soon") : ko ? "아직 시작 전" : "Not started yet"}
+              </span>
+              <span className="font-display text-[11.5px] text-slate-400">{ko ? `문 ${doors}/${ESCAPE_DOORS}` : `${doors}/${ESCAPE_DOORS}`}</span>
             </div>
           </div>
         ) : state === "exploring" ? (

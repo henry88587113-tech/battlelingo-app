@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { BarChart3, ChevronLeft, ChevronRight, ExternalLink, QrCode, Sparkles, Trophy, Users } from "lucide-react";
+import AudienceQrModal, { qrImageUrl } from "./AudienceQr";
 
 // 관리자 모드에서 등록한 공식 스폰서 배너를 8초마다 자동 전환하며 보여 준다.
 // 등록된 배너만 나가고(없으면 BattleLingo 자체 배너), 타사 로고는 쓰지 않는다.
@@ -126,11 +127,10 @@ function SponsorPanel({ sponsors }) {
   );
 }
 
-// 관중 QR: 항상 현재 사이트 메인(현재 접속 도메인)을 가리킨다.
+// 관중 QR: 항상 현재 사이트 메인(현재 접속 도메인)을 가리킨다. 누르면 중앙에 초대형 QR.
 function QrCard({ siteUrl }) {
-  const src = siteUrl
-    ? `https://api.qrserver.com/v1/create-qr-code/?size=200x200&bgcolor=ffffff&color=050a1c&ecc=M&data=${encodeURIComponent(siteUrl)}`
-    : "";
+  const [zoom, setZoom] = useState(false);
+  const src = qrImageUrl(siteUrl, 560);
   return (
     <div className="bt-gold shrink-0 p-3">
       <div className="flex items-center justify-center">
@@ -138,20 +138,23 @@ function QrCard({ siteUrl }) {
       </div>
       <p className="text-center font-display text-[8.5px] uppercase tracking-[0.22em] text-slate-500">JOIN THE AUDIENCE</p>
 
-      <div className="mt-2 flex items-center justify-center">
+      <button type="button" onClick={() => setZoom(true)} title="눌러서 QR 크게 보기" className="mt-2 flex w-full items-center justify-center">
         {src ? (
-          <img src={src} alt="배틀링고 접속 QR" className="h-[132px] w-[132px] rounded-lg border border-amber-200/40 bg-white p-1.5" />
+          <img src={src} alt="배틀링고 접속 QR" className="h-[156px] w-[156px] rounded-lg border border-amber-200/40 bg-white p-2 transition hover:border-amber-200/80" />
         ) : (
-          <span className="grid h-[132px] w-[132px] place-items-center rounded-lg border border-amber-200/40 text-slate-600">
-            <QrCode className="h-10 w-10" />
+          <span className="grid h-[156px] w-[156px] place-items-center rounded-lg border border-amber-200/40 text-slate-600">
+            <QrCode className="h-12 w-12" />
           </span>
         )}
-      </div>
+      </button>
 
       <p className="mt-2 line-clamp-2 text-center text-[11px] leading-snug text-slate-400">
         QR 코드를 스캔해 실시간 퀴즈에 참여하세요
       </p>
       {siteUrl && <p className="mt-1 truncate text-center font-display text-[9.5px] tracking-[0.04em] text-amber-200/60">{siteUrl}</p>}
+      <p className="mt-1 text-center font-display text-[9px] text-amber-100/50">QR을 누르면 크게 볼 수 있습니다</p>
+
+      <AudienceQrModal open={zoom} onClose={() => setZoom(false)} siteUrl={siteUrl} label="관중 참여 QR" />
     </div>
   );
 }

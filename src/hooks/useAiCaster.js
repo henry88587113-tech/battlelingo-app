@@ -95,6 +95,8 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
   const statsRef = useRef({ spoken: 0, skipped: 0, errors: 0, lastSource: "", lastLine: "", lastKind: "" });
   const pumpRef = useRef(null);
   const firstModeRef = useRef(true);
+  // 마지막 발화가 어느 경로로 나갔는지 — api(성우) / synth(브라우저 음성) / error(소리 막힘)
+  const [source, setSource] = useState("");
 
   const effectiveRows = testRows || rows;
   const effectiveStatus = testRows ? testStatus : status;
@@ -120,10 +122,13 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     try {
       const source = await speakCasterLine({ text: item.text, mode: item.mode });
       statsRef.current.lastSource = source;
+      if (source === "cancelled") setSource((prev) => prev);
+      else setSource(source);
       if (source === "error") statsRef.current.errors += 1;
       else if (source !== "cancelled") statsRef.current.spoken += 1;
     } catch {
       statsRef.current.errors += 1;
+      setSource("error");
     } finally {
       busyRef.current = false;
       setSpeaking(false);
@@ -172,6 +177,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     setSpeaking(false);
     if (next === "off") {
       setCaption("");
+      setSource("");
       firstModeRef.current = false;
       return;
     }
@@ -184,7 +190,9 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     // 켠 직후 한 줄 — 오디오 잠금 해제도 이 클릭 안에서 이미 끝났다.
     setCaption("");
     cooldownRef.current = {};
-    enqueue("intro", {}, { force: true });
+    setSource("");
+    // "켰다"는 것이 바로 전달되도록 고정 인사(hello)를 먼저 낸다 — "자, 캐스터 마이크 켰습니다!"
+    enqueue("hello", {}, { force: true });
   }, [mode, enqueue]);
 
   /* ------------------------------ 순간 감지 ------------------------------ */
@@ -350,5 +358,5 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     };
   }, [debug, emit, roomKey, caption]);
 
-  return { caption, speaking, emit };
+  return { caption, speaking, emit, source, errors: statsRef.current.errors };
 }
