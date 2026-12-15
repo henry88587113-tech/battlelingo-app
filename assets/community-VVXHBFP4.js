@@ -1,0 +1,1 @@
+import{To as e,ko as t}from"./index-CC0K1P9d.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};
