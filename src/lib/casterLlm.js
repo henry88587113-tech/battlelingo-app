@@ -77,7 +77,7 @@ const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 
 /** 순간별로 해설이 꼭 짚어야 하는 것 — LLM 이 두루뭉술하게 넘어가지 않게 */
 const FOCUS = {
-  start: "Open the race: name the leader and the 25 doors ahead.",
+  start: "Open the race: name the leader and the doors ahead (if all_at_start, say the players are level on the start line — no leader yet).",
   lead: "Say the lead change out loud and the exact door gap.",
   boss: "Say who reached the boss door and how many doors are left.",
   bossCleared: "Say the boss door is broken and the escape is close.",
@@ -122,7 +122,12 @@ export function buildCasterSituation({ kind = "", data = {}, rows = [], match = 
       .sort((a, b) => b.doors - a.doors || a.misses - b.misses)
       .slice(0, 4);
     s.race = { doors_total: ESCAPE_DOORS, players };
-    if (players.length) {
+    if (players.length && !players.some((row) => row.doors > 0)) {
+      // 아직 아무도 문을 열지 않았다 — '선두'를 지어내지 않는다(6명이 같은 줄에 서 있는 상태).
+      s.race.all_at_start = true;
+      s.race.escaped_count = list.filter((row) => row.escapedMs != null).length;
+      s.race.runners = list.filter((row) => row.escapedMs == null).length;
+    } else if (players.length) {
       s.race.leader = players[0].name;
       s.race.leader_doors = players[0].doors;
       s.race.leader_doors_left = players[0].doors_left;
