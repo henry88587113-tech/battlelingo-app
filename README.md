@@ -55,6 +55,23 @@ bash scripts/deploy-gh-pages.sh                   # gh-pages 배포
 > 무료 Spark 플랜에는 앱이 **완전히 꺼진** 기기로 보내는 FCM 발송 서버(Cloud Functions)가 없습니다.
 > 지금 알림은 앱·탭을 열어 둔 기기에 뜨고, FCM 토큰(VAPID)은 저장해 두므로 발송 서버를 붙이면 그대로 이어집니다.
 
+## 👩‍🏫 교사 문제 올리기 (내 문제로 게임·방탈출 출제)
+
+선생님이 쓰던 문제를 그대로 올려 우리 반 학생들이 그 문제로 플레이하게 합니다.
+
+- 화면: `/teacher-bank` (사이드바 **교사 문제 올리기**, 방탈출 입구 카드, 한국어 배틀 상단 배너)
+- 올리는 방법 — ① 복사 붙여넣기 ② 엑셀(.xlsx)/CSV 파일 ③ 한 문항씩
+  - `문제 | 정답 | 오답1 | 오답2 | 오답3` → 🔒 4지선다, `단어 | 뜻` 두 칸 → ⌨️ 타이핑
+  - 구분자(탭·쉼표·`|`·세미콜론)와 머리글(`문제/정답/오답`)은 자동 인식, 따옴표 안의 쉼표도 안전
+  - 엑셀은 라이브러리 없이 브라우저에서 직접 읽습니다(`src/lib/spreadsheet.js`, DecompressionStream). 한국 엑셀 기본 저장(CP949) CSV도 읽습니다.
+- 저장: 세트 이름·과목·6자리 코드 → Firestore `TeacherSet`(`battlelingo-app-gh`) + 이 브라우저 `localStorage`
+- 출제
+  - 학습게임: `/korean-battle/{fill-blank|typing|sentence-order}?set=코드` — 게임 화면 위 **문제 출처**에서 세트 선택 또는 코드 입력
+  - 방탈출: `/escape?set=코드` — 방 만들기의 **내 교사 문제 세트**에서 고르면 문 25개를 교사 문항으로 순환 출제
+  - 예선 기록전: 만든 시점의 25문을 대회 레코드(`EscapeEvent.teacher_questions`)에 저장 → 세트를 지워도 출제 유지
+
+검증: `node qa-gate/gate.mjs`(6번 교사 문제 파서·변환) · `node scripts/teacher-bank-live.mjs`(업로드→게임→방탈출→정리 라이브 검증, `scripts/fixtures/teacher-sample.xlsx` 사용)
+
 ## 운영진 체험 계정
 
 - `admin@battlelingo.app` / `BattleLingo!2026` (첫 가동 시 자동 생성, 관리자 권한)

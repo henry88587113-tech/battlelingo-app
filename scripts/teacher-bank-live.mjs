@@ -68,6 +68,25 @@ await page.waitForTimeout(3500);
 const pageTitle = await page.locator("h1").first().innerText().catch(() => "");
 check("교사 문제 올리기 화면이 열림", /교사 문제/.test(pageTitle), pageTitle.slice(0, 40));
 
+// 엑셀(.xlsx) 업로드 — 라이브러리 없이 브라우저에서 바로 읽는지
+await page.locator('[data-testid="teacher-tab-file"]').click();
+await page.locator('[data-testid="teacher-file"]').setInputFiles("scripts/fixtures/teacher-sample.xlsx");
+await page.waitForTimeout(1500);
+const xlsxCount = (await page.locator('[data-testid="teacher-count"]').first().innerText().catch(() => "")).trim();
+check("엑셀 파일을 읽어 3문항으로 바꿈", xlsxCount === "3", `count=${xlsxCount}`);
+await shot("01a-teacher-xlsx");
+
+// 샘플 CSV 내려받기
+await page.locator('[data-testid="teacher-tab-file"]').click();
+const [download] = await Promise.all([
+  page.waitForEvent("download", { timeout: 6000 }).catch(() => null),
+  page.locator('[data-testid="teacher-sample-download"]').click().catch(() => {}),
+]);
+check("샘플 CSV 다운로드가 실제로 내려받아짐", Boolean(download), download?.suggestedFilename?.() || "");
+
+// 엑셀에서 읽은 문항을 지우고(검증용) 붙여넣기로 다시 올린다.
+await page.getByText("전체 지우기").first().click().catch(() => {});
+await page.locator('[data-testid="teacher-tab-paste"]').click();
 await page.locator('[data-testid="teacher-paste"]').fill(SAMPLE);
 await page.locator('[data-testid="teacher-parse"]').click();
 await page.waitForTimeout(600);
