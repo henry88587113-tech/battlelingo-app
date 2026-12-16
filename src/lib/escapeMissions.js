@@ -81,6 +81,8 @@ export function stepFromItem(item, kind) {
     choices: missionKind === "choice" ? (item.choices || []).map((choice) => String(choice)) : [],
     tokens: missionKind === "order" ? (tokens.length ? tokens : String(item.answer ?? "").split(" ").filter(Boolean)) : [],
     answer: String(item.answer ?? ""),
+    // 같은 뜻으로 쓸 수 있는 다른 답(예: '안 읽어요' ↔ '읽지 않아요').
+    accepts: Array.isArray(item.accepts) ? item.accepts.map((value) => String(value ?? "")).filter(Boolean) : [],
     explanation: String(item.explanation ?? ""),
     game_type: String(item.game_type ?? ""),
   };
@@ -106,6 +108,7 @@ export function normalizeStep(raw) {
     choices,
     tokens: kind === "order" ? (tokens.length ? tokens : answer.split(" ").filter(Boolean)) : [],
     answer,
+    accepts: Array.isArray(raw.accepts) ? raw.accepts.map((value) => String(value ?? "")).filter(Boolean) : [],
     explanation: String(raw.explanation ?? raw.hint ?? ""),
     game_type: String(raw.game_type ?? ""),
   };
@@ -166,12 +169,20 @@ const squeeze = (text) => text.replace(/\s+/g, "");
 export function isStepCorrect(step, input) {
   if (!step) return false;
   if (step.kind === "choice") return String(input ?? "") === String(step.answer ?? "");
-  const answer = normalizeTyped(step.kind === "order" ? step.answer || (step.tokens || []).join(" ") : step.answer);
   const given = normalizeTyped(input);
-  if (!given || !answer) return false;
-  if (given === answer) return true;
-  // 한글 답은 띄어쓰기를 달리 써도 정답으로 인정한다(모바일 입력 배려).
-  if (/[가-힣]/.test(answer)) return squeeze(given) === squeeze(answer);
+  if (!given) return false;
+  // 정답 하나만 인정하지 않는다 — 뜻이 같은 다른 표현(동의 표현)도 함께 본다.
+  //   예) '읽다 · 현재 · 부정' → '안 읽어요' / '읽지 않아요'
+  const expected = step.kind === "order"
+    ? [step.answer || (step.tokens || []).join(" "), ...(step.accepts || [])]
+    : [step.answer, ...(step.accepts || [])];
+  for (const candidate of expected) {
+    const answer = normalizeTyped(candidate);
+    if (!answer) continue;
+    if (given === answer) return true;
+    // 한글 답은 띄어쓰기를 달리 써도 정답으로 인정한다(모바일 입력 배려).
+    if (/[가-힣]/.test(answer) && squeeze(given) === squeeze(answer)) return true;
+  }
   return false;
 }
 

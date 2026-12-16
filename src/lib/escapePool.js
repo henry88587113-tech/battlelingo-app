@@ -115,6 +115,7 @@ export function escapePoolFor(language = "ko") {
       choices: cleaned.choices,
       tokens: cleaned.tokens || [],
       answer: cleaned.answer,
+      accepts: Array.isArray(raw.accepts) ? raw.accepts.map((value) => String(value ?? "").trim()).filter(Boolean) : [],
       explanation: String(raw.explanation || "").trim(),
     });
   }

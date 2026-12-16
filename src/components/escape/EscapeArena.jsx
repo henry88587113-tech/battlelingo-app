@@ -98,6 +98,8 @@ export default function EscapeArena({
   compact = false,
   initialOpened = [],
   onPresence = null,
+  // 내 진행(통과 문·오답)을 화면(순위표)에 바로 알린다 — 서버 기록(3초)을 기다리지 않게.
+  onProgress = null,
   initialPos = null,
   initialPenalties = 0,
   resumeKey = "",
@@ -160,6 +162,9 @@ export default function EscapeArena({
   useEffect(() => {
     presenceRef.current = onPresence;
   }, [onPresence]);
+  const progressRef = useRef(onProgress);
+  progressRef.current = onProgress;
+  const progressSigRef = useRef("");
   const keysRef = useRef({ up: false, down: false, left: false, right: false });
   const stickRef = useRef({ x: 0, y: 0 });
   const apiRef = useRef({ stepIntoDoor: () => {}, tryStep: () => {} });
@@ -215,6 +220,18 @@ export default function EscapeArena({
   const [doorCount, setDoorCount] = useState(() => restoredOpened.length);
   const [playerPos, setPlayerPos] = useState(() => (restoredPosRef.current ? { ...restoredPosRef.current } : { x: map.start.x, y: map.start.y }));
   const [penalties, setPenalties] = useState(restoredPenalties);
+  // 상단 HUD가 바뀌는 즉시(오답·문 통과) 순위표에도 같은 값을 쓴다.
+  //  (뮤즈 검수 FAIL: 상단 WRONG 1 인데 순위 패널은 3초 스냅샷이라 잠시 0으로 보임)
+  useEffect(() => {
+    const sig = `${doorCount}|${penalties}`;
+    if (sig === progressSigRef.current) return;
+    progressSigRef.current = sig;
+    progressRef.current?.({
+      doors: doorCount,
+      penalties,
+      score: escapeResultScore(map, [...openedRef.current]).score,
+    });
+  }, [doorCount, penalties, map]);
   // 바로 옆에 잠긴 문이 있으면 "문 열기" 버튼·E 키로도 들어갈 수 있게 한다.
   const [nearDoorId, setNearDoorId] = useState("");
 
@@ -980,7 +997,7 @@ export default function EscapeArena({
           tier: door.tier,
           kind: mission?.kind || "choice",
           need: mission?.need || 1,
-          steps: (mission?.steps || []).map((step) => ({ kind: step.kind, answer: step.answer, tokens: step.tokens })),
+          steps: (mission?.steps || []).map((step) => ({ kind: step.kind, prompt: step.prompt, answer: step.answer, accepts: step.accepts || [], tokens: step.tokens })),
         };
       }),
       open: (doorId) => {
