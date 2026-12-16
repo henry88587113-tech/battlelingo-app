@@ -574,7 +574,10 @@ function handleTextNode(node, lang) {
   if (translated === null) translated = translateText(base, lang);
 
   if (translated === null) {
-    if (record && current !== record.ko) node.nodeValue = record.ko;
+    // 번역이 없는 새 글자로 바뀐 경우(문제가 다음 문항으로 넘어간 경우 등)에는
+    // 예전 원문(record.ko)으로 되돌리지 않는다 — 되돌리면 직전 문항의 번역이 남아
+    // 문제와 보기가 서로 다른 문항으로 섞여 보인다(2026-12-17 수정).
+    if (record && current === record.translated && current !== record.ko) node.nodeValue = record.ko;
     if (record) textOrig.delete(node);
     return;
   }

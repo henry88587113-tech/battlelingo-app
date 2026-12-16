@@ -10,19 +10,44 @@
 // ================================================================
 
 const PREFIX = "bl.solo.session.v1.";
-const TTL_MS = 6 * 60 * 60 * 1000; // 6시간이 지난 판은 이어하지 않는다.
+const TTL_MS = 3 * 60 * 60 * 1000; // 3시간이 지난 판은 이어하지 않는다.
 
 const storageKeyOf = (sessionKey) => `${PREFIX}${sessionKey}`;
 
+// 새로고침(F5) 이어하기만을 위한 저장소 — 탭을 닫으면 사라지는 sessionStorage 를 쓴다.
+// (localStorage 를 쓰면 며칠 뒤 다시 들어와도 예전 판의 문항 번호·점수(예: 4/6·30점)가
+//  그대로 이어져 의도치 않은 이어하기가 된다 — 2026-12-17 수정.)
+// 게임을 나가면(unmount) GamePlayer 가 clearSoloSession 으로 지운다.
+const storeOf = () => {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.sessionStorage || null;
+  } catch {
+    return null;
+  }
+};
+
+// 예전 localStorage 저장분은 더 이상 이어하지 않고 지운다.
+function dropLegacyLocal(sessionKey) {
+  try {
+    window.localStorage.removeItem(storageKeyOf(sessionKey));
+  } catch {
+    /* noop */
+  }
+}
+
 export function readSoloSession(sessionKey) {
   if (!sessionKey || typeof window === "undefined") return null;
+  dropLegacyLocal(sessionKey);
   try {
-    const raw = window.localStorage.getItem(storageKeyOf(sessionKey));
+    const store = storeOf();
+    if (!store) return null;
+    const raw = store.getItem(storageKeyOf(sessionKey));
     if (!raw) return null;
     const value = JSON.parse(raw);
     if (!value || typeof value !== "object") return null;
     if (!value.at || Date.now() - Number(value.at) > TTL_MS) {
-      window.localStorage.removeItem(storageKeyOf(sessionKey));
+      store.removeItem(storageKeyOf(sessionKey));
       return null;
     }
     if (!Array.isArray(value.ids) || !value.ids.length) return null;
@@ -35,7 +60,9 @@ export function readSoloSession(sessionKey) {
 export function writeSoloSession(sessionKey, data) {
   if (!sessionKey || typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(storageKeyOf(sessionKey), JSON.stringify({ ...data, at: Date.now() }));
+    const store = storeOf();
+    if (!store) return;
+    store.setItem(storageKeyOf(sessionKey), JSON.stringify({ ...data, at: Date.now() }));
   } catch {
     /* 저장소를 못 써도 이번 판은 그대로 진행된다 */
   }
@@ -44,7 +71,8 @@ export function writeSoloSession(sessionKey, data) {
 export function clearSoloSession(sessionKey) {
   if (!sessionKey || typeof window === "undefined") return;
   try {
-    window.localStorage.removeItem(storageKeyOf(sessionKey));
+    storeOf()?.removeItem(storageKeyOf(sessionKey));
+    dropLegacyLocal(sessionKey);
   } catch {
     /* noop */
   }

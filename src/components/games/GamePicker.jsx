@@ -6,10 +6,17 @@ export default function GamePicker({ value = [], onChange, max = 5, language = "
     else if (value.length < max) onChange([...value, id]);
   };
 
+  // 선택한 종목은 고른 순서(1→5)대로 앞에 모아 보여 준다 — 예전에는 종목 고정 순서라
+  // 칩 번호가 1, 2, 4, 3, 5 처럼 뒤죽박죽으로 보였다(2026-12-17 수정).
+  const orderedGames = [
+    ...value.map((id) => GAMES.find((game) => game.id === id)).filter(Boolean),
+    ...GAMES.filter((game) => !value.includes(game.id)),
+  ];
+
   return (
     <div>
       <div className="flex flex-wrap gap-1.5">
-        {GAMES.map((game) => {
+        {orderedGames.map((game) => {
           const index = value.indexOf(game.id);
           const active = index >= 0;
           const full = !active && value.length >= max;

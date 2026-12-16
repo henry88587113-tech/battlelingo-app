@@ -191,6 +191,18 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }
 
   const canSubmit = normalizeKo(value).length > 0 && !feedback;
+  // 글자별 색상도 채점(normalizeKo: 띄어쓰기·문장부호·대소문자 무시)과 같은 규칙으로 칠한다.
+  // 예전에는 입력한 글자와 화면 글자를 같은 칸끼리만 비교해서, 띄어쓰기 없이 입력하면
+  // 정답(+10)인데도 글자가 빨간색으로 보였다(2026-12-17 수정).
+  const SKIP_CHAR = /[\s.,!?~"'`´‘’“”·…:;()\[\]{}\-–—_/\\]/;
+  const typedNorm = normalizeKo(value);
+  let normPos = 0;
+  const marks = shown.split("").map((char, i) => {
+    if (SKIP_CHAR.test(char)) return { char, i, pos: -1 };
+    const pos = normPos;
+    normPos += 1;
+    return { char, i, pos };
+  });
 
   return (
     <div className="space-y-3">
@@ -214,10 +226,12 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
 
         <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
           <p className="font-heading text-xl leading-relaxed sm:text-2xl">
-            {shown.split("").map((char, i) => {
+            {marks.map(({ char, i, pos }) => {
               let tone = "text-slate-500";
-              if (i < value.length) tone = value[i] === char ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
-              else if (i === value.length) tone = "rounded bg-cyan-400/20 text-white";
+              if (pos >= 0) {
+                if (pos < typedNorm.length) tone = typedNorm[pos] === char.toLowerCase() ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
+                else if (pos === typedNorm.length) tone = "rounded bg-cyan-400/20 text-white";
+              }
               return (
                 <span key={`${char}-${i}`} className={tone}>
                   {char}

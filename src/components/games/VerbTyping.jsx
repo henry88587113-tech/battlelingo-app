@@ -101,7 +101,10 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
     if (locked.current || !current) return;
     locked.current = true;
     const typed = force ? "" : value;
-    const correct = isCorrectAnswer(typed, current.answer);
+    // 정답 하나만 보지 않고 허용 답(accepts)도 정답으로 인정한다 — 예: ‘마실 거예요’ ↔ ‘마시겠어요·마실게요’.
+    const correct = [current.answer, ...(Array.isArray(current.accepts) ? current.accepts : [])].some((answer) =>
+      isCorrectAnswer(typed, answer),
+    );
     stats.current.total += 1;
     if (correct) {
       const gained = 10;

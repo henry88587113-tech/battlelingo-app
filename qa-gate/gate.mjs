@@ -103,6 +103,11 @@ function checkBank(bank, label, guard) {
         const labels = q.cards.map((card) => card?.label);
         if (!labels.includes(q.answer)) r.fail(where, '정답 카드 없음');
         if (q.cards.some((card) => !card?.emoji || !card?.label)) r.fail(where, '카드 이모지/라벨 누락');
+        // 문제 단어와 카드 세트가 같은 문항인지 — 문제(prompt)와 정답이 다르거나
+        // 카드 라벨이 겹치면 뮤즈가 본 것처럼 "School 문제에 비행기 카드" 같은 풀 수 없는 문항이 된다.
+        if (norm(q.prompt) !== norm(q.answer)) r.fail(where, `문제 단어 "${q.prompt}" ≠ 정답 "${q.answer}"`);
+        if (new Set(labels).size !== labels.length) r.fail(where, `카드 라벨 중복: ${labels.join(', ')}`);
+        if (q.image) r.fail(where, '카드 문항인데 그림(image)이 함께 있음');
       } else if (q.image) {
         checkChoice(r, { where, prompt: null, options: q.choices, answer: q.answer });
       } else {

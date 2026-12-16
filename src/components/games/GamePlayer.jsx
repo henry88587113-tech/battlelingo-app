@@ -306,12 +306,29 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
 }
 
 export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
+  // 게임을 나가면(다른 화면으로 이동) 이 판의 이어하기 저장을 지운다.
+  // 새로고침(beforeunload/pagehide) 때는 남겨 두어 F5 이어하기가 된다.
+  useEffect(() => {
+    if (!sessionKey) return undefined;
+    let unloading = false;
+    const markUnloading = () => {
+      unloading = true;
+    };
+    window.addEventListener("beforeunload", markUnloading);
+    window.addEventListener("pagehide", markUnloading);
+    return () => {
+      window.removeEventListener("beforeunload", markUnloading);
+      window.removeEventListener("pagehide", markUnloading);
+      if (!unloading) clearSoloSession(sessionKey);
+    };
+  }, [sessionKey]);
+
   const Game = REGISTRY[gameId];
   if (!Game) {
     return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
   }
   return (
-    <div translate="no" className="notranslate">
+    <div translate="no" className="notranslate" data-no-i18n>
       <Game
         questions={questions}
         count={count}

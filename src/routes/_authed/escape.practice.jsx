@@ -35,25 +35,89 @@ function seedFromUrl() {
   }
 }
 
+// 새로고침(F5)해도 진행 중인 연습 판을 그대로 이어 간다 — 판 구성(시드·코스·문제 언어)을
+// 브라우저에 남겨 두고, 다시 열 때 같은 시드로 미로·문항을 다시 만든다.
+// 문 진행도(연 문·위치·오답)는 EscapeArena 의 resumeKey 저장이 따로 복원한다.
+const PRACTICE_RUN_KEY = "bl.escape.practice.run.v1";
+const PRACTICE_RUN_TTL_MS = 6 * 60 * 60 * 1000;
+
+function readPracticeRun() {
+  try {
+    const raw = window.localStorage.getItem(PRACTICE_RUN_KEY);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    const seed = Number(value.seed);
+    if (!Number.isFinite(seed) || seed <= 0) return null;
+    if (!value.at || Date.now() - Number(value.at) > PRACTICE_RUN_TTL_MS) {
+      window.localStorage.removeItem(PRACTICE_RUN_KEY);
+      return null;
+    }
+    return {
+      seed: Math.trunc(seed),
+      preset: PRESETS.some((item) => item.id === value.preset) ? value.preset : "standard",
+      language: value.language === "en" ? "en" : "ko",
+      startAt: Number(value.startAt) || Date.now(),
+    };
+  } catch {
+    return null;
+  }
+}
+
+function buildPracticeRun({ seed, preset: presetId, language: lang, startAt }) {
+  const tierCounts = PRESETS.find((item) => item.id === presetId)?.counts || DEFAULT_TIER_COUNTS;
+  const map = buildEscapeMap(seed, tierCounts);
+  const pool = escapePoolFor(lang);
+  const selection = autoEscapeSelection(pool, tierCounts, seed);
+  const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts, seed);
+  const questions = attachQuestionsToDoors(map, resolved);
+  return { map, questions, seed, preset: presetId, language: lang, counts: tierCounts, startAt };
+}
+
+function savePracticeRun(state) {
+  try {
+    window.localStorage.setItem(
+      PRACTICE_RUN_KEY,
+      JSON.stringify({ seed: state.seed, preset: state.preset, language: state.language, startAt: state.startAt, at: Date.now() }),
+    );
+  } catch {
+    /* 저장소를 못 써도 이번 판은 그대로 진행된다 */
+  }
+}
+
+function clearPracticeRun(seed) {
+  try {
+    window.localStorage.removeItem(PRACTICE_RUN_KEY);
+    if (seed) window.localStorage.removeItem(`bl.escape.resume.v1.practice:${seed}`);
+  } catch {
+    /* noop */
+  }
+}
+
 function EscapePractice() {
   const [uiLang] = useLang();
   const ko = uiLang !== "en";
-  const [language, setLanguage] = useState("ko");
-  const [preset, setPreset] = useState("standard");
-  const [run, setRun] = useState(null);
+  // 저장된 연습 판이 있으면 새로고침 뒤에도 설정 화면 대신 그 판으로 돌아간다.
+  const [restored] = useState(() => readPracticeRun());
+  const [language, setLanguage] = useState(restored?.language || "ko");
+  const [preset, setPreset] = useState(restored?.preset || "standard");
+  const [run, setRun] = useState(() => (restored ? buildPracticeRun(restored) : null));
   const [lastResult, setLastResult] = useState(null);
 
   const counts = useMemo(() => PRESETS.find((item) => item.id === preset)?.counts || DEFAULT_TIER_COUNTS, [preset]);
 
   const start = () => {
     const seed = seedFromUrl() || Math.floor(Math.random() * 900000) + 1000;
-    const map = buildEscapeMap(seed, counts);
-    const pool = escapePoolFor(language);
-    const selection = autoEscapeSelection(pool, counts, seed);
-    const resolved = resolveEscapeQuestionSet(pool, selection, counts, seed);
-    const questions = attachQuestionsToDoors(map, resolved);
+    const built = buildPracticeRun({ seed, preset, language, startAt: Date.now() + 3200 });
+    savePracticeRun(built);
     setLastResult(null);
-    setRun({ map, questions, seed, startAt: Date.now() + 3200 });
+    setRun(built);
+  };
+
+  const goSettings = () => {
+    clearPracticeRun(run?.seed);
+    setLastResult(null);
+    setRun(null);
   };
 
   const runMissions = useMemo(() => {
@@ -191,7 +255,7 @@ function EscapePractice() {
               </button>
               <button
                 type="button"
-                onClick={() => setRun(null)}
+                onClick={goSettings}
                 className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-400 transition hover:border-white/35"
               >
                 {ko ? "설정으로" : "Settings"}
@@ -219,7 +283,10 @@ function EscapePractice() {
             language={language}
             playerName={ko ? "나" : "Me"}
             resumeKey={`practice:${run.seed}`}
-            onFinish={(payload) => setLastResult(payload)}
+            onFinish={(payload) => {
+              clearPracticeRun(run.seed);
+              setLastResult(payload);
+            }}
           />
 
           {lastResult ? (

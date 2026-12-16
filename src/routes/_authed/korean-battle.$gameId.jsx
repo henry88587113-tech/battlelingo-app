@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Clock, GraduationCap, ListChecks } from "lucide-react";
 import GamePlayer from "@/components/games/GamePlayer";
 import SaveStatusProvider from "@/components/games/SaveStatus";
@@ -30,6 +30,7 @@ const MIN_POOL = 3;
 function KoreanGameRoute() {
   const { gameId } = Route.useParams();
   const { level, set: setCode } = Route.useSearch();
+  const playerRef = useRef(null);
   const { questions } = Route.useLoaderData();
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -147,6 +148,19 @@ function KoreanGameRoute() {
     setRound((value) => value + 1);
   };
 
+  // 게임이 시작되면(입장·난이도 변경·다시 하기) 타이머가 도는 동안 보기 화면이 화면 아래에
+  // 있어 스크롤하느라 시간을 잃지 않도록, 문제와 보기가 한 화면에 들어오게 게임 영역을 올린다.
+  // (데스크톱 1536×743 실측: 예전에는 보기 버튼이 y≈840 부터라 화면 밖이었다 — 2026-12-17 수정)
+  useEffect(() => {
+    const el = playerRef.current;
+    if (!el || typeof window === "undefined") return;
+    const rect = el.getBoundingClientRect();
+    if (rect.top < 4 || rect.bottom > window.innerHeight - 8) {
+      el.scrollIntoView({ block: "start", behavior: "auto" });
+      window.scrollBy(0, -8);
+    }
+  }, [round, difficulty, usingTeacher, gameId]);
+
   if (!game) {
     return (
       <div className="panel p-8 text-center">
@@ -162,7 +176,7 @@ function KoreanGameRoute() {
   const band = topikBandOf(difficulty);
 
   return (
-    <div className="mx-auto max-w-3xl space-y-5">
+    <div className="mx-auto max-w-3xl space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Link to="/korean-battle" className="inline-flex items-center gap-1.5 text-xs text-slate-400 transition hover:text-white">
           <ArrowLeft className="h-3.5 w-3.5" /> 한국어 배틀
@@ -276,6 +290,7 @@ function KoreanGameRoute() {
       </div>
 
       <SaveStatusProvider saving={saving}>
+        <div ref={playerRef} className="scroll-mt-2">
         <GamePlayer
           key={`${round}-${difficulty}-${usingTeacher ? teacherSet.code : "bank"}`}
           gameId={gameId}
@@ -287,6 +302,7 @@ function KoreanGameRoute() {
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/korean-battle" })}
         />
+        </div>
       </SaveStatusProvider>
     </div>
   );
