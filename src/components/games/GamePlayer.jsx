@@ -13,7 +13,7 @@ import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
-import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 import { TOPIK_ROUND_SIZE, topikBandOf } from "@/lib/questionBank";
 
 const REGISTRY = {
@@ -73,7 +73,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
       return;
     }
     writeSoloSession(sessionKey, {
-      ids: pool.map((item) => item.id),
+      ids: pool.map(questionKeyOf),
       index,
       score,
       combo,

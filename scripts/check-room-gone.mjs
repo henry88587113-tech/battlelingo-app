@@ -1,0 +1,10 @@
+import { chromium } from "playwright";
+const [base, code] = process.argv.slice(2);
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const p = await b.newPage({ viewport: { width: 1100, height: 900 } });
+await p.goto(`${base}/#/escape?room=${code}`, { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(7000);
+const text = await p.evaluate(() => document.body.innerText.replace(/\n+/g, " ").slice(0, 300));
+const gone = /찾을 수 없습니다|없는 방|방이 닫혔습니다|not found|already_started|참가하지 못했습니다/.test(text);
+console.log(gone ? "GONE" : "EXISTS", code, "|", text.slice(0, 160));
+await b.close();

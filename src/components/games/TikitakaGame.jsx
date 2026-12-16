@@ -6,7 +6,7 @@ import TikitakaThread from "./TikitakaThread";
 import TikitakaReview from "./TikitakaReview";
 import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
-import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 // Original tikkitaka mini-app timing: beginner 9.0s, intermediate 7.5s, advanced 6.5s.
 const TURN_SECONDS = { beginner: 9, intermediate: 7.5, advanced: 6.5 };
@@ -83,7 +83,7 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
       return;
     }
     writeSoloSession(sessionKey, {
-      ids: pool.map((question) => question.id),
+      ids: pool.map(questionKeyOf),
       index,
       score,
       combo,

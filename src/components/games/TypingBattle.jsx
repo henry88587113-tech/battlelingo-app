@@ -5,7 +5,7 @@ import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import { accuracyOf, hintFor, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
-import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 const TOTAL_TIME = 60;
 // 채점 결과를 잠깐 보여 주고 다음 문장으로 넘어간다.
@@ -87,7 +87,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       return;
     }
     writeSoloSession(sessionKey, {
-      ids: pool.map((question) => question.id),
+      ids: pool.map(questionKeyOf),
       index,
       score,
       timeLeft,

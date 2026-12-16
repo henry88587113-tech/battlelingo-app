@@ -1,0 +1,52 @@
+{
+  "base": "https://henry88587113-tech.github.io/battlelingo-app",
+  "checks": [
+    {
+      "name": "빈칸 채우기에서 보기를 눌러 다음 문항으로 넘어간다",
+      "ok": true,
+      "detail": "보기 4개 · 1 → 2"
+    },
+    {
+      "name": "진행이 localStorage에 저장된다",
+      "ok": true,
+      "detail": "key=bl.solo.session.v1.ko:fill-blank:beginner:guest · index=1"
+    },
+    {
+      "name": "새로고침 뒤 같은 문항·점수로 이어진다",
+      "ok": true,
+      "detail": "저장 index=1 → 화면 2/6"
+    },
+    {
+      "name": "미로 벽과 바닥이 한눈에 구분된다(벽이 밝고 바닥이 어둡다)",
+      "ok": true,
+      "detail": "벽=52.6(2) · 바닥=36.1(2)"
+    },
+    {
+      "name": "미로를 탭/클릭하면 그 칸으로 이동한다",
+      "ok": true,
+      "detail": "1,1 → 2,1 (right 탭)"
+    },
+    {
+      "name": "먼 칸을 눌러도 경로를 따라 걸어간다",
+      "ok": true,
+      "detail": "2,1 → 5,1 (목표 6,1)"
+    },
+    {
+      "name": "대기실 입장 직후 인원이 0/6으로 보이지 않는다",
+      "ok": true,
+      "detail": "code=V4PT6D · 관측=1/8명 → 1/8명 → 1/8명 → 1/8명 → 1/8명 → 1/8명 → 1/8명 → 1/8명"
+    },
+    {
+      "name": "임시 검증 방을 정리한다(나가면 방이 사라짐)",
+      "ok": true,
+      "detail": "code=V4PT6D · 방 없음 확인"
+    },
+    {
+      "name": "콘솔/페이지 오류 없음",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "errors": []
+}

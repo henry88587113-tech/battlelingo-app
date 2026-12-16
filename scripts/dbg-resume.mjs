@@ -1,0 +1,21 @@
+import { chromium } from "playwright";
+const BASE = "https://henry88587113-tech.github.io/battlelingo-app";
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const p = await b.newPage({ viewport: { width: 1280, height: 950 } });
+p.on("console", (m) => { if (m.type() === "error") console.log("C:", m.text().slice(0, 150)); });
+const url = process.argv[2] || "sentence-order";
+await p.goto(`${BASE}/korean-battle/${url}?level=beginner`, { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(4000);
+const s1 = await p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("bl.solo")));
+console.log("before:", JSON.stringify(s1).slice(0, 300));
+await p.evaluate(() => {
+  const key = Object.keys(localStorage).find((k) => k.startsWith("bl.solo.session.v1."));
+  const v = JSON.parse(localStorage.getItem(key));
+  localStorage.setItem(key, JSON.stringify({ ...v, index: 2, score: 20 }));
+});
+await p.reload({ waitUntil: "domcontentloaded" });
+await p.waitForTimeout(4000);
+const s2 = await p.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("bl.solo")));
+console.log("after:", JSON.stringify(s2).slice(0, 300));
+console.log("hud:", await p.evaluate(() => document.body.innerText.match(/ORDER\s*\d+\/\d+|BLANK\s*\d+\/\d+|\w+\s*\d+\/\d+/)?.[0] || ""));
+await b.close();

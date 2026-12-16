@@ -4,7 +4,7 @@ import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
-import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 const ROUND_TIME = 25;
 
@@ -52,7 +52,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
       return;
     }
     writeSoloSession(sessionKey, {
-      ids: pool.map((question) => question.id),
+      ids: pool.map(questionKeyOf),
       index,
       score,
       combo,

@@ -1,0 +1,52 @@
+{
+  "base": "https://henry88587113-tech.github.io/battlelingo-app",
+  "checks": [
+    {
+      "name": "DEMO 헤더 스코어 = 선수 카드 합계",
+      "ok": true,
+      "detail": "헤더 12:9 · 카드 12:9 · 카드 6장(김하늘:5, 이도윤:4, 박서연:3, 최민준:3, 정하린:3, 강태오:3)"
+    },
+    {
+      "name": "DEMO 보드에 LIVE 0 대신 DEMO 표기가 보인다",
+      "ok": true,
+      "detail": "pill=DEMO · 시연 · LIVE 0=false"
+    },
+    {
+      "name": "관중 참가자 수가 0으로 비지 않는다",
+      "ok": true,
+      "detail": "참가자=1,083 · 제출=2/6 · 시청자=2,641"
+    },
+    {
+      "name": "DEMO 선수 카드의 정답/오답 표식이 채점과 맞는다(오답이 Correct 로 보이지 않음)",
+      "ok": true,
+      "detail": "정답 3 · 오답 1"
+    },
+    {
+      "name": "캐스터 버튼이 꺼진 상태로 보인다",
+      "ok": true,
+      "detail": "버튼 1개"
+    },
+    {
+      "name": "캐스터를 켜면 자막 또는 소리 안내가 바로 보인다",
+      "ok": true,
+      "detail": "{\"caption\":\"🎙️자, 캐스터 마이크 켰습니다! 지금부터 배틀링고 중계를 함께 하겠습니다.\",\"blocked\":false,\"onair\":true}"
+    },
+    {
+      "name": "캐스터가 켜진 뒤에도 계속 멘트를 낸다(멈추지 않음)",
+      "ok": true,
+      "detail": "🎙️김하늘 선수 2문까지 왔습니다. 아직 끝나지 않았습니다!"
+    },
+    {
+      "name": "새로고침으로 캐스터가 되살아나도 소리 안내가 보인다",
+      "ok": true,
+      "detail": "{\"blocked\":false,\"caption\":\"🎙️자, 캐스터 마이크 켰습니다! 지금부터 배틀링고 중계를 함께 하겠습니다.\",\"onair\":true}"
+    },
+    {
+      "name": "콘솔/페이지 오류 없음",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": [],
+  "errors": []
+}

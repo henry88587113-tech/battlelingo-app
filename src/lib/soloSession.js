@@ -51,6 +51,22 @@ export function clearSoloSession(sessionKey) {
 }
 
 /**
+ * 문제 하나를 가리키는 안정적인 키 — 문제은행 항목에 id 가 없는 경우도 있어
+ * (내장 문제 은행은 id 없이 게임종류·문제·정답으로만 구분된다) 같은 문제를 알아볼 수 있게 만든다.
+ */
+export function questionKeyOf(question) {
+  if (!question) return "";
+  if (question.id) return String(question.id);
+  return [
+    question.game_type || "",
+    question.difficulty || "",
+    question.prompt || "",
+    question.answer || "",
+    Array.isArray(question.tokens) ? question.tokens.join(" ") : "",
+  ].join("|");
+}
+
+/**
  * 저장된 문제 id 순서를 기준으로 문제 목록을 다시 세운다. 없으면 새로 섞는다.
  * @param {Array} base 게임 종류로 거른 문제 목록(아직 섞이지 않은 상태)
  * @param {Array<string>} ids 저장된 문제 id 순서
@@ -61,7 +77,7 @@ export function orderPoolByIds(base, ids, limit, shuffle) {
   const list = Array.isArray(base) ? base : [];
   const cap = Number(limit) > 0 ? Number(limit) : list.length;
   if (Array.isArray(ids) && ids.length) {
-    const byId = new Map(list.map((question) => [question?.id, question]));
+    const byId = new Map(list.map((question) => [questionKeyOf(question), question]));
     const restored = [];
     const seen = new Set();
     for (const id of ids) {

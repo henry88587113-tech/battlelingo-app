@@ -6,7 +6,7 @@ import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
-import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 const ROUND_TIME = 20;
 
@@ -82,7 +82,7 @@ export default function ListeningDictation({ questions, count, language, session
       return;
     }
     writeSoloSession(sessionKey, {
-      ids: pool.map((question) => question.id),
+      ids: pool.map(questionKeyOf),
       index,
       score,
       combo,

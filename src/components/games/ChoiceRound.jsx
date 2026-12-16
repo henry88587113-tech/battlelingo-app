@@ -5,7 +5,7 @@ import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
-import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 export default function ChoiceRound({
   questions,
@@ -87,7 +87,7 @@ export default function ChoiceRound({
       return;
     }
     writeSoloSession(sessionKey, {
-      ids: pool.map((question) => question.id),
+      ids: pool.map(questionKeyOf),
       index,
       score,
       combo,
