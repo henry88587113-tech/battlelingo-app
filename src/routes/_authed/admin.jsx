@@ -2,6 +2,8 @@ import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-r
 import { useEffect, useRef } from "react";
 import { BarChart3, BookOpen, FlaskConical, History, Megaphone, MonitorCheck, Radio, School, Shield, Swords, Trophy, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
+import UsageGuideButton from "@/components/help/UsageGuide";
+import { guideIdForPath } from "@/lib/usageGuides";
 import { cn } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/admin")({
@@ -46,9 +48,13 @@ function AdminLayout() {
   return (
     <div className="space-y-6 pb-16">
       <header>
-        <p className="eyebrow flex items-center gap-1.5">
-          <Shield className="h-3 w-3" /> Admin Mode
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p className="eyebrow flex items-center gap-1.5">
+            <Shield className="h-3 w-3" /> Admin Mode
+          </p>
+          {/* ❓ 사용법 — 지금 열린 탭(대회·대여·매치룸·문제·방송·회원·통계)에 맞는 순서를 보여 준다. */}
+          <UsageGuideButton guideId={guideIdForPath(pathname)} testId="admin-usage-guide" />
+        </div>
         <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">관리자 모드</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-400">
           실제 대회·매치룸·문제·방송 데이터를 직접 운영합니다. 모든 변경은 아레나에 즉시 반영됩니다.

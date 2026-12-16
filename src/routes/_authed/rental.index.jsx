@@ -15,6 +15,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/AuthContext";
+import UsageGuideButton from "@/components/help/UsageGuide";
 import { appPath } from "@/lib/basePath";
 import { RENTAL_PLANS, planOf } from "@/lib/rental";
 import { listRentalApplications, organizerProfileFor, startFreeTrial, submitRentalApplication } from "@/lib/rentalData";
@@ -155,9 +156,13 @@ function RentalPage() {
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-cyan-400/15 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-28 left-1/3 h-64 w-64 rounded-full bg-violet-500/15 blur-3xl" />
         <div className="relative max-w-3xl">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-display text-[10px] uppercase tracking-[0.22em] text-cyan-200">
-            <School className="h-3 w-3" /> B2B · 학교 · 학원 · 강사
-          </span>
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-3 py-1 font-display text-[10px] uppercase tracking-[0.22em] text-cyan-200">
+              <School className="h-3 w-3" /> B2B · 학교 · 학원 · 강사
+            </span>
+            {/* ❓ 사용법 — 대여 신청 5단계 + 기관에 보낼 안내문 복사 */}
+            <UsageGuideButton guideId="rental" testId="rental-usage-guide" />
+          </div>
           <h1 className="mt-4 text-2xl font-bold leading-tight text-white sm:text-4xl">
             우리 학교·우리 학원만의
             <br />

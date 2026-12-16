@@ -30,6 +30,8 @@ import InstallAppButton from "@/components/layout/InstallAppButton";
 import InstallGuideDialog from "@/components/layout/InstallGuideDialog";
 import InstallIconButton from "@/components/layout/InstallIconButton";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
+import UsageGuideButton from "@/components/help/UsageGuide";
+import { guideIdForPath, hasPageGuide } from "@/lib/usageGuides";
 import { useAuth } from "@/lib/AuthContext";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
@@ -238,6 +240,8 @@ export default function AppShell({ children }) {
   const [guideOpen, setGuideOpen] = useState(false);
   const { promptInstall } = useInstallPrompt();
   const [installLang] = useLang();
+  // ❓ 사용법 — 어느 화면을 보고 있어도 그 화면의 순서를 바로 볼 수 있게 경로로 안내를 고른다.
+  const usagePathname = useRouterState({ select: (state) => state.location.pathname });
 
   // 공지·대회 시작 알림 엔진: 화면을 열어 둔 동안 실시간으로 알림을 울린다.
   useNotifyEngine();
@@ -312,6 +316,16 @@ export default function AppShell({ children }) {
           </div>
 
           <div className="ml-auto flex items-center gap-3">
+            {/* ❓ 사용법: 지금 화면에 맞는 3~5단계 안내 + 카톡 문구 복사.
+                화면 안에 이미 자기 [❓ 사용법] 버튼이 있는 곳(관리자·방탈출·대여·교사)에서는 겹치지 않게 숨긴다. */}
+            {hasPageGuide(usagePathname) ? null : (
+              <UsageGuideButton
+                guideId={guideIdForPath(usagePathname)}
+                showLabel={false}
+                testId="shell-usage-guide"
+                title="사용법 보기"
+              />
+            )}
             <LanguageSwitcher />
             {/* 🔔 공지 알림: 안 읽은 공지 수 배지 + 최근 안 읽은 공지 드롭다운 */}
             <div className="relative">

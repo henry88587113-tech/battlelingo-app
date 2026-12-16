@@ -1,4 +1,5 @@
 import { createFileRoute, Link, Outlet, useRouterState } from "@tanstack/react-router";
+import UsageGuideButton from "@/components/help/UsageGuide";
 
 export const Route = createFileRoute("/_authed/escape")({
   head: () => ({
@@ -29,7 +30,14 @@ function EscapeLayout() {
         <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-cyan-500/20 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 left-10 h-48 w-48 rounded-full bg-violet-600/20 blur-3xl" />
         <div className="relative">
-          <p className="eyebrow text-cyan-300/80">Escape 25 · New Event</p>
+          {/* ❓ 사용법 — 지금 보는 화면(입구 · 주최자)에 맞는 순서를 팝업으로 보여 준다. */}
+          <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+            <p className="eyebrow text-cyan-300/80">Escape 25 · New Event</p>
+            <UsageGuideButton
+              guideId={pathname.startsWith("/escape/manage") ? "escape-manage" : "escape"}
+              testId="escape-usage-guide"
+            />
+          </div>
           <h1 className="mt-2 flex items-center gap-2 text-2xl font-bold text-white sm:text-3xl">
             🏰 25문항 방탈출 대회
           </h1>

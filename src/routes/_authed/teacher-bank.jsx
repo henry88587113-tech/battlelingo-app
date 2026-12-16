@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { Copy, Loader2, RefreshCw, Trash2, Users } from "lucide-react";
 import TeacherBankPanel from "@/components/teacher/TeacherBankPanel";
+import UsageGuideButton from "@/components/help/UsageGuide";
 import { useAuth } from "@/lib/AuthContext";
 import { deleteTeacherSet, findTeacherSetByCode, listTeacherSets } from "@/lib/teacherSetData";
 import { teacherSetStats } from "@/lib/teacherBankCore";
@@ -98,7 +99,11 @@ function TeacherBankPage() {
   return (
     <div className="mx-auto max-w-3xl space-y-5 pb-16">
       <header>
-        <p className="eyebrow">Teacher · Question Bank</p>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <p className="eyebrow">Teacher · Question Bank</p>
+          {/* ❓ 사용법 — 문제 올리기 6단계 + 학생에게 보낼 카톡 문구(세트 코드가 있으면 자동으로 채운다). */}
+          <UsageGuideButton guideId="teacher-bank" vars={{ code: sets[0]?.code }} testId="teacher-usage-guide" />
+        </div>
         <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">👩‍🏫 교사 문제 올리기</h1>
         <p className="mt-2 max-w-2xl text-sm text-slate-400">
           {ko
