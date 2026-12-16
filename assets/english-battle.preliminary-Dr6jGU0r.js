@@ -1,0 +1,1 @@
+import{Do as e,h as t,ko as n}from"./index-DnOQmIAS.js";import{t as r}from"./PreliminaryRunner-D4-8w8Ph.js";var i=n();function a(){let{questions:n}=t.useLoaderData(),a=e();return(0,i.jsx)(r,{questions:n,backTo:`/english-battle/preliminary`,language:`en`,onExit:()=>a({to:`/english-battle`})})}export{a as component};
