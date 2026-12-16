@@ -143,7 +143,7 @@ const farTap = await page.evaluate(() => {
   const map = test.map;
   const [px, py] = test.state().pos.split(",").map(Number);
   const key = (x, y) => `${x},${y}`;
-  const seen = new Set([key(px, py)]);
+  const prev = new Map([[key(px, py), null]]);
   const queue = [[px, py]];
   while (queue.length) {
     const [x, y] = queue.shift();
@@ -152,19 +152,19 @@ const farTap = await page.evaluate(() => {
       const ny = y + dy;
       if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) continue;
       if (map.walls[ny][nx] !== 0) continue;
+      // 잠긴 문은 지나갈 수 없다(열려면 퀴즈가 열린다) — 경로 탐색에서 제외한다.
       if (map.doors.some((door) => door.x === nx && door.y === ny)) continue;
-      if (seen.has(key(nx, ny))) continue;
-      seen.add(key(nx, ny));
+      if (prev.has(key(nx, ny))) continue;
+      prev.set(key(nx, ny), key(x, y));
       queue.push([nx, ny]);
     }
   }
   let best = null;
-  for (const k of seen) {
+  for (const k of prev.keys()) {
     const [x, y] = k.split(",").map(Number);
     const dist = Math.abs(x - px) + Math.abs(y - py);
     if (dist < 3 || dist > 6) continue;
-    const score = Math.abs(dist - 4);
-    if (!best || score < best.score) best = { x, y, dist, score };
+    if (!best || dist > best.dist) best = { x, y, dist };
   }
   return { best, from: { px, py } };
 });
@@ -172,7 +172,14 @@ let farOk = false;
 let farDetail = "먼 칸 없음";
 if (farTap.best) {
   const { px: sx, py: sy } = farTap.from;
-  await page.mouse.click(contrast.rect.left + apx + (farTap.best.x - sx) * tile, contrast.rect.top + apy + (farTap.best.y - sy) * tile);
+  // 첫 탭으로 카메라가 움직였을 수 있으니 지금 화면의 아바타 픽셀·타일 크기를 다시 읽는다.
+  const nowGeo = await page.evaluate(() => {
+    const canvas = document.querySelector("canvas");
+    const rect = canvas.getBoundingClientRect();
+    return { avatar: canvas.dataset.avatar, tile: Number(canvas.dataset.tile), left: rect.left, top: rect.top };
+  });
+  const [nax, nay] = String(nowGeo.avatar).split(",").map(Number);
+  await page.mouse.click(nowGeo.left + nax + (farTap.best.x - sx) * nowGeo.tile, nowGeo.top + nay + (farTap.best.y - sy) * nowGeo.tile);
   await page.waitForTimeout(1800);
   const afterFar = await page.evaluate(() => window.__escapeTest.state().pos);
   farOk = afterFar !== `${sx},${sy}`;
