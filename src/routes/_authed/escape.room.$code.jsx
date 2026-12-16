@@ -325,6 +325,26 @@ function EscapeRoomPage() {
     () => Object.entries(room?.players || {}).map(([uid, value]) => ({ uid, ...value })),
     [room?.players],
   );
+  // 입장 요청이 서버에 닿기 전 잠깐 "0/6명"으로 보이던 문제 — 대기실에서는 나를 먼저 넣어
+  // 인원·팀 배정이 처음부터 맞게 보이게 한다(기록에 들어오면 그 값이 그대로 대체된다).
+  const selfPending = Boolean(room) && !me && !spectate && room.status === "waiting" && !error;
+  const playersView = useMemo(() => {
+    if (!selfPending) return livePlayers;
+    const self = {
+      uid: player.uid,
+      name: displayName,
+      email: player.email || "",
+      guest: Boolean(player.guest),
+      team: incoming.team || "",
+      doors: 0,
+      penalties: 0,
+      opened: [],
+      escapedMs: null,
+      joinedAt: Date.now(),
+      pendingJoin: true,
+    };
+    return [self, ...livePlayers];
+  }, [selfPending, livePlayers, player.uid, player.email, player.guest, displayName, incoming.team]);
 
   // 중계 대상이 사라지거나 이미 탈출했으면(더 볼 문제가 없음) 아직 달리는 선수로 되돌린다.
   // - 사용자가 행을 눌러 고른 선수는 그대로 유지한다.
@@ -372,7 +392,7 @@ function EscapeRoomPage() {
     );
   }
 
-  const players = livePlayers;
+  const players = playersView;
   const inGame = Boolean(me) && !spectate && room.status !== "closed";
   const showMaze = inGame && started && map;  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
   const selectedPlayer = players.find((entry) => entry.uid === selectedUid) || boardPlayers.find((entry) => entry.uid === selectedUid) || null;

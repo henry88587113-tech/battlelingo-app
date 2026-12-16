@@ -102,7 +102,13 @@ export default function BroadcastScoreboard({ model }) {
       <div className="bt-gold relative flex flex-col items-center justify-center gap-1 overflow-hidden">
         <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/70 to-transparent" />
         <p className="font-display text-[10px] font-semibold uppercase tracking-[0.32em] text-amber-200/70">현재 스코어</p>
-        <div className="flex items-baseline gap-3">
+        <div
+          className="flex items-baseline gap-3"
+          data-testid="broadcast-score"
+          data-red={redScore}
+          data-blue={blueScore}
+          data-demo={model?.demo ? "1" : "0"}
+        >
           <span className="font-display text-[54px] font-black leading-none tabular-nums text-white [text-shadow:0_0_26px_rgba(255,90,120,0.35)]">
             {redScore.toLocaleString("en-US")}
           </span>

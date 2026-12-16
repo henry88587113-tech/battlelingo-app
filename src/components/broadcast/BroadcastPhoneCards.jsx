@@ -14,16 +14,19 @@ const LABEL = {
   finished: "경기 종료",
 };
 
-// 시연용 데모 보드에서만 쓰는 콤보·정답 연출(실제 경기에서는 선수 데이터를 그대로 쓴다).
+// 시연용 데모 보드에서만 쓰는 콤보·선택 연출(실제 경기에서는 선수 데이터를 그대로 쓴다).
 const DEMO_COMBOS = [3, 2, 5, 1, 2, 6];
-const DEMO_RESULTS = [null, null, "correct", null, null, "correct"];
-const DEMO_PICKS = [0, -1, 1, 2, -1, 3];
+const DEMO_PICKS = [0, -1, 1, 0, -1, 0];
 
 // 시연 보드에서만 쓰는 선수 화면 스냅샷 — 실제 경기에서는 liveView를 그대로 쓴다.
+// 채점 표시(✓ 정답 / ✗ 오답)는 반드시 실제 정답과 고른 보기를 비교해 정한다
+// (예전엔 엉뚱한 보기를 골라도 'Correct'로 보이는 시연용 값이 박혀 있었다).
 function demoLiveView(model, player, index) {
   const options = (model.question?.choices || model.question?.options || []).slice(0, 4);
   const useOptions = model.family !== "type" && options.length > 0;
   const pick = DEMO_PICKS[index % DEMO_PICKS.length];
+  const selected = useOptions && pick >= 0 ? options[pick] : "";
+  const answer = String(model.question?.answer || "");
   return {
     gameId: model.gameId,
     questionIndex: Math.max(0, (Number(model.questionNo) || 1) - 1),
@@ -31,8 +34,8 @@ function demoLiveView(model, player, index) {
     prompt: model.question?.prompt || "",
     options: useOptions ? options : [],
     currentInput: useOptions ? "" : "도서관에 갈",
-    selectedOption: useOptions && pick >= 0 ? options[pick] : "",
-    lastResult: DEMO_RESULTS[index % DEMO_RESULTS.length],
+    selectedOption: selected,
+    lastResult: selected ? (selected === answer ? "correct" : "wrong") : null,
     score: Number(player.score) || 0,
     combo: Number(player.combo) || DEMO_COMBOS[index % DEMO_COMBOS.length],
     accuracy: 100,
@@ -140,6 +143,11 @@ function PhoneCard({ player, model, status, index }) {
 
   return (
     <div
+      data-testid="broadcast-player-card"
+      data-side={player.side || ""}
+      data-score={Number(player.score) || 0}
+      data-result={result || ""}
+      data-name={player.name || ""}
       className={`relative flex flex-col overflow-hidden rounded-[16px] border bg-[linear-gradient(180deg,#0a1224,#050a18)] ${
         red ? "border-rose-500/45" : "border-sky-400/45"
       } ${glowing ? "bt-flame" : warning ? "bt-warn" : finished ? "border-amber-300/35" : red ? "shadow-[0_0_34px_-16px_rgba(244,63,94,0.95)]" : "shadow-[0_0_34px_-16px_rgba(56,189,248,0.95)]"}`}

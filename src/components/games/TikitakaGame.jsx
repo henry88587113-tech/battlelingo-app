@@ -6,29 +6,38 @@ import TikitakaThread from "./TikitakaThread";
 import TikitakaReview from "./TikitakaReview";
 import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
+import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 // Original tikkitaka mini-app timing: beginner 9.0s, intermediate 7.5s, advanced 6.5s.
 const TURN_SECONDS = { beginner: 9, intermediate: 7.5, advanced: 6.5 };
 const TURNS = 6;
 
-export default function TikitakaGame({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function TikitakaGame({ questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6턴).
   const roundSize = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : TURNS;
+  // 새로고침 이어하기 — 문제 순서·턴 번호·점수·지난 대화를 되살린다.
+  const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
   // Shuffle once per question set, not on every new array reference.
   const questionSignature = useMemo(() => (questions || []).map((q) => q.id).join("|"), [questions]);
   const pool = useMemo(
-    () => shuffle((questions || []).filter((q) => q.game_type === "tikkitaka")).slice(0, roundSize),
+    () => orderPoolByIds((questions || []).filter((q) => q.game_type === "tikkitaka"), resume?.ids, roundSize, shuffle),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [questionSignature, roundSize],
   );
-  const [index, setIndex] = useState(0);
-  const [turns, setTurns] = useState([]);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
+  const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
+  const [turns, setTurns] = useState(() => (Array.isArray(resume?.turns) ? resume.turns : []));
+  const [score, setScore] = useState(() => Number(resume?.score) || 0);
+  const [combo, setCombo] = useState(() => Number(resume?.combo) || 0);
   const [picked, setPicked] = useState(null);
   const [remaining, setRemaining] = useState(() => TURN_SECONDS[pool[0]?.difficulty] || TURN_SECONDS.beginner);
   const [showHint, setShowHint] = useState(false);
   const [done, setDone] = useState(false);
-  const stats = useRef({ score: 0, correct: 0, total: 0, maxCombo: 0 });
+  const stats = useRef({
+    score: Number(resume?.stats?.score) || Number(resume?.score) || 0,
+    correct: Number(resume?.stats?.correct) || 0,
+    total: Number(resume?.stats?.total) || 0,
+    maxCombo: Number(resume?.stats?.maxCombo) || 0,
+  });
   const locked = useRef(false);
   const timers = useRef([]);
   const answerRef = useRef(() => {});
@@ -65,6 +74,23 @@ export default function TikitakaGame({ questions, count, language, onComplete, o
   }, [index, score, combo, picked]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  // 진행을 브라우저에 남긴다 — 새로고침해도 같은 턴·점수·지난 대화로 돌아온다(끝나면 지운다).
+  useEffect(() => {
+    if (!sessionKey) return;
+    if (done) {
+      clearSoloSession(sessionKey);
+      return;
+    }
+    writeSoloSession(sessionKey, {
+      ids: pool.map((question) => question.id),
+      index,
+      score,
+      combo,
+      turns,
+      stats: stats.current,
+    });
+  }, [sessionKey, done, index, score, combo, turns, pool]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ block: "end" });

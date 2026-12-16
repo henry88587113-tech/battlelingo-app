@@ -4,25 +4,34 @@ import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
+import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 const ROUND_TIME = 15;
 
-export default function ImageClick({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function ImageClick({ questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 8문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 8;
+  // 새로고침 이어하기 — 저장된 문제 순서·문항 번호·점수를 되살린다.
+  const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
   // Shuffle once per question set, not on every new array reference.
   const questionSignature = useMemo(() => (questions || []).map((q) => q.id).join("|"), [questions]);
   const pool = useMemo(
-    () => shuffle((questions || []).filter((q) => q.game_type === "image-click")).slice(0, limit),
+    () => orderPoolByIds((questions || []).filter((q) => q.game_type === "image-click"), resume?.ids, limit, shuffle),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [questionSignature, limit],
   );
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
   const [picked, setPicked] = useState(null);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
+  const [score, setScore] = useState(() => Number(resume?.score) || 0);
+  const [combo, setCombo] = useState(() => Number(resume?.combo) || 0);
   const [timeLeft, setTimeLeft] = useState(ROUND_TIME);
   const [done, setDone] = useState(false);
-  const stats = useRef({ score: 0, correct: 0, total: 0, maxCombo: 0 });
+  const stats = useRef({
+    score: Number(resume?.stats?.score) || Number(resume?.score) || 0,
+    correct: Number(resume?.stats?.correct) || 0,
+    total: Number(resume?.stats?.total) || 0,
+    maxCombo: Number(resume?.stats?.maxCombo) || 0,
+  });
   const locked = useRef(false);
   const timers = useRef([]);
 
@@ -56,6 +65,22 @@ export default function ImageClick({ questions, count, language, onComplete, onP
   }, [index, score, combo, picked]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판으로 돌아온다(끝나면 지운다).
+  useEffect(() => {
+    if (!sessionKey) return;
+    if (done) {
+      clearSoloSession(sessionKey);
+      return;
+    }
+    writeSoloSession(sessionKey, {
+      ids: pool.map((question) => question.id),
+      index,
+      score,
+      combo,
+      stats: stats.current,
+    });
+  }, [sessionKey, done, index, score, combo, pool]);
 
   function finish() {
     setDone(true);

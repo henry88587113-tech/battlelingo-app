@@ -1,0 +1,17 @@
+import { chromium } from "playwright";
+const BASE = (process.env.BASE || "https://henry88587113-tech.github.io/battlelingo-app").replace(/\/$/, "");
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+const p = await ctx.newPage();
+await p.goto(`${BASE}/escape?e2e=1`, { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(3500);
+await p.getByText("방 만들기", { exact: false }).first().click();
+await p.waitForTimeout(900);
+await p.getByText("개인전", { exact: false }).first().click();
+await p.getByText("방 만들고 대기실 열기", { exact: false }).first().click();
+await p.waitForFunction(() => /\/escape\/room\//.test(window.location.pathname), { timeout: 30000 });
+await p.waitForTimeout(2500);
+console.log("code", (p.url().match(/room\/([A-Z0-9]+)/i) || [])[1]);
+console.log("buttons", JSON.stringify(await p.evaluate(() => [...document.querySelectorAll("button")].map((el) => (el.innerText || "").trim()).filter(Boolean)), null, 0));
+console.log("blocked", await p.locator('[data-testid="escape-start-blocked"]').innerText().catch(() => "none"));
+await b.close();

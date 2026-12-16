@@ -1,0 +1,13 @@
+import { chromium } from "playwright";
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 800 } });
+const p = await ctx.newPage();
+p.on("pageerror", (e) => console.log("PAGEERROR:", e.message.slice(0, 300)));
+p.on("crash", () => console.log("CRASH"));
+await p.goto("http://127.0.0.1:8157/battlelingo-app/broadcast?demo=1", { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(4000);
+console.log("len", await p.evaluate(() => document.body.innerText.length));
+await p.screenshot({ path: "/workspace/work/bl-r2/captures-muse1216/dbg-demo.png" });
+console.log("shot ok");
+console.log((await p.evaluate(() => document.body.innerText)).slice(0, 600));
+await b.close();

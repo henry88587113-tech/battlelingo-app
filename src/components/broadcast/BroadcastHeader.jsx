@@ -51,12 +51,23 @@ export default function BroadcastHeader({ model }) {
           <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/15 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-amber-200">
             <span className="h-2 w-2 rounded-full bg-amber-300" /> 종료 · FINISHED
           </span>
+        ) : model.demo ? (
+          // 시연 보드는 실제 중계가 아니므로 LIVE 대신 DEMO 로 밝힌다(빈 방에서 "LIVE"가 뜨면 오해를 산다).
+          <span
+            data-testid="broadcast-demo-pill"
+            className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/15 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-amber-200"
+          >
+            <Radio className="h-3.5 w-3.5" /> DEMO · 시연
+          </span>
         ) : (
           <span className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-white shadow-[0_0_26px_-8px_rgba(244,63,94,0.95)]">
             <Radio className="h-3.5 w-3.5 animate-pulse" /> LIVE
           </span>
         )}
-        <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/20 bg-black/40 px-3.5 py-1.5 font-display text-[13px] tabular-nums text-slate-200">
+        <span
+          title={model.demo ? "시연용 예시 시청자 수" : "실시간 시청자 수"}
+          className="inline-flex items-center gap-2 rounded-full border border-amber-200/20 bg-black/40 px-3.5 py-1.5 font-display text-[13px] tabular-nums text-slate-200"
+        >
           <Eye className="h-4 w-4 text-amber-200/70" /> {model.viewers.toLocaleString("en-US")}
         </span>
       </div>

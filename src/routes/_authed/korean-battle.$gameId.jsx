@@ -196,6 +196,8 @@ function KoreanGameRoute() {
           gameId={gameId}
           questions={pool}
           language="ko"
+          // 새로고침 이어하기 — 로그인 사용자(또는 체험자)별로 게임·난이도 판을 따로 기억한다.
+          sessionKey={`ko:${gameId}:${difficulty}:${user?.id || "guest"}`}
           onComplete={handleComplete}
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/korean-battle" })}

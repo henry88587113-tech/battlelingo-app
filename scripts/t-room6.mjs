@@ -1,0 +1,24 @@
+import { chromium } from "playwright";
+const BASE = (process.env.BASE || "https://henry88587113-tech.github.io/battlelingo-app").replace(/\/$/, "");
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+const p = await ctx.newPage();
+p.on("pageerror", (e) => console.log("PAGEERROR:", e.message.slice(0, 200)));
+p.on("console", (m) => { const t = m.text(); if (/error|실패|denied|401|403/i.test(t)) console.log("CONSOLE:", m.type(), t.slice(0, 220)); });
+await p.goto(`${BASE}/escape?e2e=1`, { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(3500);
+await p.getByText("방 만들기", { exact: false }).first().click();
+await p.waitForTimeout(900);
+await p.getByText("개인전", { exact: false }).first().click();
+await p.getByText("방 만들고 대기실 열기", { exact: false }).first().click();
+await p.waitForFunction(() => /\/escape\/room\//.test(window.location.pathname), { timeout: 30000 });
+const code = (p.url().match(/room\/([A-Z0-9]+)/i) || [])[1];
+console.log("code", code);
+await p.waitForTimeout(4000);
+console.log("auth", await p.evaluate(() => Object.keys(localStorage).filter((k) => /token|auth|user/i.test(k)).slice(0, 8)));
+console.log("blocked", await p.locator('[data-testid="escape-start-blocked"]').innerText().catch(() => "none"));
+console.log("players text", await p.evaluate(() => {
+  const el = [...document.querySelectorAll("*")].find((n) => /참가자|명/.test(n.textContent || "") && n.children.length === 0);
+  return el?.textContent?.slice(0, 120) || "";
+}));
+await b.close();

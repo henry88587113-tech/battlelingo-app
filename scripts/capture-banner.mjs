@@ -1,0 +1,24 @@
+import { chromium } from "playwright";
+const BASE = (process.env.BASE || "https://henry88587113-tech.github.io/battlelingo-app").replace(/\/$/, "");
+const OUT = "/workspace/work/bl-r2/captures-recheck2-live";
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const ctx = await b.newContext({ viewport: { width: 1280, height: 950 }, locale: "ko-KR", timezoneId: "Asia/Seoul" });
+const p = await ctx.newPage();
+await p.goto(`${BASE}/escape/practice?e2e=1&seed=1141`, { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(1500);
+await p.locator('[data-testid="escape-solo-start"]').first().click();
+await p.waitForSelector("[data-escape-board]", { timeout: 25000 });
+await p.waitForTimeout(600);
+await p.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+await p.waitForTimeout(300);
+const info = await p.evaluate(() => {
+  const banner = document.querySelector("[data-flash-banner]");
+  const hud = document.querySelector("[data-escape-hud]");
+  const b = banner?.getBoundingClientRect();
+  const h = hud?.getBoundingClientRect();
+  const overflow = banner ? getComputedStyle(banner).position : "none";
+  return { banner: b ? { top: Math.round(b.top), bottom: Math.round(b.bottom) } : null, hud: h ? { top: Math.round(h.top), bottom: Math.round(h.bottom) } : null, overflow, covered: b && h ? !(b.bottom <= h.top || b.top >= h.bottom) : null };
+});
+console.log(JSON.stringify(info));
+await p.screenshot({ path: `${OUT}/05-banner-vs-hud.png` });
+await b.close();

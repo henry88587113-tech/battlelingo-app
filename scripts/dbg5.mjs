@@ -1,0 +1,10 @@
+import { chromium } from "playwright";
+const b = await chromium.launch({ args: ["--no-sandbox"] });
+const ctx = await b.newContext({ viewport: { width: 1400, height: 900 } });
+const p = await ctx.newPage();
+p.on("pageerror", (e) => console.log("PAGEERROR:", e.message.slice(0, 400)));
+p.on("console", (m) => { if (m.type() === "error") console.log("CONSOLE:", m.text().slice(0, 400)); });
+await p.goto("http://127.0.0.1:8157/battlelingo-app/broadcast", { waitUntil: "domcontentloaded" });
+await p.waitForTimeout(5000);
+console.log("TEXT:\n" + (await p.evaluate(() => document.body.innerText)).slice(0, 1600));
+await b.close();

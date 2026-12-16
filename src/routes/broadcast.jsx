@@ -72,6 +72,8 @@ export const Route = createFileRoute("/broadcast")({
     tournament: typeof search?.tournament === "string" ? search.tournament.trim() : "",
     channel: ["all", "tournament", "escape", "practice"].includes(search?.channel) ? search.channel : "all",
     castertest: ["1", 1, true].includes(search?.castertest) ? "1" : "",
+    // ?demo=1 — 진행 중인 경기가 있어도 시연(DEMO) 보드를 그대로 보여 준다(검수·화면 점검용).
+    demo: ["1", 1, true].includes(search?.demo) ? "1" : "",
   }),
   // 중계화면은 공개 화면이다. 로그인하지 않은 관중도 볼 수 있고, 운영진에게만 전체 방·연습경기
   // 필터와 질문·스폰서 설정이 더 열린다. 그래서 로그인으로 튕기지 않고 방문자 정보만 읽는다.
@@ -191,6 +193,7 @@ function BroadcastHub({ user, data, search }) {
   const [channel, setChannel] = useState(search?.tournament ? "tournament" : search?.channel || "all");
   const [selection, setSelection] = useState(search?.code ? `room:${upper(search.code)}` : "");
   const [tournamentFilter, setTournamentFilter] = useState(search?.tournament || "");
+  const forceDemo = search?.demo === "1";
   const [roundFilter, setRoundFilter] = useState("");
   const [showAll, setShowAll] = useState(isAdmin);
   const [autoRotate, setAutoRotate] = useState(isAdmin);
@@ -674,7 +677,7 @@ function BroadcastHub({ user, data, search }) {
     () => channelItems.find((item) => item.key === selection) || null,
     [channelItems, selection],
   );
-  const selectedItem = activeItem || adhocItem;
+  const selectedItem = forceDemo ? null : activeItem || adhocItem;
 
   // 고른 경기가 목록에서 사라졌으면 선택을 비우고, 새 채널에서는 진행 중인 경기를 자동 선택한다.
   useEffect(() => {
@@ -686,12 +689,12 @@ function BroadcastHub({ user, data, search }) {
   }, [selection, selectedItem, roomsLoading, lobbyReady, matchesLoading]);
 
   useEffect(() => {
-    if (selection) return;
+    if (selection || forceDemo) return;
     const pool = channelItems.filter((item) => item.enterable);
     // 화면에 들어오자마자 보여 줄 것은 "지금 진행 중"인 경기뿐이다. 없으면 데모 보드.
     const first = pool.find((item) => item.status === "live") || pool.find((item) => item.status === "countdown");
     if (first) setSelection(first.key);
-  }, [channelItems, selection]);
+  }, [channelItems, selection, forceDemo]);
 
   const activeCode = selectedItem && selectedItem.kind !== "escape" ? selectedItem.code : "";
   const liveActive = activeCode ? liveByCode[activeCode] || null : null;
@@ -822,6 +825,8 @@ function BroadcastHub({ user, data, search }) {
     rows: casterRows,
     status: casterStatus,
     match: casterMatch,
+    // 시연 보드(DEMO)에서는 실제 경기가 없어도 캐스터가 진행 멘트를 내도록 한다.
+    demo: !selectedItem && channel !== "escape",
     debug: CASTER_DEBUG || ["1", 1, true].includes(search?.castertest),
   });
 
@@ -1006,8 +1011,17 @@ function BroadcastHub({ user, data, search }) {
             <span className="sm:hidden">📺 송출</span>
           </button>
           <span className="hidden items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.04] px-2.5 py-1.5 font-display text-[11px] text-slate-300 md:inline-flex">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
-            LIVE <span className="font-bold text-rose-200">{counts.live}</span>
+            {isDemo ? (
+              <>
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+                DEMO <span className="font-bold text-amber-200">시연</span>
+              </>
+            ) : (
+              <>
+                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-rose-500" />
+                LIVE <span className="font-bold text-rose-200">{counts.live}</span>
+              </>
+            )}
           </span>
           {isAdmin && (
             <Link
@@ -1033,6 +1047,7 @@ function BroadcastHub({ user, data, search }) {
             speaking={caster.speaking}
             source={caster.source}
             llm={caster.llm}
+            needsTap={caster.needsTap}
             onRetry={() => {
               // 소리 잠금 해제 + 안내 내리기 + 인사말 재발화를 한 번에(캐스터 훅의 retry).
               unlockCasterAudio();

@@ -219,10 +219,20 @@ const DEMO_ROOM = {
   blue_score: 9,
 };
 
+// 시연용 경기 기록 — 선수 카드의 개인 점수 합계가 팀 스코어(12:9)와 토시 하나 안 틀리게 맞는다.
+// 4게임(듣기)은 아직 진행 중이고, 지금까지 제출한 선수는 레드 1번·블루 1번 둘뿐이다.
 const DEMO_SCORES = [
-  { player_email: "demo-red1@battlelingo.kr", round_index: 4, game_type: "listening", score: 5 },
-  { player_email: "demo-blue1@battlelingo.kr", round_index: 4, game_type: "listening", score: 3 },
+  { player_email: "demo-red1@battlelingo.kr", round_index: 4, game_type: "listening", team: "red", score: 5, elapsed_ms: 18400, accuracy: 100 },
+  { player_email: "demo-red2@battlelingo.kr", round_index: 1, game_type: "typing", team: "red", score: 4, elapsed_ms: 41200, accuracy: 100 },
+  { player_email: "demo-red3@battlelingo.kr", round_index: 2, game_type: "sentence-order", team: "red", score: 3, elapsed_ms: 52300, accuracy: 100 },
+  { player_email: "demo-blue1@battlelingo.kr", round_index: 4, game_type: "listening", team: "blue", score: 3, elapsed_ms: 21700, accuracy: 100 },
+  { player_email: "demo-blue2@battlelingo.kr", round_index: 1, game_type: "typing", team: "blue", score: 3, elapsed_ms: 43800, accuracy: 100 },
+  { player_email: "demo-blue3@battlelingo.kr", round_index: 2, game_type: "sentence-order", team: "blue", score: 3, elapsed_ms: 56900, accuracy: 100 },
 ];
+
+// 시연 보드의 팀 스코어는 위 기록의 합계를 그대로 쓴다(헤더 12:9 ↔ 선수 카드 합계 불일치 방지).
+const demoTeamScore = (side) =>
+  DEMO_SCORES.filter((row) => row.team === side).reduce((sum, row) => sum + (Number(row.score) || 0), 0);
 
 const DEMO_QUESTION = {
   game_type: "listening",
@@ -420,8 +430,8 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     null;
   const stage = tournament ? `본선 ${tournamentStage(tournament)}` : "친선 매치";
 
-  const redScore = live?.redScore ?? source.red_score ?? 0;
-  const blueScore = live?.blueScore ?? source.blue_score ?? 0;
+  const redScore = demo ? demoTeamScore("red") : live?.redScore ?? source.red_score ?? 0;
+  const blueScore = demo ? demoTeamScore("blue") : live?.blueScore ?? source.blue_score ?? 0;
   const phase = submittedCount > 0 ? 2 : 1;
   const firstSubmitted = [...redPlayers, ...bluePlayers].find((player) => player.submitted);
 
@@ -481,6 +491,16 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         `GAME ${round} / ${total} · ${relay ? "5판 릴레이" : "단판 승부"} · 관중도 QR로 함께 풀어보세요!`,
       ];
 
+  const viewers = viewersFor(source.code);
+  // 시연 보드의 관중 참여 — "LIVE 0 · 참가자 0"처럼 빈 값이 보이지 않도록
+  // 시청자 수보다 작은 참여 수와 정답률을 넣는다(실제 경기에서는 RTDB 관중 퀴즈 값과 설정값을 쓴다).
+  const demoAudience = {
+    red: 64,
+    blue: 57,
+    total: 61,
+    responses: Math.max(1, Math.round(viewers * 0.41)),
+  };
+
   return {
     demo,
     finished,
@@ -516,10 +536,10 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     tournament,
     ticker,
     sponsors: sponsorsOf(config, lang || "ko"),
-    audience: liveAudience(live?.spectatorQuiz) || audienceStats(config?.quiz_responses),
+    audience: demo ? demoAudience : liveAudience(live?.spectatorQuiz) || audienceStats(config?.quiz_responses),
     liveQuiz: live?.spectatorQuiz || null,
     teamAccuracy: live?.accuracy || null,
-    viewers: viewersFor(source.code),
+    viewers,
     quiz: config || null,
   };
 }// ================================================================

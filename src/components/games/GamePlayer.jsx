@@ -13,6 +13,7 @@ import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
+import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 import { TOPIK_ROUND_SIZE, topikBandOf } from "@/lib/questionBank";
 
 const REGISTRY = {
@@ -32,29 +33,54 @@ const TOPIK_SECONDS = 30;
 
 // 📝 TOPIK 실전 모드 — 실제 시험지처럼 [유형 배지] + 지문/대화문 + 4지선다(①②③④).
 // 8종 미니게임과 달리 한 문제당 10점, 10문제 100점 만점이며 소요 시간까지 기록한다.
-function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
+function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
   const signature = useMemo(() => (questions || []).map((item) => item.id).join("|"), [questions]);
+  //  새로고침 이어하기 — 문제 순서·문항 번호·점수·풀이 시간을 되살린다.
+  const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
   const pool = useMemo(
-    () => shuffle((questions || []).filter((item) => item.game_type === "topik")).slice(0, TOPIK_ROUND_SIZE),
+    () => orderPoolByIds((questions || []).filter((item) => item.game_type === "topik"), resume?.ids, TOPIK_ROUND_SIZE, shuffle),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [signature],
   );
 
-  const [index, setIndex] = useState(0);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
+  const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
+  const [score, setScore] = useState(() => Number(resume?.score) || 0);
+  const [combo, setCombo] = useState(() => Number(resume?.combo) || 0);
   const [timeLeft, setTimeLeft] = useState(TOPIK_SECONDS);
   const [picked, setPicked] = useState(null);
   const [done, setDone] = useState(false);
   const [elapsedMs, setElapsedMs] = useState(0);
-  const stats = useRef({ score: 0, correct: 0, total: 0, maxCombo: 0 });
+  const stats = useRef({
+    score: Number(resume?.stats?.score) || Number(resume?.score) || 0,
+    correct: Number(resume?.stats?.correct) || 0,
+    total: Number(resume?.stats?.total) || 0,
+    maxCombo: Number(resume?.stats?.maxCombo) || 0,
+  });
   const locked = useRef(false);
   const timers = useRef([]);
-  const startedAt = useRef(Date.now());
+  const startedAt = useRef(Date.now() - (Number(resume?.elapsedMs) || 0));
   const current = pool[index];
   const band = topikBandOf(current?.difficulty);
   const { supported, speaking, speak } = useKoreanSpeech("ko-KR");
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  // 진행을 브라우저에 남긴다 — 새로고침해도 같은 문제·점수로 돌아온다(끝나면 지운다).
+  useEffect(() => {
+    if (!sessionKey) return;
+    if (done) {
+      clearSoloSession(sessionKey);
+      return;
+    }
+    writeSoloSession(sessionKey, {
+      ids: pool.map((item) => item.id),
+      index,
+      score,
+      combo,
+      elapsedMs: Date.now() - startedAt.current,
+      stats: stats.current,
+    });
+  }, [sessionKey, done, index, score, combo, pool]);
 
   // 중계 화면(폰 카드)에는 지금 풀고 있는 시험지 문제와 보기가 그대로 미러링된다.
   useEffect(() => {
@@ -279,7 +305,7 @@ function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
   );
 }
 
-export default function GamePlayer({ gameId, questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
   const Game = REGISTRY[gameId];
   if (!Game) {
     return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
@@ -290,6 +316,7 @@ export default function GamePlayer({ gameId, questions, count, language, onCompl
         questions={questions}
         count={count}
         language={language}
+        sessionKey={sessionKey}
         onComplete={onComplete}
         onProgress={onProgress}
         onRestart={onRestart}

@@ -5,6 +5,7 @@ import GameResult from "./GameResult";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
+import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 export default function ChoiceRound({
   questions,
@@ -18,24 +19,33 @@ export default function ChoiceRound({
   promptLabel = "상황",
   promptLabelEn = "",
   speakMode = false,
+  sessionKey = "",
   onComplete,
   onProgress,
   onRestart,
   onExit,
 }) {
+  // 새로고침 이어하기 — 저장된 판이 있으면 같은 문제 순서·문항 번호·점수로 돌아간다.
+  const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
   // Shuffle once per question set, not on every new array reference.
   const questionSignature = useMemo(() => (questions || []).map((q) => q.id).join("|"), [questions]);
   const pool = useMemo(
-    () => shuffle((questions || []).filter((q) => q.game_type === gameType)).slice(0, count),
+    () => orderPoolByIds((questions || []).filter((q) => q.game_type === gameType), resume?.ids, count, shuffle),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [questionSignature, gameType, count],
   );
-  const [index, setIndex] = useState(0);
-  const [score, setScore] = useState(0);
-  const [combo, setCombo] = useState(0);
+  const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
+  const [score, setScore] = useState(() => Number(resume?.score) || 0);
+  const [combo, setCombo] = useState(() => Number(resume?.combo) || 0);
   const [timeLeft, setTimeLeft] = useState(roundTime);
   const [picked, setPicked] = useState(null);
   const [done, setDone] = useState(false);
-  const stats = useRef({ score: 0, correct: 0, total: 0, maxCombo: 0 });
+  const stats = useRef({
+    score: Number(resume?.stats?.score) || Number(resume?.score) || 0,
+    correct: Number(resume?.stats?.correct) || 0,
+    total: Number(resume?.stats?.total) || 0,
+    maxCombo: Number(resume?.stats?.maxCombo) || 0,
+  });
   const locked = useRef(false);
   const timers = useRef([]);
   const current = pool[index];
@@ -68,6 +78,22 @@ export default function ChoiceRound({
   }, [index, score, combo, picked]);
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판으로 돌아온다(끝나면 지운다).
+  useEffect(() => {
+    if (!sessionKey) return;
+    if (done) {
+      clearSoloSession(sessionKey);
+      return;
+    }
+    writeSoloSession(sessionKey, {
+      ids: pool.map((question) => question.id),
+      index,
+      score,
+      combo,
+      stats: stats.current,
+    });
+  }, [sessionKey, done, index, score, combo, pool]);
 
   useEffect(() => {
     if (!speakMode || !current || done) return;

@@ -5,28 +5,39 @@ import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import { accuracyOf, hintFor, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
+import { clearSoloSession, orderPoolByIds, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 const TOTAL_TIME = 60;
 // 채점 결과를 잠깐 보여 주고 다음 문장으로 넘어간다.
 const FEEDBACK_MS = 800;
 
-export default function TypingBattle({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function TypingBattle({ questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 제한 없이 60초 동안 이어서 출제).
   const limit = Math.max(0, Math.round(Number(count) || 0));
+  // 새로고침 이어하기 — 문제 순서·문항 번호·점수·남은 시간을 되살린다.
+  const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
   // Shuffle once per question set, not on every new array reference.
   const questionSignature = useMemo(() => (questions || []).map((q) => q.id).join("|"), [questions]);
   const pool = useMemo(() => {
-    const shuffled = shuffle((questions || []).filter((q) => q.game_type === "typing"));
-    return limit ? shuffled.slice(0, limit) : shuffled;
+    const base = (questions || []).filter((q) => q.game_type === "typing");
+    return orderPoolByIds(base, resume?.ids, limit || base.length, shuffle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionSignature, limit]);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
   const [value, setValue] = useState("");
-  const [score, setScore] = useState(0);
-  const [timeLeft, setTimeLeft] = useState(TOTAL_TIME);
+  const [score, setScore] = useState(() => Number(resume?.score) || 0);
+  const [timeLeft, setTimeLeft] = useState(() => {
+    const saved = Number(resume?.timeLeft);
+    return Number.isFinite(saved) && saved > 0 && saved <= TOTAL_TIME ? saved : TOTAL_TIME;
+  });
   const [done, setDone] = useState(false);
   const [feedback, setFeedback] = useState(null); // "correct" | "wrong" | null
   // 콤보는 쓰지 않는다(외국인 학습자는 띄어쓰기만으로 콤보가 끊겨 불리하다).
-  const stats = useRef({ score: 0, correct: 0, submitted: 0 });
+  const stats = useRef({
+    score: Number(resume?.stats?.score) || Number(resume?.score) || 0,
+    correct: Number(resume?.stats?.correct) || 0,
+    submitted: Number(resume?.stats?.submitted) || 0,
+  });
   const finished = useRef(false);
   const locked = useRef(false);
   const advanceTimer = useRef(null);
@@ -67,6 +78,22 @@ export default function TypingBattle({ questions, count, language, onComplete, o
   useEffect(() => {
     inputRef.current?.focus();
   }, [index]);
+
+  // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판·남은 시간으로 돌아온다(끝나면 지운다).
+  useEffect(() => {
+    if (!sessionKey) return;
+    if (done) {
+      clearSoloSession(sessionKey);
+      return;
+    }
+    writeSoloSession(sessionKey, {
+      ids: pool.map((question) => question.id),
+      index,
+      score,
+      timeLeft,
+      stats: stats.current,
+    });
+  }, [sessionKey, done, index, score, timeLeft, pool]);
 
   useEffect(() => () => clearTimeout(advanceTimer.current), []);
 

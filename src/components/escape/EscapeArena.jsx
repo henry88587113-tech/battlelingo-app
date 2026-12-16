@@ -78,6 +78,54 @@ function viewTiles(w, compact) {
 }
 
 /**
+ * 탭/클릭 이동 — 누른 칸까지 미로를 따라 걷는 방향 목록([dx,dy] 배열).
+ * 잠긴 문 칸은 중간 경로로 지나지 않고 도착지로만 쓸 수 있다(도착하면 퀴즈가 열린다).
+ */
+function pathDirections(map, from, to) {
+  if (!map || !from || !to) return [];
+  const key = (x, y) => `${x},${y}`;
+  const start = { x: Math.round(Number(from.x)), y: Math.round(Number(from.y)) };
+  const goal = { x: Math.round(Number(to.x)), y: Math.round(Number(to.y)) };
+  const inBounds = (x, y) => x >= 0 && y >= 0 && x < map.cols && y < map.rows;
+  const walkable = (x, y) => inBounds(x, y) && map.walls?.[y]?.[x] === 0;
+  if (start.x === goal.x && start.y === goal.y) return [];
+  if (!walkable(goal.x, goal.y)) return [];
+  const prev = new Map([[key(start.x, start.y), null]]);
+  const queue = [[start.x, start.y]];
+  let found = false;
+  while (queue.length) {
+    const [x, y] = queue.shift();
+    if (x === goal.x && y === goal.y) {
+      found = true;
+      break;
+    }
+    for (const [dx, dy] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (!walkable(nx, ny)) continue;
+      const door = map.doorAt?.get(key(nx, ny));
+      const isGoal = nx === goal.x && ny === goal.y;
+      if (door && !isGoal) continue;
+      const k = key(nx, ny);
+      if (prev.has(k)) continue;
+      prev.set(k, { from: key(x, y), dir: [dx, dy] });
+      queue.push([nx, ny]);
+    }
+  }
+  if (!found) return [];
+  const dirs = [];
+  let cursor = key(goal.x, goal.y);
+  let step = prev.get(cursor);
+  while (step && step.from !== key(start.x, start.y)) {
+    dirs.push(step.dir);
+    cursor = step.from;
+    step = prev.get(cursor);
+  }
+  if (step) dirs.push(step.dir);
+  return dirs.reverse().slice(0, 140);
+}
+
+/**
  * 탑다운 미로 방탈출 플레이 화면.
  * - PC: 방향키/WASD, 모바일: 터치 조이스틱
  * - 잠긴 문에 닿으면 퀴즈 → 정답 시 문 열림, 오답 시 5초 잠금
@@ -176,6 +224,11 @@ export default function EscapeArena({
   // 방금 닫은 문은 400ms 동안 다시 열지 않는다(이동 애니메이션·남은 조이스틱 입력 대비).
   const reopenGuardRef = useRef({ doorId: "", until: 0 });
   const [joystickReset, setJoystickReset] = useState(0);
+  // 탭/클릭 이동 — 화면의 타일을 누르면 그 칸까지 길을 따라 걷는다.
+  //  · viewRef: 그리는 순간의 카메라·타일 크기(화면 좌표 → 미로 칸 변환)
+  //  · clickQueueRef: 남은 이동 방향 목록(한 칸씩 이동이 끝날 때마다 하나씩 소비)
+  const viewRef = useRef({ camX: 0, camY: 0, tile: 0, w: 0, h: 0 });
+  const clickQueueRef = useRef([]);
   // 이동 입력(키보드·조이스틱)을 한 번에 비운다. suppress면 손을 뗄 때까지 무시 목록에 넣는다.
   const clearMoveInput = (suppress = false) => {
     const keys = keysRef.current;
@@ -184,6 +237,7 @@ export default function EscapeArena({
       keys[name] = false;
     });
     stickRef.current = { x: 0, y: 0 };
+    clickQueueRef.current = [];
     // 조이스틱 썸도 가운데로 돌린다(모달이 포인터를 가로채 pointerup을 놓쳐도 굳지 않게).
     setJoystickReset((count) => count + 1);
   };
@@ -809,6 +863,8 @@ export default function EscapeArena({
       const camTargetY = player.y * tile + tile / 2 - h / 2;
       const camX = worldW <= w ? (worldW - w) / 2 : followCenter ? camTargetX : clamp(camTargetX, 0, worldW - w);
       const camY = worldH <= h ? (worldH - h) / 2 : followCenter ? camTargetY : clamp(camTargetY, 0, worldH - h);
+      // 탭/클릭 이동이 화면 좌표를 미로 칸으로 바꿀 수 있게 이번 프레임의 카메라·타일 크기를 남긴다.
+      viewRef.current = { camX, camY, tile, w, h };
 
       ctx.clearRect(0, 0, w, h);
       const bg = ctx.createLinearGradient(0, 0, 0, h);
@@ -831,33 +887,43 @@ export default function EscapeArena({
             // 미로 바깥은 두꺼운 암반 벽 — 카메라가 아바타를 중앙에 두어도 빈 화면이 보이지 않고,
             // 미로의 벽과 이어져 "동굴을 파낸 미로"처럼 보인다.
             const rock = ctx.createLinearGradient(px, py, px, py + tile);
-            rock.addColorStop(0, "#141f42");
-            rock.addColorStop(1, "#0a1128");
+            rock.addColorStop(0, "#0b1428");
+            rock.addColorStop(1, "#050a16");
             ctx.fillStyle = rock;
             ctx.beginPath();
             ctx.roundRect(px + 1, py + 1, tile - 2, tile - 2, Math.max(2, tile * 0.14));
             ctx.fill();
-            ctx.strokeStyle = "rgba(94, 234, 255, 0.07)";
+            ctx.strokeStyle = "rgba(94, 234, 255, 0.05)";
             ctx.lineWidth = 1;
             ctx.stroke();
             continue;
           }
           if (map.walls[y][x] === 0) {
-            ctx.fillStyle = (x + y) % 2 === 0 ? "#070e20" : "#081127";
+            // 바닥 — 벽과 한눈에 갈리도록 어둡고 평평하게, 칸 경계만 은은히 보이게 칠한다.
+            ctx.fillStyle = (x + y) % 2 === 0 ? "#04080f" : "#060d1b";
             ctx.fillRect(px, py, tile + 0.5, tile + 0.5);
-            ctx.fillStyle = "rgba(148, 163, 184, 0.10)";
+            ctx.fillStyle = "rgba(148, 163, 184, 0.14)";
             ctx.fillRect(px + tile * 0.46, py + tile * 0.46, Math.max(1, tile * 0.08), Math.max(1, tile * 0.08));
             continue;
           }
+          // 벽 — 밝은 돌덩이로 띄워 바닥과 대비를 크게 둔다(뮤즈 검수 FAIL: 벽과 바닥 구분 불가).
           const grad = ctx.createLinearGradient(px, py, px, py + tile);
-          grad.addColorStop(0, "#16224a");
-          grad.addColorStop(1, "#0a1128");
+          grad.addColorStop(0, "#3b5a9c");
+          grad.addColorStop(0.55, "#243d73");
+          grad.addColorStop(1, "#15264a");
           ctx.fillStyle = grad;
           ctx.beginPath();
-          ctx.roundRect(px + 1, py + 1, tile - 2, tile - 2, Math.max(2, tile * 0.14));
+          ctx.roundRect(px + 1, py + 1, tile - 2, tile - 2, Math.max(2, tile * 0.16));
           ctx.fill();
-          ctx.strokeStyle = "rgba(94, 234, 255, 0.10)";
-          ctx.lineWidth = 1;
+          // 돌 윗면 하이라이트 + 또렷한 테두리
+          ctx.strokeStyle = "rgba(125, 243, 255, 0.55)";
+          ctx.lineWidth = Math.max(1.5, tile * 0.05);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(px + tile * 0.16, py + tile * 0.16);
+          ctx.lineTo(px + tile * 0.84, py + tile * 0.16);
+          ctx.strokeStyle = "rgba(226, 248, 255, 0.32)";
+          ctx.lineWidth = Math.max(1, tile * 0.03);
           ctx.stroke();
         }
       }
@@ -980,7 +1046,15 @@ export default function EscapeArena({
         const started = startAtRef.current <= Date.now();
         if (started && !finishedRef.current && !mapOpenRef.current) {
           const dir = inputDir();
-          if (dir) tryStep(dir[0], dir[1]);
+          if (dir) {
+            // 키·조이스틱을 잡으면 탭으로 잡아 둔 경로는 버린다(손이 가는 대로).
+            clickQueueRef.current = [];
+            tryStep(dir[0], dir[1]);
+          } else if (!moveRef.current && clickQueueRef.current.length) {
+            // 탭/클릭으로 고른 칸까지 한 칸씩 이어 걷는다.
+            const next = clickQueueRef.current.shift();
+            if (next) tryStep(next[0], next[1]);
+          }
           pushPresence(false);
           syncNearDoor();
           elapsedRef.current = Math.max(0, Date.now() - startAtRef.current);
@@ -1338,6 +1412,45 @@ export default function EscapeArena({
     return null;
   }, [map]);
 
+  // 화면(미로)을 누르면 그 칸으로 걸어간다 — 모바일 탭·PC 클릭 모두.
+  // 인접한 칸이면 한 칸, 먼 칸이면 벽을 피해 가는 길을 계산해 한 칸씩 이동한다.
+  const tapToMove = useCallback(
+    (event) => {
+      if (finishedRef.current || quizDoorRef.current || mapOpenRef.current) return;
+      if (Date.now() < penaltyUntilRef.current) return;
+      if (startAtRef.current > Date.now()) return;
+      const canvas = canvasRef.current;
+      const view = viewRef.current;
+      if (!canvas || !view?.tile) return;
+      const rect = canvas.getBoundingClientRect();
+      if (!rect.width || !rect.height) return;
+      const scaleX = (view.w || rect.width) / rect.width;
+      const scaleY = (view.h || rect.height) / rect.height;
+      const worldX = (event.clientX - rect.left) * scaleX + view.camX;
+      const worldY = (event.clientY - rect.top) * scaleY + view.camY;
+      const cell = { x: Math.floor(worldX / view.tile), y: Math.floor(worldY / view.tile) };
+      const here = posRef.current;
+      if (cell.x === here.x && cell.y === here.y) return;
+      const inside = cell.x >= 0 && cell.y >= 0 && cell.x < map.cols && cell.y < map.rows;
+      const wall = !inside || map.walls?.[cell.y]?.[cell.x] !== 0;
+      if (wall) {
+        setToast(ko ? "벽이라 지나갈 수 없습니다" : "That cell is a wall");
+        return;
+      }
+      const dirs = pathDirections(map, here, cell);
+      if (!dirs.length) {
+        setToast(ko ? "갈 수 있는 길이 없습니다" : "No path to that cell");
+        return;
+      }
+      // 누른 순간 바로 한 칸 걷고, 나머지는 이동이 끝날 때마다 이어서 걷는다.
+      clickQueueRef.current = dirs.slice(1);
+      const first = dirs[0];
+      apiRef.current.tryStep(first[0], first[1]);
+      groupRef.current?.focus?.({ preventScroll: true });
+    },
+    [map, ko],
+  );
+
   // ── 키보드 ────────────────────────────────────────────────────────
   useEffect(() => {
     const keyMap = { arrowup: "up", w: "up", arrowdown: "down", s: "down", arrowleft: "left", a: "left", arrowright: "right", d: "right" };
@@ -1552,7 +1665,7 @@ export default function EscapeArena({
         className="relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#040814] shadow-[0_0_50px_rgba(6,20,40,0.7)]"
         style={{ height: compact ? 300 : "clamp(300px, 54vh, 560px)" }}
       >
-        <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+        <canvas ref={canvasRef} className="block h-full w-full touch-none" onPointerDown={tapToMove} data-testid="escape-canvas" />
 
         {/* 바로 옆에 잠긴 문이 있으면 바로 열 수 있는 버튼 — 이동 판정이 놓쳐도 진입할 수 있게. */}
         {nearDoorId && !quizDoor && !result ? (

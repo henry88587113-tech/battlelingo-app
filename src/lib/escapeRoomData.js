@@ -535,6 +535,15 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
   });
   const created = await createEscapeRoom(record);
   rememberEscapeHost(created.code, hostKey);
+  // 방을 만든 방장을 처음부터 명단에 넣는다 — 대기실이 잠깐 "0/6명"으로 보였다가 늦게 1/6이 되던 지연을 없앤다.
+  // (실패해도 방 화면이 다시 합류를 시도하므로 방 생성은 성공으로 둔다.)
+  if (host?.uid) {
+    try {
+      await joinEscapeRoom(created.code, host);
+    } catch {
+      /* 합류는 방 화면에서 다시 시도된다 */
+    }
+  }
   return created;
 }
 

@@ -1,0 +1,84 @@
+// ================================================================
+// 솔로 학습 게임 이어하기 — 새로고침(F5)해도 같은 문제 순서·문항 번호·점수에서 이어 간다.
+// ----------------------------------------------------------------
+//  · 키: `ko:fill-blank:beginner` 처럼 게임·난이도·(로그인 사용자)를 묶은 문자열.
+//    화면(라우트)이 sessionKey 를 만들어 GamePlayer → 게임 컴포넌트로 넘긴다.
+//  · 저장: 문제 id 순서(ids) · 현재 문항(index) · 점수(score) · 콤보 · 정답/오답 누계(stats)
+//  · 복원: 저장된 id 순서를 그대로 다시 세워 같은 문제를 같은 순서로 보여 준다.
+//    문제은행이 바뀌어 id 가 사라졌으면 그 문제만 빠지고 나머지 순서는 유지된다.
+//  · 결과 화면에 들어가면(다 끝났으면) 저장을 지워 다음 판은 새로 시작한다.
+// ================================================================
+
+const PREFIX = "bl.solo.session.v1.";
+const TTL_MS = 6 * 60 * 60 * 1000; // 6시간이 지난 판은 이어하지 않는다.
+
+const storageKeyOf = (sessionKey) => `${PREFIX}${sessionKey}`;
+
+export function readSoloSession(sessionKey) {
+  if (!sessionKey || typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(storageKeyOf(sessionKey));
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object") return null;
+    if (!value.at || Date.now() - Number(value.at) > TTL_MS) {
+      window.localStorage.removeItem(storageKeyOf(sessionKey));
+      return null;
+    }
+    if (!Array.isArray(value.ids) || !value.ids.length) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
+export function writeSoloSession(sessionKey, data) {
+  if (!sessionKey || typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(storageKeyOf(sessionKey), JSON.stringify({ ...data, at: Date.now() }));
+  } catch {
+    /* 저장소를 못 써도 이번 판은 그대로 진행된다 */
+  }
+}
+
+export function clearSoloSession(sessionKey) {
+  if (!sessionKey || typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(storageKeyOf(sessionKey));
+  } catch {
+    /* noop */
+  }
+}
+
+/**
+ * 저장된 문제 id 순서를 기준으로 문제 목록을 다시 세운다. 없으면 새로 섞는다.
+ * @param {Array} base 게임 종류로 거른 문제 목록(아직 섞이지 않은 상태)
+ * @param {Array<string>} ids 저장된 문제 id 순서
+ * @param {number} limit 한 판에 낼 문제 수(0이면 제한 없음)
+ * @param {(list:Array)=>Array} shuffle 섞기 함수
+ */
+export function orderPoolByIds(base, ids, limit, shuffle) {
+  const list = Array.isArray(base) ? base : [];
+  const cap = Number(limit) > 0 ? Number(limit) : list.length;
+  if (Array.isArray(ids) && ids.length) {
+    const byId = new Map(list.map((question) => [question?.id, question]));
+    const restored = [];
+    const seen = new Set();
+    for (const id of ids) {
+      const question = byId.get(id);
+      if (!question || seen.has(id)) continue;
+      seen.add(id);
+      restored.push(question);
+    }
+    if (restored.length) return restored.slice(0, Math.max(cap, 1));
+  }
+  const shuffled = typeof shuffle === "function" ? shuffle(list) : list;
+  return shuffled.slice(0, Math.max(cap, 1));
+}
+
+/** 저장된 문항 번호를 지금 문제 수 안으로 안전하게 자른다. */
+export function restoreIndex(saved, length) {
+  const size = Math.max(1, Number(length) || 1);
+  const index = Math.max(0, Math.round(Number(saved?.index) || 0));
+  return Math.min(index, size - 1);
+}

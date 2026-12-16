@@ -28,13 +28,14 @@ export default function CasterModeSwitch({
   speaking = false,
   source = "",
   llm = false,
+  needsTap = false,
   onRetry = null,
   disabled = false,
 }) {
   const audioOk = casterAudioSupported();
   const on = mode !== "off";
-  const blocked = on && source === "error";
-  const stateLabel = speaking ? "ON AIR" : on ? (blocked ? "자막" : audioOk ? "READY" : "자막") : "";
+  const blocked = on && (source === "error" || needsTap);
+  const stateLabel = speaking ? "ON AIR" : on ? (blocked ? "소리 켜기" : audioOk ? "READY" : "자막") : "";
 
   return (
     <div className="relative shrink-0" data-no-i18n>
@@ -105,7 +106,9 @@ export default function CasterModeSwitch({
           ) : null}
           {blocked ? (
             <div data-testid="caster-blocked" className="mt-1.5 flex items-center gap-2 rounded border border-rose-300/30 bg-rose-500/10 px-2 py-1">
-              <span className="text-rose-100">브라우저가 소리를 막았습니다(태블릿·아이패드 자주 발생).</span>
+              <span className="text-rose-100">
+                브라우저가 소리를 막았습니다 — [소리 다시 켜기]를 누르거나 화면을 한 번 클릭해 주세요(태블릿·아이패드 자주 발생).
+              </span>
               <button
                 type="button"
                 onClick={() => onRetry?.()}

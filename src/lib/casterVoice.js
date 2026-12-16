@@ -44,6 +44,7 @@ let silentUrl = "";
 let audioCtx = null;
 let seq = 0;
 let inflight = null; // { controller, url }
+let audioUnlocked = false; // 사용자 클릭 안에서 재생 잠금을 한 번 풀었는가
 const cache = new Map();
 
 function modeOf(mode) {
@@ -97,6 +98,11 @@ export function casterSpeechSupported() {
   return Boolean(window.speechSynthesis && window.SpeechSynthesisUtterance);
 }
 
+/** 브라우저 소리 잠금이 풀렸는가 — 풀리기 전에는 캐스터가 조용하고, 화면은 "소리 켜기" 안내를 띄워야 한다. */
+export function isCasterAudioUnlocked() {
+  return audioUnlocked;
+}
+
 /**
  * 사용자 클릭 안에서 부른다 — AudioContext 를 깨우고 공용 <audio> 의 자동재생 잠금을 푼다.
  * 캐스터 모드를 켠 직후 반드시 한 번 호출해야 이후 멘트가 소리로 나온다.
@@ -114,7 +120,10 @@ export function unlockCasterAudio() {
   }
   try {
     const el = getAudioEl();
-    if (el.dataset.unlocked === "1") return true;
+    if (el.dataset.unlocked === "1") {
+      audioUnlocked = true;
+      return true;
+    }
     el.loop = true;
     el.src = silentWavUrl();
     const task = el.play();
@@ -122,6 +131,7 @@ export function unlockCasterAudio() {
       task
         .then(() => {
           el.dataset.unlocked = "1";
+          audioUnlocked = true;
           setTimeout(() => {
             if (inflight) return;
             try {
@@ -248,8 +258,12 @@ function playBlob(blob, token, onStart, text) {
       el.src = url;
       const task = el.play();
       if (task && typeof task.then === "function") {
-        task.then(() => onStart?.()).catch((err) => finish(false, err));
+        task.then(() => {
+          audioUnlocked = true;
+          onStart?.();
+        }).catch((err) => finish(false, err));
       } else {
+        audioUnlocked = true;
         onStart?.();
       }
       const duration = Number.isFinite(el.duration) && el.duration > 0 ? el.duration * 1000 : estimateMs(text);

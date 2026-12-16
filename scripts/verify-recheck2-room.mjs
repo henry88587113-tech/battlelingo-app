@@ -46,6 +46,20 @@ const roomCode = (roomUrl.match(/room\/([A-Z0-9]+)/i) || [])[1] || "";
 check("임시 방 생성", Boolean(roomCode), roomCode);
 await page.screenshot({ path: `${OUT}/01-room-lobby.png` });
 
+// 검수 훅(__escapeTest)은 주소에 e2e=1이 있어야 열린다 — 방 주소로 다시 연다(방장 권한은 방 기록으로 유지).
+await page.goto(`${BASE}/escape/room/${roomCode}?e2e=1`, { waitUntil: "domcontentloaded" });
+await page.waitForTimeout(3000);
+
+// 방장도 참가자로 자동 입장한다 — 시작 버튼이 열릴 때까지(참가자 1명 이상) 기다린다.
+await page.waitForFunction(() => !document.querySelector('[data-testid="escape-start-blocked"]') || /참가자/.test(document.body.innerText) === false, { timeout: 25000 }).catch(() => {});
+for (let i = 0; i < 20; i += 1) {
+  const blocked = await page.locator('[data-testid="escape-start-blocked"]').count();
+  const players = await page.evaluate(() => (document.body.innerText.match(/(\d+)\s*\/\s*\d+명/) || [])[0] || "");
+  const joined = players && !/^0\s*\//.test(players);
+  if (!blocked || joined) break;
+  await page.waitForTimeout(800);
+}
+
 // 시작
 const startBtn = page.locator('[data-testid="escape-start-cta"]');
 await startBtn.waitFor({ state: "visible", timeout: 25000 }).catch(() => {});
@@ -59,7 +73,9 @@ await page.waitForSelector("[data-escape-board]", { timeout: 40000 }).catch(() =
 await page.waitForFunction(() => window.__escapeTest && window.__escapeTest.state().started, { timeout: 30000 }).catch(() => {});
 await page.waitForTimeout(800);
 
-// HUD·배너 겹침 확인
+// HUD·배너 겹침 확인(맨 위로 올려 배너가 보이는 상태에서 잰다)
+await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
+await page.waitForTimeout(400);
 const overlap = await page.evaluate(() => {
   const hud = document.querySelector("[data-escape-hud]");
   const banner = document.querySelector("[data-flash-banner]");
@@ -107,7 +123,9 @@ if (choiceDoor) {
   let clicked = false;
   for (let i = 0; i < n; i += 1) {
     const txt = (await quizButtons.nth(i).innerText().catch(() => "")).trim();
-    if (!txt || txt === wrongPick) continue;
+    if (!txt) continue;
+    // 보기 버튼 글자는 "1\n보기내용" 처럼 번호가 붙는다 → 정답 글자가 들어 있으면 정답 버튼이다.
+    if (wrongPick && txt.includes(wrongPick)) continue;
     if (txt.length > 40) continue;
     await quizButtons.nth(i).click().catch(() => {});
     clicked = true;

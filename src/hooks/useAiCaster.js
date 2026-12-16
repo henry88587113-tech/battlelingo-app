@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildCasterLine, normalizeCasterMode } from "@/lib/casterLines";
-import { speakCasterLine, stopCasterSpeech, unlockCasterAudio } from "@/lib/casterVoice";
+import { speakCasterLine, stopCasterSpeech, unlockCasterAudio, isCasterAudioUnlocked } from "@/lib/casterVoice";
 import { canUseCasterLlm, casterLlmStats, requestCasterLine } from "@/lib/casterLlm";
 
 // ================================================================
@@ -85,7 +85,7 @@ const rowsSignature = (list) =>
  * @param {{status?:string, red?:number, blue?:number, redTeam?:string, blueTeam?:string, combo?:number, comboName?:string, comboTeam?:string, clockS?:number}} [opts.match]
  * @param {boolean} [opts.debug] true 면 window.__casterTest 로 검증용 입력을 열어 준다
  */
-export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = "", match = null, debug = false } = {}) {
+export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = "", match = null, debug = false, demo = false } = {}) {
   const [caption, setCaption] = useState("");
   const [speaking, setSpeaking] = useState(false);
 
@@ -121,6 +121,9 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
   const [source, setSource] = useState("");
   // 마지막 멘트가 LLM 이 만든 것인지(자막 옆 LLM 배지)
   const [llm, setLlm] = useState(false);
+  // 캐스터는 켜져 있는데 브라우저가 아직 소리를 잠그고 있는 상태 — 화면에 "소리 다시 켜기" 안내를 띄운다.
+  // (새로고침하면 저장된 모드가 되살아나는데, 그때는 사용자 클릭이 없어 발화가 막힌다 → 안내도 없이 조용하던 문제)
+  const [needsTap, setNeedsTap] = useState(false);
 
   const effectiveRows = testRows || rows;
   const effectiveStatus = testRows ? testStatus : status;
@@ -197,11 +200,18 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       statsRef.current.lastSource = voiceSource;
       if (voiceSource === "cancelled") setSource((prev) => prev);
       else setSource(voiceSource);
-      if (voiceSource === "error") statsRef.current.errors += 1;
-      else if (voiceSource !== "cancelled") statsRef.current.spoken += 1;
+      if (voiceSource === "api" || voiceSource === "synth") {
+        setNeedsTap(false);
+        statsRef.current.spoken += 1;
+      } else if (voiceSource === "error") {
+        statsRef.current.errors += 1;
+        // 브라우저가 소리를 막은 상태 — 사용자 클릭으로 풀릴 때까지 안내를 유지한다.
+        if (!isCasterAudioUnlocked()) setNeedsTap(true);
+      }
     } catch {
       statsRef.current.errors += 1;
       setSource("error");
+      if (!isCasterAudioUnlocked()) setNeedsTap(true);
     } finally {
       busyRef.current = false;
       headRef.current = null;
@@ -267,13 +277,20 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       return;
     }
     // 새로고침으로 저장된 모드가 되살아난 경우엔 인사말을 내지 않는다
-    //  (사용자 클릭 없이 시작된 발화는 브라우저가 막는다 — 첫 클릭 뒤부터 정상 발화)
+    //  (사용자 클릭 없이 시작된 발화는 브라우저가 막아 조용할 뿐이다) → 대신 "소리 켜기" 안내를 띄우고
+    //  첫 클릭(화면 아무 곳)에서 잠금을 풀고 인사를 낸다.
     if (firstModeRef.current) {
       firstModeRef.current = false;
+      if (!isCasterAudioUnlocked()) {
+        setNeedsTap(true);
+        setCaption("");
+        setSource("error");
+      }
       return;
     }
     // 켠 직후 한 줄 — 오디오 잠금 해제도 이 클릭 안에서 이미 끝났다.
     setCaption("");
+    setNeedsTap(false);
     cooldownRef.current = {};
     setSource("");
     // "켰다"는 것이 바로 전달되도록 고정 인사(hello)를 먼저 낸다 — "자, 캐스터 마이크 켰습니다!"
@@ -413,11 +430,60 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
 
   /* ------------------- 소리 막힘 안내 → 다시 켜기 ------------------- */
 
+  // 화면 어디를 누르든(첫 클릭) 소리 잠금을 풀고, 캐스터가 켜져 있으면 인사를 한 번 낸다.
+  // 새로고침 뒤 "켜짐" 상태인데 조용하던 상황을 사용자 클릭 한 번으로 바로잡는다.
+  useEffect(() => {
+    if (!needsTap) return undefined;
+    const unlock = () => {
+      unlockCasterAudio();
+      if (isCasterAudioUnlocked()) {
+        setNeedsTap(false);
+        setSource("");
+        cooldownRef.current = {};
+        enqueue("hello", {}, { force: true });
+      }
+    };
+    window.addEventListener("pointerdown", unlock, { once: true });
+    window.addEventListener("keydown", unlock, { once: true });
+    return () => {
+      window.removeEventListener("pointerdown", unlock);
+      window.removeEventListener("keydown", unlock);
+    };
+  }, [needsTap, enqueue]);
+
+  // 시연(DEMO) 보드 — 실제 경기가 없어도 캐스터가 살아 있음을 보여 준다.
+  // 소리가 풀린 뒤부터 10초에 한 번씩 미로 진행 멘트를 돌려 낸다.
+  useEffect(() => {
+    if (!demo) return undefined;
+    if (modeRef.current === "off" || needsTap) return undefined;
+    const names = ["김하늘", "최민준", "이도윤"];
+    let tick = 0;
+    const timer = setInterval(() => {
+      if (modeRef.current === "off") return;
+      const kind = ["door", "lead", "boss", "lock", "door", "bossCleared", "escape"][tick % 7];
+      const name = names[tick % names.length];
+      const doors = 2 + (tick % 15);
+      const data =
+        kind === "lead"
+          ? { name, doors }
+          : kind === "door"
+            ? { name, doors, left: Math.max(0, 25 - doors) }
+            : kind === "escape"
+              ? { name, timeMs: 62000 + tick * 1500 }
+              : { name };
+      enqueue(kind, data, { force: true });
+      tick += 1;
+    }, 10000);
+    return () => clearInterval(timer);
+    // mode 가 바뀌면(캐스터를 켜면) 타이머를 다시 건다.
+  }, [demo, mode, needsTap, enqueue]);
+
   // [소리 다시 켜기] — 오디오 잠금을 풀고, 안내를 바로 내린 뒤 인사말을 한 번 더 발화한다.
   // (예전엔 새 멘트가 성공해야만 안내가 사라졌는데, 큐가 밀리면 안내가 계속 남아 있었다.)
   const retry = useCallback(() => {
     // 이 클릭(사용자 제스처) 안에서 오디오 잠금을 먼저 풀어야 다음 멘트가 실제로 들린다.
     unlockCasterAudio();
+    setNeedsTap(false);
     setSource("");
     queueRef.current = [];
     cooldownRef.current = {};
@@ -470,5 +536,5 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     };
   }, [debug, emit, roomKey, caption, llm]);
 
-  return { caption, speaking, emit, retry, source, llm, errors: statsRef.current.errors };
+  return { caption, speaking, emit, retry, source, llm, errors: statsRef.current.errors, needsTap };
 }
