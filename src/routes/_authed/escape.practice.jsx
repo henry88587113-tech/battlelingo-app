@@ -23,6 +23,18 @@ const PRESETS = [
   { id: "boss", label: "보스 위주", en: "Boss", counts: { easy: 9, normal: 11, boss: 5 } },
 ];
 
+// 검수·재현용 — 주소에 `?seed=1116` 처럼 시드를 주면 같은 미로·같은 문항으로 다시 시작한다.
+// (뮤즈 재검수에서 "연습 D19 타이핑"이 어느 판인지 다시 찾기 위한 통로 — 값이 없으면 늘 무작위)
+function seedFromUrl() {
+  try {
+    const raw = new URLSearchParams(window.location.search || "").get("seed");
+    const value = Number(raw);
+    return Number.isFinite(value) && value > 0 ? Math.trunc(value) : 0;
+  } catch (error) {
+    return 0;
+  }
+}
+
 function EscapePractice() {
   const [uiLang] = useLang();
   const ko = uiLang !== "en";
@@ -34,7 +46,7 @@ function EscapePractice() {
   const counts = useMemo(() => PRESETS.find((item) => item.id === preset)?.counts || DEFAULT_TIER_COUNTS, [preset]);
 
   const start = () => {
-    const seed = Math.floor(Math.random() * 900000) + 1000;
+    const seed = seedFromUrl() || Math.floor(Math.random() * 900000) + 1000;
     const map = buildEscapeMap(seed, counts);
     const pool = escapePoolFor(language);
     const selection = autoEscapeSelection(pool, counts, seed);

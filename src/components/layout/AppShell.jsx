@@ -251,40 +251,6 @@ export default function AppShell({ children }) {
 
   return (
     <div className="min-h-screen">
-      {/* 새 공지가 등록되면 화면 위에 잠깐 떠오르는 알림 — 누르면 그 공지로 이동한다. */}
-      {flash && (
-        <div className="pointer-events-none fixed inset-x-0 top-[4.5rem] z-[130] flex justify-center px-3">
-          <div className="pointer-events-auto flex max-w-[480px] items-center gap-2 rounded-full border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-2xl backdrop-blur">
-            <span className="animate-pulse text-sm" aria-hidden="true">
-              📢
-            </span>
-            <Link
-              to="/announcements/$announcementId"
-              params={{ announcementId: flash.id }}
-              onClick={() => dismissFlash()}
-              className="min-w-0 flex-1 truncate text-[12px] font-medium text-white hover:text-cyan-200"
-            >
-              새 공지: {flash.title}
-            </Link>
-            <Link
-              to="/announcements/$announcementId"
-              params={{ announcementId: flash.id }}
-              onClick={() => dismissFlash()}
-              className="shrink-0 rounded-full bg-cyan-400 px-2 py-0.5 font-display text-[9px] font-bold text-[#04101a]"
-            >
-              바로 보기
-            </Link>
-            <button
-              type="button"
-              onClick={() => dismissFlash()}
-              aria-label="알림 닫기"
-              className="shrink-0 rounded-full px-1 text-slate-400 hover:text-white"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
       <aside
         translate="no"
         className="notranslate fixed left-0 top-0 z-40 hidden h-screen w-[258px] flex-col border-r border-white/10 bg-[#050a1c]/85 px-4 py-6 backdrop-blur-xl lg:flex"
@@ -464,6 +430,41 @@ export default function AppShell({ children }) {
             )}
           </div>
         </header>
+
+        {/* 새 공지 알림 — 화면을 덮지 않도록 본문 흐름 안에 한 줄로 넣는다(상단 통계를 가리지 않게). */}
+        {flash && (
+          <div className="px-4 pt-3 lg:px-8" data-flash-banner>
+            <div className="mx-auto flex max-w-[720px] items-center gap-2 rounded-xl border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-xl">
+              <span className="animate-pulse text-sm" aria-hidden="true">
+                📢
+              </span>
+              <Link
+                to="/announcements/$announcementId"
+                params={{ announcementId: flash.id }}
+                onClick={() => dismissFlash()}
+                className="min-w-0 flex-1 truncate text-[12px] font-medium text-white hover:text-cyan-200"
+              >
+                새 공지: {flash.title}
+              </Link>
+              <Link
+                to="/announcements/$announcementId"
+                params={{ announcementId: flash.id }}
+                onClick={() => dismissFlash()}
+                className="shrink-0 rounded-full bg-cyan-400 px-2 py-0.5 font-display text-[9px] font-bold text-[#04101a]"
+              >
+                바로 보기
+              </Link>
+              <button
+                type="button"
+                onClick={() => dismissFlash()}
+                aria-label="알림 닫기"
+                className="shrink-0 rounded-full px-1 text-slate-400 hover:text-white"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+        )}
 
         <main
           translate="no"

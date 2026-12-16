@@ -36,11 +36,11 @@ const verbTyping = [
   { difficulty: "beginner", prompt: "가다 · 과거 · 해요체", prompt_en: "go / past / polite", answer: "갔어요", explanation: "가다 + -았어요 → 갔어요" },
   { difficulty: "beginner", prompt: "하다 · 미래 · 해요체", prompt_en: "do / future / polite", answer: "할 거예요", explanation: "하다 + -(으)ㄹ 거예요 → 할 거예요" },
   { difficulty: "beginner", prompt: "보다 · 과거 · 해요체", prompt_en: "see / past / polite", answer: "봤어요", explanation: "보다 + -았어요 → 봤어요" },
-  { difficulty: "intermediate", prompt: "읽다 · 현재 · 부정", prompt_en: "read / present / negative", answer: "안 읽어요", explanation: "부정 부사 '안'은 용언 앞에 둡니다." },
+  { difficulty: "intermediate", prompt: "읽다 · 현재 · 부정", prompt_en: "read / present / negative", answer: "안 읽어요", accepts: ["읽지 않아요", "읽지 않습니다", "안 읽습니다"], explanation: "부정 부사 '안'은 용언 앞에 둡니다. '읽지 않아요'도 같은 뜻입니다." },
   { difficulty: "intermediate", prompt: "만나다 · 미래 · 해요체", prompt_en: "meet / future / polite", answer: "만날 거예요", explanation: "만나다 + -(으)ㄹ 거예요 → 만날 거예요" },
   { difficulty: "intermediate", prompt: "기다리다 · 현재 · 습니다체", prompt_en: "wait / present / formal", answer: "기다립니다", explanation: "기다리다 + -ㅂ니다 → 기다립니다" },
   { difficulty: "intermediate", prompt: "공부하다 · 과거 · 습니다체", prompt_en: "study / past / formal", answer: "공부했습니다", explanation: "공부하다 + -았습니다 → 공부했습니다" },
-  { difficulty: "intermediate", prompt: "마시다 · 현재 · 부정(지 않다)", prompt_en: "drink / present / long negative", answer: "마시지 않아요", explanation: "마시다 + -지 않아요 → 마시지 않아요" },
+  { difficulty: "intermediate", prompt: "마시다 · 현재 · 부정(지 않다)", prompt_en: "drink / present / long negative", answer: "마시지 않아요", accepts: ["안 마셔요"], explanation: "마시다 + -지 않아요 → 마시지 않아요 ('안 마셔요'도 같은 뜻)" },
   { difficulty: "advanced", prompt: "듣다 · 과거 · 해요체", prompt_en: "listen / past / polite", answer: "들었어요", explanation: "듣다의 ㄷ 불규칙: 들 + -었어요 → 들었어요" },
   { difficulty: "advanced", prompt: "살다 · 미래 · 겠습니다체", prompt_en: "live / future / formal", answer: "살겠습니다", explanation: "살다 + -겠습니다 → 살겠습니다" },
   { difficulty: "advanced", prompt: "바쁘다 · 현재 · 습니다체", prompt_en: "be busy / present / formal", answer: "바쁩니다", explanation: "바쁘다의 ㅡ 탈락: 바쁘 + -ㅂ니다 → 바쁩니다" },
@@ -1010,14 +1010,14 @@ const EXTRA_KO_ROWS = [
 ["verb-typing", "intermediate", "돕다 · 과거 · 해요체", "도왔어요", "help / past / polite", "돕다의 ㅂ 불규칙: 돕 + -았어요 → 도왔어요"],
 ["verb-typing", "intermediate", "가르치다 · 현재 · 해요체", "가르쳐요", "teach / present / polite", "가르치다 + -어요 → 가르쳐요"],
 ["verb-typing", "intermediate", "기다리다 · 미래 · 겠습니다체", "기다리겠습니다", "wait / future / formal", "기다리다 + -겠습니다 → 기다리겠습니다"],
-["verb-typing", "intermediate", "앉다 · 현재 · 부정(지 않다)", "앉지 않아요", "sit / present / long negative", "앉다 + -지 않아요 → 앉지 않아요"],
+["verb-typing", "intermediate", "앉다 · 현재 · 부정(지 않다)", "앉지 않아요", "sit / present / long negative", "앉다 + -지 않아요 → 앉지 않아요", ["안 앉아요"]],
 ["verb-typing", "intermediate", "배우다 · 과거 · 해요체", "배웠어요", "learn / past / polite", "배우다 + -었어요 → 배웠어요"],
 ["verb-typing", "advanced", "아니다 · 현재 · 해요체", "아니에요", "not be / present / polite", "아니다 + -에요 → 아니에요"],
 ["verb-typing", "advanced", "모르다 · 현재 · 습니다체", "모릅니다", "not know / present / formal", "모르다의 르 불규칙: 모르 + -ㅂ니다 → 모릅니다"],
 ["verb-typing", "advanced", "흐르다 · 과거 · 해요체", "흘렀어요", "flow / past / polite", "흐르다의 르 불규칙: 흐르 + -었어요 → 흘렀어요"],
 ["verb-typing", "advanced", "누르다 · 과거 · 습니다체", "눌렀습니다", "press / past / formal", "누르다의 르 불규칙: 누르 + -었습니다 → 눌렀습니다"],
-["verb-typing", "advanced", "하다 · 과거 · 부정(지 않다)", "하지 않았어요", "do / past / long negative", "하다 + -지 않았어요 → 하지 않았어요"],
-["verb-typing", "advanced", "살다 · 현재 · 부정(지 않다)", "살지 않아요", "live / present / long negative", "살다 + -지 않아요 → 살지 않아요"],
+["verb-typing", "advanced", "하다 · 과거 · 부정(지 않다)", "하지 않았어요", "do / past / long negative", "하다 + -지 않았어요 → 하지 않았어요", ["안 했어요", "하지 않았습니다"]],
+["verb-typing", "advanced", "살다 · 현재 · 부정(지 않다)", "살지 않아요", "live / present / long negative", "살다 + -지 않아요 → 살지 않아요", ["안 살아요"]],
 ["verb-typing", "advanced", "듣다 · 미래 · 해요체", "들을 거예요", "listen / future / polite", "듣다의 ㄷ 불규칙: 듣 + -(으)ㄹ 거예요 → 들을 거예요"],
 ["verb-typing", "advanced", "쓰다 · 현재 · 해요체", "써요", "write / present / polite", "쓰다의 ㅡ 탈락: 쓰 + -어요 → 써요"],
 ["verb-typing", "advanced", "크다 · 과거 · 습니다체", "컸습니다", "be big / past / formal", "크다의 ㅡ 탈락: 크 + -었습니다 → 컸습니다"],
@@ -1235,7 +1235,7 @@ const EXTRA_KO = EXTRA_KO_ROWS.map(([game, level, a, b, c, d, e]) => {
   const base = { game_type: game, difficulty: level, points: 100 };
   if (game === "typing") return { ...base, prompt: a, prompt_en: b, answer: a, topic: c };
   if (game === "sentence-order") return { ...base, prompt: a.join(" "), prompt_en: b, tokens: a, answer: a.join(" ") };
-  if (game === "verb-typing") return { ...base, prompt: a, answer: b, prompt_en: c, explanation: d };
+  if (game === "verb-typing") return { ...base, prompt: a, answer: b, prompt_en: c, explanation: d, ...(Array.isArray(e) ? { accepts: e } : {}) };
   if (game === "fill-blank") return { ...base, prompt: a, answer: b, prompt_en: c, explanation: d, choices: e };
   if (game === "listening") return { ...base, prompt: a, prompt_en: b, choices: [a, ...c], answer: a };
   if (game === "listening-dictation") return { ...base, prompt: a, prompt_en: b, answer: a };

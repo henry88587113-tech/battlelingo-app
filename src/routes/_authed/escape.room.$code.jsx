@@ -58,6 +58,8 @@ function EscapeRoomPage() {
   const [room, setRoom] = useState(null);
   const [loading, setLoading] = useState(true);
   const [boardPlayers, setBoardPlayers] = useState([]);
+  // 내 화면의 즉시값(통과 문·오답) — 3초 순위표 스냅샷이 따라오기 전까지 내 행에 먼저 쓴다.
+  const [myLive, setMyLive] = useState(null);
   const [result, setResult] = useState(null);
   const [tab, setTab] = useState("maze");
   const [selectedUid, setSelectedUid] = useState("");
@@ -367,6 +369,13 @@ function EscapeRoomPage() {
   const inGame = Boolean(me) && !spectate && room.status !== "closed";
   const showMaze = inGame && started && map;  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
   const selectedPlayer = players.find((entry) => entry.uid === selectedUid) || boardPlayers.find((entry) => entry.uid === selectedUid) || null;
+  // 순위표 행 — 내 행은 상단 HUD와 같은 즉시값으로 덮어 3초 지연을 없앤다.
+  const boardRows = useMemo(() => {
+    if (!myLive) return boardPlayers;
+    return boardPlayers.map((row) => (row.uid === player.uid
+      ? { ...row, doors: Math.max(Number(row.doors) || 0, Number(myLive.doors) || 0), penalties: Number(myLive.penalties) || 0 }
+      : row));
+  }, [boardPlayers, myLive, player.uid]);
   const pickCastPlayer = (uid) => {
     if (!uid) return;
     pickedByUserRef.current = true;
@@ -553,7 +562,7 @@ function EscapeRoomPage() {
               🔁 새 방탈출 시작
             </a>
           </div>
-          <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} showHeader={false} teamSize={teamSize} />
+          <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} showHeader={false} teamSize={teamSize} />
         </div>
       ) : null}
 
@@ -810,6 +819,7 @@ function EscapeRoomPage() {
                     onDoorOpen={onDoorOpen}
                     onFinish={onFinish}
                     onPresence={onPresence}
+                    onProgress={setMyLive}
                   />
                 ) : showMaze && result ? (
                   <div className="panel border-emerald-400/30 p-4">
@@ -857,7 +867,7 @@ function EscapeRoomPage() {
                 )}
               </div>
               <div className="space-y-2">
-                <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} startedAt={room.startedAt} teamSize={teamSize} />
+                <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} startedAt={room.startedAt} teamSize={teamSize} />
                 <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[10px] leading-relaxed text-slate-500">
                   <Flag className="mb-1 inline h-3 w-3 text-emerald-400" /> 먼저 탈출한 순서대로 1·2·3위가 정해집니다. 아직 달리는 중인 참가자는 통과 문 수로 줄을 섭니다.
                 </div>
@@ -930,7 +940,7 @@ function EscapeRoomPage() {
           ) : null}
 
           {liveTab === "board" ? (
-            <EscapeLeaderboard players={boardPlayers} language={room.language} meUid={player.uid} startedAt={room.startedAt} limit={200} teamSize={teamSize} />
+            <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} startedAt={room.startedAt} limit={200} teamSize={teamSize} />
           ) : null}
         </>
       ) : null}
