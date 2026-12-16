@@ -1,0 +1,1 @@
+import{Fo as e,jo as t}from"./index-DC2hEneA.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
