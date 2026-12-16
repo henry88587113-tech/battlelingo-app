@@ -1,0 +1,1 @@
+import{ja as e}from"./index-mC8E9k8w.js";var t=e(`Play`,[[`polygon`,{points:`6 3 20 12 6 21 6 3`,key:`1oa8hb`}]]);export{t};
