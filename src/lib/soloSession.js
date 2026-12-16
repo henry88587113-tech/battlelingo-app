@@ -36,12 +36,32 @@ function dropLegacyLocal(sessionKey) {
   }
 }
 
+// 이 문서가 "새로고침(F5) 또는 뒤로가기"로 열린 것인지 — 그때만 이어하기를 허용한다.
+// 주소를 새로 입력하거나 다른 화면을 거쳐 다시 들어온 경우(navigate)에는 예전 판을 버린다.
+function isReloadNavigation() {
+  try {
+    const entries = window.performance?.getEntriesByType?.("navigation") || [];
+    const type = entries[0]?.type;
+    if (type) return type === "reload" || type === "back_forward";
+    const legacy = window.performance?.navigation?.type;
+    if (typeof legacy === "number") return legacy === 1 || legacy === 2;
+  } catch {
+    /* noop */
+  }
+  return false;
+}
+
 export function readSoloSession(sessionKey) {
   if (!sessionKey || typeof window === "undefined") return null;
   dropLegacyLocal(sessionKey);
   try {
     const store = storeOf();
     if (!store) return null;
+    if (!isReloadNavigation()) {
+      // 새로 들어온 판 — 지난번에 남은 이어하기 기록은 쓰지 않고 지운다.
+      store.removeItem(storageKeyOf(sessionKey));
+      return null;
+    }
     const raw = store.getItem(storageKeyOf(sessionKey));
     if (!raw) return null;
     const value = JSON.parse(raw);

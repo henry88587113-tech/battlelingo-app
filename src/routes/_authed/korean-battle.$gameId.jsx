@@ -152,13 +152,27 @@ function KoreanGameRoute() {
   // 있어 스크롤하느라 시간을 잃지 않도록, 문제와 보기가 한 화면에 들어오게 게임 영역을 올린다.
   // (데스크톱 1536×743 실측: 예전에는 보기 버튼이 y≈840 부터라 화면 밖이었다 — 2026-12-17 수정)
   useEffect(() => {
-    const el = playerRef.current;
-    if (!el || typeof window === "undefined") return;
-    const rect = el.getBoundingClientRect();
-    if (rect.top < 4 || rect.bottom > window.innerHeight - 8) {
-      el.scrollIntoView({ block: "start", behavior: "auto" });
-      window.scrollBy(0, -8);
-    }
+    if (typeof window === "undefined") return undefined;
+    const scrollToGame = () => {
+      const el = playerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 4 || rect.bottom > window.innerHeight - 8) {
+        try {
+          el.scrollIntoView({ block: "start", behavior: "instant" });
+        } catch {
+          el.scrollIntoView({ block: "start" });
+        }
+        window.scrollBy(0, -8);
+      }
+    };
+    // 화면 라우터가 스크롤을 맨 위로 되돌린 뒤에 올리도록 잠깐 기다렸다가 한 번 더 맞춘다.
+    const first = window.setTimeout(scrollToGame, 60);
+    const second = window.setTimeout(scrollToGame, 350);
+    return () => {
+      window.clearTimeout(first);
+      window.clearTimeout(second);
+    };
   }, [round, difficulty, usingTeacher, gameId]);
 
   if (!game) {
