@@ -104,6 +104,13 @@ function EscapeRoomPage() {
   }, [room]);
 
   const me = room?.players?.[player.uid] || null;
+  // 순위표 행 — 내 행은 상단 HUD와 같은 즉시값으로 덮어 3초 지연을 없앤다.
+  const boardRows = useMemo(() => {
+    if (!myLive) return boardPlayers;
+    return boardPlayers.map((row) => (row.uid === player.uid
+      ? { ...row, doors: Math.max(Number(row.doors) || 0, Number(myLive.doors) || 0), penalties: Number(myLive.penalties) || 0 }
+      : row));
+  }, [boardPlayers, myLive, player.uid]);
   // 🎮 결과 화면이 정해 준 팀으로 대기실에서 한 번만 맞춘다(그 팀이 이미 찼으면 자동 배정을 그대로 둔다).
   const teamAppliedRef = useRef(false);
   useEffect(() => {
@@ -369,13 +376,6 @@ function EscapeRoomPage() {
   const inGame = Boolean(me) && !spectate && room.status !== "closed";
   const showMaze = inGame && started && map;  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
   const selectedPlayer = players.find((entry) => entry.uid === selectedUid) || boardPlayers.find((entry) => entry.uid === selectedUid) || null;
-  // 순위표 행 — 내 행은 상단 HUD와 같은 즉시값으로 덮어 3초 지연을 없앤다.
-  const boardRows = useMemo(() => {
-    if (!myLive) return boardPlayers;
-    return boardPlayers.map((row) => (row.uid === player.uid
-      ? { ...row, doors: Math.max(Number(row.doors) || 0, Number(myLive.doors) || 0), penalties: Number(myLive.penalties) || 0 }
-      : row));
-  }, [boardPlayers, myLive, player.uid]);
   const pickCastPlayer = (uid) => {
     if (!uid) return;
     pickedByUserRef.current = true;

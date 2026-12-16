@@ -1,0 +1,26 @@
+{
+  "base": "https://henry88587113-tech.github.io/battlelingo-app",
+  "checks": [
+    {
+      "name": "연습 판(seed 1141)에서 '읽다 · 현재 · 부정' 타이핑 문을 찾았다",
+      "ok": true,
+      "detail": "D19"
+    },
+    {
+      "name": "'읽지 않아요' 입력이 정답으로 인정된다(문이 열린다)",
+      "ok": true,
+      "detail": "opened=D19 penalties=0→0"
+    },
+    {
+      "name": "정답 뒤 미션 창이 닫힌다",
+      "ok": true,
+      "detail": "quiz="
+    },
+    {
+      "name": "콘솔 오류 없음",
+      "ok": true,
+      "detail": ""
+    }
+  ],
+  "failures": []
+}
