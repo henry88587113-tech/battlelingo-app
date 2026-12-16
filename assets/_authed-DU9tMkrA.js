@@ -1,0 +1,1 @@
+import{P as e}from"./index-CMYOL5dy.js";var t=e;export{t as errorComponent};
