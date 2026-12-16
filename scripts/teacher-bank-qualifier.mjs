@@ -16,6 +16,23 @@ fs.mkdirSync(OUT, { recursive: true });
 
 const SAMPLE = ["물을 마셔요,물,불,말,봄", "학교에 가요,학교,학원,회사,병원", "고마워요,감사합니다,미안합니다,반갑습니다,괜찮습니다"].join("\n");
 const TEMPLATES = Object.keys({ "물을 마셔요": 1, "학교에 가요": 1, "고마워요": 1 });
+
+// 정리 확인은 화면이 아니라 Firestore 원본으로 본다(목록 캐시·지연에 속지 않게).
+const FS_KEY = "AIzaSyC8pjfIjxip0xc-PY9Dl-HSU4YV-raXGM";
+const FS = "https://firestore.googleapis.com/v1/projects/battlelingo-app-gh/databases/(default)/documents";
+async function teacherSetDocs(code) {
+  const res = await fetch(`${FS}/TeacherSet?pageSize=300&key=${FS_KEY}`);
+  const data = await res.json().catch(() => ({}));
+  return (data.documents || []).filter((doc) => doc.fields?.code?.stringValue === code).map((doc) => doc.name.split("/").pop());
+}
+async function escapeEventDocs(code) {
+  const res = await fetch(`${FS}/EscapeEvent?pageSize=300&key=${FS_KEY}`);
+  const data = await res.json().catch(() => ({}));
+  return (data.documents || []).filter((doc) => doc.fields?.code?.stringValue === code).map((doc) => doc.name.split("/").pop());
+}
+async function deleteDocs(collection, ids) {
+  for (const id of ids) await fetch(`${FS}/${collection}/${id}?key=${FS_KEY}`, { method: "DELETE" }).catch(() => {});
+}
 const report = { base: BASE, checks: [], failures: [] };
 const check = (name, ok, detail = "") => {
   report.checks.push({ name, ok, detail });
@@ -124,24 +141,40 @@ if (process.env.KEEP !== "1") {
   await page.waitForTimeout(2500);
   const row = page.locator(`[data-testid="teacher-set-${code}"]`).first();
   if (await row.count()) {
-    await row.locator('button[aria-label="세트 삭제"]').click().catch(() => {});
-    await page.waitForTimeout(2000);
+    await row.locator('button[aria-label="세트 삭제"], button[aria-label="Delete set"]').click().catch(() => {});
+    // 삭제 → 저장소 삭제 → 목록 재조회까지 기다린다(최대 15초).
+    await page
+      .waitForFunction((target) => !document.querySelector(`[data-testid="teacher-set-${target}"]`), code, { timeout: 15000 })
+      .catch(() => {});
   }
-  check("검증용 세트 삭제", (await page.locator(`[data-testid="teacher-set-${code}"]`).count()) === 0);
+  check("검증용 세트 삭제(화면)", (await page.locator(`[data-testid="teacher-set-${code}"]`).count()) === 0);
+  // 화면 캐시와 무관하게 실제 저장소에서도 사라졌는지 확인하고, 남아 있으면 지운다.
+  await page.waitForTimeout(1500);
+  let left = await teacherSetDocs(code);
+  check("검증용 세트가 저장소에서 삭제됨", left.length === 0, `남은 문서 ${left.length}`);
+  if (left.length) {
+    await deleteDocs("TeacherSet", left);
+    left = await teacherSetDocs(code);
+    check("남은 세트 문서 정리", left.length === 0, `남은 문서 ${left.length}`);
+  }
 
   if (eventCode) {
+    // 화면의 삭제 버튼으로 먼저 지운다(사용자가 쓰는 경로 그대로).
     await page.goto(`${BASE}/escape/manage`, { waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(3000);
-    const row = page.locator(`text=${eventCode}`).first();
-    const card = row.locator("xpath=ancestor::div[contains(@class,'rounded-xl')][1]");
+    await page.waitForTimeout(3200);
+    const codeRow = page.locator(`text=${eventCode}`).first();
+    const card = codeRow.locator("xpath=ancestor::div[contains(@class,'rounded-xl')][1]");
     await card.locator('button[aria-label="대회 삭제"]').click().catch(async () => {
       await card.locator("button").last().click().catch(() => {});
     });
     await page.waitForTimeout(2500);
-    await page.reload({ waitUntil: "domcontentloaded" });
-    await page.waitForTimeout(2500);
-    const still = await page.getByText(eventCode, { exact: false }).count();
-    check("검증용 예선 대회 삭제", still === 0, `남은 표시 ${still}`);
+    let events = await escapeEventDocs(eventCode);
+    check("검증용 예선 대회가 저장소에서 삭제됨", events.length === 0, `남은 문서 ${events.length}`);
+    if (events.length) {
+      await deleteDocs("EscapeEvent", events);
+      events = await escapeEventDocs(eventCode);
+      check("남은 예선 대회 정리", events.length === 0, `남은 문서 ${events.length}`);
+    }
   }
 }
 

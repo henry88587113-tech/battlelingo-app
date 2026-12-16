@@ -133,50 +133,59 @@ export async function listTeacherSets(limit = 40) {
   } catch {
     cloud = [];
   }
+  // 같은 코드라도 Firestore 문서 id를 반드시 붙인다 — 삭제·갱신이 id로 이어진다.
+  const cloudByCode = new Map(cloud.map((row) => [normalizeTeacherCode(row.code), row]));
   const seen = new Set();
   const out = [];
-  for (const row of [...mine.map((entry) => ({ ...entry, count: entry.count })), ...cloud]) {
+  for (const row of [...mine, ...cloud]) {
     const code = normalizeTeacherCode(row.code);
     if (!code || seen.has(code)) continue;
     seen.add(code);
-    const stats = teacherSetStats(row.questions || []);
+    const cloudRow = cloudByCode.get(code);
+    const stats = teacherSetStats(row.questions || cloudRow?.questions || []);
     out.push({
-      id: row.id || "",
+      id: cloudRow?.id || row.id || "",
       code,
-      title: row.title || "내 문제 세트",
-      subject: row.subject === "en" ? "en" : "ko",
-      count: row.count || stats.total,
+      title: row.title || cloudRow?.title || "내 문제 세트",
+      subject: (row.subject || cloudRow?.subject) === "en" ? "en" : "ko",
+      count: row.count || cloudRow?.count || stats.total,
       mine: mine.some((entry) => entry.code === code),
-      cloud: Boolean(row.id),
-      createdAt: row.created_date || row.savedAt || "",
+      cloud: Boolean(cloudRow?.id || row.id),
+      createdAt: row.created_at || row.created_date || cloudRow?.created_date || row.savedAt || "",
     });
   }
   return out;
 }
 
-/** 세트를 지운다 — Firestore 문서가 있으면 함께 지운다. */
+/** 세트를 지운다 — Firestore 문서와 이 브라우저 저장본을 함께 지우고, 실제로 지워졌는지 확인한다. */
 export async function deleteTeacherSet(set) {
   const code = normalizeTeacherCode(set?.code);
   forgetTeacherSet(code);
-  if (set?.id) {
-    try {
-      await base44.entities[ENTITY].delete(set.id);
-      return { cloud: true };
-    } catch (error) {
-      console.warn("[teacherSet] Firestore 삭제 실패", error?.message || error);
-      return { cloud: false, error: String(error?.message || error || "") };
-    }
-  }
-  // id 를 모르면 코드로 찾아 지운다.
-  try {
-    const page = await base44.entities[ENTITY].filter({ code }, { limit: 1 });
-    const record = (page.items || [])[0];
-    if (record?.id) {
+  const result = { deleted: 0, error: "" };
+  const removeByCode = async () => {
+    const page = await base44.entities[ENTITY].filter({ code }, { limit: 5 });
+    const items = (Array.isArray(page) ? page : page.items || []).filter((record) => record?.id);
+    for (const record of items) {
       await base44.entities[ENTITY].delete(record.id);
-      return { cloud: true };
+      result.deleted += 1;
     }
-  } catch {
-    /* 캐시만 지운 것으로 끝낸다 */
+    return items.length;
+  };
+  try {
+    // 1) 목록이 준 문서 id로 바로 지운다.
+    if (set?.id) {
+      await base44.entities[ENTITY].delete(set.id);
+      result.deleted += 1;
+    }
+    // 2) 코드로 한 번 더 찾아 지운다(목록 캐시·다른 기기에서 만든 문서 포함).
+    await removeByCode();
+    // 3) 정말 지워졌는지 확인 — 남아 있으면 한 번 더(강제 재조회).
+    const left = await base44.entities[ENTITY].filter({ code }, { limit: 5 });
+    const remaining = (Array.isArray(left) ? left : left.items || []).filter((record) => record?.id);
+    if (remaining.length) await removeByCode();
+  } catch (error) {
+    result.error = String(error?.message || error);
+    console.warn("[teacherSet] 삭제 실패", result.error);
   }
-  return { cloud: false };
+  return result;
 }

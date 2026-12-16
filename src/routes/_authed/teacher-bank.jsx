@@ -31,6 +31,7 @@ function TeacherBankPage() {
   const [copied, setCopied] = useState("");
   const [shared, setShared] = useState(null);
   const [sharedError, setSharedError] = useState("");
+  const [listNotice, setListNotice] = useState("");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -80,7 +81,15 @@ function TeacherBankPage() {
   const remove = async (entry) => {
     const ok = window.confirm(ko ? `"${entry.title}" 세트를 지울까요?` : `Delete "${entry.title}"?`);
     if (!ok) return;
-    await deleteTeacherSet(entry);
+    setListNotice("");
+    const result = await deleteTeacherSet(entry);
+    if (entry.cloud && result.deleted === 0) {
+      setListNotice(
+        ko
+          ? `화면 목록에서는 지웠지만 서버 저장본을 지우지 못했습니다${result.error ? ` (${result.error})` : ""}. 잠시 뒤 새로고침해 확인해 주세요.`
+          : "Removed here, but the server copy could not be deleted.",
+      );
+    }
     await load();
   };
 
@@ -155,6 +164,7 @@ function TeacherBankPage() {
             <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} /> {ko ? "새로고침" : "Refresh"}
           </button>
         </div>
+        {listNotice ? <p className="mt-2 text-[11px] text-amber-300">{listNotice}</p> : null}
         {sets.length === 0 ? (
           <p className="mt-3 rounded-xl border border-dashed border-white/10 px-3 py-6 text-center text-[11px] text-slate-500">
             {loading ? (ko ? "불러오는 중..." : "Loading…") : ko ? "아직 만든 세트가 없습니다. 위에서 문제를 올려 보세요." : "No sets yet."}

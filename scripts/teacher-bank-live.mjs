@@ -202,17 +202,22 @@ if (roomCode) {
 
 /* ─────────────── 4. 정리 ─────────────── */
 if (!KEEP) {
-  // 세트 삭제 — 화면의 삭제 버튼(확인창 수락)으로 지운다.
+  // 세트 삭제 — 화면의 삭제 버튼으로 지우고, 목록이 실제로 비워질 때까지 기다린다(2.5초 캐시·재조회).
   await page.goto(`${BASE}/teacher-bank`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3000);
-  page.once("dialog", (dialog) => dialog.accept());
+  page.on("dialog", (dialog) => dialog.accept().catch(() => {}));
   const row = page.locator(`[data-testid="teacher-set-${code}"]`).first();
   if (code && (await row.count())) {
-    await row.locator('button[aria-label="세트 삭제"]').click().catch(() => {});
-    await page.waitForTimeout(2200);
+    await row.locator('button[aria-label="세트 삭제"], button[aria-label="Delete set"]').click().catch(() => {});
+    // 삭제 → Firestore 삭제 → 목록 재조회까지 기다린다(최대 15초).
+    const gone = await page
+      .waitForFunction((target) => !document.querySelector(`[data-testid="teacher-set-${target}"]`), code, { timeout: 15000 })
+      .then(() => true)
+      .catch(() => false);
+    check("검증용 세트를 삭제함", gone, gone ? "" : "목록에 남아 있음");
+  } else {
+    check("검증용 세트를 삭제함", false, "삭제할 세트 행을 찾지 못함");
   }
-  const stillThere = await page.locator(`[data-testid="teacher-set-${code}"]`).count();
-  check("검증용 세트를 삭제함", stillThere === 0, `남은 행 ${stillThere}`);
 
   // 방 삭제 — 방 코드만 지우는 전용 스크립트를 부른다.
   if (roomCode) {
