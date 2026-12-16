@@ -31,6 +31,22 @@ const REGISTRY = {
 const OPTION_MARKS = ["①", "②", "③", "④"];
 const TOPIK_SECONDS = 30;
 
+// TOPIK 보기 4개를 정답 위치만 바꿔 새로 배치한다(오답 순서는 그대로).
+function choicesWithAnswerAt(question, position) {
+  const choices = Array.isArray(question?.choices) ? [...question.choices] : [];
+  const answer = question?.answer;
+  if (!choices.length || !choices.includes(answer)) return choices;
+  const rest = choices.filter((choice) => choice !== answer);
+  const target = ((Number(position) || 0) % choices.length + choices.length) % choices.length;
+  const out = [];
+  let restIndex = 0;
+  for (let i = 0; i < choices.length; i += 1) {
+    if (i === target) out.push(answer);
+    else out.push(rest[restIndex++]);
+  }
+  return out;
+}
+
 // 📝 TOPIK 실전 모드 — 실제 시험지처럼 [유형 배지] + 지문/대화문 + 4지선다(①②③④).
 // 8종 미니게임과 달리 한 문제당 10점, 10문제 100점 만점이며 소요 시간까지 기록한다.
 function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
@@ -62,6 +78,22 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   const current = pool[index];
   const band = topikBandOf(current?.difficulty);
   const { supported, speaking, speak } = useKoreanSpeech("ko-KR");
+  // 보기 순서 섞기 — 한 판(10문항)에서 정답이 ①②③④에 고르게 퍼지도록 위치를 먼저 계획한다.
+  // (초급 TOPIK 은 보기 첫 번째가 늘 정답이던 문제를 2026-12-17 수정.)
+  const choiceSlots = useMemo(() => {
+    const slots = pool.map((_, i) => i % 4);
+    for (let i = slots.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [slots[i], slots[j]] = [slots[j], slots[i]];
+    }
+    return slots;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [signature]);
+  const displayChoices = useMemo(
+    () => (current ? choicesWithAnswerAt(current, choiceSlots[index] ?? 0) : []),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [current, index, choiceSlots],
+  );
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -95,7 +127,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: `[${current.type}] ${current.prompt}`,
-        options: current.choices,
+        options: displayChoices,
         currentInput: "",
         selectedOption: picked && picked !== "__timeout__" ? picked : "",
         lastResult: picked ? (picked === current.answer ? "correct" : "wrong") : null,
@@ -255,7 +287,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
         <p className="relative mt-4 text-sm font-medium leading-relaxed text-white sm:text-[15px]">{current.prompt}</p>
 
         <div className="relative mt-4 grid gap-2">
-          {current.choices.map((choice, position) => {
+          {displayChoices.map((choice, position) => {
             const isAnswer = choice === current.answer;
             const isPicked = choice === picked;
             let tone = "border-white/10 bg-white/[0.03] text-slate-200 hover:border-violet-400/45 hover:bg-white/[0.07]";
@@ -305,7 +337,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   );
 }
 
-export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", requireVisible = false, onComplete, onProgress, onRestart, onExit }) {
   // 게임을 나가면(다른 화면으로 이동) 이 판의 이어하기 저장을 지운다.
   // 새로고침(beforeunload/pagehide) 때는 남겨 두어 F5 이어하기가 된다.
   useEffect(() => {
@@ -323,22 +355,59 @@ export default function GamePlayer({ gameId, questions, count, language, session
     };
   }, [sessionKey]);
 
+  // 솔로 게임: 게임 영역이 실제로 화면에 들어오기 전에는 타이머를 시작하지 않는다.
+  // (문제·보기가 화면 아래에 있는데 입장 즉시 카운트다운이 도는 문제를 막는다 — 2026-12-17)
+  const rootRef = useRef(null);
+  const [visible, setVisible] = useState(!requireVisible);
+  useEffect(() => {
+    if (!requireVisible) {
+      setVisible(true);
+      return undefined;
+    }
+    const el = rootRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setVisible(true);
+      return undefined;
+    }
+    setVisible(false);
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          setVisible(true);
+          io.disconnect();
+        }
+      },
+      { threshold: 0.05 },
+    );
+    io.observe(el);
+    return () => io.disconnect();
+  }, [requireVisible]);
+
   const Game = REGISTRY[gameId];
   if (!Game) {
     return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
   }
   return (
-    <div translate="no" className="notranslate" data-no-i18n>
-      <Game
-        questions={questions}
-        count={count}
-        language={language}
-        sessionKey={sessionKey}
-        onComplete={onComplete}
-        onProgress={onProgress}
-        onRestart={onRestart}
-        onExit={onExit}
-      />
+    <div ref={rootRef} translate="no" className="notranslate" data-no-i18n>
+      {visible ? (
+        <Game
+          questions={questions}
+          count={count}
+          language={language}
+          sessionKey={sessionKey}
+          onComplete={onComplete}
+          onProgress={onProgress}
+          onRestart={onRestart}
+          onExit={onExit}
+        />
+      ) : (
+        <div className="panel flex min-h-[320px] items-center justify-center p-8 text-center text-xs text-slate-400" data-testid="game-wait-visible">
+          <span className="inline-flex items-center gap-2">
+            <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-300/60 border-t-transparent" />
+            게임 화면 준비 중…
+          </span>
+        </div>
+      )}
     </div>
   );
 }

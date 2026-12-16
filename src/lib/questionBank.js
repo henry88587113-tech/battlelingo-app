@@ -51,7 +51,7 @@ const fillBlank = [
   { difficulty: "beginner", prompt: "이것은 제 책___ 아니에요.", prompt_en: "This is not my book.", choices: ["이", "가", "의", "을"], answer: "이", explanation: "'책이 아니에요'처럼 서술격 부정문에는 '이/가'를 씁니다." },
   // 보기가 '예요/이에요/에요'처럼 서로 너무 비슷하면 화면에서 같은 보기로 읽힌다(중복 신고) —
   // 정답과 확실히 구분되는 보기(과거·미래·의문)로 바꾼다.
-  { difficulty: "beginner", prompt: "지금 몇 시___?", prompt_en: "What time is it now?", choices: ["예요", "이었어요", "일 거예요", "이에요"], answer: "예요", explanation: "받침 없는 '시' 뒤에는 '예요'를 씁니다." },
+  { difficulty: "beginner", prompt: "지금 몇 시___?", prompt_en: "What time is it now?", choices: ["예요", "이었어요", "에서", "이에요"], answer: "예요", explanation: "받침 없는 '시' 뒤에는 '예요'를 씁니다. ‘몇 시에서·몇 시이었어요’는 지금 시각을 묻는 말에 쓰지 않습니다." },
   { difficulty: "beginner", prompt: "커피___ 주세요.", prompt_en: "One cup of coffee, please.", choices: ["한 잔", "한 권", "한 명", "한 마리"], answer: "한 잔", explanation: "음료는 '잔'으로 셉니다." },
   { difficulty: "beginner", prompt: "학교___ 갑니다.", prompt_en: "I am going to school.", choices: ["에", "의", "에게", "와"], answer: "에", explanation: "도착 장소에는 방향 조사 '에'를 씁니다. ‘학교의·학교에게·학교와 갑니다’는 어색합니다." },
   { difficulty: "intermediate", prompt: "한국어를 ___ 수 있어요.", prompt_en: "I can speak Korean.", choices: ["할", "한", "하는", "했"], answer: "할", explanation: "'-(으)ㄹ 수 있다'는 능력 표현입니다." },
@@ -975,7 +975,7 @@ const EXTRA_KO_ROWS = [
 ["sentence-order", "beginner", ["배가", "아파서", "약을", "먹었어요"], "My stomach hurt, so I took medicine."],
 ["sentence-order", "beginner", ["비가", "와서", "우산을", "샀어요"], "It rained, so I bought an umbrella."],
 ["sentence-order", "beginner", ["친구를", "만나서", "밥을", "먹었어요"], "I met a friend and had a meal."],
-["sentence-order", "beginner", ["저는", "매운 음식을", "잘 못 먹어요"], "I cannot eat spicy food well."],
+["sentence-order", "beginner", ["저는", "매운 음식을", "잘 못 먹어요"], "I cannot eat spicy food well.", ["매운 음식을 저는 잘 못 먹어요"]],
 ["sentence-order", "beginner", ["동생은", "키가", "커서", "농구를", "잘해요"], "My younger sibling is tall and good at basketball."],
 ["sentence-order", "beginner", ["시간이", "없어서", "택시를", "탔어요"], "I had no time, so I took a taxi."],
 ["sentence-order", "beginner", ["한국 음식은", "매워서", "물을", "마셨어요"], "Korean food was spicy, so I drank water."],
@@ -1234,7 +1234,7 @@ const EXTRA_TOPIK_ROWS = [
 const EXTRA_KO = EXTRA_KO_ROWS.map(([game, level, a, b, c, d, e]) => {
   const base = { game_type: game, difficulty: level, points: 100 };
   if (game === "typing") return { ...base, prompt: a, prompt_en: b, answer: a, topic: c };
-  if (game === "sentence-order") return { ...base, prompt: a.join(" "), prompt_en: b, tokens: a, answer: a.join(" ") };
+  if (game === "sentence-order") return { ...base, prompt: a.join(" "), prompt_en: b, tokens: a, answer: a.join(" "), ...(Array.isArray(c) ? { accepts: c } : {}) };
   if (game === "verb-typing") return { ...base, prompt: a, answer: b, prompt_en: c, explanation: d, ...(Array.isArray(e) ? { accepts: e } : {}) };
   if (game === "fill-blank") return { ...base, prompt: a, answer: b, prompt_en: c, explanation: d, choices: e };
   if (game === "listening") return { ...base, prompt: a, prompt_en: b, choices: [a, ...c], answer: a };
@@ -1246,7 +1246,24 @@ const EXTRA_KO = EXTRA_KO_ROWS.map(([game, level, a, b, c, d, e]) => {
 
 QUESTION_BANK.push(...EXTRA_KO);
 
-const EXTRA_TOPIK = EXTRA_TOPIK_ROWS.map(([id, difficulty, level, section, type, topic, passage, audio, prompt, answer, choices, explanation]) => ({
+// 보기 순서 고정 문제 — 정답이 늘 ①번에 오지 않도록 정답 위치를 돌려 놓는다.
+// (화면에서 한 판마다 다시 섞기도 하지만, 문제 은행 자체도 위치를 고르게 분산한다.)
+function withAnswerAt(choices, answer, position) {
+  const list = Array.isArray(choices) ? [...choices] : [];
+  const at = list.indexOf(answer);
+  if (at < 0 || list.length < 2) return list;
+  const rest = list.filter((choice) => choice !== answer);
+  const target = ((position % list.length) + list.length) % list.length;
+  const out = [];
+  let restIndex = 0;
+  for (let i = 0; i < list.length; i += 1) {
+    if (i === target) out.push(answer);
+    else out.push(rest[restIndex++]);
+  }
+  return out;
+}
+
+const EXTRA_TOPIK = EXTRA_TOPIK_ROWS.map(([id, difficulty, level, section, type, topic, passage, audio, prompt, answer, choices, explanation], index) => ({
   id,
   game_type: "topik",
   difficulty,
@@ -1257,7 +1274,7 @@ const EXTRA_TOPIK = EXTRA_TOPIK_ROWS.map(([id, difficulty, level, section, type,
   passage,
   audio,
   prompt,
-  choices,
+  choices: withAnswerAt(choices, answer, index),
   answer,
   explanation,
   points: 10,

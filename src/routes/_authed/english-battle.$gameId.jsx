@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState, useEffect } from "react";
 import { ArrowLeft, Languages } from "lucide-react";
 import GamePlayer from "@/components/games/GamePlayer";
 import SaveStatusProvider from "@/components/games/SaveStatus";
@@ -31,7 +31,28 @@ function EnglishGameRoute() {
   const [difficulty, setDifficulty] = useState(level || "beginner");
   const [round, setRound] = useState(0);
   const [saving, setSaving] = useState(false);
+  const playerRef = useRef(null);
   const game = GAME_MAP[gameId];
+
+  // 게임이 화면에 들어와야 타이머가 시작되도록 입장 시 게임 영역을 올린다.
+  useEffect(() => {
+    if (typeof window === "undefined") return undefined;
+    const scrollToGame = () => {
+      const el = playerRef.current;
+      if (!el) return;
+      const rect = el.getBoundingClientRect();
+      if (rect.top < 4 || rect.bottom > window.innerHeight - 8) {
+        try {
+          el.scrollIntoView({ block: "start", behavior: "instant" });
+        } catch {
+          el.scrollIntoView({ block: "start" });
+        }
+        window.scrollBy(0, -8);
+      }
+    };
+    const timers = [60, 250, 600, 1100].map((ms) => window.setTimeout(scrollToGame, ms));
+    return () => timers.forEach((id) => window.clearTimeout(id));
+  }, [round, difficulty, gameId]);
 
   const all = useMemo(
     () => (questions || []).filter((question) => question.game_type === gameId && question.language === "en"),
@@ -146,6 +167,7 @@ function EnglishGameRoute() {
       </div>
 
       <SaveStatusProvider saving={saving}>
+        <div ref={playerRef} className="scroll-mt-2">
         <GamePlayer
           key={`${round}-${difficulty}`}
           gameId={gameId}
@@ -153,10 +175,12 @@ function EnglishGameRoute() {
           language="en"
           // 새로고침 이어하기 — 로그인 사용자(또는 체험자)별로 게임·난이도 판을 따로 기억한다.
           sessionKey={`en:${gameId}:${difficulty}:${user?.id || "guest"}`}
+          requireVisible
           onComplete={handleComplete}
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/english-battle" })}
         />
+        </div>
       </SaveStatusProvider>
     </div>
   );

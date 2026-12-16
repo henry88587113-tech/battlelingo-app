@@ -38,6 +38,23 @@ export function isCorrectAnswer(typed, answer) {
   const value = normalizeKo(typed);
   return value.length > 0 && value === normalizeKo(answer);
 }
+
+// 문장 배열처럼 토큰 순서가 조금 달라도 뜻과 문법이 자연스러운 문장이면 정답으로 인정한다.
+// (예: ‘저는 매운 음식을 잘 못 먹어요’ ↔ ‘매운 음식을 저는 잘 못 먹어요’)
+// 문제 은행의 accepts 와 함께, DB 에 옛 문항이 남아 accepts 가 없을 때를 위한 기본 목록도 본다.
+const EXTRA_ACCEPTS = {
+  "저는 매운 음식을 잘 못 먹어요": ["매운 음식을 저는 잘 못 먹어요"],
+};
+
+export function isCorrectChoice(typed, question) {
+  const answer = String(question?.answer || "").trim();
+  const list = [
+    answer,
+    ...(Array.isArray(question?.accepts) ? question.accepts : []),
+    ...(EXTRA_ACCEPTS[answer] || []),
+  ].filter(Boolean);
+  return list.some((candidate) => isCorrectAnswer(typed, candidate));
+}
 // English rounds show their hint line in English only. The question banks keep
 // the Korean meaning in prompt_en, so English mode builds a short English hint
 // from the item itself (length / first letter) instead of showing Korean

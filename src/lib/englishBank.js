@@ -443,7 +443,7 @@ const EXTRA_EN_ROWS = [
 ["fill-blank","beginner","There ___ two books on the desk.","are","책상 위에 책이 두 권 있어요.",["is","was","be"]],
 ["fill-blank","beginner","He ___ coffee in the morning.","drinks","그는 아침에 커피를 마셔요.",["drink","to drink","drinking"]],
 ["fill-blank","beginner","This is ___ umbrella.","my","이것은 내 우산이에요.",["mine","me","I"]],
-["fill-blank","beginner","I need ___ hour to finish this.","an","이것을 끝내려면 한 시간이 필요해요.",["a","the","of"]],
+["fill-blank","beginner","I need ___ hour to finish this.","an","이것을 끝내려면 한 시간이 필요해요.",["a","these","of"]],
 ["fill-blank","beginner","They ___ watching TV now.","are","그들은 지금 TV를 보고 있어요.",["is","am","be"]],
 ["fill-blank","beginner","We ___ dinner at seven every day.","have","우리는 매일 일곱 시에 저녁을 먹어요.",["has","having","to have"]],
 ["fill-blank","intermediate","He is responsible ___ the budget.","for","그는 예산을 책임지고 있어요.",["of","to","with"]],

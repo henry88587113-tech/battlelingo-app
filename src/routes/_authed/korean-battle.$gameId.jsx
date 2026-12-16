@@ -166,13 +166,10 @@ function KoreanGameRoute() {
         window.scrollBy(0, -8);
       }
     };
-    // 화면 라우터가 스크롤을 맨 위로 되돌린 뒤에 올리도록 잠깐 기다렸다가 한 번 더 맞춘다.
-    const first = window.setTimeout(scrollToGame, 60);
-    const second = window.setTimeout(scrollToGame, 350);
-    return () => {
-      window.clearTimeout(first);
-      window.clearTimeout(second);
-    };
+    // 화면 라우터가 스크롤을 맨 위로 되돌린 뒤에 올리도록 잠깐 기다렸다가 여러 번 맞춘다.
+    // (게임 영역이 화면에 들어와야 GamePlayer 타이머가 시작된다 — 2026-12-17)
+    const timers = [60, 250, 600, 1100].map((ms) => window.setTimeout(scrollToGame, ms));
+    return () => timers.forEach((id) => window.clearTimeout(id));
   }, [round, difficulty, usingTeacher, gameId]);
 
   if (!game) {
@@ -312,6 +309,7 @@ function KoreanGameRoute() {
           language={usingTeacher && teacherSet.subject === "en" ? "en" : "ko"}
           // 새로고침 이어하기 — 로그인 사용자(또는 체험자)별로 게임·난이도(또는 교사 세트) 판을 따로 기억한다.
           sessionKey={`ko:${gameId}:${usingTeacher ? `set-${teacherSet.code}` : difficulty}:${user?.id || "guest"}`}
+          requireVisible
           onComplete={handleComplete}
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/korean-battle" })}

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, isCorrectChoice, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
@@ -130,7 +130,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
     setPlaced(nextPlaced);
     setBank(bank.filter((entry) => entry.id !== item.id));
     if (nextPlaced.length === (current.tokens || []).length) {
-      settle(isCorrectAnswer(nextPlaced.join(" "), current.answer));
+      settle(isCorrectChoice(nextPlaced.join(" "), current));
     }
   }
 

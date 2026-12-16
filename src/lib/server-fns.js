@@ -76,9 +76,22 @@ export const getQuestions = createServerFn({ method: "GET" })
     // 관리자가 은행 문항을 지운 경우에도 게임·비로그인 체험·관리자 화면이 같은
     // 문항 집합을 보도록, DB에 없는 은행 문항만 뒤에 붙인다(중복 없음).
     const keyOf = (question) => `${question.game_type}|${normalizeKo(question.prompt || "")}|${normalizeKo(question.answer || "")}`;
-    const seen = new Set(items.map(keyOf));
+    // 같은 문항이 DB에 옛 보기로 남아 있어도 코드의 최신 보기·허용답·해설을 쓰게 합친다.
+    const bankByKey = new Map(QUESTION_BANK.map((question) => [keyOf(question), question]));
+    const withBank = (items || []).map((question) => {
+      const bank = bankByKey.get(keyOf(question));
+      if (!bank) return question;
+      return {
+        ...question,
+        ...(Array.isArray(bank.choices) ? { choices: bank.choices } : {}),
+        ...(Array.isArray(bank.accepts) ? { accepts: bank.accepts } : {}),
+        ...(bank.explanation ? { explanation: bank.explanation } : {}),
+        ...(bank.prompt_en ? { prompt_en: bank.prompt_en } : {}),
+      };
+    });
+    const seen = new Set(withBank.map(keyOf));
     const extra = QUESTION_BANK.filter((question) => !seen.has(keyOf(question)));
-    return items.length || extra.length ? [...items, ...extra] : QUESTION_BANK;
+    return withBank.length || extra.length ? [...withBank, ...extra] : QUESTION_BANK;
   });
 
 export const getEnglishQuestions = createServerFn({ method: "GET" })
@@ -90,13 +103,26 @@ export const getEnglishQuestions = createServerFn({ method: "GET" })
     const items = (page.items || []).filter((question) => question.language === "en").map(orientEnglish);
     // 한국어와 같은 이유로, DB에 아직 없는 영어 문제 은행 문항도 함께 내보낸다.
     const keyOf = (question) => `${question.game_type}|${normalizeKo(question.prompt || "")}|${normalizeKo(question.answer || "")}`;
-    const seen = new Set(items.map(keyOf));
-    const extra = ENGLISH_BANK.map(orientEnglish).filter((question) => !seen.has(keyOf(question)));
+    const bankAll = ENGLISH_BANK.map(orientEnglish);
+    const bankByKey = new Map(bankAll.map((question) => [keyOf(question), question]));
+    const withBank = items.map((question) => {
+      const bank = bankByKey.get(keyOf(question));
+      if (!bank) return question;
+      return {
+        ...question,
+        ...(Array.isArray(bank.choices) ? { choices: bank.choices } : {}),
+        ...(Array.isArray(bank.accepts) ? { accepts: bank.accepts } : {}),
+        ...(bank.explanation ? { explanation: bank.explanation } : {}),
+        ...(bank.prompt_en ? { prompt_en: bank.prompt_en } : {}),
+      };
+    });
+    const seen = new Set(withBank.map(keyOf));
+    const extra = bankAll.filter((question) => !seen.has(keyOf(question)));
     // 초보자 전용 300문항(예선 150 / 본선 150, round 필드로 구분)도 함께 내보낸다.
     // 대회 난이도가 "초보자"일 때 이 문항들이 실제 출제 풀이 된다.
     const seenAll = new Set([...seen, ...extra.map(keyOf)]);
     const beginner = ENGLISH_BEGINNER_BANK.map(orientEnglish).filter((question) => !seenAll.has(keyOf(question)));
-    return [...items, ...extra, ...beginner];
+    return [...withBank, ...extra, ...beginner];
   });
 
 export const getAnnouncements = createServerFn({ method: "GET" })

@@ -6,7 +6,6 @@ import "./index.css";
 import "./start.js";
 import "./lib/installux.js";
 import { router, queryClient } from "./router.jsx";
-import { bootPromiseRef } from "@/api/localClient";
 import { captureSalesRef } from "./lib/salesLead";
 import { BugErrorBoundary, installBugButton, installErrorCollector } from "./lib/errorReporter";
 import { installAiHelp } from "./lib/aiHelpWidget";
@@ -28,15 +27,14 @@ if (typeof document !== "undefined") {
   else document.addEventListener("DOMContentLoaded", () => installAiHelp(AI_HELP_SITE));
 }
 
-// 저장소(Firestore/로컬)를 먼저 정한 뒤 첫 화면을 그린다. Firebase 설정이 없으면 곧바로 로컬 모드로 뜬다.
-bootPromiseRef.finally(() => {
-  createRoot(document.getElementById("root")).render(
-    <StrictMode>
-      <BugErrorBoundary site="battlelingo">
-        <QueryClientProvider client={queryClient}>
-          <RouterProvider router={router} />
-        </QueryClientProvider>
-      </BugErrorBoundary>
-    </StrictMode>,
-  );
-});
+// 첫 화면은 바로 그린다 — 저장소(Firestore/로컬) 초기화는 각 데이터 읽기가 initStore() 로 기다린다.
+// (예전에는 초기화가 끝날 때까지 #root 가 비어 있어 첫 로딩이 수 초간 빈 화면이었다 — 2026-12-17)
+createRoot(document.getElementById("root")).render(
+  <StrictMode>
+    <BugErrorBoundary site="battlelingo">
+      <QueryClientProvider client={queryClient}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>
+    </BugErrorBoundary>
+  </StrictMode>,
+);

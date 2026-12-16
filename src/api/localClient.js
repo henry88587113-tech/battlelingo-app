@@ -125,7 +125,8 @@ export async function initStore() {
         console.warn("[localClient] 익명 로그인 실패:", error?.code || error?.message);
       }
       mode = "firestore";
-      await seedIfEmpty();
+      // 첫 관리자 계정 시드는 화면을 막지 않도록 뒤에서 한다(초기 렌더 지연 줄임).
+      seedIfEmpty().catch((error) => console.warn("[localClient] 초기 시드 실패:", error?.message || error));
     } catch (error) {
       console.warn("[localClient] Firestore 연결 실패, 로컬 모드로 전환:", error?.message || error);
       mode = "local";
