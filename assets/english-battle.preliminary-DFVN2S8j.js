@@ -1,0 +1,1 @@
+import{Ao as e,Mo as t,g as n}from"./index-CzzRlWnu.js";import{t as r}from"./PreliminaryRunner-8Kr4p_hK.js";var i=t();function a(){let{questions:t}=n.useLoaderData(),a=e();return(0,i.jsx)(r,{questions:t,backTo:`/english-battle/preliminary`,language:`en`,onExit:()=>a({to:`/english-battle`})})}export{a as component};
