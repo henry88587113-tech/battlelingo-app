@@ -72,6 +72,18 @@ bash scripts/deploy-gh-pages.sh                   # gh-pages 배포
 
 검증: `node qa-gate/gate.mjs`(6번 교사 문제 파서·변환) · `node scripts/teacher-bank-live.mjs`(업로드→게임→방탈출→정리 라이브 검증, `scripts/fixtures/teacher-sample.xlsx` 사용)
 
+## ❓ 사용법 가이드 팝업 (교사·원장·운영진)
+
+모르는 화면에서 바로 순서를 볼 수 있게, 화면마다 **[❓ 사용법]** 버튼을 두고 팝업으로 3~6단계를 보여 줍니다.
+팝업 아래 **[📋 문구 복사]** 를 누르면 학생·참가자·기관에 카톡으로 그대로 보낼 안내문이 복사됩니다(지금 주소로 링크가 만들어진다).
+
+- 내용: `src/lib/usageGuides.js` — 화면별 `steps` · `tip` · `kakao` · 경로→안내 매핑(`guideIdForPath`, `hasPageGuide`)
+- 화면: `src/components/help/UsageGuide.jsx` — `UsageGuideButton` / `UsageGuideDialog`
+  (자동번역이 한글을 건드리지 않게 `translate="no" data-no-i18n`, 카드의 `backdrop-filter`에 팝업이 갇히지 않게 `document.body` 포털)
+- 붙인 곳: `/teacher-bank` · `/escape`(+`/escape/manage` 는 주최자용으로 자동 전환) · `/rental` · `/admin`(탭별 8종) · 그 밖의 화면은 헤더의 ❓(전체 사용법)
+- 가이드 추가: `USAGE_GUIDES` 에 항목을 넣고 `ROUTE_GUIDES`(또는 화면에서 `guideId`)로 연결하면 끝. 새 문구는 초등학생이 읽어도 알아듣게 3~5단계로 씁니다.
+- 검증: `scripts/verify-usage-guide.mjs`(브라우저로 버튼→팝업→복사→닫기), `scripts/verify-guide-switch.mjs`(탭별 안내 전환)
+
 ## 운영진 체험 계정
 
 - `admin@battlelingo.app` / `BattleLingo!2026` (첫 가동 시 자동 생성, 관리자 권한)
