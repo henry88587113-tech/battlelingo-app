@@ -79,7 +79,7 @@ const num = (value) => (Number.isFinite(Number(value)) ? Number(value) : 0);
 const FOCUS = {
   start: "Open the race: name the leader and the doors ahead (if all_at_start, say the players are level on the start line — no leader yet).",
   lead: "Say the lead change out loud and the exact door gap.",
-  door: "Say who just cleared a door, how many doors they have now, and how many are left.",
+  door: "Say who just cleared a door, how many doors they have now, and how many are left (call a door '문', never '방').",
   boss: "Say who reached the boss door and how many doors are left.",
   bossCleared: "Say the boss door is broken and the escape is close.",
   lock: "Say the 5-second lockout and what it costs right now.",
@@ -210,6 +210,8 @@ const SYS_KO =
   'JSON 객체 하나만 출력한다: {"line": "..."}. ' +
   '"line" 은 1~2문장, 80자 이내의 자연스러운 한국어 해설. ' +
   "JSON에 있는 숫자와 이름만 사용한다(점수, 점수 차, 남은 문, 추격 차이, 콤보, 완주 기록). " +
+  // 방탈출의 door 는 '방'이 아니라 '문'이다 — 해설이 "방 1개를 열었고"처럼 어색해지지 않게 못 박는다.
+  "문항의 '문(door)'은 반드시 '문'이라고 말한다('방'이나 '룸'이라고 하지 않는다). " +
   "누가 앞서고 누가 쫓는지 말하고, 역전이나 동점이면 반드시 소리 내어 말한다. " +
   "없는 선수·기록·점수를 지어내지 않는다. " +
   'JSON에 "focus"가 있으면 그것을 반드시 말하고, 완주 "time"이 있으면 그 기록을 읽어 준다. ' +
