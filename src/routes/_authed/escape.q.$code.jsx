@@ -136,6 +136,9 @@ function EscapeQualifierPage() {
 
   const questions = useMemo(() => {
     if (!event || !map) return [];
+    // 선생님이 올린 세트로 연 예선 — 문항 본문을 대회 레코드에 함께 저장해 두었으므로 그대로 붙인다.
+    const teacherBodies = Array.isArray(event.teacher_questions) ? event.teacher_questions.filter(Boolean) : [];
+    if (teacherBodies.length) return attachQuestionsToDoors(map, teacherBodies).filter(Boolean);
     const selection = unpackEscapeSelection(event.selection);
     const pool = escapePoolFor(event.language);
     // 미션 배치·보스 미션 문제 수는 대회 seed로 정해져 참가자 전원이 같은 구성을 받는다.
@@ -303,6 +306,12 @@ function EscapeQualifierPage() {
               {event.starts_at ? ` · ${formatKst(event.starts_at)}` : ""} ·{" "}
               {event.status === "qualified" ? `선발 ${event.qualified_count}명 확정` : "참가 접수"}
             </p>
+            {event.question_source === "teacher" ? (
+              <p data-testid="qualifier-teacher-set" className="mt-1 inline-flex items-center gap-1 rounded-md border border-violet-400/30 bg-violet-400/10 px-2 py-0.5 text-[10px] text-violet-100">
+                👩‍🏫 교사 문제 세트{event.teacher_set_title ? ` · ${event.teacher_set_title}` : ""}
+                {event.teacher_set_code ? ` (${event.teacher_set_code})` : ""}
+              </p>
+            ) : null}
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button

@@ -9,6 +9,7 @@ import { rtdbGet, rtdbRemove, rtdbSet, rtdbSubscribe, rtdbTransaction, rtdbUpdat
 import { base44 } from "@/api/base44Client";
 import { ESCAPE_DOORS, ESCAPE_TEAM_SIZES, attachQuestionsToDoors, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfMode, escapeTeamSizeOfRoom, isEscapeTeamMode, normalizeEscapeTeamMode, pickEscapeTeam } from "@/lib/escapeRoom";
 import { escapePoolFor, packEscapeSelection, resolveEscapeQuestionSet } from "@/lib/escapePool";
+import { teacherEscapeSpecs } from "@/lib/teacherBankCore";
 
 export const ESCAPE_ROOT = "arenaV5/escape";
 export const escapeRoomPath = (code) => `${ESCAPE_ROOT}/rooms/${String(code || "").toUpperCase()}`;
@@ -159,7 +160,7 @@ export function escapeRoomCapacity(room) {
   return normalizeEscapeCapacity(room?.maxPlayers);
 }
 
-export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey, teamMode, teamSize }) {
+export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey, teamMode, teamSize, questionSource, teacherSetCode, teacherSetTitle }) {
   const now = Date.now();
   // teamSize(2/3)를 직접 받으면 그쪽을 우선한다 — 폼이 고른 "2:2 / 3:3"이 그대로 방에 남는다.
   const wanted = Math.round(Number(teamSize) || 0);
@@ -183,6 +184,11 @@ export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, m
     mapSeed: Number(mapSeed) || 1,
     tierCounts: tierCounts || null,
     questionSet: questionSet || [],
+    // 출제 출처 — "bank"(기본 문제은행) 또는 "teacher"(선생님이 올린 세트).
+    // 교사 세트는 코드·제목을 함께 남겨 대기실·중계 화면에서 어느 세트인지 보이게 한다.
+    questionSource: questionSource === "teacher" ? "teacher" : "bank",
+    teacherSetCode: teacherSetCode || "",
+    teacherSetTitle: teacherSetTitle || "",
     eventId: eventId || "",
     playerCount: 0,
     countdownEndsAt: 0,
@@ -511,13 +517,22 @@ export async function updateEscapeEvent(id, patch) {
 /* ------------------------------ 생성 도우미 ------------------------------ */
 
 // 미로 seed와 25문항을 확정해 방을 연다(참가자 전원이 같은 미로·같은 문항).
-export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code, teamMode, teamSize }) {
+// source:"teacher" 이면 기본 문제온행 대신 선생님이 올린 세트 문항을 25문에 순환해 채운다.
+export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code, teamMode, teamSize, source, teacherSet }) {
   const mapSeed = makeEscapeSeed();
   const map = buildEscapeMap(mapSeed, tierCounts);
-  const pool = escapePoolFor(language);
-  // 미션 배치(타이핑·문장 나열·보스 미션 문제 수)도 seed로 정해져 참가자 전원이 같은 구성을 받는다.
-  const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts, mapSeed);
-  const questionSet = attachQuestionsToDoors(map, resolved).filter(Boolean);
+  const teacherQuestions = source === "teacher" ? teacherSet?.questions || [] : [];
+  let questionSet;
+  if (teacherQuestions.length) {
+    // 교사 세트 — 3문항짜리 세트도 문 25개를 채우도록 순환 출제한다.
+    const specs = teacherEscapeSpecs(teacherQuestions, tierCounts, mapSeed);
+    questionSet = attachQuestionsToDoors(map, specs).filter(Boolean);
+  } else {
+    const pool = escapePoolFor(language);
+    // 미션 배치(타이핑·문장 나열·보스 미션 문제 수)도 seed로 정해져 참가자 전원이 같은 구성을 받는다.
+    const resolved = resolveEscapeQuestionSet(pool, selection, tierCounts, mapSeed);
+    questionSet = attachQuestionsToDoors(map, resolved).filter(Boolean);
+  }
   const hostKey = makeHostKey();
   const record = newEscapeRoomRecord({
     code: code || makeEscapeCode(),
@@ -532,6 +547,9 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
     hostKey,
     teamMode,
     teamSize,
+    questionSource: teacherQuestions.length ? "teacher" : "bank",
+    teacherSetCode: teacherQuestions.length ? teacherSet?.code || "" : "",
+    teacherSetTitle: teacherQuestions.length ? teacherSet?.title || "" : "",
   });
   const created = await createEscapeRoom(record);
   rememberEscapeHost(created.code, hostKey);
@@ -547,10 +565,14 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
   return created;
 }
 
-// 예선/대회 레코드(EscapeEvent) — 문항은 key만 저장하고 방을 열 때 다시 편다.
+// 예선/대회 레코드(EscapeEvent) — 기본 문제온행은 문항 key만 저장하고 방을 열 때 다시 편다.
+// 교사 세트는 코드만 남기면 나중에 지워질 수 있으므로, 만들 때 편 25문(door 미션)을 그대로 저장한다.
 export async function createEscapeEventFor(payload, host) {
   const code = normalizeEscapeCode(payload.code) || makeEscapeCode();
   const tierCounts = payload.tierCounts;
+  const mapSeed = Number(payload.mapSeed) || makeEscapeSeed();
+  const teacherQuestions = payload.source === "teacher" ? payload.teacherSet?.questions || [] : [];
+  const teacherSpecs = teacherQuestions.length ? teacherEscapeSpecs(teacherQuestions, tierCounts, mapSeed) : [];
   return base44.entities.EscapeEvent.create({
     code,
     name: payload.name,
@@ -559,11 +581,15 @@ export async function createEscapeEventFor(payload, host) {
     capacity: Math.max(1, Math.min(2000, Number(payload.capacity) || 100)),
     starts_at: payload.startsAt ? new Date(payload.startsAt).toISOString() : "",
     status: "open",
-    map_seed: Number(payload.mapSeed) || makeEscapeSeed(),
+    map_seed: mapSeed,
     tier_counts: tierCounts,
     selection: packEscapeSelection(payload.selection),
     selection_mode: payload.questionMode || "auto",
     question_count: ESCAPE_DOORS,
+    question_source: teacherQuestions.length ? "teacher" : "bank",
+    teacher_set_code: teacherQuestions.length ? payload.teacherSet?.code || "" : "",
+    teacher_set_title: teacherQuestions.length ? payload.teacherSet?.title || "" : "",
+    teacher_questions: teacherSpecs,
     host_email: String(host?.email || "").toLowerCase(),
     host_name: host?.name || "",
     qualified: [],

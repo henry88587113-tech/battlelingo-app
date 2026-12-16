@@ -1,17 +1,22 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useMemo, useState } from "react";
-import { ArrowLeft, Clock, ListChecks } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { ArrowLeft, Clock, GraduationCap, ListChecks } from "lucide-react";
 import GamePlayer from "@/components/games/GamePlayer";
 import SaveStatusProvider from "@/components/games/SaveStatus";
 import DifficultyPicker from "@/components/games/DifficultyPicker";
+import QuestionSourceBar from "@/components/games/QuestionSourceBar";
 import { GAME_MAP } from "@/lib/games";
 import { AREA_MAP, DIFFICULTY_MAP, areaOf } from "@/lib/categories";
 import { getQuestions, saveSolo } from "@/lib/server-fns";
 import { useAuth } from "@/lib/AuthContext";
 import { QUESTION_BANK, TOPIK_BANDS, topikBandOf, topikCounts, topikPool } from "@/lib/questionBank";
+import { findTeacherSetByCode } from "@/lib/teacherSetData";
+import { teacherGameQuestions, teacherGameReady } from "@/lib/teacherBankCore";
+import { useLang } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/korean-battle/$gameId")({
-  validateSearch: (search) => ({ level: search.level }),
+  // ?set=세트코드 — 선생님이 올린 문제 세트로 이 게임을 플레이한다.
+  validateSearch: (search) => ({ level: search.level, set: typeof search.set === "string" ? search.set : "" }),
   head: ({ params }) => ({
     meta: [{ title: `${GAME_MAP[params.gameId]?.ko || "게임"} · 한국어 배틀` }],
   }),
@@ -24,16 +29,60 @@ const MIN_POOL = 3;
 
 function KoreanGameRoute() {
   const { gameId } = Route.useParams();
-  const { level } = Route.useSearch();
+  const { level, set: setCode } = Route.useSearch();
   const { questions } = Route.useLoaderData();
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [uiLang] = useLang();
+  const ko = uiLang !== "en";
   const [difficulty, setDifficulty] = useState(level || "beginner");
   const [round, setRound] = useState(0);
   const [saving, setSaving] = useState(false);
+  // 👩‍🏫 교사 문제 세트 — 주소의 세트 코드로 불러와 이 게임 문항으로 바꿔 쓴다.
+  const [teacherSet, setTeacherSet] = useState(null);
+  const [teacherLoading, setTeacherLoading] = useState(false);
+  const [teacherError, setTeacherError] = useState("");
   const game = GAME_MAP[gameId];
   // 📝 TOPIK 실전 모드: 8종 미니게임과 달리 DB 문항이 아니라 시험지형 문제 은행을 쓴다.
   const isTopik = gameId === "topik";
+
+  useEffect(() => {
+    let alive = true;
+    if (!setCode) {
+      setTeacherSet(null);
+      setTeacherError("");
+      return () => {
+        alive = false;
+      };
+    }
+    setTeacherLoading(true);
+    findTeacherSetByCode(setCode)
+      .then((record) => {
+        if (!alive) return;
+        if (record) {
+          setTeacherSet(record);
+          setTeacherError("");
+          setRound((value) => value + 1);
+        } else {
+          setTeacherSet(null);
+          setTeacherError("그 코드의 문제 세트를 찾지 못했습니다.");
+        }
+      })
+      .catch(() => alive && setTeacherError("문제 세트를 불러오지 못했습니다."))
+      .finally(() => alive && setTeacherLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [setCode]);
+
+  const teacherPool = useMemo(
+    () =>
+      teacherSet?.questions?.length
+        ? teacherGameQuestions(teacherSet.questions, gameId, { setCode: teacherSet.code, language: teacherSet.subject === "en" ? "en" : "ko" })
+        : [],
+    [teacherSet, gameId],
+  );
+  const usingTeacher = teacherPool.length > 0;
 
   const all = useMemo(() => (questions || []).filter((question) => question.game_type === gameId), [questions, gameId]);
   const counts = useMemo(() => {
@@ -51,7 +100,10 @@ function KoreanGameRoute() {
   // 고른 난이도 문항을 먼저 채우고 6개에 모자랄 때만 다른 난이도로 채운다(2026-12-14 수정).
   const TIKITAKA_TURNS = 6;
   let pool;
-  if (isTopik) {
+  if (usingTeacher) {
+    // 교사 세트 — 올린 문항 그대로 출제한다(난이도 구분 없이).
+    pool = teacherPool;
+  } else if (isTopik) {
     pool = topikPool(topikBandOf(difficulty).id);
   } else if (gameId === "tikkitaka") {
     const rest = all.filter((question) => question.difficulty !== difficulty);
@@ -60,7 +112,15 @@ function KoreanGameRoute() {
     pool = filled ? all : picked;
   }
   // 고른 난이도만으로 채우지 못한 경우에만 안내를 띄운다(티키타카 6턴 채우기 포함).
-  const mixed = !isTopik && pool.length > picked.length;
+  const mixed = !isTopik && !usingTeacher && pool.length > picked.length;
+  const teacherReady = teacherSet?.questions?.length ? teacherGameReady(teacherSet.questions, gameId) : null;
+  const changeSource = (nextCode) => {
+    navigate({
+      to: "/korean-battle/$gameId",
+      params: { gameId },
+      search: nextCode ? { level: difficulty, set: nextCode } : { level: difficulty },
+    });
+  };
 
   const handleComplete = async (result) => {
     // 비로그인 체험은 결과 화면까지만: 서버 점수 저장(GameScore)은 로그인한 뒤에 한다.
@@ -128,10 +188,21 @@ function KoreanGameRoute() {
         </div>
         <div className="text-right">
           <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">
-            {isTopik ? "급수 선택" : "난이도 선택"}
+            {usingTeacher ? "교사 문제 세트" : isTopik ? "급수 선택" : "난이도 선택"}
           </p>
           <div className="mt-1.5">
-            {isTopik ? (
+            {usingTeacher ? (
+              <div data-testid="teacher-playing" className="flex flex-col items-end gap-1">
+                <span className="inline-flex max-w-[220px] items-center gap-1.5 rounded-full border border-violet-400/50 bg-violet-400/15 px-3 py-1.5 text-[11px] font-medium text-violet-100">
+                  <GraduationCap className="h-3.5 w-3.5 shrink-0" />
+                  <span data-no-i18n className="truncate">{teacherSet.title}</span>
+                  <span className="shrink-0 font-display text-[9px] opacity-70">{teacherPool.length}{ko ? "문" : "q"}</span>
+                </span>
+                <button type="button" onClick={() => changeSource(null)} className="text-[10px] text-slate-500 hover:text-white">
+                  {ko ? "기본 문제로 돌아가기" : "Back to default questions"}
+                </button>
+              </div>
+            ) : isTopik ? (
               <div className="flex flex-wrap justify-end gap-1.5">
                 {TOPIK_BANDS.map((item) => {
                   const active = difficulty === item.id;
@@ -159,12 +230,26 @@ function KoreanGameRoute() {
         </div>
       </header>
 
+      <QuestionSourceBar
+        ko={ko}
+        gameId={gameId}
+        teacherSet={teacherSet}
+        loading={teacherLoading}
+        error={teacherError}
+        onPick={changeSource}
+      />
+
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
         <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5">
-          {isTopik
-            ? `${band.ko} · 정답당 10점`
-            : `${DIFFICULTY_MAP[difficulty]?.ko} · ${DIFFICULTY_MAP[difficulty]?.topik === "topik1" ? "TOPIK I" : "TOPIK II"}`}
+          {usingTeacher
+            ? `${teacherPool.length}${ko ? "문항" : "q"} · ${gameId === "typing" ? (ko ? "60초 동안 진행" : "60s") : ko ? "정답당 10점" : "10 pts"}`
+            : isTopik
+              ? `${band.ko} · 정답당 10점`
+              : `${DIFFICULTY_MAP[difficulty]?.ko} · ${DIFFICULTY_MAP[difficulty]?.topik === "topik1" ? "TOPIK I" : "TOPIK II"}`}
         </span>
+        {teacherSet && teacherReady && !teacherReady.ok ? (
+          <span className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-0.5 text-rose-200">{teacherReady.reason}</span>
+        ) : null}
         {isTopik ? (
           <>
             <span className="inline-flex items-center gap-1">
@@ -192,12 +277,12 @@ function KoreanGameRoute() {
 
       <SaveStatusProvider saving={saving}>
         <GamePlayer
-          key={`${round}-${difficulty}`}
+          key={`${round}-${difficulty}-${usingTeacher ? teacherSet.code : "bank"}`}
           gameId={gameId}
           questions={pool}
-          language="ko"
-          // 새로고침 이어하기 — 로그인 사용자(또는 체험자)별로 게임·난이도 판을 따로 기억한다.
-          sessionKey={`ko:${gameId}:${difficulty}:${user?.id || "guest"}`}
+          language={usingTeacher && teacherSet.subject === "en" ? "en" : "ko"}
+          // 새로고침 이어하기 — 로그인 사용자(또는 체험자)별로 게임·난이도(또는 교사 세트) 판을 따로 기억한다.
+          sessionKey={`ko:${gameId}:${usingTeacher ? `set-${teacherSet.code}` : difficulty}:${user?.id || "guest"}`}
           onComplete={handleComplete}
           onRestart={() => setRound((value) => value + 1)}
           onExit={() => navigate({ to: "/korean-battle" })}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Copy, DoorOpen, Gamepad2, Hash, Loader2, RefreshCw, Rocket, Sparkles, Trophy, Users } from "lucide-react";
+import { ArrowRight, Copy, DoorOpen, Gamepad2, GraduationCap, Hash, Loader2, RefreshCw, Rocket, Sparkles, Trophy, Users } from "lucide-react";
 import EscapeEventForm from "@/components/escape/EscapeEventForm";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, formatEscapeTime } from "@/lib/escapeRoom";
@@ -27,6 +27,8 @@ import { appPath, appUrl } from "@/lib/basePath";
 import { formatKst } from "@/lib/tournament";
 
 export const Route = createFileRoute("/_authed/escape/")({
+  // 교사 세트 코드를 들고 들어오면(#/escape?set=AB12CD) 방 만들기를 열고 그 세트를 먼저 채워 둔다.
+  validateSearch: (search) => ({ set: typeof search.set === "string" ? search.set : "" }),
   head: () => ({
     meta: [
       { title: "25문항 방탈출 대회 · BATTLE LINGO" },
@@ -49,6 +51,7 @@ function EscapeHub() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const player = useMemo(() => escapePlayerOf(user), [user]);
+  const { set: presetSet } = Route.useSearch();
 
   const [rooms, setRooms] = useState([]);
   const [events, setEvents] = useState([]);
@@ -57,7 +60,7 @@ function EscapeHub() {
   const [codeError, setCodeError] = useState("");
   const [busy, setBusy] = useState(false);
   const [formError, setFormError] = useState("");
-  const [showCreate, setShowCreate] = useState(false);
+  const [showCreate, setShowCreate] = useState(Boolean(presetSet));
   const [copied, setCopied] = useState("");
 
   // 🎮 경기 결과 화면에서 넘어온 연계 정보(닉네임·팀·from) — 다시 입력하지 않고 그대로 이어진다.
@@ -294,7 +297,7 @@ function EscapeHub() {
           </div>
         </section>
       ) : null}
-      <div className="grid gap-3 sm:grid-cols-3">
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
           onClick={() => navigate({ to: "/escape/practice" })}
@@ -339,6 +342,22 @@ function EscapeHub() {
           </span>
           <ArrowRight className="h-4 w-4 text-amber-300/70 transition group-hover:translate-x-0.5" />
         </button>
+
+        <button
+          type="button"
+          data-testid="escape-teacher-bank-link"
+          onClick={() => navigate({ to: "/teacher-bank" })}
+          className="panel group flex items-center gap-3 border-emerald-400/25 bg-gradient-to-br from-emerald-500/10 to-transparent p-4 text-left transition hover:border-emerald-400/50"
+        >
+          <span className="grid h-10 w-10 place-items-center rounded-xl bg-emerald-400/15 text-emerald-200">
+            <GraduationCap className="h-5 w-5" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-sm font-semibold text-white">👩‍🏫 교사 문제 올리기</span>
+            <span className="block text-[11px] text-slate-400">엑셀·CSV·붙여넣기 → 방탈출·게임 즉시 출제</span>
+          </span>
+          <ArrowRight className="h-4 w-4 text-emerald-300/70 transition group-hover:translate-x-0.5" />
+        </button>
       </div>
 
       {showCreate ? (
@@ -359,6 +378,8 @@ function EscapeHub() {
             error={formError}
             onSubmit={createRoom}
             submitLabel="방 만들고 대기실 열기"
+            presetTeacherCode={presetSet}
+            defaultSource={presetSet ? "teacher" : "bank"}
           />
         </section>
       ) : null}

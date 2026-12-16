@@ -17,6 +17,14 @@ import { ENGLISH_BANK } from '../src/lib/englishBank.js';
 import { ENGLISH_BEGINNER_BANK } from '../src/lib/englishBeginnerBank.js';
 import { escapePoolFor, autoEscapeSelection, resolveEscapeQuestionSet } from '../src/lib/escapePool.js';
 import { DEFAULT_TIER_COUNTS, ESCAPE_DOORS, buildEscapeMap, validateEscapeMap, escapeDoorRegionOf, ESCAPE_DOOR_REGION_COLS, ESCAPE_DOOR_REGION_ROWS } from '../src/lib/escapeRoom.js';
+import {
+  TEACHER_SAMPLE_CSV,
+  parseTeacherText,
+  teacherGameQuestions,
+  teacherEscapeSpecs,
+  teacherEscapeSummary,
+  validateTeacherQuestion,
+} from '../src/lib/teacherBankCore.js';
 
 // 문 25개가 미로 전체에 골고루 깔렸는지 — 한쪽 구역에 몰리는 회귀를 막는다.
 // 사분면(4×4 구역의 2×2)과 구역별 문 수, 문끼리 최소 간격을 본다.
@@ -264,6 +272,74 @@ if (!process.env.SKIP_MAZE) {
   console.log(
     `   사분면 최소 ${spread.quadMin}·최대 ${spread.quadMax} · 구역 최대 ${spread.regionMax} · 최소 문간격 ${spread.minGap}`,
   );
+}
+
+console.log('== 6) 교사 문제 세트 — 붙여넣기·CSV 파서와 게임·방탈출 변환');
+{
+  // ① 샘플 CSV(4지선다) — 3문항이 그대로 문제·정답·보기로 바뀌는지
+  const parsed = parseTeacherText(TEACHER_SAMPLE_CSV);
+  if (parsed.questions.length !== 3) r.fail('교사 샘플', `문항 ${parsed.questions.length}건(3건이어야 함)`);
+  if (parsed.errors.length) r.fail('교사 샘플', `읽기 오류 ${parsed.errors.length}건`);
+  for (const question of parsed.questions) {
+    const where = `교사 샘플 "${String(question.prompt).slice(0, 16)}"`;
+    const problems = validateTeacherQuestion(question);
+    if (problems.length) r.fail(where, problems.join(' · '));
+    scanText(r, `${where} 문제`, question.prompt);
+    scanText(r, `${where} 정답`, question.answer);
+    if (question.kind !== 'choice') r.fail(where, '오답 열이 있는데 객관식으로 읽히지 않음');
+    if (!question.choices.includes(question.answer)) r.fail(where, '정답이 보기에 없음');
+  }
+
+  // ② 단어 | 뜻(2칸) — 타이핑 문제
+  const words = parseTeacherText('단어,뜻\n사과,apple\n학교,school\n친구,friend');
+  if (words.questions.length !== 3) r.fail('교사 단어 세트', `문항 ${words.questions.length}건(3건이어야 함)`);
+  if (words.questions.some((question) => question.kind !== 'typing')) r.fail('교사 단어 세트', '2칸 형식이 타이핑으로 읽히지 않음');
+  if (words.questions[0]?.prompt !== '사과' || words.questions[0]?.answer !== 'apple') {
+    r.fail('교사 단어 세트', `첫 문항이 "사과/apple"이 아님(${words.questions[0]?.prompt}/${words.questions[0]?.answer})`);
+  }
+
+  // ③ 세로줄(·) 구분자 + 따옴표 안의 쉼표 + 빈 정답 줄 건너뛰기
+  const pipe = parseTeacherText('문제 | 정답 | 오답1 | 오답2 | 오답3\n"안녕, 반가워요" | 안녕 | 잘가 | 고마워 | 미안\n빈칸 | | a | b | c\n그냥 한 칸');
+  if (pipe.questions.length !== 1) r.fail('교사 세로줄', `문항 ${pipe.questions.length}건(1건이어야 함)`);
+  if (pipe.questions[0]?.prompt !== '안녕, 반가워요') r.fail('교사 세로줄', `따옴표 안 쉼표가 깨짐: "${pipe.questions[0]?.prompt}"`);
+  if (!pipe.errors.length) r.fail('교사 세로줄', '정답이 빈 줄을 오류로 잡지 않음');
+
+  // ④ 학습게임 문항 변환 — 객관식은 보기 그대로, 타이핑은 정답 입력
+  const choiceGame = teacherGameQuestions(parsed.questions, 'fill-blank', { setCode: 'QA0001' });
+  const typingGame = teacherGameQuestions(parsed.questions, 'typing', { setCode: 'QA0001' });
+  if (choiceGame.length !== 3) r.fail('교사→객관식', `문항 ${choiceGame.length}건(3건이어야 함)`);
+  if (typingGame.length !== 3) r.fail('교사→타이핑', `문항 ${typingGame.length}건(3건이어야 함)`);
+  for (const question of choiceGame) {
+    if (question.game_type !== 'fill-blank') r.fail('교사→객관식', 'game_type 이 fill-blank 가 아님');
+    if (question.choices.filter((choice) => choice === question.answer).length !== 1) {
+      r.fail(`교사→객관식 "${question.prompt.slice(0, 16)}"`, '정답이 보기에 정확히 1개가 아님');
+    }
+  }
+  if (teacherGameQuestions(words.questions, 'fill-blank').length !== 0) {
+    r.fail('교사→객관식', '보기 없는 2칸 세트가 객관식 문항으로 나옴(건너뛰어야 함)');
+  }
+
+  // ⑤ 방탈출 25문 변환 — 3문항짜리 세트도 문 25개를 순환으로 채워야 한다
+  for (const seed of [7, 41, 90210]) {
+    const specs = teacherEscapeSpecs(parsed.questions, DEFAULT_TIER_COUNTS, seed);
+    if (specs.length !== ESCAPE_DOORS) r.fail(`교사→방탈출 시드${seed}`, `문 ${specs.length}개(25개여야 함)`);
+    const prompts = new Set(parsed.questions.map((question) => question.prompt));
+    specs.forEach((spec, index) => {
+      const where = `교사→방탈출 시드${seed} 문${index + 1}`;
+      if (!spec.steps?.length) r.fail(where, '미션 문제 없음');
+      if (!spec.answer) r.fail(where, '정답 누락');
+      if (!prompts.has(spec.prompt)) r.fail(where, '출제 문항이 세트에 없음');
+      if (spec.kind === 'choice' && !spec.choices.includes(spec.answer)) r.fail(where, '정답이 보기에 없음');
+      if (spec.kind === 'boss' && ![3, 4, 5].includes(spec.need)) r.fail(where, `보스 미션 문제 수 이상(${spec.need})`);
+    });
+    const summary = teacherEscapeSummary(parsed.questions, DEFAULT_TIER_COUNTS);
+    if (!summary.complete) r.fail(`교사→방탈출 시드${seed}`, '한 판 준비 미완료');
+  }
+  console.log(`   샘플 3문항 · 단어 3문항 · 세로줄 1문항 → 게임 3/3 · 방탈출 ${ESCAPE_DOORS}문(시드 3종)`);
+
+  // ⑥ 기본 문제은행은 그대로 — 교사 세트 기능이 기본 출제를 건드리지 않았는지
+  const baseSelection = autoEscapeSelection(escapePoolFor('ko'), DEFAULT_TIER_COUNTS, 7);
+  if (baseSelection.length !== ESCAPE_DOORS) r.fail('기본 문제은행', `자동 배치 ${baseSelection.length}문(25문이어야 함)`);
 }
 
 reportAndExit(r, { title: '배틀링고(battlelingo-app) 배포 전 차단기' });

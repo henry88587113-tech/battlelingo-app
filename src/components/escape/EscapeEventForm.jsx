@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, Minus, Plus, Rocket, Swords, Timer, Trophy, Users } from "lucide-react";
+import { GraduationCap, Loader2, Minus, Plus, Rocket, Shuffle, Swords, Timer, Trophy, Users } from "lucide-react";
 import EscapeQuestionPicker from "@/components/escape/EscapeQuestionPicker";
+import TeacherSetPicker from "@/components/escape/TeacherSetPicker";
 import {
   DEFAULT_TIER_COUNTS,
   ESCAPE_DOORS,
@@ -10,6 +11,7 @@ import {
   normalizeTierCounts,
 } from "@/lib/escapeRoom";
 import { autoEscapeSelection, escapePoolFor, escapeSelectionStatus } from "@/lib/escapePool";
+import { teacherEscapeSummary } from "@/lib/teacherBankCore";
 import { useLang } from "@/lib/utils";
 
 const PRESETS = [
@@ -31,6 +33,9 @@ export default function EscapeEventForm({
   submitLabel,
   onSubmit,
   showStartsAt = true,
+  // 교사 문제 세트 코드를 들고 들어오면(#/escape?set=CODE) 그 세트를 먼저 채워 둔다.
+  presetTeacherCode = "",
+  defaultSource = "bank",
 }) {
   const [mode, setMode] = useState(defaultMode);
   // 방 게임 방식 — 개인전 / 2:2 팀전(블루 2 vs 레드 2) / 3:3 팀전(블루 3 vs 레드 3).
@@ -46,6 +51,9 @@ export default function EscapeEventForm({
   const [tierCounts, setTierCounts] = useState(DEFAULT_TIER_COUNTS);
   const [questionMode, setQuestionMode] = useState("auto");
   const [selection, setSelection] = useState([]);
+  // 출제 출처 — 기본 문제은행 / 내가 올린 교사 문제 세트
+  const [source, setSource] = useState(defaultSource);
+  const [teacherSet, setTeacherSet] = useState(null);
   // 자동 배분은 폼을 열 때마다 다른 25문을 뽑는다(같은 문항 재사용 방지).
   const [autoSeed] = useState(() => Math.floor(Math.random() * 900000) + 1000);
 
@@ -54,6 +62,13 @@ export default function EscapeEventForm({
   const pool = useMemo(() => escapePoolFor(language), [language]);
   const status = useMemo(() => escapeSelectionStatus(pool, selection, tierCounts), [pool, selection, tierCounts]);
   const tierCheck = normalizeTierCounts(tierCounts);
+  // 교사 세트는 문항이 25보다 적어도 순환해 25문을 채운다 — 방은 항상 열린다.
+  const teacherSummary = useMemo(
+    () => (teacherSet?.questions?.length ? teacherEscapeSummary(teacherSet.questions, tierCounts) : null),
+    [teacherSet, tierCounts],
+  );
+  const teacherReady = Boolean(teacherSummary?.complete);
+  const canSubmit = tierCheck.ok && (source === "teacher" ? teacherReady : status.complete);
 
   useEffect(() => {
     if (questionMode === "auto") setSelection(autoEscapeSelection(pool, tierCounts, autoSeed));
@@ -106,6 +121,8 @@ export default function EscapeEventForm({
       tierCounts,
       selection,
       questionMode,
+      source,
+      teacherSet: source === "teacher" && teacherSet ? teacherSet : null,
       teamMode: mode === "room" ? teamMode : "solo",
       teamSize: mode === "room" ? teamSize : 0,
     };
@@ -279,10 +296,43 @@ export default function EscapeEventForm({
         ) : null}
       </div>
 
+      {/* 문제 출제 출처 — 12/19 대회 기본 문제은행을 건드리지 않고, 선생님 문제를 따로 쓴다. */}
+      <div className="flex gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
+        {[
+          { id: "bank", ko: "기본 문제은행", en: "Default bank", icon: Shuffle },
+          { id: "teacher", ko: "내 교사 문제 세트", en: "My teacher set", icon: GraduationCap },
+        ].map((option) => {
+          const Icon = option.icon;
+          const active = source === option.id;
+          return (
+            <button
+              key={option.id}
+              type="button"
+              data-testid={`escape-source-${option.id}`}
+              onClick={() => setSource(option.id)}
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[11px] font-medium transition ${
+                active ? "bg-violet-400 text-[#0d0618]" : "text-slate-400 hover:bg-white/5"
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5" /> {ko ? option.ko : option.en}
+            </button>
+          );
+        })}
+      </div>
+
+      {source === "teacher" ? (
+        <TeacherSetPicker
+          ko={ko}
+          value={teacherSet}
+          presetCode={presetTeacherCode}
+          onChange={(record) => setTeacherSet(record)}
+        />
+      ) : null}
+
       <div className="rounded-2xl border border-white/10 bg-white/[0.02] p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
-            {ko ? "난이도 배분" : "Difficulty mix"} · {tierCheck.total}/{ESCAPE_DOORS}
+            {source === "teacher" ? (ko ? "문 난이도 배치" : "Door difficulty") : ko ? "난이도 배분" : "Difficulty mix"} · {tierCheck.total}/{ESCAPE_DOORS}
           </p>
           <div className="flex flex-wrap gap-1">
             {PRESETS.map((preset) => (
@@ -335,6 +385,7 @@ export default function EscapeEventForm({
         ) : null}
       </div>
 
+      {source === "bank" ? (
       <div className="flex items-center gap-1 rounded-xl border border-white/10 bg-black/25 p-1">
         {[
           { id: "auto", ko: "난이도 자동 배분", en: "Auto by level", icon: Timer },
@@ -355,8 +406,24 @@ export default function EscapeEventForm({
           );
         })}
       </div>
+      ) : null}
 
-      {questionMode === "manual" ? (
+      {source === "teacher" ? (
+        <div data-testid="escape-teacher-summary" className="rounded-xl border border-violet-400/25 bg-violet-400/[0.07] px-3 py-2.5 text-[11px] leading-relaxed text-violet-100">
+          {teacherReady ? (
+            ko ? (
+              <>
+                교사 세트 <b className="text-white">{teacherSet.title}</b>({teacherSet.code})의 {teacherSummary.pool}문항을 문 25개에 순환 출제합니다
+                {teacherSummary.cyclic ? " (문항이 25보다 적어 반복됩니다)" : ""}. 보스 문은 연속 3~5문제를 맞혀야 열리며, 참가자 전원이 같은 문항을 받습니다.
+              </>
+            ) : (
+              <>Questions from “{teacherSet.title}” fill all 25 doors.</>
+            )
+          ) : (
+            ko ? "위에서 교사 문제 세트를 고르거나 코드를 불러와 주세요. 세트만 있으면 문 25개가 자동으로 채워집니다." : "Choose a teacher set above."
+          )}
+        </div>
+      ) : questionMode === "manual" ? (
         <EscapeQuestionPicker
           language={language}
           tierCounts={tierCounts}
@@ -379,7 +446,7 @@ export default function EscapeEventForm({
       <button
         type="button"
         onClick={submit}
-        disabled={busy || !tierCheck.ok || !status.complete}
+        disabled={busy || !canSubmit}
         className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-display text-sm font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-50"
       >
         {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Rocket className="h-4 w-4" />}

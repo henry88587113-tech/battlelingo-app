@@ -111,6 +111,26 @@ function KoreanBattleHome() {
 
   return (
     <div className="space-y-7">
+      {/* 👩‍🏫 교사 문제 올리기 — 선생님이 올린 문제를 이 화면의 게임들로 바로 출제한다. */}
+      <section
+        data-testid="teacher-bank-banner"
+        className="panel flex flex-wrap items-center justify-between gap-3 border-emerald-400/25 bg-gradient-to-br from-emerald-500/10 to-transparent p-4"
+      >
+        <div className="min-w-0">
+          <p className="eyebrow text-emerald-200">Teacher · My questions</p>
+          <h2 className="mt-1 text-sm font-semibold text-white">👩‍🏫 선생님 문제로 게임하기</h2>
+          <p className="mt-1 text-[11px] leading-relaxed text-slate-400">
+            엑셀·CSV·복사 붙여넣기로 문제를 올리면 세트 코드 하나로 빈칸·타이핑·방탈출에서 바로 출제됩니다.
+          </p>
+        </div>
+        <Link
+          to="/teacher-bank"
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-400/20 px-3 py-2 font-display text-[11px] font-semibold text-emerald-100 transition hover:bg-emerald-400/30"
+        >
+          교사 문제 올리기 <ArrowUpRight className="h-3.5 w-3.5" />
+        </Link>
+      </section>
+
       {/* 📝 TOPIK 전용 모드 — 8종 미니게임과 별도로 실제 시험지형 4지선다로 진행 */}
       <section className="panel relative overflow-hidden border-violet-400/25 bg-gradient-to-br from-violet-600/15 via-cyan-500/5 to-transparent p-4 sm:p-5">
         <div className="pointer-events-none absolute -right-16 -top-20 h-48 w-48 rounded-full bg-violet-500/20 blur-3xl" />

@@ -30,6 +30,7 @@ import { Route as AuthedPracticeRouteImport } from './routes/_authed/practice'
 import { Route as AuthedQuizRouteImport } from './routes/_authed/quiz'
 import { Route as AuthedRankingsRouteImport } from './routes/_authed/rankings'
 import { Route as AuthedStudioRouteImport } from './routes/_authed/studio'
+import { Route as AuthedTeacherBankRouteImport } from './routes/_authed/teacher-bank'
 import { Route as AuthedTeamRegisterRouteImport } from './routes/_authed/team-register'
 import { Route as ApiTournamentSchedulerRouteImport } from './routes/api/tournament-scheduler'
 import { Route as VerifyNumberRouteImport } from './routes/verify.$number'
@@ -180,6 +181,11 @@ const AuthedRankingsRoute = AuthedRankingsRouteImport.update({
 const AuthedStudioRoute = AuthedStudioRouteImport.update({
   id: '/studio',
   path: '/studio',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedTeacherBankRoute = AuthedTeacherBankRouteImport.update({
+  id: '/teacher-bank',
+  path: '/teacher-bank',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedTeamRegisterRoute = AuthedTeamRegisterRouteImport.update({
@@ -456,6 +462,7 @@ export interface FileRoutesByFullPath {
   '/quiz': typeof AuthedQuizRoute
   '/rankings': typeof AuthedRankingsRoute
   '/studio': typeof AuthedStudioRoute
+  '/teacher-bank': typeof AuthedTeacherBankRoute
   '/team-register': typeof AuthedTeamRegisterRoute
   '/api/tournament-scheduler': typeof ApiTournamentSchedulerRoute
   '/verify/$number': typeof VerifyNumberRoute
@@ -519,6 +526,7 @@ export interface FileRoutesByTo {
   '/quiz': typeof AuthedQuizRoute
   '/rankings': typeof AuthedRankingsRoute
   '/studio': typeof AuthedStudioRoute
+  '/teacher-bank': typeof AuthedTeacherBankRoute
   '/team-register': typeof AuthedTeamRegisterRoute
   '/api/tournament-scheduler': typeof ApiTournamentSchedulerRoute
   '/verify/$number': typeof VerifyNumberRoute
@@ -590,6 +598,7 @@ export interface FileRoutesById {
   '/_authed/quiz': typeof AuthedQuizRoute
   '/_authed/rankings': typeof AuthedRankingsRoute
   '/_authed/studio': typeof AuthedStudioRoute
+  '/_authed/teacher-bank': typeof AuthedTeacherBankRoute
   '/_authed/team-register': typeof AuthedTeamRegisterRoute
   '/api/tournament-scheduler': typeof ApiTournamentSchedulerRoute
   '/verify/$number': typeof VerifyNumberRoute
@@ -662,6 +671,7 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/rankings'
     | '/studio'
+    | '/teacher-bank'
     | '/team-register'
     | '/api/tournament-scheduler'
     | '/verify/$number'
@@ -725,6 +735,7 @@ export interface FileRouteTypes {
     | '/quiz'
     | '/rankings'
     | '/studio'
+    | '/teacher-bank'
     | '/team-register'
     | '/api/tournament-scheduler'
     | '/verify/$number'
@@ -795,6 +806,7 @@ export interface FileRouteTypes {
     | '/_authed/quiz'
     | '/_authed/rankings'
     | '/_authed/studio'
+    | '/_authed/teacher-bank'
     | '/_authed/team-register'
     | '/api/tournament-scheduler'
     | '/verify/$number'
@@ -1006,6 +1018,13 @@ declare module '@tanstack/react-router' {
       path: '/studio'
       fullPath: '/studio'
       preLoaderRoute: typeof AuthedStudioRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/teacher-bank': {
+      id: '/_authed/teacher-bank'
+      path: '/teacher-bank'
+      fullPath: '/teacher-bank'
+      preLoaderRoute: typeof AuthedTeacherBankRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/team-register': {
@@ -1466,6 +1485,7 @@ interface AuthedRouteChildren {
   AuthedQuizRoute: typeof AuthedQuizRoute
   AuthedRankingsRoute: typeof AuthedRankingsRoute
   AuthedStudioRoute: typeof AuthedStudioRoute
+  AuthedTeacherBankRoute: typeof AuthedTeacherBankRoute
   AuthedTeamRegisterRoute: typeof AuthedTeamRegisterRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedAnnouncementsAnnouncementIdRoute: typeof AuthedAnnouncementsAnnouncementIdRoute
@@ -1493,6 +1513,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedQuizRoute: AuthedQuizRoute,
   AuthedRankingsRoute: AuthedRankingsRoute,
   AuthedStudioRoute: AuthedStudioRoute,
+  AuthedTeacherBankRoute: AuthedTeacherBankRoute,
   AuthedTeamRegisterRoute: AuthedTeamRegisterRoute,
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedAnnouncementsAnnouncementIdRoute:
