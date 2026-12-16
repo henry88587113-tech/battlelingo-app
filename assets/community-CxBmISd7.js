@@ -1,0 +1,1 @@
+import{Ao as e,Po as t}from"./index-CmGfXSNj.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

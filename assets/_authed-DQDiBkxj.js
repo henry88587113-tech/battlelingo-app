@@ -1,0 +1,1 @@
+import{I as e}from"./index-CmGfXSNj.js";var t=e;export{t as errorComponent};
