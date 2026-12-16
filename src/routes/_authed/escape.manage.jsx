@@ -205,6 +205,7 @@ function EscapeManagePage() {
                         type="button"
                         onClick={() => remove(event)}
                         disabled={busy}
+                        aria-label="대회 삭제"
                         className="inline-flex items-center gap-1 rounded-lg border border-white/10 px-2 py-1 text-[10px] text-slate-500 hover:border-rose-400/40 hover:text-rose-200"
                       >
                         <Trash2 className="h-3 w-3" />
