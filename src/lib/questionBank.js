@@ -48,7 +48,7 @@ const verbTyping = [
 
 const fillBlank = [
   { difficulty: "beginner", prompt: "저는 아침에 빵___ 먹어요.", prompt_en: "I eat bread in the morning.", choices: ["을", "를", "이", "가"], answer: "을", explanation: "빵은 받침이 있어 목적격 조사 '을'을 씁니다." },
-  { difficulty: "beginner", prompt: "이것은 제 책___ 아니에요.", prompt_en: "This is not my book.", choices: ["이", "가", "도", "을"], answer: "이", explanation: "'책이 아니에요'처럼 서술격 부정문에는 '이/가'를 씁니다." },
+  { difficulty: "beginner", prompt: "이것은 제 책___ 아니에요.", prompt_en: "This is not my book.", choices: ["이", "가", "의", "을"], answer: "이", explanation: "'책이 아니에요'처럼 서술격 부정문에는 '이/가'를 씁니다." },
   // 보기가 '예요/이에요/에요'처럼 서로 너무 비슷하면 화면에서 같은 보기로 읽힌다(중복 신고) —
   // 정답과 확실히 구분되는 보기(과거·미래·의문)로 바꾼다.
   { difficulty: "beginner", prompt: "지금 몇 시___?", prompt_en: "What time is it now?", choices: ["예요", "이었어요", "일 거예요", "이에요"], answer: "예요", explanation: "받침 없는 '시' 뒤에는 '예요'를 씁니다." },
@@ -60,7 +60,7 @@ const fillBlank = [
   { difficulty: "intermediate", prompt: "비가 오___ 우산을 쓰세요.", prompt_en: "Use an umbrella if it rains.", choices: ["면", "으서", "으냐고", "자"], answer: "면", explanation: "조건을 나타내는 '-면'이 자연스럽습니다. ‘오으서·오으냐고·오자’는 성립하지 않습니다." },
   { difficulty: "advanced", prompt: "지난 주말에 집에서 푹 ___.", prompt_en: "I rested well at home over the weekend.", choices: ["쉬어요", "쉬었어요", "쉴 거예요", "쉬지 마세요"], answer: "쉬었어요", explanation: "‘지난 주말’은 지난 일이므로 과거형 ‘쉬었어요’만 맞습니다." },
   { difficulty: "advanced", prompt: "어제 본 그 영화는 정말 ___.", prompt_en: "That movie I saw yesterday was really fun.", choices: ["재미있었습니다", "재미있어서", "재미있는", "재미있게"], answer: "재미있었습니다", explanation: "‘어제 본’ 영화이므로 과거형 ‘재미있었습니다’가 문장을 끝맺습니다. 나머지는 뒤에 말이 이어져야 하는 형태입니다." },
-  { difficulty: "advanced", prompt: "약속 시간에 늦___ 안 됩니다.", prompt_en: "You must not be late for the appointment.", choices: ["으면", "어서", "지만", "고"], answer: "으면", explanation: "'-으면 안 되다'는 금지 표현입니다." },
+  { difficulty: "advanced", prompt: "약속 시간에 늦___ 안 됩니다.", prompt_en: "You must not be late for the appointment.", choices: ["으면", "는", "을", "기"], answer: "으면", explanation: "'-으면 안 되다'는 금지 표현입니다. ‘늦는·늦을·늦기 안 됩니다’는 쓰지 않습니다." },
 ];
 
 const listening = [
@@ -1031,21 +1031,21 @@ const EXTRA_KO_ROWS = [
 ["fill-blank", "beginner", "우리는 주말___ 만나요.", "에", "We meet on weekends.", "시간을 나타내는 말에는 조사 ‘에’를 씁니다.", ["에", "를", "가", "와"]],
 ["fill-blank", "intermediate", "한국어를 배___ 3년이 되었어요.", "운 지", "It has been three years since I started learning Korean.", "‘-(으)ㄴ 지’는 시간의 흐름을 나타냅니다. ‘배운 지’가 맞습니다.", ["운 지", "우면", "워서", "울"]],
 ["fill-blank", "intermediate", "시험에 합격하___ 매일 공부하고 있어요.", "려고", "I study every day to pass the exam.", "목적을 나타내는 ‘-(으)려고’가 알맞습니다. 모음 뒤에는 ‘-려고’만 붙습니다. ‘합격하으려고·합격하러고·합격하으면서’는 쓰지 않는 형태입니다.", ["려고", "으려고", "러고", "으면서"]],
-["fill-blank", "intermediate", "이 동네는 조용한 ___ 교통이 편리합니다.", "반면에", "This neighborhood is quiet, but public transportation is convenient.", "앞뒤 내용이 대조되므로 ‘반면에’를 씁니다.", ["반면에", "때문에", "동안", "김에"]],
-["fill-blank", "intermediate", "늦잠을 자___ 버스를 놓쳤어요.", "는 바람에", "I overslept and missed the bus.", "앞의 일이 뒤의 좋지 않은 결과의 원인이 될 때 ‘-는 바람에’를 씁니다.", ["는 바람에", "는 대신에", "는 김에", "는 반면에"]],
-["fill-blank", "intermediate", "그는 영어___ 일본어도 잘합니다.", "뿐만 아니라", "He is good not only at English but also at Japanese.", "‘-뿐만 아니라 …도’로 추가를 나타냅니다.", ["뿐만 아니라", "밖에", "만큼", "대신"]],
+["fill-blank", "intermediate", "이 동네는 조용한 ___ 교통이 편리합니다.", "반면에", "This neighborhood is quiet, but public transportation is convenient.", "앞뒤 내용이 대조되므로 ‘반면에’를 씁니다. ‘조용한으로·조용한이라도·조용한 때문에’는 성립하지 않습니다.", ["반면에", "때문에", "으로", "이라도"]],
+["fill-blank", "intermediate", "늦잠을 자___ 버스를 놓쳤어요.", "는 바람에", "I overslept and missed the bus.", "앞의 일이 뒤의 좋지 않은 결과의 원인이 될 때 ‘-는 바람에’를 씁니다. ‘자을 바람에·자음을 바람에·자으므로’는 쓰지 않는 형태입니다.", ["는 바람에", "을 바람에", "음을 바람에", "으므로"]],
+["fill-blank", "intermediate", "그는 영어___ 일본어도 잘합니다.", "뿐만 아니라", "He is good not only at English but also at Japanese.", "‘-뿐만 아니라 …도’로 추가를 나타냅니다. ‘영어밖에·영어에게·영어을’은 ‘일본어도 잘합니다’와 이어지지 않습니다.", ["뿐만 아니라", "밖에", "에게", "을"]],
 ["fill-blank", "intermediate", "은행에 간 ___ 우체국에도 들렀어요.", "김에", "While I was at the bank, I also stopped by the post office.", "어떤 일을 하는 기회에 다른 일도 함을 나타내는 ‘-은 김에’가 맞습니다. ‘간는 바람에·간기 때문에·간는 동안’은 이어지지 않습니다.", ["김에", "는 바람에", "기 때문에", "는 동안"]],
 ["fill-blank", "intermediate", "이 책은 어린이가 읽___ 만해요.", "을", "This book is worth reading for children.", "‘-(으)ㄹ 만하다’는 ‘읽을 만해요’처럼 씁니다.", ["을", "어서", "으면", "지"]],
-["fill-blank", "intermediate", "내일은 비가 오___ 우산을 준비하세요.", "ㄹ 텐데", "It will probably rain tomorrow, so prepare an umbrella.", "추측을 나타내는 ‘-(으)ㄹ 텐데’가 알맞습니다. ‘올 텐데’가 됩니다.", ["ㄹ 텐데", "ㄴ데", "지만", "거나"]],
-["fill-blank", "advanced", "약속을 한 ___ 반드시 지켜야 한다.", "이상", "Once you have made a promise, you must keep it.", "‘-(으)ㄴ 이상’은 앞의 사실이 전제가 됨을 나타냅니다.", ["이상", "동안", "김에", "채로"]],
+["fill-blank", "intermediate", "내일은 비가 오___ 우산을 준비하세요.", "ㄹ 텐데", "It will probably rain tomorrow, so prepare an umbrella.", "추측을 나타내는 ‘-(으)ㄹ 텐데’가 알맞습니다. ‘올 텐데’가 됩니다. ‘오을 텐데·오으ㄴ데·오을 거예요’는 쓰지 않는 형태입니다.", ["ㄹ 텐데", "을 텐데", "으ㄴ데", "을 거예요"]],
+["fill-blank", "advanced", "약속을 한 ___ 반드시 지켜야 한다.", "이상", "Once you have made a promise, you must keep it.", "‘-(으)ㄴ 이상’은 앞의 사실이 전제가 됨을 나타냅니다. ‘한으로·한에 의해·한로서’는 성립하지 않습니다.", ["이상", "으로", "에 의해", "로서"]],
 ["fill-blank", "advanced", "그는 결코 포기하___ 않을 것이다.", "지", "He will never give up.", "‘-지 않다’는 부정을 나타냅니다. ‘포기하지 않을 것이다’가 맞습니다.", ["지", "고", "며", "서"]],
 ["fill-blank", "advanced", "이곳은 예전___ 많이 변했다.", "에 비해", "This place has changed a lot compared to before.", "비교의 기준에는 ‘에 비해’를 씁니다.", ["에 비해", "에서", "으로", "까지"]],
 ["fill-blank", "advanced", "그 일은 제가 ___ 하겠습니다.", "맡아서", "I will take charge of that work.", "주어가 직접 할 때는 ‘맡다’를 씁니다. ‘맡기다’는 남에게 시키는 뜻입니다.", ["맡아서", "맡기고", "맡기며", "맡기지만"]],
-["fill-blank", "advanced", "아무리 ___ 결과는 바뀌지 않는다.", "노력해도", "No matter how much you try, the result will not change.", "‘아무리’ 뒤에는 양보의 ‘-아/어도’가 옵니다.", ["노력해도", "노력해서", "노력하면", "노력하니"]],
-["fill-blank", "advanced", "그가 떠난 ___ 아직 연락이 없다.", "지", "It has been a while since he left, and there is still no contact.", "시간의 흐름에는 ‘-(으)ㄴ 지’를 씁니다. ‘떠난 지’가 맞습니다.", ["지", "동안", "김에", "채로"]],
-["fill-blank", "advanced", "숙제를 ___ 텔레비전을 볼 수 있어요.", "끝내야", "You can watch TV only after you finish your homework.", "‘-아/어야’는 앞의 조건이 꼭 필요함을 나타냅니다.", ["끝내야", "끝내려고", "끝내거나", "끝내지만"]],
+["fill-blank", "advanced", "아무리 ___ 결과는 바뀌지 않는다.", "노력해도", "No matter how much you try, the result will not change.", "‘아무리’ 뒤에는 양보의 ‘-아/어도’가 옵니다. ‘노력함·노력할·노력하자’는 뒤 문장과 이어지지 않습니다.", ["노력해도", "노력함", "노력할", "노력하자"]],
+["fill-blank", "advanced", "그가 떠난 ___ 아직 연락이 없다.", "지", "It has been a while since he left, and there is still no contact.", "시간의 흐름에는 ‘-(으)ㄴ 지’를 씁니다. ‘떠난 지’가 맞습니다. ‘떠난으로·떠난에·떠난부터’는 성립하지 않습니다.", ["지", "으로", "에", "부터"]],
+["fill-blank", "advanced", "숙제를 ___ 텔레비전을 볼 수 있어요.", "끝내야", "You can watch TV only after you finish your homework.", "‘-아/어야’는 앞의 조건이 꼭 필요함을 나타냅니다. ‘끝내는·끝내지·끝냄’은 뒤 문장과 이어지지 않습니다.", ["끝내야", "끝내는", "끝내지", "끝냄"]],
 ["fill-blank", "advanced", "이 약은 식사 ___ 드세요.", "후에", "Take this medicine after a meal.", "시간의 순서를 나타내는 ‘후에’가 알맞습니다.", ["후에", "에게", "으로", "에서"]],
-["fill-blank", "advanced", "그는 준비를 철저히 한 ___ 좋은 결과를 얻었다.", "덕분에", "Thanks to his thorough preparation, he got a good result.", "좋은 결과의 이유에는 ‘덕분에’를 씁니다. ‘탓에’는 나쁜 결과에 씁니다.", ["덕분에", "탓에", "대신에", "김에"]],
+["fill-blank", "advanced", "그는 준비를 철저히 한 ___ 좋은 결과를 얻었다.", "덕분에", "Thanks to his thorough preparation, he got a good result.", "좋은 결과의 이유에는 ‘덕분에’를 씁니다. ‘한 한데·한 면서·한 자마자’는 이어지지 않습니다.", ["덕분에", "한데", "면서", "자마자"]],
 ["listening", "beginner", "저는 매일 저녁 산책을 해요.", "I take a walk every evening.", ["저는 매일 아침 산책을 해요.", "저는 가끔 저녁에 운동을 해요.", "저는 매일 저녁 요리를 해요."]],
 ["listening", "beginner", "오늘은 버스 대신 지하철을 탔어요.", "I took the subway instead of the bus today.", ["오늘은 지하철 대신 버스를 탔어요.", "어제는 버스를 탔어요.", "오늘은 택시를 탔어요."]],
 ["listening", "beginner", "이번 주 토요일에 친구가 결혼해요.", "My friend is getting married this Saturday.", ["다음 주 토요일에 친구가 결혼해요.", "이번 주 일요일에 친구가 결혼해요.", "지난주 토요일에 친구가 결혼했어요."]],
