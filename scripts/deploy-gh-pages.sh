@@ -29,6 +29,10 @@ export PATH="$NODE_BIN:$PATH"
 
 VITE_BASE=/battlelingo-app/ node ./node_modules/vite/bin/vite.js build
 cp dist/index.html dist/404.html
+# SPA deep link from the multilingual landing pages (battlelingo-learn/ja|vi|zh):
+# GitHub Pages serves /battlelingo-app/escape from escape.html, so the link answers
+# HTTP 200 instead of the 404 fallback.
+cp dist/index.html dist/escape.html
 touch dist/.nojekyll
 
 REMOTE_URL="$(git remote get-url "${REMOTE:-origin}")"
