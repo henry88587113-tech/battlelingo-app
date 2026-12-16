@@ -94,7 +94,7 @@ export default function CasterModeSwitch({
       {/* 자막 — 켠 직후 인사가 여기에 뜬다. 좁은 화면에서도 헤더를 밀지 않게 화면 오른쪽에 고정. */}
       {on && (caption || blocked) ? (
         <div className="absolute right-0 top-full z-40 mt-1.5 w-[300px] max-w-[86vw] whitespace-normal rounded-lg border border-amber-200/30 bg-[#0a1022]/97 px-2.5 py-2 text-left text-[11px] leading-snug text-amber-50/95 shadow-[0_12px_34px_-14px_rgba(0,0,0,0.9)] sm:w-[400px]">
-          <p>
+          <p data-testid="caster-caption">
             <span className="mr-1 align-[-1px]">🎙️</span>
             {caption || "캐스터를 켰습니다. 잠시만 기다려 주세요…"}
           </p>
@@ -104,7 +104,7 @@ export default function CasterModeSwitch({
             </span>
           ) : null}
           {blocked ? (
-            <div className="mt-1.5 flex items-center gap-2 rounded border border-rose-300/30 bg-rose-500/10 px-2 py-1">
+            <div data-testid="caster-blocked" className="mt-1.5 flex items-center gap-2 rounded border border-rose-300/30 bg-rose-500/10 px-2 py-1">
               <span className="text-rose-100">브라우저가 소리를 막았습니다(태블릿·아이패드 자주 발생).</span>
               <button
                 type="button"
