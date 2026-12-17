@@ -1,0 +1,1 @@
+import{F as e}from"./index-DKIQk3SR.js";var t=e;export{t as errorComponent};
