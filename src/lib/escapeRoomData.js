@@ -196,6 +196,7 @@ export function lobbySummaryOf(room) {
     status: room.status || "waiting",
     hostName: room.hostName || "",
     tierCounts: room.tierCounts || null,
+    demo: Boolean(room.demo),
     updatedAt: Date.now(),
     createdAt: room.createdAt || Date.now(),
   };

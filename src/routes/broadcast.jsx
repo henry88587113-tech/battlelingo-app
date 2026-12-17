@@ -194,7 +194,9 @@ function BroadcastHub({ user, data, search }) {
   const [tournamentFilter, setTournamentFilter] = useState(search?.tournament || "");
   const [roundFilter, setRoundFilter] = useState("");
   const [showAll, setShowAll] = useState(isAdmin);
-  const [autoRotate, setAutoRotate] = useState(isAdmin);
+  // 운영진은 16강 전체를 10초씩 돌려 보는 것이 기본이지만, 특정 방/경기 링크로 들어왔을 때는
+  // 그 화면을 계속 보여 준다(링크를 열자마자 다른 방으로 넘어가 버리면 점검이 안 된다).
+  const [autoRotate, setAutoRotate] = useState(isAdmin && !search?.code && !search?.sim);
   const [mobileOpen, setMobileOpen] = useState(false);
   // 왼쪽 방 목록(레일) 접기/펼치기 — 16:9 중계 화면을 화면 끝까지 넓게 볼 때 접는다.
   // 처음 열면 접힌 채로 시작해 가운데 2분할 중계가 바로 크게 보이고, 필요할 때 왼쪽 가장자리 "방 목록" 버튼으로 펼친다.

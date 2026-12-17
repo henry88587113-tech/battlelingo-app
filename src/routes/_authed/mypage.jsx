@@ -66,8 +66,6 @@ function MyPage() {
         .map((row) => {
           const sim = buildSimLeague(row);
           const next = simNextMatchFor(sim, { email: user.email, name: mySimName });
-          // 이미 끝난 시뮬레이션 대회는 "다음 경기"로 보여 주지 않는다.
-          if (sim.done) return null;
           const owner = sim.entrants.find((entrant) => entrant.owner);
           if (!owner) return null;
           const ownerSecond = sim.secondStandings.find((entrant) => entrant.id === owner.id) || null;
@@ -82,6 +80,7 @@ function MyPage() {
             ownerSecond,
             groupLetter: inGroup ? sim.groups.find((group) => group.rows.includes(inGroup))?.letter : "",
             champion: sim.champion,
+            done: sim.done,
           };
         })
         .filter(Boolean),
@@ -329,7 +328,9 @@ function SimNextMatchCard({ item }) {
           <p className="mt-0.5 truncate text-sm font-semibold text-white">
             {match
               ? `${match.label} · ${match.a ? match.a.nickname : "TBD"} vs ${match.b ? match.b.nickname : "TBD"}`
-              : `${item.owner.nickname} · 1차 예선 ${firstRank}위${firstRank <= SIM_CUT_TOP100 ? " (TOP100 진출)" : ""}`}
+              : item.done
+                ? `🏆 종료 · 우승 ${item.champion || "-"}`
+                : `${item.owner.nickname} · 1차 예선 ${firstRank}위${firstRank <= SIM_CUT_TOP100 ? " (TOP100 진출)" : ""}`}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[10.5px] text-slate-400">
             <span>{SIM_STAGE_LABEL[item.stage] || item.stage}</span>
