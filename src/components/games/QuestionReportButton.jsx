@@ -75,7 +75,7 @@ export default function QuestionReportButton({ prompt = "", answer = "", gameId 
         type="button"
         onClick={() => setOpen(true)}
         title="문제가 이상하면 1초 만에 신고"
-        className="fixed bottom-4 right-4 z-[60] inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-[#1a1204]/90 px-3 py-2 font-display text-[11px] font-bold text-amber-100 shadow-[0_8px_30px_-10px_rgba(246,222,148,0.7)] backdrop-blur transition hover:bg-[#241a06]"
+        className="fixed bottom-[62px] right-3 z-[60] inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-[#1a1204]/90 px-3 py-2 font-display text-[11px] font-bold text-amber-100 shadow-[0_8px_30px_-10px_rgba(246,222,148,0.7)] backdrop-blur transition hover:bg-[#241a06]"
       >
         🐛 1초 문항 신고
       </button>
