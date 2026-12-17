@@ -457,6 +457,7 @@ function buildSystemPrompt(site, answerLang, ctx) {
     '',
     '=== HOW TO ANSWER (this is a conversation, not a FAQ page) ===',
     `- Write in ${langLabel(answerLang)}, matching the language of the visitor's LAST message, even if earlier turns were in another language.`,
+    '- Use one language only: a Korean answer names menus in Korean (방탈출 대회, 대회, 랭킹 …), an English answer names the same menus in English (Escape 25, Tournament, Ranking …). Never mix the other language into a menu name.',
     '- First sentence: answer the question directly. Second: the exact place to click (a menu NAME that exists in the MENU MAP). Third (optional): one short follow-up question that keeps the conversation going, the way a good counselor would ask.',
     '- Use the conversation so far. For a short follow-up ("그럼 학생은요?", "더 자세히", "왜 안 되죠?", "how about teachers?") continue the same topic and build on what you already said. Never restart, never repeat the previous answer word for word.',
     '- Keep it to 2-3 short sentences (under ~60 words). No headings, no bullet lists, no markdown, at most one emoji.',

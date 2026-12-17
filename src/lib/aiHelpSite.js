@@ -284,6 +284,40 @@ export const AI_HELP_SITE = {
       },
     },
     {
+      id: 'english-battle',
+      strong: ['영어 배틀', 'english battle', '영어배틀'],
+      keywords: {
+        ko: ['영어', 'english', '영어배틀'],
+        en: ['english', 'english battle'],
+      },
+      answer: {
+        ko: '영어 배틀은 왼쪽 메뉴 [영어 배틀]에서 들어가요. 초급·중급·고급을 고르고 8종 게임 중 하나를 누르면 바로 시작되고, 혼자 할 때는 [AI 봇과 1:1 대결]을 쓰면 됩니다.',
+        en: 'Open English battle from the left menu, pick Beginner·Intermediate·Advanced, then tap any of the eight games. Playing alone? Use the AI bot 1v1.',
+      },
+      links: ['english', 'practice', 'faq'],
+      followups: {
+        ko: ['AI 봇과 대결은 어떻게 해요?', '친구랑 3:3 하려면?'],
+        en: ['How does the AI bot match work?', 'How do I play 3v3 with friends?'],
+      },
+    },
+    {
+      id: 'korean-battle',
+      strong: ['한국어 배틀', 'korean battle', '한국어배틀'],
+      keywords: {
+        ko: ['한국어', 'korean'],
+        en: ['korean', 'korean battle'],
+      },
+      answer: {
+        ko: '한국어 배틀은 왼쪽 메뉴 [한국어 배틀]에서 들어가요. TOPIK 실전·초급·중급·고급 중에 고르고, 8종 게임을 혼자 또는 친구와 함께 할 수 있습니다.',
+        en: 'Korean battle is in the left menu: choose TOPIK, Beginner, Intermediate or Advanced, then play any of the eight games alone or with friends.',
+      },
+      links: ['korean', 'practice', 'rankings'],
+      followups: {
+        ko: ['TOPIK 실전은 뭐예요?', '랭킹은 어디서 봐요?'],
+        en: ['What is TOPIK mode?', 'Where is the ranking?'],
+      },
+    },
+    {
       id: 'avatar-call',
       strong: ['아바타', '화상 통화', '영상 통화', '전화', '음성 통화', 'AI 선생님'],
       keywords: {
