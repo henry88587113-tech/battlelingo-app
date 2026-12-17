@@ -1,0 +1,1 @@
+import{F as e}from"./index--AP823oM.js";var t=e;export{t as errorComponent};
