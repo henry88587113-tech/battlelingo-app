@@ -183,6 +183,15 @@ export default function WorldCupControlTower() {
           break;
         }
       }
+      // 30명 방탈출 방이 없으면 함께 열어 두어, 대회와 방탈출을 한 번에 점검할 수 있게 한다.
+      if (!escapeRooms.some((room) => Number(room.maxPlayers) >= 30)) {
+        try {
+          const code = await openDemoRoom();
+          setRunStep((current) => `${current} · 30명 방탈출 ${code} 준비 완료`);
+        } catch {
+          /* 방탈출 방은 따로 열 수 있다 */
+        }
+      }
       toast.success("가상 테스트 대회 1바퀴 완료!");
     } catch (error) {
       toast.error(error?.message || "전체 시뮬레이션을 끝내지 못했습니다.");
@@ -192,20 +201,25 @@ export default function WorldCupControlTower() {
     }
   };
 
+  const openDemoRoom = useCallback(async () => {
+    const host = escapePlayerOf(user);
+    const room = await openEscapeRoomFor({
+      name: "30명 방탈출 · 테스트 대회",
+      language: "ko",
+      capacity: 30,
+      host,
+    });
+    await markEscapeDemo(room.code);
+    setEscapeCode(room.code);
+    return room.code;
+  }, [user]);
+
   const onOpenEscape = async () => {
     if (busy) return;
     setBusy("escape");
     try {
-      const host = escapePlayerOf(user);
-      const room = await openEscapeRoomFor({
-        name: "30명 방탈출 · 테스트 대회",
-        language: "ko",
-        capacity: 30,
-        host,
-      });
-      await markEscapeDemo(room.code);
-      setEscapeCode(room.code);
-      toast.success(`30명 방탈출 방 ${room.code}을 열었습니다. 중계에서 바로 확인하세요.`);
+      const code = await openDemoRoom();
+      toast.success(`30명 방탈출 방 ${code}을 열었습니다. 중계에서 바로 확인하세요.`);
     } catch (error) {
       toast.error(error?.message || "방탈출 방을 열지 못했습니다.");
     } finally {
@@ -342,7 +356,11 @@ export default function WorldCupControlTower() {
             <Link
               to="/broadcast"
               search={{ sim: record.id, match: "FINAL-1" }}
-              className="inline-flex items-center gap-1 rounded-lg border border-amber-400/40 bg-amber-400/10 px-2.5 py-1.5 font-display text-[10.5px] text-amber-100"
+              className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 font-display text-[10.5px] ${
+                sim.knockoutByStage.FINAL?.[0]?.a
+                  ? "border-amber-400/40 bg-amber-400/10 text-amber-100"
+                  : "pointer-events-none border-white/10 bg-white/[0.02] text-slate-600"
+              }`}
             >
               <Radio className="h-3 w-3" /> 결승 중계
             </Link>
