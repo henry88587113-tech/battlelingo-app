@@ -45,7 +45,7 @@ import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
-import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary, rosterText } from "@/lib/escapeRoster";
+import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary } from "@/lib/escapeRoster";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
@@ -1150,7 +1150,7 @@ function BroadcastHub({ user, data, search }) {
               <span className="inline-flex items-center gap-1">
                 <Users className="h-3.5 w-3.5" />{" "}
                 {escapeView
-                  ? rosterText(escapeView.summary, { demo: escapeView.demo })
+                  ? `전체 ${escapeView.summary.total}명 참가${escapeView.demo ? " (가상 주자)" : ""}`
                   : selectedItem?.subtitle || "관중 공개 중계"}
               </span>
               {selectedItem?.code && <span className="font-display tracking-[0.12em]">CODE {selectedItem.code}</span>}
