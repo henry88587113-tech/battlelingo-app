@@ -1,0 +1,1 @@
+import{Ao as e,Eo as t}from"./index-BGwbpNg6.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};
