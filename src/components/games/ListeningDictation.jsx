@@ -10,7 +10,7 @@ import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, resto
 
 const ROUND_TIME = 20;
 
-export default function ListeningDictation({ questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function ListeningDictation({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 6;
   // 새로고침 이어하기 — 저장된 문제 순서·문항 번호·점수를 되살린다.
@@ -152,6 +152,8 @@ export default function ListeningDictation({ questions, count, language, session
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
+        total={stats.current.total}
+        recordKey={recordKey}
         onRestart={onRestart}
         onExit={onExit}
       />

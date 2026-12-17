@@ -290,3 +290,84 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+/* ── 2026-12-17 (테스크 ①-5) 중계(송출) 화면에서는 우하단 플로팅 위젯을 숨긴다 ─────
+   티커의 언어 선택기와 '방탈출 방 입장' 버튼을 AI(💬)·버그 신고(🐛) 버튼이 가리던 문제.
+   중계 화면은 그대로 녹화·송출되므로 위젯이 남지 않는 편이 맞다.
+   /broadcast 화면이 뜰 때 body 에 bl-caster-screen 클래스를 붙인다. */
+body.bl-caster-screen .ahw-fab,
+body.bl-caster-screen .ahw-ring,
+body.bl-caster-screen .ahw-panel,
+body.bl-caster-screen .bmn-bug-btn,
+body.bl-caster-screen .bmn-bug-back {
+  display: none !important;
+}
+
+/* ── 2026-12-17 (테스크 #37211) 게임 보기·선택 버튼의 영어 단어가 중간에서 끊기는 문제 ────
+   모바일 2×2 보기에서 `knowled / ge`, `necessar / y`, `relations / hip` 처럼 단어가 잘렸다.
+   · word-keep: 단어 중간에서 줄바꾼지 않는다(한국어는 어절 단위 유지).
+   · game-line: 화면 폭에 따라 글자를 조금 작게(375px 11.6px → 넓은 화면 15px) 줄여 한 줄에 들어가게 한다. */
+.word-keep {
+  word-break: keep-all;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.game-line {
+  font-size: clamp(11px, 3.1vw, 15px);
+  line-height: 1.28;
+  letter-spacing: 0;
+}
+
+/* ── 2026-12-17 (테스크 #6) 플로팅 버튼이 서로 겹쳐 클릭이 안 되고 화면 내용을 가리던 문제 ────
+   세로 한 줄로 쌓는다: 🐛 버그 신고(12) → 🐛 1초 문항 신고(54) → 💬 AI 안내(96).
+   화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 --bl-float-bars 만큼 세 개 모두 함께 올라간다.
+   게임 화면(미로·조이스틱·미니맵)에서는 💬·🐛 플로팅 버튼을 숨겨 미니맵과 조작 버튼을 가리지 않게 한다
+   (body.bl-gameplay — GamePlayer·EscapeArena 가 켜고 끈다. 신고는 화면 안의 🐛 신고 버튼으로 한다). */
+/* ── 2026-12-17 (테스크 #37758) 플로팅 버튼이 페이지 내용을 가리던 문제 ────────────
+   · 스택을 화면 맨 모서리로 내리고 크기를 줄였다: 💬 AI 안내(bottom 12, 44px) + 🐛 버그 신고(bottom 64, 38px)
+     → 스택이 차지하는 높이 155px → 100px.
+   · 페이지 맨 아래 내용이 버튼 밑에 깔리지 않게 main 하단 여백을 모든 화면 폭에서 넉넉히 준다.
+   · 게임 화면(미로·조이스틱·미니맵)·중계 화면에서는 위젯을 숨기므로 여백도 원래대로 돌린다. */
+:root {
+  --bl-float-right: 4px;
+  --bl-float-clearance: 112px;
+}
+
+body.bl-gameplay .ahw-fab,
+body.bl-gameplay .ahw-ring,
+body.bl-gameplay .ahw-panel,
+body.bl-gameplay #bmn-bug-btn {
+  display: none !important;
+}
+
+/* 게임 중 1초 문항 신고는 모바일에서 44px 아이콘만(문제 문장을 덜 가린다). */
+@media (max-width: 640px) {
+  body.bl-gameplay #bl-qreport-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    bottom: calc(var(--bl-float-bars, 0px) + 12px + env(safe-area-inset-bottom));
+  }
+  body.bl-gameplay #bl-qreport-btn .bl-qr-label {
+    display: none;
+  }
+}
+
+/* 모바일에서는 화면 아래 내용이 플로팅 버튼 밑에 깔리지 않게 스크롤 여백을 준다. */
+main.notranslate {
+  padding-bottom: calc(var(--bl-float-clearance, 112px) + env(safe-area-inset-bottom));
+}
+
+@media (max-width: 640px) {
+  main.notranslate {
+    padding-bottom: calc(var(--bl-float-clearance, 112px) + 44px + env(safe-area-inset-bottom));
+  }
+}
+
+/* 게임·중계 화면은 플로팅 위젯이 없으므로 여백을 되돌린다. */
+body.bl-gameplay main.notranslate,
+body.bl-caster-screen main.notranslate {
+  padding-bottom: 24px;
+}

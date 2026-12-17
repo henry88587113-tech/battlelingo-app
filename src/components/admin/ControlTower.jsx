@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import AdminPushSender from "@/components/admin/AdminPushSender";
+import WorldCupControlTower from "@/components/admin/WorldCupControlTower";
 import { getControlBoard, getControlMatchDetail, listControlTournaments } from "@/lib/control-fns";
 import { playAlertSound, playAlertTest, unlockAlertSound } from "@/lib/controlAlertSound";
 import { adminForfeit, adminOpenMatchRoom, adminReopenMatch, adminReportMatch } from "@/lib/tournament-fns";
@@ -713,6 +714,8 @@ export default function ControlTower({ tournamentId, onSelect }) {
           onSent={() => setPushOpen(false)}
         />
       )}
+
+      <WorldCupControlTower />
 
       {boardError && (
         <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{boardError}</p>

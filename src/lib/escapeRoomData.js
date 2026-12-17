@@ -221,6 +221,7 @@ export function lobbySummaryOf(room) {
     status: room.status || "waiting",
     hostName: room.hostName || "",
     tierCounts: room.tierCounts || null,
+    demo: Boolean(room.demo),
     updatedAt: Date.now(),
     createdAt: room.createdAt || Date.now(),
   };
@@ -249,6 +250,21 @@ export async function syncEscapeLobby(code, knownRoom = null) {
 
 export async function getEscapeRoom(code) {
   return rtdbGet(escapeRoomPath(code));
+}
+
+// 컨트롤 타워의 "30명 방탈출 테스트" — 실제 참가자 없이도 중계에서 30명이
+// 한 미로를 달리는 모습을 점검할 수 있게 방을 데모(가상 주자)로 표시한다.
+export async function markEscapeDemo(code) {
+  if (!code) return null;
+  await rtdbUpdate(escapeRoomPath(code), {
+    demo: true,
+    status: "live",
+    startedAt: Date.now(),
+    updatedAt: Date.now(),
+  });
+  const room = await getEscapeRoom(code);
+  if (room) await rtdbSet(escapeLobbyPath(code), lobbySummaryOf(room));
+  return room;
 }
 
 export function subscribeEscapeRoom(code, callback) {

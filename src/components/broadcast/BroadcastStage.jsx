@@ -14,10 +14,11 @@ import { buildBroadcastModel } from "@/lib/broadcast";
 import { gameNameIn } from "@/lib/broadcastGold";
 import { useLang } from "@/lib/utils";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
+import { fireWinConfetti } from "@/lib/confetti";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
-export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true }) {
+export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false }) {
   const directory = useProfileDirectory();
 
   const profiles = useMemo(() => {
@@ -59,6 +60,8 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
     if (soundOn) {
       unlockAudio();
       playFanfare();
+      // 중계 시상대 진입 — 골드 폭죽으로 우승 순간을 표시한다.
+      fireWinConfetti({ intensity: 1.4 });
     }
   }, [model.finished, model.demo, roomCode, soundOn]);
 
@@ -91,7 +94,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
           <BroadcastScoreboard model={model} />
           <BroadcastMomentum model={model} />
           {model.finished ? (
-            <BroadcastResult model={model} onShowCeremony={() => setCeremonyOpen(true)} />
+            <BroadcastResult model={model} onShowCeremony={hideCeremony ? undefined : () => setCeremonyOpen(true)} />
           ) : (
             <BroadcastQuestion model={model} />
           )}
@@ -105,13 +108,14 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
 
       <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} />
 
-      {ceremonyOpen && model.finished && !model.demo && (
+      {ceremonyOpen && model.finished && !model.demo && !hideCeremony && (
         <BroadcastVictoryOverlay
           model={model}
           onClose={() => setCeremonyOpen(false)}
           onReplay={() => {
             unlockAudio();
             playFanfare();
+            fireWinConfetti({ intensity: 1.2 });
           }}
         />
       )}

@@ -1,20 +1,24 @@
 /**
- * aiHelpWidget.js — 💬 AI 안내 도우미 (4개 사이트 공용 엔진)
+ * aiHelpWidget.js — 💬 AI 안내 도우미 v3 (4개 사이트 공용 엔진)
  *
- * 영고 · 말문클릭 · 플레이온 · 배틀링고에 같은 파일로 들어간다. 엔진을 고칠 때는 4개 저장소에 함께 반영한다.
+ * 영고 · 말문클릭 · 배틀링고 · 플레이온에 같은 파일로 들어간다. 엔진을 고칠 때는 저장소들에 함께 반영한다.
  * 사이트별 지식·링크·질문 칩은 같은 폴더의 `aiHelpSite.js` 에 있다.
  *
- * 0원 구조
- *  · 1순위: 내장 FAQ 엔진(이 파일에 있음) — 네트워크 없이 즉시(<10ms) 정확한 안내 + 바로가기 버튼.
- *  · 2순위: 무료 LLM `younggo-voice-api` /api/tutor (tier:free = Groq 무료 → Gemini 무료).
- *  · 3순위: LLM이 429(무료 한도) · 오프라인 · 4.5초 지연이면 내장 안내로 즉시 대체. 화면은 절대 멈추지 않는다.
- *  · 무료 한도 보호: 한 세션에서 LLM 호출 18회까지만, 같은 질문은 6시간 캐시.
+ * v3 에서 달라진 점 (2026-12-17)
+ *  · **실시간 티키타카 상담**: 무료 LLM(younggo-voice-api /api/tutor, tier:free)을 **먼저** 부르고
+ *    최근 대화 6개를 함께 보내 "그럼 학생은요?" 같은 되물음에도 앞 맥락을 이어서 답한다.
+ *  · **1~2초**: 2.2초 안에 답이 오면 그대로 보여 주고, 넘기면 기다리게 하지 않고
+ *    사이트 매뉴얼(내장 FAQ + 메뉴 지도)로 즉시 답한다. 화면은 절대 멈추지 않는다.
+ *  · **"정보 없음" 금지**: LLM 이 "제공된 정보에 없습니다" 같은 회피 답을 하면 그 답은 버리고
+ *    매뉴얼 답 + 실제 메뉴 바로가기로 바꿔 준다.
+ *  · **지어내기 차단**: 지시문에 FACT SHEET(사실)·MENU MAP(실제 메뉴 id)만 주고,
+ *    링크는 그 id 중에서만 고르게 하며 모르는 id·주소는 버린다.
+ *  · 지금 보고 있는 화면(주소)을 함께 알려 "지금 화면에서…" 안내가 가능하다.
  *
- * 안전장치
- *  · LLM에는 링크 주소를 만들 권한이 없다. 미리 정한 링크 id 중에서만 고르게 하고,
- *    모르는 id·주소는 버린다(없는 페이지로 보내지 않는다).
- *  · 가격·일정·전화번호·이메일은 지어내지 못하게 지시문에서 막는다.
- *  · 12/19 대회(battlelingo.com) 데이터는 읽지도 쓰지도 않는다. 이 파일은 화면 안내만 한다.
+ * 0원 구조
+ *  · 1순위: 무료 LLM `younggo-voice-api` /api/tutor (Groq 무료 → Gemini 무료)
+ *  · 2순위: 내장 매뉴얼(이 사이트의 aiHelpSite.js) — 네트워크 없이 즉시(<10ms) + 바로가기 버튼
+ *  · 무료 한도 보호: 한 세션 LLM 40회, 같은 질문 6시간 캐시, 연속 3회 실패면 10분 쉼.
  *
  * 사용법 (main.jsx)
  *   import { installAiHelp } from './lib/aiHelpWidget';
@@ -22,11 +26,15 @@
  *   installAiHelp(AI_HELP_SITE);
  */
 const API_URL = 'https://younggo-voice-api.vercel.app/api/tutor';
-const ANSWER_TIMEOUT_MS = 4500; // 이 시간을 넘으면 기다리지 않고 내장 안내로 답한다
-const SESSION_LLM_LIMIT = 18; // 세션당 무료 LLM 호출 상한(하루 100회 무료 한도 보호)
-const CACHE_KEY = 'bmn_aihelp_cache_v2';
-const COUNT_KEY = 'bmn_aihelp_calls_v2';
+const ANSWER_BUDGET_MS = 2200; // 이 시간을 넘으면 기다리지 않고 내장 매뉴얼로 답한다 (1~2초 체감)
+const SESSION_LLM_LIMIT = 40; // 세션당 무료 LLM 호출 상한(무료 한도 보호)
+const CACHE_KEY = 'bmn_aihelp_cache_v3';
+const COUNT_KEY = 'bmn_aihelp_calls_v3';
+const BREAKER_KEY = 'bmn_aihelp_breaker_v3';
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const BREAKER_COOLDOWN_MS = 10 * 60 * 1000;
+const HISTORY_KEEP = 8; // 화면 기억(맥락)으로 들고 있는 최근 메시지 수
+const HISTORY_SEND = 6; // 서버로 보내는 최근 메시지 수
 
 const TEXT = {
   ko: {
@@ -34,48 +42,60 @@ const TEXT = {
     open: 'AI 안내 도우미 열기',
     placeholder: '궁금한 점을 적어 주세요',
     send: '보내기',
-    thinking: '안내를 찾고 있어요…',
+    thinking: '답변 준비 중…',
     quick: '빠른 질문',
     tagFaq: '빠른 안내',
     tagAi: 'AI 답변',
-    tagFallback: '내장 안내',
+    tagFallback: '안내',
     links: '바로가기',
-    guide: '더 자세히',
-    greet: (n) => `안녕하세요! ${n} 안내 도우미예요. 아래 빠른 질문을 누르거나, 궁금한 것을 그대로 적어 주세요.`,
-    fallback: '그 부분은 제가 정확히 확인하지 못했어요. 아래 바로가기에서 보시거나, 화면 오른쪽 아래 🐛 버그 신고로 알려 주시면 개발팀이 확인합니다.',
-    limited: '지금 무료 AI가 붐비네요. 아래 바로가기로 바로 확인하실 수 있어요.',
+    greet: (n) => `안녕하세요! ${n} 안내 도우미예요. 사이트 사용법을 실시간으로 안내해 드려요. 아래 빠른 질문을 누르거나 궁금한 것을 그대로 적어 주세요.`,
+    fallback: '그 부분은 제가 화면 기준으로 딱 잘라 말하기 어려워요. 대신 가장 많이 찾으시는 곳을 아래에 바로 걸어 뒀어요 — 어느 쪽이 궁금하세요?',
+    limited: '지금 무료 AI가 잠시 붐비네요. 아래 바로가기로 바로 확인하실 수 있어요.',
     note: '무료 AI 안내 · 개인정보(비밀번호·카드번호)는 입력하지 마세요',
     thanks: '도움이 되었다니 다행이에요! 더 궁금한 것이 있으면 언제든 물어보세요 😊',
-    intro: '저는 이 사이트 사용법을 안내하는 AI 도우미예요. 대회·수업·게임·가맹 문의처럼 "어디서 어떻게 하나"를 물어보시면 바로 알려 드려요.',
-    again: '다시 물어보기',
+    intro: '저는 이 사이트 사용법을 안내하는 AI 도우미예요. "어디서 어떻게 하나"를 물어보시면 실제 메뉴로 바로 안내해 드려요. 지금 가장 궁금한 게 무엇이에요?',
   },
   en: {
     title: 'AI Help',
     open: 'Open AI help',
     placeholder: 'Ask anything about this site',
     send: 'Send',
-    thinking: 'Looking that up…',
+    thinking: 'Getting your answer…',
     quick: 'Quick questions',
     tagFaq: 'Instant answer',
     tagAi: 'AI answer',
-    tagFallback: 'Built-in guide',
+    tagFallback: 'Guide',
     links: 'Open',
-    guide: 'Learn more',
-    greet: (n) => `Hi! I'm the ${n} help assistant. Tap a quick question below, or type what you need.`,
-    fallback: "I couldn't confirm that part. Try the shortcuts below, or use the 🐛 report button at the bottom right so the team can check.",
-    limited: 'The free AI is busy right now. The shortcuts below take you straight there.',
+    greet: (n) => `Hi! I'm the ${n} help assistant and I answer site questions in real time. Tap a quick question below or just type what you need.`,
+    fallback: "I can't answer that one precisely from the screen, but here are the places people look for most — which one do you need?",
+    limited: 'The free AI is busy for a moment. The shortcuts below take you straight there.',
     note: 'Free AI help · please never type passwords or card numbers',
-    thanks: "Glad it helped! Ask me anything else anytime 😊",
-    intro: 'I explain how this site works — tournaments, classes, games, or partnership questions. Ask me where to click and I will point you there.',
-    again: 'Ask again',
+    thanks: 'Glad it helped! Ask me anything else anytime 😊',
+    intro: 'I explain how this site works and point you to the real menu. What would you like to know first?',
   },
 };
 
 const GREET_WORDS = ['안녕', '하이', '헬로', '반가', '누구', '뭐야 너', 'hello', 'hi ', 'hey', 'who are you', 'good morning', 'good evening'];
 const THANKS_WORDS = ['고마', '감사', '땡큐', 'thank', 'thx', 'thanks'];
 
-let uid = 0;
-const nextId = () => `ahw${(uid += 1)}`;
+/**
+ * "제공된 정보에 없습니다" 류의 회피 답 — 이 답은 사용자에게 아무 도움도 안 되므로 버리고 매뉴얼로 답한다.
+ * (사이트에 정말 없는 기능을 "없다"고 알려 주는 정상 답변과는 다르다: 아래는 '모르겠다'는 뜻의 표현만 잡는다.)
+ */
+const REFUSAL_RE =
+  /(제공된\s*(?:정보|자료|안내)에\s*(?:는\s*)?없|정보가\s*없(?:어서|습니다|네요)|안내(?:드리기|해\s*드리기|를\s*드리기)\s*어렵|확인(?:이|할\s*수)\s*없(?:어|습니다|네요)|찾을\s*수\s*없(?:어|습니다)|죄송(?:하지만|합니다만)[^.]{0,20}(?:없|어렵)|not\s+(?:able\s+to|sure\s+(?:about|of))|i\s+(?:don'?t|do\s+not)\s+(?:have|know)|no\s+(?:information|details)|can'?t\s+(?:confirm|find)\s+(?:that|this))/i;
+
+const langLabel = (code) =>
+  ({
+    ko: 'Korean (존댓말, 쉬운 말)',
+    en: 'English',
+    ja: 'Japanese',
+    zh: 'Chinese',
+    vi: 'Vietnamese',
+    id: 'Indonesian',
+    ar: 'Arabic',
+    my: 'Burmese',
+  })[code] || 'English';
 
 function safeGet(key) {
   try {
@@ -116,8 +136,21 @@ function siteLang() {
   return String((typeof navigator !== 'undefined' && navigator.language) || 'ko').toLowerCase().startsWith('ko') ? 'ko' : 'en';
 }
 
-function detectLang(text) {
-  return /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(String(text || '')) ? 'ko' : 'en';
+/** 질문이 어떤 언어인지 — 답변 언어를 질문 언어에 맞춘다(UI 글자는 ko/en 두 벌). */
+function detectAnswerLang(text) {
+  const s = String(text || '');
+  if (/[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(s)) return 'ko';
+  if (/[\u0600-\u06FF]/.test(s)) return 'ar';
+  if (/[\u3040-\u30FF]/.test(s)) return 'ja';
+  if (/[\u4E00-\u9FFF]/.test(s)) return 'zh';
+  if (/[\u1000-\u109F]/.test(s)) return 'my';
+  if (/[ăâđêôơư]/i.test(s)) return 'vi';
+  return 'en';
+}
+
+/** 화면 UI 언어(ko/en) — 태그·칩·안내문에만 쓴다. */
+function detectUiLang(text) {
+  return detectAnswerLang(text) === 'ko' ? 'ko' : 'en';
 }
 
 function readCache() {
@@ -130,7 +163,6 @@ function readCache() {
 function writeCache(obj) {
   const keys = Object.keys(obj);
   if (keys.length > 80) {
-    // 오래된 것부터 버린다
     keys
       .sort((a, b) => (obj[a].at || 0) - (obj[b].at || 0))
       .slice(0, keys.length - 80)
@@ -150,20 +182,45 @@ function bumpLlmCalls() {
   safeSet(COUNT_KEY, String(llmCalls() + 1));
 }
 
-/* ───────────────────────── 내장 FAQ 엔진 (0.1초) ───────────────────────── */
+function readBreaker() {
+  try {
+    return JSON.parse(safeGet(BREAKER_KEY) || '{}') || {};
+  } catch {
+    return {};
+  }
+}
+function breakerOpen() {
+  const b = readBreaker();
+  return Number(b.until || 0) > Date.now();
+}
+function noteFailure() {
+  const b = readBreaker();
+  const fails = Number(b.fails || 0) + 1;
+  safeSet(BREAKER_KEY, JSON.stringify({ fails, until: fails >= 3 ? Date.now() + BREAKER_COOLDOWN_MS : 0 }));
+}
+function noteSuccess() {
+  safeSet(BREAKER_KEY, JSON.stringify({ fails: 0, until: 0 }));
+}
+
+/* ───────────────────────── 내장 매뉴얼 엔진 (0.01초) ───────────────────────── */
 
 function scoreIntent(intent, normalized) {
   let score = 0;
+  const strongKeys = new Set();
   // strong: 한 단어만 맞아도 확실한 표현("방탈출", "가맹" 등) — 문턱(2점)을 넘긴다.
   for (const raw of intent.strong || []) {
     const key = normalize(raw);
-    if (key && normalized.includes(key)) score += 6;
+    if (!key) continue;
+    strongKeys.add(key);
+    if (normalized.includes(key)) score += 6;
   }
   const groups = intent.keywords || {};
   for (const lang of Object.keys(groups)) {
     for (const raw of groups[lang]) {
       const key = normalize(raw);
       if (!key) continue;
+      // strong 에 이미 들어 있는 말은 두 번 세지 않는다(같은 낱말로 점수를 부풀리지 않게).
+      if (strongKeys.has(key)) continue;
       if (!normalized.includes(key)) continue;
       // 긴 키워드가 맞을수록 확실하다. 짧은 단어(2자)는 1점만.
       score += Math.min(4, Math.max(1, key.replace(/\s/g, '').length - 1));
@@ -172,19 +229,21 @@ function scoreIntent(intent, normalized) {
   return score;
 }
 
-function matchIntent(site, question) {
+function matchIntent(site, question, minScore = 2) {
   const normalized = normalize(question);
   if (!normalized) return null;
   if (THANKS_WORDS.some((w) => normalized.includes(normalize(w)))) {
     return { special: 'thanks' };
   }
-  if (GREET_WORDS.some((w) => {
-    const key = normalize(w);
-    if (!key) return false;
-    // 한국어 인사는 붙여 쓴다("안녕하세요", "안녕!"), 영어는 단어 경계로 본다("hi there").
-    if (/[가-힣]/.test(key)) return normalized.startsWith(key);
-    return normalized === key || normalized.startsWith(`${key} `);
-  })) {
+  if (
+    GREET_WORDS.some((w) => {
+      const key = normalize(w);
+      if (!key) return false;
+      // 한국어 인사는 붙여 쓴다("안녕하세요", "안녕!"), 영어는 단어 경계로 본다("hi there").
+      if (/[가-힣]/.test(key)) return normalized.startsWith(key);
+      return normalized === key || normalized.startsWith(`${key} `);
+    })
+  ) {
     return { special: 'intro' };
   }
   let best = null;
@@ -196,7 +255,7 @@ function matchIntent(site, question) {
       bestScore = score;
     }
   }
-  return bestScore >= 2 ? best : null;
+  return bestScore >= minScore ? best : null;
 }
 
 function resolveLinks(site, ids, lang) {
@@ -232,45 +291,199 @@ function pickList(map, lang) {
   return Array.isArray(list) ? list.slice(0, 4) : [];
 }
 
+/* ───────────────────────── 답변 다듬기 ───────────────────────── */
+
+/**
+ * 사이트의 내부 라우트명(id·주소 꼬리)을 그 화면의 메뉴 이름으로 바꾼다.
+ *  · `escape` / `korean-battle` / `/escape` / `(#english-battle)` / `tournaments 메뉴` 가 그대로 나가면
+ *    사용자는 자기 화면에 없는 개발자 이름을 읽게 된다(2026-12-17 제보 #37189).
+ *  · 그냥 영어 단어로 쓰인 경우(`escape room`, `practice`)는 자연스러운 말이므로 건드리지 않는다.
+ *    경로(/escape) · 따옴표·괄호 안의 id · 하이픈 라우트(korean-battle) · `id + 메뉴/화면` 형태만 바꾼다.
+ */
+function routeTokenLabels(site, lang) {
+  const out = new Map(); // token(소문자) -> 메뉴 이름
+  for (const [id, link] of Object.entries(site.links || {})) {
+    const href = String((link && link.href) || '').trim();
+    const label = String(link[lang] || link.ko || id).replace(/[‘’']/g, '').trim();
+    if (!label) continue;
+    const lowerId = String(id || '').toLowerCase();
+    if (lowerId.includes('-')) out.set(lowerId, label);
+    if (href && !/^https?:/i.test(href) && !/\/$/.test(href)) {
+      const tail = String(href.split('/').filter(Boolean).pop() || '').toLowerCase();
+      if (tail) out.set(tail, label); // escape, tournaments, korean-battle …
+    }
+  }
+  return out;
+}
+
+function scrubRouteTokens(site, text, lang) {
+  let out = String(text || '');
+  if (!out) return out;
+  const labels = routeTokenLabels(site, lang);
+  const tokens = [...labels.keys()].sort((a, b) => b.length - a.length);
+  if (!tokens.length) return out;
+  const esc = (s) => s.replace(/[-:*+?^${}()|[\]\\]/g, '\\$&');
+  const alt = tokens.map(esc).join('|');
+  const labelOf = (t) => labels.get(String(t).toLowerCase()) || '';
+  // 1) 경로 형태(/escape, /battlelingo-app/english-battle) — 하이픈 라우트보다 먼저 걷어야 앞의 base 경로가 남지 않는다.
+  for (const token of tokens) {
+    out = out.replace(new RegExp(`\\s*\\/[0-9A-Za-z_\\-/]*${esc(token)}(?![0-9A-Za-z_\\-/])`, 'gi'), ` ‘${labelOf(token)}’`);
+  }
+  // 2) 하이픈 라우트(korean-battle, team-register)는 어디에 나와도 내부 이름이다.
+  const hyphenAlt = tokens.filter((t) => t.includes('-')).map(esc).join('|');
+  if (hyphenAlt) {
+    out = out.replace(new RegExp(`(^|[^0-9A-Za-z-])(${hyphenAlt})(?![0-9A-Za-z-])`, 'gi'), (m, pre, token) => `${pre}‘${labelOf(token)}’`);
+  }
+  // 3) 따옴표·괄호 안의 id: 'escape', “tournaments”, (community)
+  out = out.replace(new RegExp(`(['"“‘(\\[])\\s*(${alt})\\s*(['"”’)\\]]|$)`, 'gi'), (m, pre, token) => `(${labelOf(token)})`);
+  // 4) id + 메뉴/화면/페이지: tournaments 메뉴, rankings page
+  out = out.replace(new RegExp(`(^|[^0-9A-Za-z-])(${alt})\\s*(메뉴|화면|페이지|탭|menu|screen|page|tab)`, 'gi'), (m, pre, token, word) => `${pre}‘${labelOf(token)}’ ${word}`);
+  // 따옴표가 두 겹으로 겹친 경우('‘영어 배틀’')는 한 겹만 남긴다.
+  out = out.replace(/(['"“‘])‘([^’]{1,30})’(['"”’])/g, '‘$2’');
+  // ‘대회 스튜디오(대회 스튜디오)’ 처럼 같은 이름이 바로 겹치면 하나만 남긴다.
+  for (const label of new Set([...labels.values()].filter((v) => v && v.length >= 2))) {
+    const q = esc(label);
+    out = out.replace(new RegExp(`${q}\\s*\\(\\s*‘?${q}’?\\s*\\)`, 'g'), label);
+  }
+  return out
+    .replace(/\(\s*‘/g, '(‘')
+    .replace(/’\s*\)/g, '’)')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * LLM 이 답변 글 안에 넣은 경로(#/admin)·주소·내부 라우트명을 걷어 낸다.
+ *  · 메뉴 이름만 말하게 하고, 실제 이동은 아래 바로가기 버튼이 맡는다.
+ *  · 모델이 경로를 조금 틀리게 써도(#/admin/webzine) 사용자가 잘못된 주소를 보지 않는다.
+ */
+function cleanReply(site, text, lang) {
+  const ko = lang !== 'en';
+  // 1) 사이트가 아는 주소는 그 메뉴 이름으로 바꿔 준다(모델이 경로를 틀리게 써도 사용자는 이름만 본다).
+  const tokenLabel = new Map();
+  for (const [id, link] of Object.entries(site.links || {})) {
+    const href = String((link && link.href) || '').trim();
+    if (!href) continue;
+    const label = (link[lang] || link.ko || id).replace(/[‘’']/g, '');
+    if (href.endsWith('/')) continue; // 홈(BASE 주소)은 꼬리 이름을 만들지 않는다
+    if (href.startsWith('#/')) tokenLabel.set(href, label);
+    else if (href.startsWith('/')) {
+      tokenLabel.set(href, label);
+      const tail = `/${href.split('/').filter(Boolean).pop()}`;
+      if (tail.length > 1 && !tokenLabel.has(tail)) tokenLabel.set(tail, label);
+    }
+  }
+  let out = scrubRouteTokens(
+    site,
+    String(text || '')
+      .replace(/\(\s*#[^)]*\)/g, '') // (… #/admin …)
+      .replace(/\(\s*https?:\/\/[^)]*\)/g, '') // (… https://… …)
+      .replace(/\s*https?:\/\/[^\s)]+/g, ko ? ' 안내 페이지' : ' the page'),
+    lang,
+  );
+  // 긴 주소부터 바꿔야 앞부분이 먼저 먹히지 않는다.
+  for (const [token, label] of [...tokenLabel.entries()].sort((a, b) => b[0].length - a[0].length)) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`\\s*${escaped}(?![0-9A-Za-z/])`, 'g'), ` ‘${label}’`);
+  }
+  return out
+    .replace(/\s*#\/[0-9A-Za-z_\-/#]*/g, ko ? ' 해당 메뉴' : ' that menu')
+    .replace(/\(\s*\)/g, '')
+    .replace(/[‘’]\s+메뉴/g, (m) => m) // 그대로 둔다(‘대회’ 메뉴)
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.!?~])/g, '$1')
+    .replace(/([가-힣])\s+(에서|에게|으로|부터|까지|에는|에|은|는|이|가|을|를|와|과|도|의)(?=\s|$|[,.!?])/g, '$1$2')
+    .replace(/‘\s+/g, '‘')
+    .trim();
+}
+
+/** 내장 매뉴얼의 [메뉴] 표기를 ‘메뉴’ 로 바꿔 사람 말처럼 읽히게 한다. */
+function softenBrackets(text) {
+  return String(text || '').replace(/\[([^\]\n]{1,40})\]/g, '‘$1’');
+}
+
 /* ───────────────────────── 무료 LLM 호출 ───────────────────────── */
 
-function buildSystemPrompt(site, lang) {
+/**
+ * 지금 보고 있는 화면을 사람이 부르는 메뉴 이름으로 돌려준다.
+ *  · 모델에게 `/battlelingo-app/english-battle` 같은 내부 주소를 보여 주면 그 주소를 답변에 그대로 써 버린다.
+ *  · 그래서 주소는 보내지 않고, 주소에 맞는 메뉴 이름(영어 배틀)만 보낸다.
+ *  · 메뉴를 못 찾으면 빈 값 — 주소를 대신 보내지 않는다(내부 라우트명 노출 차단).
+ */
+function menuNameForPath(site, rawPath) {
+  const clean = String(rawPath || '').replace(/\?.*$/, '').replace(/\/+$/, '');
+  if (!clean) return '';
+  const entries = Object.entries(site.links || {})
+    .filter(([, link]) => link && link.href && !/^https?:/i.test(String(link.href)))
+    .sort((a, b) => String(b[1].href).length - String(a[1].href).length);
+  // 1) 같은 주소(끝 슬래시 무시)
+  for (const [, link] of entries) {
+    const href = String(link.href).replace(/\/+$/, '');
+    if (clean === href) return link.ko || '';
+  }
+  // 2) 하위 주소(/escape/practice → 방탈출 연습 모드)
+  for (const [, link] of entries) {
+    const href = String(link.href).replace(/\/+$/, '');
+    if (href && href !== '' && clean.startsWith(`${href}/`)) return link.ko || '';
+  }
+  return '';
+}
+
+function pageContext(site) {
+  try {
+    const path = site.hashRoutes === false ? `${location.pathname}${location.search}` : `${location.pathname}${location.hash}`;
+    const title = String(document.title || '').trim();
+    const clean = String(path || '').replace(/\?.*$/, '');
+    return { path: menuNameForPath(site, clean), rawPath: clean, title };
+  } catch {
+    return { path: '', rawPath: '', title: '' };
+  }
+}
+
+function buildSystemPrompt(site, answerLang, ctx) {
   const linkLines = Object.keys(site.links)
-    .map((id) => `  ${id}: ${site.links[id].ko} / ${site.links[id].en}`)
+    .map((id) => `  ${site.links[id].ko} / ${site.links[id].en}  [id: ${id}]`)
     .join('\n');
   return [
-    `You are the in-site help assistant of ${site.name.ko} (${site.name.en}), a real website.`,
-    'You explain where to click and what the site does. You never act as a tutor or chat companion.',
+    `You are the live in-site help consultant ("AI 안내 도우미") inside the real website ${site.name.ko} (${site.name.en})${site.url ? ` at ${site.url}` : ''}.`,
+    'A visitor is chatting with you in the help window at the bottom right of the page. You explain this website; you are not a tutor and you do not role-play.',
+    ctx && ctx.path ? `The visitor is looking at this menu right now: ${ctx.path}${ctx.title ? ` (screen title: ${ctx.title})` : ''}` : '',
     '',
-    'FACTS (the only things you may state as true):',
+    '=== FACT SHEET — the only things you may state as true ===',
     site.facts,
     '',
-    'LINKS (use only these ids in "links"):',
+    '=== MENU MAP — every real menu of this site (Korean name / English name [internal id]) ===',
     linkLines,
     '',
-    'OUTPUT — return ONE JSON object only, no markdown, no code fence:',
-    '{"reply": "2 short sentences, friendly polite Korean if the question is Korean, otherwise English",',
-    ' "links": ["id", "id"],',
-    ' "followups": ["short question", "short question"]}',
+    '=== HOW TO ANSWER (this is a conversation, not a FAQ page) ===',
+    `- Write in ${langLabel(answerLang)}, matching the language of the visitor's LAST message, even if earlier turns were in another language.`,
+    '- Use one language only: a Korean answer names menus in Korean (방탈출 대회, 대회, 랭킹 …), an English answer names the same menus in English (Escape 25, Tournament, Ranking …). Never mix the other language into a menu name.',
+    '- First sentence: answer the question directly. Second: the exact place to click (a menu NAME that exists in the MENU MAP). Third (optional): one short follow-up question that keeps the conversation going, the way a good counselor would ask.',
+    '- Use the conversation so far. For a short follow-up ("그럼 학생은요?", "더 자세히", "왜 안 되죠?", "how about teachers?") continue the same topic and build on what you already said. Never restart, never repeat the previous answer word for word.',
+    '- Keep it to 2-3 short sentences (under ~60 words). No headings, no bullet lists, no markdown, at most one emoji.',
+    '- Only mention menus, buttons, pages and features that appear in the FACT SHEET or the MENU MAP. Never invent a menu, a button name, a price, a date, a schedule, a phone number, an email or a URL. If you are not certain of an exact number, do not give a number.',
+    '- MENU NAMES ONLY: the visitor sees Korean/English menu names on screen (방탈출 대회, 대회, 한국어 배틀, 영어 배틀, 랭킹, 글로벌 커뮤니티, 중계화면 …). Always call a menu by that on-screen name. NEVER write an internal id (the [id: …] codes), a route path (anything starting with / or #/) or a web address inside reply or followups — those are developer codes the visitor never sees and must never read. The [id: …] tags are only for the "links" JSON field.',
+    '- If the FACT SHEET does not cover the question: in ONE short sentence point to the closest real feature and menu, then offer to help with something else. NEVER answer with "제공된 정보에 없습니다", "안내드리기 어렵습니다", "I do not have that information" or anything similar — that answer is forbidden.',
+    '- If the visitor asks about a feature this site does not have (for example an AI avatar call or a wrong-answer notebook), say plainly that it is not here and point to the closest real feature of THIS site. Never describe a sister service feature as if it were this site\'s.',
+    '- If the visitor says thanks, reply warmly in one sentence and ask if they need anything else.',
+    '- Never ask for personal information, passwords or card numbers.',
     '',
-    'RULES',
-    `- Answer in ${lang === 'ko' ? 'Korean (존댓말, easy words)' : 'English'}, matching the user question language.`,
-    '- reply: max 2 sentences (~45 words). No lists, no markdown, no emoji spam (one is fine).',
-    '- links: 1-3 ids from LINKS that are actually useful for this question. Use [] if none fit.',
-    '- followups: up to 3 very short questions (max 6 words each) the user could ask next.',
-    '- NEVER invent prices, discounts, dates, tournament schedules, phone numbers, emails, teacher names or URLs.',
-    '- Do not name menu items, buttons or file types that are not in FACTS. When you are not sure where it is,',
-    '  say what the user can do in one plain sentence and attach the closest link instead of guessing a path.',
-    '- If FACTS do not cover it, say honestly that you are not sure, and point to the closest link',
-    '  (guide / support / inquiry). Do not guess.',
-    '- Never ask for personal information, passwords, or payment details.',
-  ].join('\n');
+    '=== OUTPUT — return ONE JSON object only (no markdown, no code fence) ===',
+    '{"reply": "your answer", "links": ["internal id", "internal id"], "followups": ["short next question", "short next question"]}',
+    '- links: 0-2 internal ids copied EXACTLY from the [id: …] tags of the MENU MAP that are the best place to click for this question. Use [] when none fits. The ids belong in this JSON field only — never in reply or followups.',
+    '- followups: up to 3 very short questions (max 8 words each) the visitor is likely to ask next, in their language.',
+  ]
+    .filter(Boolean)
+    .join('\n');
 }
 
 function parseLooseJson(text) {
   const raw = String(text || '').trim();
   if (!raw) return null;
-  const cleaned = raw.replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim();
+  const cleaned = raw
+    .replace(/^```[a-z]*\n?/i, '')
+    .replace(/```$/, '')
+    .trim();
   try {
     return JSON.parse(cleaned);
   } catch {
@@ -288,12 +501,13 @@ function parseLooseJson(text) {
   return null;
 }
 
-async function askFreeLLM(site, question, lang, history) {
+async function askFreeLLM(site, question, answerLang, history) {
   if (llmCalls() >= SESSION_LLM_LIMIT) return { ok: false, reason: 'session_limit' };
+  if (breakerOpen()) return { ok: false, reason: 'breaker' };
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ANSWER_TIMEOUT_MS);
+  const timer = setTimeout(() => controller.abort(), ANSWER_BUDGET_MS);
   const messages = history
-    .slice(-4)
+    .slice(-HISTORY_SEND)
     .map((m) => ({ role: m.role, content: m.content }))
     .concat([{ role: 'user', content: question }]);
   try {
@@ -304,18 +518,22 @@ async function askFreeLLM(site, question, lang, history) {
       body: JSON.stringify({
         site: site.apiSite,
         tier: 'free',
-        lang,
+        lang: answerLang === 'ko' ? 'ko' : 'en',
         outputMode: 'raw',
-        maxTokens: 320,
-        temperature: 0.25,
-        systemPrompt: buildSystemPrompt(site, lang),
+        maxTokens: 420,
+        temperature: 0.3,
+        systemPrompt: buildSystemPrompt(site, answerLang, pageContext(site)),
         messages,
       }),
       signal: controller.signal,
     });
-    if (!res.ok) return { ok: false, reason: `http_${res.status}` };
+    if (!res.ok) {
+      noteFailure();
+      return { ok: false, reason: `http_${res.status}` };
+    }
     const json = await res.json();
     if (!json || json.ok !== true) {
+      noteFailure();
       return { ok: false, reason: (json && json.error && json.error.code) || 'provider_failed' };
     }
     const data = (json && json.data) || parseLooseJson(json.reply) || {};
@@ -324,15 +542,28 @@ async function askFreeLLM(site, question, lang, history) {
       const plain = String(json.reply || '').trim();
       if (plain && !plain.startsWith('{')) reply = plain;
     }
-    if (!reply) return { ok: false, reason: 'empty_reply' };
+    // 모델이 "모르겠다"로 도망간 답은 사용자에게 쓸모가 없다 — 매뉴얼 답으로 바꾼다.
+    if (reply && REFUSAL_RE.test(reply)) return { ok: false, reason: 'refusal' };
+    reply = cleanReply(site, reply, answerLang === 'ko' ? 'ko' : 'en');
+    if (!reply) {
+      noteFailure();
+      return { ok: false, reason: 'empty_reply' };
+    }
+    noteSuccess();
     return {
       ok: true,
       reply,
-      links: resolveLinks(site, data.links, lang),
-      followups: pickList({ [lang]: Array.isArray(data.followups) ? data.followups.map(String) : [] }, lang),
+      links: resolveLinks(site, data.links, answerLang === 'ko' ? 'ko' : 'en'),
+      followups: Array.isArray(data.followups)
+        ? data.followups
+            .map((f) => scrubRouteTokens(site, String(f || '').trim(), answerLang === 'ko' ? 'ko' : 'en'))
+            .filter((f) => f && f.length <= 60)
+            .slice(0, 3)
+        : [],
       provider: json.provider || '',
     };
   } catch (err) {
+    noteFailure();
     return { ok: false, reason: err && err.name === 'AbortError' ? 'timeout' : 'network' };
   } finally {
     clearTimeout(timer);
@@ -341,36 +572,50 @@ async function askFreeLLM(site, question, lang, history) {
 
 /* ───────────────────────── 화면 ───────────────────────── */
 
+// 닫기(✕)·전송(➤) 아이콘은 글자(✕ · ➤) 대신 SVG 로 그린다.
+// 글자 아이콘은 기기·폰트에 따라 색이 먹혀 "어두운 사각형"만 보이는 일이 있었다
+// (2026-12-17 재검수 #37758). SVG 는 currentColor 로 항상 같은 밝기로 그려진다.
+const CLOSE_ICON =
+  '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+const SEND_ICON =
+  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>';
+
 const CSS = `
-.ahw-fab{position:fixed;right:10px;bottom:calc(var(--ahw-bottom, 58px) + env(safe-area-inset-bottom));z-index:2147482900;
-  height:48px;min-width:48px;padding:0 14px 0 12px;border:0;border-radius:999px;display:inline-flex;align-items:center;gap:7px;
-  background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff;font:800 13px/1 system-ui,-apple-system,"Malgun Gothic",sans-serif;
+.ahw-fab{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + env(safe-area-inset-bottom));z-index:2147482900;
+  width:44px;height:44px;min-width:44px;padding:0;border:0;border-radius:999px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff;font:800 8px/1 system-ui,-apple-system,"Malgun Gothic",sans-serif;
   cursor:pointer;box-shadow:0 8px 22px rgba(37,99,235,.38);transition:transform .15s,box-shadow .15s,opacity .15s}
 .ahw-fab:hover{transform:translateY(-1px);box-shadow:0 10px 26px rgba(37,99,235,.5)}
 .ahw-fab:active{transform:translateY(0)}
-.ahw-fab .ahw-fab-ico{font-size:18px;line-height:1}
-.ahw-fab .ahw-fab-txt{letter-spacing:-.01em}
+.ahw-fab .ahw-fab-ico{font-size:16px;line-height:1}
+.ahw-fab .ahw-fab-txt{font-size:8px;font-weight:900;letter-spacing:.08em;line-height:1;margin-top:1px}
 .ahw-fab.is-open{background:#0f172a;box-shadow:0 8px 20px rgba(15,23,42,.34)}
-.ahw-ring{position:fixed;right:10px;bottom:calc(var(--ahw-bottom, 58px) + env(safe-area-inset-bottom));z-index:2147482899;
-  width:48px;height:48px;border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(79,70,229,.45);animation:ahw-pulse 2.6s ease-out infinite}
+.ahw-ring{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + env(safe-area-inset-bottom));z-index:2147482899;
+  width:44px;height:44px;border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(79,70,229,.45);animation:ahw-pulse 2.6s ease-out infinite}
 @keyframes ahw-pulse{0%{box-shadow:0 0 0 0 rgba(79,70,229,.42)}70%{box-shadow:0 0 0 14px rgba(79,70,229,0)}100%{box-shadow:0 0 0 0 rgba(79,70,229,0)}}
 @media (prefers-reduced-motion: reduce){.ahw-ring{animation:none;display:none}.ahw-fab{transition:none}}
-.ahw-panel{position:fixed;right:10px;bottom:calc(var(--ahw-bottom, 58px) + 56px + env(safe-area-inset-bottom));z-index:2147483100;
-  width:372px;max-width:calc(100vw - 20px);height:min(540px,calc(100vh - var(--ahw-bottom, 58px) - 120px));
+.ahw-panel{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + 50px + env(safe-area-inset-bottom));z-index:2147483100;
+  width:372px;max-width:calc(100vw - 16px);height:min(540px,calc(100vh - var(--ahw-bottom, 12px) - 116px));
   display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;
   box-shadow:0 20px 52px rgba(2,6,23,.26);font-family:system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   color:#0f172a;transform-origin:bottom right;animation:ahw-in .16s ease-out}
 @keyframes ahw-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 .ahw-panel[hidden]{display:none}
 .ahw-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;
-  background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff}
+  background:linear-gradient(135deg,#0369a1,#4338ca);color:#fff}
 .ahw-title{display:flex;align-items:center;gap:8px;min-width:0}
 .ahw-title b{font-size:13.5px;font-weight:900;letter-spacing:-.01em}
-.ahw-title small{font-size:11px;font-weight:700;opacity:.9;background:rgba(255,255,255,.18);padding:2px 7px;border-radius:999px;white-space:nowrap}
+.ahw-title small{font-size:11px;font-weight:700;opacity:.95;background:rgba(255,255,255,.22);padding:2px 7px;border-radius:999px;white-space:nowrap}
 .ahw-tools{display:flex;align-items:center;gap:6px}
-.ahw-tools button{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:9px;padding:5px 8px;
-  font:800 11px/1 system-ui,-apple-system,sans-serif;cursor:pointer}
-.ahw-tools button:hover{background:rgba(255,255,255,.3)}
+/* 닫기(✕)·언어 버튼: 밝은 파란 헤더 위에서도 하얀 아이콘이 또렷하게 보이도록 어두운 칩 + 흰 아이콘 */
+.ahw-tools button{display:inline-grid;place-items:center;border:1px solid rgba(255,255,255,.85);background:#0b1220;color:#fff;border-radius:9px;
+  min-height:28px;padding:6px 9px;font:800 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;
+  box-shadow:0 1px 3px rgba(2,6,23,.35)}
+.ahw-tools button svg{display:block;color:#fff;stroke:#fff}
+.ahw-tools button:hover{background:#1e293b;color:#fff;border-color:#fff}
+.ahw-tools button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ahw-tools button[data-ahw="close"]{min-width:30px;min-height:30px;display:inline-grid;place-items:center;
+  padding:0;line-height:1}
 .ahw-body{flex:1;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:10px;
   -webkit-overflow-scrolling:touch}
 .ahw-msg{display:flex;flex-direction:column;gap:5px;max-width:92%}
@@ -400,14 +645,18 @@ const CSS = `
 .ahw-form input{flex:1;min-width:0;border:1.5px solid #e2e8f0;border-radius:11px;padding:10px 11px;font-size:13px;
   font-family:inherit;outline:none;background:#f8fafc;color:#0f172a}
 .ahw-form input:focus{border-color:#6366f1;background:#fff}
-.ahw-form button{border:0;border-radius:11px;background:#0f172a;color:#fff;font:800 14px/1 system-ui,sans-serif;
-  padding:0 14px;cursor:pointer}
-.ahw-form button[disabled]{opacity:.5;cursor:default}
+.ahw-form button{display:inline-grid;place-items:center;border:1px solid rgba(255,255,255,.55);border-radius:11px;background:#0f172a;color:#fff;
+  padding:0 14px;min-width:46px;cursor:pointer;
+  box-shadow:0 2px 6px rgba(2,6,23,.28)}
+.ahw-form button svg{display:block;color:#fff;stroke:#fff}
+.ahw-form button:hover{background:#1e293b;color:#fff;border-color:#fff}
+.ahw-form button:focus-visible{outline:2px solid #0ea5e9;outline-offset:2px}
+/* 답을 찾는 동안에도 전송 아이콘이 반투명으로 사라지지 않게(흐릿함 제보) — 진한 회색 바탕 + 흰 화살표 */
+.ahw-form button[disabled]{opacity:1;background:#475569;color:#fff;border-color:#64748b;cursor:default;box-shadow:none}
+.ahw-form button[disabled] svg{color:#fff;stroke:#f1f5f9}
 .ahw-note{font-size:10px;color:#94a3b8;text-align:center;line-height:1.3}
 @media (max-width:520px){
-  .ahw-panel{left:8px;right:8px;width:auto;height:min(66vh,calc(100vh - var(--ahw-bottom,58px) - 130px))}
-  .ahw-fab .ahw-fab-txt{display:none}
-  .ahw-fab{padding:0;width:48px;justify-content:center}
+  .ahw-panel{left:8px;right:8px;width:auto;height:min(66vh,calc(100vh - var(--ahw-bottom, 12px) - 126px))}
 }
 @media print{.ahw-fab,.ahw-panel,.ahw-ring{display:none !important}}
 `;
@@ -483,15 +732,15 @@ export function installAiHelp(siteConfig, options = {}) {
       <div class="ahw-title"><b data-ahw="title"></b><small data-ahw="site"></small></div>
       <div class="ahw-tools">
         <button type="button" data-ahw="lang" title="한국어 / English">EN</button>
-        <button type="button" data-ahw="close" aria-label="닫기">✕</button>
+        <button type="button" data-ahw="close" aria-label="닫기">${CLOSE_ICON}</button>
       </div>
     </header>
     <div class="ahw-body" data-ahw="body" aria-live="polite"></div>
     <div class="ahw-foot">
       <div class="ahw-chips" data-ahw="chips"></div>
       <form class="ahw-form" data-ahw="form">
-        <input data-ahw="input" type="text" maxlength="240" autocomplete="off" enterkeyhint="send" />
-        <button type="submit" data-ahw="send">➤</button>
+        <input data-ahw="input" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" />
+        <button type="submit" data-ahw="send" aria-label="보내기">${SEND_ICON}</button>
       </form>
       <div class="ahw-note" data-ahw="note"></div>
     </div>`;
@@ -513,7 +762,7 @@ export function installAiHelp(siteConfig, options = {}) {
   let lang = options.lang === 'en' || options.lang === 'ko' ? options.lang : siteLang();
   let opened = false;
   let busy = false;
-  const history = []; // {role, content} 최근 대화만 서버로 보낸다
+  const history = []; // {role, content} 최근 대화만 서버로 보낸다 (맥락 이어받기)
 
   const t = () => TEXT[lang] || TEXT.ko;
 
@@ -522,7 +771,7 @@ export function installAiHelp(siteConfig, options = {}) {
     titleEl.textContent = t().title;
     siteEl.textContent = site.name[lang] || site.name.ko;
     input.placeholder = t().placeholder;
-    sendBtn.textContent = '➤';
+    sendBtn.innerHTML = SEND_ICON;
     sendBtn.setAttribute('aria-label', t().send);
     noteEl.textContent = t().note;
     langBtn.textContent = lang === 'ko' ? 'EN' : '한국어';
@@ -532,9 +781,17 @@ export function installAiHelp(siteConfig, options = {}) {
 
   function positionByBottomBars() {
     const bars = measureBottomBars(document, window);
-    const bugClearance = 58; // 🐛 버그 신고 버튼(40px, bottom 10px) 위로 띄운다
-    const bottom = bars > 0 ? Math.max(bugClearance, bars + 12) : bugClearance;
-    root.style.setProperty('--ahw-bottom', `${bottom}px`);
+    // 플로팅 버튼을 세로로 한 줄로 쌓는다(2026-12-17 #37758 — 화면 내용을 가리던 문제):
+    //   🐛 버그 신고(bottom 54, 38px 원형) → 💬 AI 안내(bottom 12, 44px 원형)
+    // AI 안내를 화면 맨 모서리에 두고 버그 신고를 그 위에 올려, 스택 높이를 155px → 100px 로 줄였다.
+    // 화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 그 높이만큼 함께 올린다.
+    const base = bars > 0 ? bars + 12 : 12;
+    root.style.setProperty('--ahw-bottom', `${base}px`);
+    try {
+      document.documentElement.style.setProperty('--bl-float-bars', `${bars}px`);
+    } catch {
+      /* 스타일이 막혀도 위젯은 그대로 뜬다 */
+    }
   }
 
   function scrollToEnd() {
@@ -602,20 +859,18 @@ export function installAiHelp(siteConfig, options = {}) {
   function siteChips() {
     return (site.chips || []).map((c) => c[lang] || c.ko);
   }
-
-  function defaultChips() {
-    return siteChips();
-  }
+  const defaultChips = () => siteChips();
 
   function answerFromIntent(intent) {
-    const text = (intent.answer && (intent.answer[lang] || intent.answer.ko)) || '';
+    const text = softenBrackets((intent.answer && (intent.answer[lang] || intent.answer.ko)) || '');
     const links = resolveLinks(site, intent.links, lang);
     const followups = pickList(intent.followups, lang);
     return { text, links, followups };
   }
 
-  function localAnswer(question) {
-    const intent = matchIntent(site, question);
+  /** 내장 매뉴얼 답 — 어떤 경우에도 "정보 없음"으로 끝나지 않는다. */
+  function localAnswer(question, strict = true) {
+    const intent = matchIntent(site, question, strict ? 2 : 1);
     if (!intent) return null;
     if (intent.special === 'thanks') {
       return { text: t().thanks, links: [], followups: defaultChips(), tag: t().tagFaq, tagKind: '' };
@@ -628,67 +883,93 @@ export function installAiHelp(siteConfig, options = {}) {
     return { ...ans, tag: t().tagFaq, tagKind: '' };
   }
 
+  /** 매뉴얼에도 안 잡히는 질문의 마지막 그물 — 실제 메뉴 바로가기 + 되묻는 말. */
+  function guideAnswer() {
+    const links = resolveLinks(site, site.guideLinks || site.fallbackLinks || ['guide', 'support'], lang);
+    const text = softenBrackets((site.unknown && (site.unknown[lang] || site.unknown.ko)) || t().fallback);
+    return { text, links, followups: defaultChips(), tag: t().tagFallback, tagKind: 'fb' };
+  }
+
+  function finishTurn(answer) {
+    addMessage('bot', answer.text, { tag: answer.tag, tagKind: answer.tagKind, links: answer.links });
+    renderChips(answer.followups && answer.followups.length ? answer.followups : defaultChips());
+    history.push({ role: 'assistant', content: answer.text });
+    if (history.length > HISTORY_KEEP) history.splice(0, history.length - HISTORY_KEEP);
+  }
+
   async function ask(questionRaw) {
     const question = String(questionRaw || '').trim();
     if (!question || busy) return;
-    const qLang = detectLang(question);
-    if (qLang !== lang) applyLang(qLang);
+    const uiLang = detectUiLang(question);
+    const answerLang = detectAnswerLang(question);
+    if (uiLang !== lang) applyLang(uiLang);
     input.value = '';
     addMessage('user', question);
     history.push({ role: 'user', content: question });
     busy = true;
     sendBtn.disabled = true;
 
-    // 1) 내장 FAQ — 즉시
-    const local = localAnswer(question);
-    if (local) {
-      addMessage('bot', local.text, { tag: local.tag, tagKind: local.tagKind, links: local.links });
-      renderChips(local.followups && local.followups.length ? local.followups : defaultChips());
-      history.push({ role: 'assistant', content: local.text });
+    // 1) 인사·감사는 즉시 매뉴얼로 (LLM 왕복 없이)
+    const normalized = normalize(question);
+    const firstIntent = matchIntent(site, question);
+    if (firstIntent && (firstIntent.special === 'thanks' || firstIntent.special === 'intro')) {
+      finishTurn(localAnswer(question));
       busy = false;
       sendBtn.disabled = false;
       return;
     }
 
-    // 2) 캐시된 AI 답변 — 즉시
+    // 2) 첫 질문이고 캐시에 있으면 즉시
     const cache = readCache();
-    const cacheKey = `${site.apiSite}|${qLang}|${normalize(question)}`;
-    const hit = cache[cacheKey];
-    if (hit && Date.now() - (hit.at || 0) < CACHE_TTL_MS) {
-      addMessage('bot', hit.text, { tag: t().tagAi, tagKind: 'ai', links: resolveLinks(site, hit.linkIds, lang) });
-      renderChips(hit.followups && hit.followups.length ? hit.followups : defaultChips());
-      history.push({ role: 'assistant', content: hit.text });
-      busy = false;
-      sendBtn.disabled = false;
-      return;
+    const cacheKey = `${site.apiSite}|${answerLang}|${normalized}`;
+    const firstTurn = history.filter((m) => m.role === 'user').length <= 1;
+    if (firstTurn) {
+      const hit = cache[cacheKey];
+      if (hit && Date.now() - (hit.at || 0) < CACHE_TTL_MS && hit.text) {
+        finishTurn({
+          text: hit.text,
+          links: resolveLinks(site, hit.linkIds, lang),
+          followups: hit.followups || [],
+          tag: t().tagAi,
+          tagKind: 'ai',
+        });
+        busy = false;
+        sendBtn.disabled = false;
+        return;
+      }
     }
 
-    // 3) 무료 LLM — 최대 4.5초
+    // 3) 무료 LLM — 최근 대화를 함께 보내 티키타카 (2.2초 안에 오면 그 답)
     const typing = addMessage('bot', '', { typing: true });
     const started = Date.now();
-    const res = await askFreeLLM(site, question, lang, history.slice(0, -1));
+    const res = await askFreeLLM(site, question, answerLang, history.slice(0, -1));
     typing.remove();
     if (res.ok) {
-      addMessage('bot', res.reply, { tag: t().tagAi, tagKind: 'ai', links: res.links });
-      renderChips(res.followups && res.followups.length ? res.followups : defaultChips());
-      history.push({ role: 'assistant', content: res.reply });
-      cache[cacheKey] = {
+      const answer = {
         text: res.reply,
-        linkIds: (res.links || []).map((l) => l.href),
-        followups: res.followups || [],
-        at: Date.now(),
+        links: res.links,
+        followups: res.followups,
+        tag: t().tagAi,
+        tagKind: 'ai',
       };
-      writeCache(cache);
+      finishTurn(answer);
+      if (firstTurn) {
+        cache[cacheKey] = {
+          text: res.reply,
+          linkIds: (res.links || []).map((l) => l.href),
+          followups: res.followups || [],
+          at: Date.now(),
+        };
+        writeCache(cache);
+      }
     } else {
-      // 4) 어떤 상황에서도 안내는 나간다 — 내장 폴백
-      const limited = res.reason === 'session_limit' || /429|quota/i.test(String(res.reason || ''));
-      const fallbackLinks = resolveLinks(site, site.fallbackLinks || ['guide', 'support'], lang);
-      addMessage('bot', limited ? `${t().limited}\n\n${t().fallback}` : t().fallback, {
-        tag: t().tagFallback,
-        tagKind: 'fb',
-        links: fallbackLinks,
-      });
-      renderChips(defaultChips());
+      // 4) 어떤 상황에서도 안내는 나간다 — 최신 매뉴얼(내장 FAQ → 메뉴 지도)
+      const manual = localAnswer(question, false) || guideAnswer();
+      const text = manual.text || t().fallback;
+      addMessage('bot', text, { tag: manual.tag || t().tagFallback, tagKind: manual.tagKind || 'fb', links: manual.links });
+      renderChips(manual.followups && manual.followups.length ? manual.followups : defaultChips());
+      history.push({ role: 'assistant', content: text });
+      if (history.length > HISTORY_KEEP) history.splice(0, history.length - HISTORY_KEEP);
     }
     if (options.debug && typeof console !== 'undefined') {
       console.info('[aihelp]', site.apiSite, res.ok ? `ai:${res.provider}` : `fallback:${res.reason}`, `${Date.now() - started}ms`);
@@ -771,7 +1052,7 @@ export function installAiHelp(siteConfig, options = {}) {
   setTimeout(relayout, 3600);
 
   // 테스트·디버깅용 손잡이 (화면에는 영향 없음)
-  window.__aiHelp = { open: openPanel, close: closePanel, ask, el: root };
+  window.__aiHelp = { open: openPanel, close: closePanel, ask, el: root, history };
   return root;
 }
 
@@ -780,10 +1061,23 @@ export function __debugResolve(siteConfig, ids) {
   return resolveLinks(siteConfig, ids, 'ko').map((l) => l.href);
 }
 
+export function __debugPrompt(siteConfig, answerLang = 'ko', ctx = null) {
+  return buildSystemPrompt(siteConfig, answerLang, ctx || { path: '', title: '' });
+}
+
 export function __debugMatch(siteConfig, question) {
   const m = matchIntent(siteConfig, question);
   if (!m) return null;
   return m.special || m.id || null;
+}
+
+// 시험용: 모델이 쓴 답변·추천 질문에서 내부 라우트명이 어떻게 메뉴 이름으로 바뀌는지 본다.
+export function __debugClean(siteConfig, text, lang = 'ko') {
+  return cleanReply(siteConfig, text, lang);
+}
+
+export function __debugScrub(siteConfig, text, lang = 'ko') {
+  return scrubRouteTokens(siteConfig, text, lang);
 }
 
 export default installAiHelp;

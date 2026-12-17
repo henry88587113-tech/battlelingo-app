@@ -11,7 +11,7 @@ const TOTAL_TIME = 60;
 // 채점 결과를 잠깐 보여 주고 다음 문장으로 넘어간다.
 const FEEDBACK_MS = 800;
 
-export default function TypingBattle({ questions, count, language, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function TypingBattle({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 제한 없이 60초 동안 이어서 출제).
   const limit = Math.max(0, Math.round(Number(count) || 0));
   // 새로고침 이어하기 — 문제 순서·문항 번호·점수·남은 시간을 되살린다.
@@ -184,6 +184,8 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
         accuracy={accuracyOf(stats.current.correct, stats.current.submitted)}
         combo={0}
         showCombo={false}
+        total={stats.current.submitted}
+        recordKey={recordKey}
         onRestart={onRestart}
         onExit={onExit}
       />

@@ -39,7 +39,7 @@ export default function GameShowcase() {
                 </span>
               </div>
               <h3 className="relative mt-4 text-base font-semibold text-white">{game.ko}</h3>
-              <p className="relative font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">{game.en}</p>
+              <p className="word-keep relative font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">{game.en}</p>
               <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.desc}</p>
               <div className="relative mt-4 flex items-center justify-between border-t border-white/10 pt-3">
                 <span className="inline-flex items-center gap-1.5 text-[11px] text-slate-500">

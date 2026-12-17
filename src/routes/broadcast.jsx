@@ -45,9 +45,11 @@ import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
+import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary } from "@/lib/escapeRoster";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
+import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
@@ -196,7 +198,9 @@ function BroadcastHub({ user, data, search }) {
   const forceDemo = search?.demo === "1";
   const [roundFilter, setRoundFilter] = useState("");
   const [showAll, setShowAll] = useState(isAdmin);
-  const [autoRotate, setAutoRotate] = useState(isAdmin);
+  // 운영진은 16강 전체를 10초씩 돌려 보는 것이 기본이지만, 특정 방/경기 링크로 들어왔을 때는
+  // 그 화면을 계속 보여 준다(링크를 열자마자 다른 방으로 넘어가 버리면 점검이 안 된다).
+  const [autoRotate, setAutoRotate] = useState(isAdmin && !search?.code && !search?.sim);
   const [mobileOpen, setMobileOpen] = useState(false);
   // 왼쪽 방 목록(레일) 접기/펼치기 — 16:9 중계 화면을 화면 끝까지 넓게 볼 때 접는다.
   // 처음 열면 접힌 채로 시작해 가운데 2분할 중계가 바로 크게 보이고, 필요할 때 왼쪽 가장자리 "방 목록" 버튼으로 펼친다.
@@ -227,6 +231,14 @@ function BroadcastHub({ user, data, search }) {
   // ── 풀스크린 송출(LED·유튜브) — 보드만 화면 100%로 채우고 왼쪽 레일·브라우저 크롬을 숨긴다.
   //    Esc 또는 우측 상단 복귀 버튼으로 돌아온다.
   const [fullscreen, setFullscreen] = useState(false);
+
+  // 중계 화면에서는 우하단 플로팅 위젯(💬 AI · 🐛 버그 신고)을 숨긴다 —
+  // 티커 언어 선택기·방 입장 버튼을 가리지 않고, 송출/녹화 화면에도 남지 않게.
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    document.body.classList.add("bl-caster-screen");
+    return () => document.body.classList.remove("bl-caster-screen");
+  }, []);
   const shellRef = useRef(null);
 
   const exitFullscreen = () => {
@@ -494,7 +506,9 @@ function BroadcastHub({ user, data, search }) {
         status,
         badge: `CODE ${code}`,
         title: row.title || "25문항 방탈출 대회",
-        subtitle: `${Number(row.playerCount) || 0}/${Number(row.maxPlayers) || 16}명 · 방장 ${row.hostName || "-"}`,
+        subtitle: row.demo
+          ? `${DEMO_PLAYER_COUNT}명(가상 주자) · 방장 ${row.hostName || "-"}`
+          : `${Number(row.playerCount) || 0}/${Number(row.maxPlayers) || 16}명 · 방장 ${row.hostName || "-"}`,
         enterable: true,
       });
     });
@@ -629,7 +643,9 @@ function BroadcastHub({ user, data, search }) {
         status: escapeRow.status || "waiting",
         badge: `CODE ${code}`,
         title: escapeRow.title || "25문항 방탈출 대회",
-        subtitle: `${Number(escapeRow.playerCount) || 0}/${Number(escapeRow.maxPlayers) || 16}명 · 방장 ${escapeRow.hostName || "-"}`,
+        subtitle: escapeRow.demo
+          ? `${DEMO_PLAYER_COUNT}명(가상 주자) · 방장 ${escapeRow.hostName || "-"}`
+          : `${Number(escapeRow.playerCount) || 0}/${Number(escapeRow.maxPlayers) || 16}명 · 방장 ${escapeRow.hostName || "-"}`,
         enterable: true,
       };
     }
@@ -956,8 +972,23 @@ function BroadcastHub({ user, data, search }) {
   }
   const isDemo = !selectedItem && channel !== "escape";
 
+  // 방탈출 — 상태·인원을 보드와 같은 계산처(escapeRoster)에서 가져온다.
+  // 상단 방 바·메인 보드·보드 아래 참가 바가 같은 숫자를 적도록.
+  const escapeView = useMemo(() => {
+    if (selectedItem?.kind !== "escape" || !escapeRoom) return null;
+    const rows = escapeRosterRows({ room: escapeRoom, players: escapePlayers, map: escapeMap, now: nowTick });
+    return {
+      status: escapeRoomStatus(escapeRoom, nowTick),
+      summary: escapeRosterSummary(rows),
+      demo: Boolean(escapeRoom.demo),
+    };
+  }, [selectedItem?.kind, escapeRoom, escapePlayers, escapeMap, nowTick]);
+
+  const itemStatus = escapeView?.status || selectedItem?.status;
   const statusText = selectedItem
-    ? selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
+    ? escapeView
+      ? { live: "LIVE", countdown: "카운트다운", waiting: "대기", closed: "종료" }[escapeView.status] || "대기"
+      : selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
     : "미리보기";
 
   return (
@@ -1118,7 +1149,7 @@ function BroadcastHub({ user, data, search }) {
                 {selectedItem.badge}
               </span>
             )}
-            <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
+            <StatusPill status={itemStatus || "waiting"} label={statusText} />
             {isDemo && (
               <span className="hidden shrink-0 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-200 sm:inline-block">
                 DEMO 미리보기
@@ -1160,7 +1191,10 @@ function BroadcastHub({ user, data, search }) {
             </div>
             <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1">
-                <Users className="h-3.5 w-3.5" /> {escapePlayers.length ? `${escapePlayers.length}명 참가` : selectedItem?.subtitle || "관중 공개 중계"}
+                <Users className="h-3.5 w-3.5" />{" "}
+                {escapeView
+                  ? `전체 ${escapeView.summary.total}명 참가${escapeView.demo ? " (가상 주자)" : ""}`
+                  : selectedItem?.subtitle || "관중 공개 중계"}
               </span>
               {selectedItem?.code && <span className="font-display tracking-[0.12em]">CODE {selectedItem.code}</span>}
               {selectedItem?.kind === "match" && (
@@ -1312,7 +1346,7 @@ function BroadcastHub({ user, data, search }) {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             <div className="flex items-center gap-2">
-              <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
+              <StatusPill status={itemStatus || "waiting"} label={statusText} />
               {selectedItem?.badge && <span className="truncate font-display text-[10px] text-slate-500">{selectedItem.badge}</span>}
             </div>
             <p data-no-i18n className="mt-2 text-[14px] font-semibold text-white">{selectedItem?.title || "16:9 통합 중계 프리뷰"}</p>
@@ -1499,6 +1533,7 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
   const [speed, setSpeed] = useState(1);
   const [replayKey, setReplayKey] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
+  const [resultOpen, setResultOpen] = useState(false);
   const wrapRef = useRef(null);
   const [scale, setScale] = useState(1);
 
@@ -1565,6 +1600,12 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
     [sim, match, questions, elapsed],
   );
 
+  // 재생이 끝나면 승패 점수판을 한 번 띄운다(누가 WIN / LOSE인지 + 팡파레).
+  const finished = Boolean(frame?.meta?.finished);
+  useEffect(() => {
+    if (finished) setResultOpen(true);
+  }, [finished, matchKey, replayKey]);
+
   const syntheticTournament = useMemo(
     () =>
       sim
@@ -1613,6 +1654,15 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
           <button type="button" onClick={() => setSoundOn((value) => !value)} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-display text-[12px] text-slate-300 transition hover:border-amber-400/40 hover:text-white">
             {soundOn ? "🔊 효과음" : "🔇 음소거"}
           </button>
+          {finished && match && (
+            <button
+              type="button"
+              onClick={() => setResultOpen(true)}
+              className="shrink-0 rounded-lg border border-amber-400/60 bg-amber-400/20 px-3 py-1.5 font-display text-[12px] font-bold text-amber-100 transition hover:bg-amber-400/30"
+            >
+              🏆 승패 점수판
+            </button>
+          )}
         </div>
       </div>
 
@@ -1645,11 +1695,39 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
                 tournaments={[syntheticTournament]}
                 live={frame.live}
                 soundOn={soundOn}
+                hideCeremony
               />
             </BroadcastBoundary>
           </div>
         )}
       </div>
+
+      {resultOpen && match && (
+        <MatchResultBoard
+          title={`${match.label} · ${match.a?.nickname || "TBD"} vs ${match.b?.nickname || "TBD"}`}
+          subtitle={`${SIM_STAGE_LABEL[match.stage] || match.stage} · 5게임 합산`}
+          aName={match.a?.nickname}
+          bName={match.b?.nickname}
+          aCountry={match.a?.country}
+          bCountry={match.b?.country}
+          rounds={match.rounds || []}
+          totalA={match.totalA}
+          totalB={match.totalB}
+          winnerSide={match.winnerSide}
+          champion={match.stage === "FINAL"}
+          soundOn={soundOn}
+          onToggleSound={() => setSoundOn((value) => !value)}
+          onClose={() => setResultOpen(false)}
+        >
+          <Link
+            to="/tournaments"
+            search={{ sim: leagueId }}
+            className="rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2 py-1 font-display text-[10px] text-cyan-100"
+          >
+            대진표로 돌아가기
+          </Link>
+        </MatchResultBoard>
+      )}
     </div>
   );
 }

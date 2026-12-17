@@ -10,6 +10,8 @@ import ImageClick from "./ImageClick";
 import TikitakaGame from "./TikitakaGame";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import QuestionReportButton from "./QuestionReportButton";
+import { useGameplayMode } from "@/lib/gameplayMode";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
@@ -211,6 +213,8 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
+        total={stats.current.total}
+        recordKey="topik"
         elapsedMs={elapsedMs}
         onRestart={onRestart}
         onExit={onExit}
@@ -337,7 +341,17 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   );
 }
 
-export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", requireVisible = false, onComplete, onProgress, onRestart, onExit }) {
+export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", requireVisible = false, roomCode = "", onComplete, onProgress, onRestart, onExit }) {
+  // 게임 중에는 우하단 💬·🐛 플로팅 버튼을 숨겨 보기 버튼과 겹치지 않게 한다(2026-12-17 검수 #6).
+  useGameplayMode();
+  const [ask, setAsk] = useState({ prompt: "", answer: "" });
+  // 각 게임이 문제를 바꿀 때마다 부르는 onProgress 신호에서 "지금 문제"만 붙잡아 둔다.
+  // 키 입력마다 setState하지 않도록 문장이 바뀔 때만 갱신한다(1초 문항 신고용).
+  const handleProgress = (signal) => {
+    const prompt = String(signal?.prompt || "");
+    if (prompt && prompt !== ask.prompt) setAsk({ prompt, answer: String(signal?.answer || "") });
+    onProgress?.(signal);
+  };
   // 게임을 나가면(다른 화면으로 이동) 이 판의 이어하기 저장을 지운다.
   // 새로고침(beforeunload/pagehide) 때는 남겨 두어 F5 이어하기가 된다.
   useEffect(() => {
@@ -395,8 +409,9 @@ export default function GamePlayer({ gameId, questions, count, language, session
           count={count}
           language={language}
           sessionKey={sessionKey}
+          recordKey={gameId ? `${gameId}-${language || "ko"}` : ""}
           onComplete={onComplete}
-          onProgress={onProgress}
+          onProgress={handleProgress}
           onRestart={onRestart}
           onExit={onExit}
         />
@@ -408,6 +423,7 @@ export default function GamePlayer({ gameId, questions, count, language, session
           </span>
         </div>
       )}
+      <QuestionReportButton prompt={ask.prompt} answer={ask.answer} gameId={gameId} language={language} roomCode={roomCode} />
     </div>
   );
 }

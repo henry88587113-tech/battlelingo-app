@@ -13,6 +13,22 @@ import { TICKER_LANGS, normalizeTickerLang, tickerLangLabel } from "@/lib/broadc
 
 const SPEED = 58; // px/s (1920 보드 기준)
 
+// 2026-12-17 (테스크 ①-5): 티커에서 □(두부/깨진 글자)로 보이던 장식 문자를 걷어낸다.
+//  · 문장 사이 구분자는 어떤 글꼴에도 있는 가운뎃점(•)을 쓴다. (예전 '✦' 는 기기 글꼴에 없으면 □ 가 됐다)
+//  · 들어오는 문장에 남아 있을 수 있는 비표준 장식 문자도 같은 문자로 바꿔 준다.
+const SAFE_SEPARATOR = "   •   ";
+const UNSAFE_DECOR = /[\u2726\u2727\u2605\u2606\u2b50]/g;
+const VARIATION_SELECTORS = /[\ufe0e\ufe0f]/g;
+
+function safeTickerText(lines) {
+  const list = (lines || []).filter((line) => typeof line === "string" && line.trim());
+  const base = list.length ? list : ["실시간 중계를 준비하고 있습니다."];
+  return base
+    .join(SAFE_SEPARATOR)
+    .replace(UNSAFE_DECOR, "•")
+    .replace(VARIATION_SELECTORS, "");
+}
+
 function Marquee({ text, resetKey }) {
   const trackRef = useRef(null);
   const copyRef = useRef(null);
@@ -131,7 +147,7 @@ function LangPicker({ lang, onLang }) {
 }
 
 export default function BroadcastTicker({ lines = [], lang = "ko", onLang, program = "", next = "" }) {
-  const text = (lines.length ? lines : ["실시간 중계를 준비하고 있습니다."]).join("      ✦      ");
+  const text = safeTickerText(lines);
 
   return (
     <div className="bt-gold-dark relative flex h-[62px] shrink-0 items-center gap-3 px-2.5">

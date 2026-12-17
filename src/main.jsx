@@ -8,9 +8,9 @@ import "./lib/installux.js";
 import { router, queryClient } from "./router.jsx";
 import { captureSalesRef } from "./lib/salesLead";
 import { BugErrorBoundary, installBugButton, installErrorCollector } from "./lib/errorReporter";
-import { installAppInstallCounter } from "./lib/appInstallCounter";
 import { installAiHelp } from "./lib/aiHelpWidget";
 import { AI_HELP_SITE } from "./lib/aiHelpSite";
+import { installAppInstallCounter } from "./lib/appInstallCounter";
 
 // 영업사원 링크(?ref=사원코드)로 들어온 방문자는 90일간 기억한다.
 captureSalesRef();

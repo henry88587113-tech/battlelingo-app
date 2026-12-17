@@ -98,9 +98,9 @@ function EnglishPractice() {
                 </div>
                 <ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:text-white" />
               </div>
-              <h2 className="relative mt-4 text-base font-semibold text-white">{game.enTitle}</h2>
-              <p className="relative text-[11px] text-slate-500">{game.enSub || game.enTitle}</p>
-              <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.enTagline || game.enSub || game.enTitle}</p>
+              <h2 className="word-keep relative mt-4 text-base font-semibold text-white">{game.enTitle}</h2>
+              <p className="word-keep relative text-[11px] text-slate-500">{game.enSub || game.enTitle}</p>
+              <p className="word-keep relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.enTagline || game.enSub || game.enTitle}</p>
 
               <div className="relative mt-3 flex flex-wrap items-center gap-1">
                 <span className="rounded-md border border-violet-400/25 bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-200">
@@ -111,10 +111,12 @@ function EnglishPractice() {
                 </span>
               </div>
 
-              <div className="relative mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+              <div className="relative mt-3 flex items-center justify-start gap-3 border-t border-white/10 pt-3 sm:justify-between">
                 <span className="inline-flex items-center gap-1.5 font-display text-[10px] uppercase tracking-[0.16em] text-slate-500">
                   <Flame className="h-3.5 w-3.5" /> {game.duration}s
                 </span>
+                {/* 모바일에서는 PLAY/BEST 를 왼쪽으로 모은다 — 카드 오른쪽 아래 모서리의
+                    플로팅 버튼(AI·🐛)이 글자를 가리지 않게(2026-12-17 재검수 #37758). */}
                 <span className={`font-display text-xs font-semibold tabular-nums ${accent.text}`}>
                   {best > 0 ? `BEST ${best.toLocaleString("en-US")}` : "PLAY"}
                 </span>

@@ -55,11 +55,13 @@ export default function InstallBanner() {
         >
           <X className="h-3.5 w-3.5" />
         </button>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
           <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-cyan-400/15 text-cyan-200 ring-1 ring-cyan-400/30">
             <Smartphone className="h-5 w-5" />
           </span>
-          <div className="min-w-0 flex-1">
+          {/* 모바일에서는 설치 버튼이 다음 줄 왼쪽으로 내려간다 — 화면 오른쪽 아래 플로팅 버튼(AI·🐛)과
+              겹치지 않게 하려는 것(2026-12-17 재검수 #37758). */}
+          <div className="min-w-0 flex-1 basis-[calc(100%-56px)] sm:basis-auto">
             <p className="font-display text-[9px] uppercase tracking-[0.2em] text-cyan-300/80">Install App</p>
             <p className="mt-0.5 truncate text-sm font-semibold text-white">📲 배틀링고를 앱으로 설치</p>
             <p className="mt-0.5 text-[11px] leading-relaxed text-slate-400">
@@ -69,7 +71,7 @@ export default function InstallBanner() {
           <button
             type="button"
             onClick={install}
-            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-3 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 sm:px-4"
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-3 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 sm:ml-auto sm:px-4"
           >
             {ios ? <Share className="h-3.5 w-3.5" /> : <Download className="h-3.5 w-3.5" />}
             앱 설치
