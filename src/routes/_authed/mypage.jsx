@@ -9,7 +9,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { GAMES, GAME_MAP } from "@/lib/games";
 import { displayNameOf, profileCountry } from "@/lib/profile";
 import { ensureMyProfile, getMyProfile } from "@/lib/profile-fns";
-import { SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
+import { SIM_CUT_TOP100, SIM_CUT_TOP32, SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
 import MyTeamCard from "@/components/tournaments/MyTeamCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
@@ -67,8 +67,22 @@ function MyPage() {
           const sim = buildSimLeague(row);
           const next = simNextMatchFor(sim, { email: user.email, name: mySimName });
           // 이미 끝난 시뮬레이션 대회는 "다음 경기"로 보여 주지 않는다.
-          if (!next || sim.done) return null;
-          return { id: row.id, name: row.name, stage: sim.stage, match: next.match, entrant: next.entrant };
+          if (sim.done) return null;
+          const owner = sim.entrants.find((entrant) => entrant.owner);
+          if (!owner) return null;
+          const ownerSecond = sim.secondStandings.find((entrant) => entrant.id === owner.id) || null;
+          const inGroup = sim.groups.flatMap((group) => group.rows).find((entry) => entry.entrant.id === owner.id);
+          return {
+            id: row.id,
+            name: row.name,
+            stage: sim.stage,
+            match: next ? next.match : null,
+            entrant: next ? next.entrant : owner,
+            owner,
+            ownerSecond,
+            groupLetter: inGroup ? sim.groups.find((group) => group.rows.includes(inGroup))?.letter : "",
+            champion: sim.champion,
+          };
         })
         .filter(Boolean),
     );
@@ -284,7 +298,7 @@ function MyPage() {
     </div>
   );
 }
-// 1,000명 시뮬레이션 대회에서 내 참가자의 다음 경기 — 경기 시각까지 초 단위 카운트다운.
+// 1,000명 시뮬레이션 대회 — 내 순위(1차 → 2차 → 32강)와 다음 경기 카운트다운.
 function SimNextMatchCard({ item }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -292,9 +306,12 @@ function SimNextMatchCard({ item }) {
     return () => clearInterval(timer);
   }, []);
   const match = item.match;
-  const target = match.scheduledAt;
+  const target = match?.scheduledAt;
   const label = target ? simCountdownText(target, now) : "";
   const over = target ? Date.parse(target) - now <= 0 : false;
+  const firstRank = item.owner?.rank || 0;
+  const secondRank = item.ownerSecond?.secondRank || 0;
+  const advanced = secondRank && secondRank <= SIM_CUT_TOP32;
   return (
     <Link
       to="/tournaments"
@@ -306,14 +323,38 @@ function SimNextMatchCard({ item }) {
           <Trophy className="h-4 w-4" />
         </span>
         <div className="min-w-0">
-          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-violet-300">🧪 내 다음 경기 · 1,000명 시뮬레이션</p>
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-violet-300">
+            {match ? "🧪 내 다음 경기 · 1,000명 시뮬레이션" : "🧪 내 순위 · 1,000명 시뮬레이션"}
+          </p>
           <p className="mt-0.5 truncate text-sm font-semibold text-white">
-            {match.label} · {match.a ? match.a.nickname : "TBD"} <span className="text-slate-500">vs</span> {match.b ? match.b.nickname : "TBD"}
+            {match
+              ? `${match.label} · ${match.a ? match.a.nickname : "TBD"} vs ${match.b ? match.b.nickname : "TBD"}`
+              : `${item.owner.nickname} · 1차 예선 ${firstRank}위${firstRank <= SIM_CUT_TOP100 ? " (TOP100 진출)" : ""}`}
           </p>
           <p className="mt-0.5 flex flex-wrap items-center gap-2 text-[10.5px] text-slate-400">
             <span>{SIM_STAGE_LABEL[item.stage] || item.stage}</span>
             <span>·</span>
-            <span>내 참가자 {item.entrant.nickname}</span>
+            <span>내 참가자 {item.owner.nickname}</span>
+            {firstRank > 0 && (
+              <>
+                <span>·</span>
+                <span>1차 <span className="font-display text-cyan-200">{firstRank}</span>위</span>
+              </>
+            )}
+            {secondRank > 0 && (
+              <>
+                <span>·</span>
+                <span>
+                  2차 <span className="font-display text-cyan-200">{secondRank}</span>위{advanced ? " · 32강 🎉" : ""}
+                </span>
+              </>
+            )}
+            {item.groupLetter && (
+              <>
+                <span>·</span>
+                <span className="font-display text-amber-200">{item.groupLetter}조</span>
+              </>
+            )}
             {target && (
               <>
                 <span>·</span>

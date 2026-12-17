@@ -17,7 +17,7 @@ import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
-export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true }) {
+export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false }) {
   const directory = useProfileDirectory();
 
   const profiles = useMemo(() => {
@@ -105,7 +105,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
 
       <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} />
 
-      {ceremonyOpen && model.finished && !model.demo && (
+      {ceremonyOpen && model.finished && !model.demo && !hideCeremony && (
         <BroadcastVictoryOverlay
           model={model}
           onClose={() => setCeremonyOpen(false)}

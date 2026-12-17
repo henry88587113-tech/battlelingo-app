@@ -158,7 +158,7 @@ export default function WorldCupControlTower() {
     setBusy("run");
     setRunStep("대회 준비…");
     try {
-      let id = record?.id;
+      let id = record && !sim?.done ? record.id : "";
       if (!id) {
         const created = await createSim();
         id = created.id;

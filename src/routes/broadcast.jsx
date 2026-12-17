@@ -1619,6 +1619,7 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
                 tournaments={[syntheticTournament]}
                 live={frame.live}
                 soundOn={soundOn}
+                hideCeremony
               />
             </BroadcastBoundary>
           </div>

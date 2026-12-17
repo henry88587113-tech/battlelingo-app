@@ -178,6 +178,9 @@ export default function EscapeSpectatorMap({
       const rankedOthers = [...allOthers].sort((x, y) => progressOf(y) - progressOf(x));
       const othersList = rankedOthers.slice(0, limit);
       const leaders = new Set(rankedOthers.slice(0, Math.max(0, Number(state.labelTop) || 0)).map((entry) => entry.uid));
+      const leaderOrder = new Map(
+        rankedOthers.slice(0, Math.max(0, Number(state.labelTop) || 0)).map((entry, index) => [entry.uid, index]),
+      );
       for (const other of othersList) {
         const otherPos = other.pos || map.start;
         const ox = offsetX + (otherPos.x + 0.5) * tile;
@@ -204,7 +207,9 @@ export default function EscapeSpectatorMap({
         }
         ctx.restore();
         if (leader) {
-          drawNameTag(ctx, ox, Math.max(tile * 1.8, oy - tile * 0.55), {
+          // 선두 이름표가 서로 겹치지 않게 순위에 따라 높이를 조금씩 어긋나게 단다.
+          const lift = 0.55 + ((leaderOrder.get(other.uid) || 0) % 3) * 0.62;
+          drawNameTag(ctx, ox, Math.max(tile * 1.8, oy - tile * lift), {
             text: other.name,
             color,
             fontPx: Math.max(11, tile * 0.78),
