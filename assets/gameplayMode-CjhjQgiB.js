@@ -1,0 +1,1 @@
+import{r as e}from"./rolldown-runtime-BLXQ4ufn.js";import{Mo as t}from"./index-c12B0wWW.js";var n=e(t(),1),r=0;function i(e=!0){n.useEffect(()=>{if(e&&typeof document<`u`)return r+=1,document.body.classList.add(`bl-gameplay`),()=>{(r=Math.max(0,r-1))||document.body.classList.remove(`bl-gameplay`)}},[e])}export{i as t};
