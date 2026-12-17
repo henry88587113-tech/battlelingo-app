@@ -39,7 +39,11 @@ git remote add origin "$REMOTE_URL"
 if git fetch -q --depth=1 origin gh-pages 2>/dev/null; then
   git reset -q --hard FETCH_HEAD
 fi
+# gh-pages 에만 있는 딥링크 껍데기(escape.html)는 빌드 산출물에 없어서, 덮어쓰면 사라진다 — 지켜 둔다.
+KEEP_ESCAPE=""
+if [ -f escape.html ]; then KEEP_ESCAPE="$(mktemp)"; cp escape.html "$KEEP_ESCAPE"; fi
 cp -r "$OLDPWD/dist/." .
+if [ -n "$KEEP_ESCAPE" ]; then cp "$KEEP_ESCAPE" escape.html; fi
 git add -A
 git -c user.name="henry88587113-tech" -c user.email="henry88587113@gmail.com" commit -qm "${DEPLOY_MSG:-deploy} · $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 git push origin gh-pages
