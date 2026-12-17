@@ -62,10 +62,14 @@ export function demoEscapePlayers({ map, count = 30, startedAt = 0, now = Date.n
   const players = {};
   for (let index = 0; index < count; index += 1) {
     const uid = `demo-${index + 1}`;
-    const speed = 0.9 + ((index * 37) % 23) / 10; // 1배 ~ 3.2배 느리게
-    const duration = 52000 * speed;
-    const delay = ((index * 13) % 12) * 700;
-    const p = Math.max(0, Math.min(1, (now - start - delay) / duration));
+    // 30명 중 속도가 제각각 — 빠른 선수는 2분, 느린 선수는 4분대에 탈출한다.
+    const speed = 0.85 + ((index * 37) % 23) / 16; // 0.85 ~ 2.2
+    const duration = 130000 * speed;
+    const delay = ((index * 13) % 12) * 900;
+    const elapsed = Math.max(0, now - start - delay);
+    // 데모 방은 계속 돌아가게 한다(모두 탈출하면 잠시 쉬었다가 다시 달린다).
+    const cycle = (elapsed / duration) % 1.15;
+    const p = Math.min(1, cycle);
     const step = Math.floor(p * (path.length - 1));
     const cell = path[Math.min(path.length - 1, Math.max(0, step))];
     const doors = Math.min(25, Math.floor(p * 25));
@@ -75,7 +79,7 @@ export function demoEscapePlayers({ map, count = 30, startedAt = 0, now = Date.n
       pos: { x: cell.x, y: cell.y },
       doors,
       penalties: (index * 7) % 6,
-      escapedMs: p >= 1 ? Math.round(duration + delay) : null,
+      escapedMs: p >= 1 ? Math.round(duration + index * 120) : null,
       activeDoor: p < 1 ? `D${String(Math.min(25, doors + 1)).padStart(2, "0")}` : "",
       activeKind: ["choice", "typing", "order", "boss"][index % 4],
       updatedAt: now,

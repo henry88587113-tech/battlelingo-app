@@ -91,7 +91,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
           <BroadcastScoreboard model={model} />
           <BroadcastMomentum model={model} />
           {model.finished ? (
-            <BroadcastResult model={model} onShowCeremony={() => setCeremonyOpen(true)} />
+            <BroadcastResult model={model} onShowCeremony={hideCeremony ? undefined : () => setCeremonyOpen(true)} />
           ) : (
             <BroadcastQuestion model={model} />
           )}
