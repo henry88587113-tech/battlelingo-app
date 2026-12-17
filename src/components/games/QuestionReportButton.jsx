@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { AlertTriangle, Check, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
+import { reportUserBug } from "@/lib/errorReporter";
 
 // ── 🐛 1초 문항 신고 ────────────────────────────────────────────────
 // 게임을 하다가 문제가 이상하면(오타·정답 오류·보기 오류) 한 번 눌러 바로 알린다.
@@ -31,7 +32,7 @@ export default function QuestionReportButton({ prompt = "", answer = "", gameId 
     if (sending || !shown) return;
     setSending(true);
     try {
-      await base44.entities.QuestionReport.create({
+      const payload = {
         prompt: shown.slice(0, 400),
         answer: String(answer || "").slice(0, 200),
         game_type: gameId || "",
@@ -41,7 +42,21 @@ export default function QuestionReportButton({ prompt = "", answer = "", gameId 
         room_code: roomCode || "",
         status: "open",
         source: "1초 문항 신고",
-      });
+      };
+      const [created, reported] = await Promise.all([
+        base44.entities.QuestionReport.create(payload).then(() => true).catch(() => false),
+        // 관제탑(배움누리 오류 잡는 귀신)의 🐛 신고함에도 같이 올려 운영진이 바로 본다.
+        reportUserBug({
+          site: "battlelingo",
+          message: `[1초 문항 신고] ${reason} · ${gameId || "game"} · "${shown}"${memo ? ` · ${memo}` : ""}`,
+        })
+          .then((result) => Boolean(result?.ok))
+          .catch(() => false),
+      ]);
+      if (!created && !reported) {
+        toast.error("신고를 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
+        return;
+      }
       setSent(true);
       toast.success("문항 신고 접수! 운영진이 바로 확인합니다.");
       window.setTimeout(() => {
@@ -49,8 +64,6 @@ export default function QuestionReportButton({ prompt = "", answer = "", gameId 
         setSent(false);
         setMemo("");
       }, 1100);
-    } catch {
-      toast.error("신고를 보내지 못했습니다. 잠시 뒤 다시 눌러 주세요.");
     } finally {
       setSending(false);
     }
