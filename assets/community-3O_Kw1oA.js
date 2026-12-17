@@ -1,0 +1,1 @@
+import{Fo as e,jo as t}from"./index-Dfj1vE0y.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
