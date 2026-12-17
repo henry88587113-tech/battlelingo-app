@@ -1,0 +1,1 @@
+import{F as e}from"./index-C73UCaRe.js";var t=e;export{t as errorComponent};
