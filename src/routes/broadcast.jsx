@@ -45,6 +45,7 @@ import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
+import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary, rosterText } from "@/lib/escapeRoster";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
@@ -227,6 +228,14 @@ function BroadcastHub({ user, data, search }) {
   // ── 풀스크린 송출(LED·유튜브) — 보드만 화면 100%로 채우고 왼쪽 레일·브라우저 크롬을 숨긴다.
   //    Esc 또는 우측 상단 복귀 버튼으로 돌아온다.
   const [fullscreen, setFullscreen] = useState(false);
+
+  // 중계 화면에서는 우하단 플로팅 위젯(💬 AI · 🐛 버그 신고)을 숨긴다 —
+  // 티커 언어 선택기·방 입장 버튼을 가리지 않고, 송출/녹화 화면에도 남지 않게.
+  useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    document.body.classList.add("bl-caster-screen");
+    return () => document.body.classList.remove("bl-caster-screen");
+  }, []);
   const shellRef = useRef(null);
 
   const exitFullscreen = () => {
@@ -494,7 +503,9 @@ function BroadcastHub({ user, data, search }) {
         status,
         badge: `CODE ${code}`,
         title: row.title || "25문항 방탈출 대회",
-        subtitle: `${Number(row.playerCount) || 0}/${Number(row.maxPlayers) || 16}명 · 방장 ${row.hostName || "-"}`,
+        subtitle: row.demo
+          ? `${DEMO_PLAYER_COUNT}명(가상 주자) · 방장 ${row.hostName || "-"}`
+          : `${Number(row.playerCount) || 0}/${Number(row.maxPlayers) || 16}명 · 방장 ${row.hostName || "-"}`,
         enterable: true,
       });
     });
@@ -629,7 +640,9 @@ function BroadcastHub({ user, data, search }) {
         status: escapeRow.status || "waiting",
         badge: `CODE ${code}`,
         title: escapeRow.title || "25문항 방탈출 대회",
-        subtitle: `${Number(escapeRow.playerCount) || 0}/${Number(escapeRow.maxPlayers) || 16}명 · 방장 ${escapeRow.hostName || "-"}`,
+        subtitle: escapeRow.demo
+          ? `${DEMO_PLAYER_COUNT}명(가상 주자) · 방장 ${escapeRow.hostName || "-"}`
+          : `${Number(escapeRow.playerCount) || 0}/${Number(escapeRow.maxPlayers) || 16}명 · 방장 ${escapeRow.hostName || "-"}`,
         enterable: true,
       };
     }
@@ -933,8 +946,23 @@ function BroadcastHub({ user, data, search }) {
   }
   const isDemo = !selectedItem && channel !== "escape";
 
+  // 방탈출 — 상태·인원을 보드와 같은 계산처(escapeRoster)에서 가져온다.
+  // 상단 방 바·메인 보드·보드 아래 참가 바가 같은 숫자를 적도록.
+  const escapeView = useMemo(() => {
+    if (selectedItem?.kind !== "escape" || !escapeRoom) return null;
+    const rows = escapeRosterRows({ room: escapeRoom, players: escapePlayers, map: escapeMap, now: nowTick });
+    return {
+      status: escapeRoomStatus(escapeRoom, nowTick),
+      summary: escapeRosterSummary(rows),
+      demo: Boolean(escapeRoom.demo),
+    };
+  }, [selectedItem?.kind, escapeRoom, escapePlayers, escapeMap, nowTick]);
+
+  const itemStatus = escapeView?.status || selectedItem?.status;
   const statusText = selectedItem
-    ? selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
+    ? escapeView
+      ? { live: "LIVE", countdown: "카운트다운", waiting: "대기", closed: "종료" }[escapeView.status] || "대기"
+      : selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
     : "미리보기";
 
   return (
@@ -1078,7 +1106,7 @@ function BroadcastHub({ user, data, search }) {
                 {selectedItem.badge}
               </span>
             )}
-            <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
+            <StatusPill status={itemStatus || "waiting"} label={statusText} />
             {isDemo && (
               <span className="hidden shrink-0 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-200 sm:inline-block">
                 DEMO 미리보기
@@ -1120,7 +1148,10 @@ function BroadcastHub({ user, data, search }) {
             </div>
             <div className="mt-2 flex shrink-0 flex-wrap items-center gap-2 text-[11px] text-slate-500">
               <span className="inline-flex items-center gap-1">
-                <Users className="h-3.5 w-3.5" /> {escapePlayers.length ? `${escapePlayers.length}명 참가` : selectedItem?.subtitle || "관중 공개 중계"}
+                <Users className="h-3.5 w-3.5" />{" "}
+                {escapeView
+                  ? rosterText(escapeView.summary, { demo: escapeView.demo })
+                  : selectedItem?.subtitle || "관중 공개 중계"}
               </span>
               {selectedItem?.code && <span className="font-display tracking-[0.12em]">CODE {selectedItem.code}</span>}
               {selectedItem?.kind === "match" && (
@@ -1272,7 +1303,7 @@ function BroadcastHub({ user, data, search }) {
           </div>
           <div className="min-h-0 flex-1 overflow-y-auto p-3">
             <div className="flex items-center gap-2">
-              <StatusPill status={selectedItem?.status || "waiting"} label={statusText} />
+              <StatusPill status={itemStatus || "waiting"} label={statusText} />
               {selectedItem?.badge && <span className="truncate font-display text-[10px] text-slate-500">{selectedItem.badge}</span>}
             </div>
             <p data-no-i18n className="mt-2 text-[14px] font-semibold text-white">{selectedItem?.title || "16:9 통합 중계 프리뷰"}</p>

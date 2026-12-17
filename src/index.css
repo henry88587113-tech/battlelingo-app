@@ -290,3 +290,14 @@
   -ms-overflow-style: none;
   scrollbar-width: none;
 }
+/* ── 2026-12-17 (테스크 ①-5) 중계(송출) 화면에서는 우하단 플로팅 위젯을 숨긴다 ─────
+   티커의 언어 선택기와 '방탈출 방 입장' 버튼을 AI(💬)·버그 신고(🐛) 버튼이 가리던 문제.
+   중계 화면은 그대로 녹화·송출되므로 위젯이 남지 않는 편이 맞다.
+   /broadcast 화면이 뜰 때 body 에 bl-caster-screen 클래스를 붙인다. */
+body.bl-caster-screen .ahw-fab,
+body.bl-caster-screen .ahw-ring,
+body.bl-caster-screen .ahw-panel,
+body.bl-caster-screen .bmn-bug-btn,
+body.bl-caster-screen .bmn-bug-back {
+  display: none !important;
+}

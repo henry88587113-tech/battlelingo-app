@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from "react";
-import { Crown, DoorOpen, Eye, Flame, QrCode, Radio, Timer, TrendingUp, Trophy } from "lucide-react";
+import { Crown, DoorOpen, Flame, QrCode, Radio, Timer, TrendingUp, Trophy, Users } from "lucide-react";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
 import BroadcastTicker from "./BroadcastTicker";
 import BroadcastSponsorBar, { SponsorCard } from "./BroadcastSponsorBar";
 import EscapeQuestionStage from "./EscapeQuestionStage";
-import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
-import { demoEscapePlayers } from "@/lib/escapeDemo";
+import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
+import { escapeRosterRows, escapeRosterSummary, escapeRoomStatus, rosterText } from "@/lib/escapeRoster";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
 // ================================================================
@@ -48,12 +48,8 @@ function useClock(active) {
   return now;
 }
 
-function statusOf(room, now) {
-  const raw = String(room?.status || "waiting");
-  if (raw === "countdown" && Number(room?.startedAt) && now >= Number(room.startedAt)) return "live";
-  if (raw === "completed") return "closed";
-  return STATUS[raw] ? raw : "waiting";
-}
+// 상태 판정은 escapeRoster 한 곳에서만 한다 — 상단 바·보드가 같은 값을 쓰도록.
+const statusOf = escapeRoomStatus;
 
 /* ── 선수 상태(실시간) ───────────────────────────────────────────────
    방 DB에 1.2초마다 동기화되는 값으로 "지금 무엇을 하고 있는지"를 만든다.
@@ -206,24 +202,17 @@ export default function EscapeBroadcastBoard({
   const [viewMode, setViewMode] = useState("all");
   const [selectedUid, setSelectedUid] = useState("");
 
-  const rows = useMemo(() => {
-    // 데모 방(컨트롤 타워에서 연 30명 테스트)은 실제 참가자가 없어도 30명이 달린다.
-    if (room?.demo && !players.length && map) {
-      return rankEscapePlayers(
-        demoEscapePlayers({ map, count: 30, startedAt: startedAt || now, now, seed: room.mapSeed || 1 }),
-      ).map((row, index) => ({ ...row, rank: index + 1 }));
-    }
-    const byUid = {};
-    players.forEach((player, index) => {
-      byUid[player.uid || `p${index}`] = player;
-    });
-    // 닉네임·문 수·탈출 기록은 표준 순위 규칙(탈출 기록 → 문 수 → 오답)을 그대로 쓴다.
-    return rankEscapePlayers(byUid).map((row, index) => ({ ...row, rank: index + 1 }));
+  // 데모 방(컨트롤 타워에서 연 30명 테스트)은 실제 참가자가 없어도 30명이 달린다.
+  // 명단·인원 계산은 escapeRoster 에서만 한다(상단 바·좌측 하단 바와 같은 값).
+  const rows = useMemo(
+    () => escapeRosterRows({ room, players, map, now }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [players, room?.demo, room?.mapSeed, map, startedAt, Math.floor(now / 500)]);
+    [players, room?.demo, room?.mapSeed, room?.startedAt, map, Math.floor(now / 500)],
+  );
 
+  const roster = escapeRosterSummary(rows);
   const escapedRows = rows.filter((row) => row.escaped);
-  const runningCount = rows.filter((row) => !row.escaped).length;
+  const runningCount = roster.running;
   const focus = focusUids.map((uid) => rows.find((row) => row.uid === uid)).filter(Boolean);
   // 기본 대상 — 손으로 고른 선수 → 지금 문제를 풀고 있는 선수 → 달리는 선수 → 집중 선수 → 1순위.
   // (탈출을 마친 선수만 잡혀 오른쪽에 "탈출 완료" 카드만 뜨는 일을 막는다.)
@@ -292,8 +281,13 @@ export default function EscapeBroadcastBoard({
             <span className={`h-2 w-2 rounded-full ${ui.dot} ${status === "live" ? "animate-pulse" : ""}`} />
             {status === "live" ? "LIVE" : ui.text}
           </span>
-          <span className="inline-flex items-center gap-2 rounded-full border border-amber-200/20 bg-black/40 px-3.5 py-1.5 font-display text-[13px] tabular-nums text-slate-200">
-            <Eye className="h-4 w-4 text-amber-200/70" /> {(rows.length || 0).toLocaleString("en-US")}
+          <span
+            title={room?.demo ? "가상 주자 포함 전체 인원" : "전체 참가 인원"}
+            className="inline-flex items-center gap-2 rounded-full border border-amber-200/20 bg-black/40 px-3.5 py-1.5 font-display text-[13px] tabular-nums text-slate-200"
+          >
+            <Users className="h-4 w-4 text-amber-200/70" />
+            <span className="font-bold text-white">{(roster.total || 0).toLocaleString("en-US")}명</span>
+            <span className="text-slate-400">달리는 중 {runningCount}명</span>
           </span>
         </div>
       </header>
@@ -519,8 +513,11 @@ export default function EscapeBroadcastBoard({
                 {room?.hostName ? `방장 ${room.hostName} · ` : ""}CODE {room?.code || "-"}
               </p>
             </div>
-            <span className="shrink-0 rounded-md border border-cyan-400/40 bg-cyan-400/10 px-1.5 py-0.5 font-display text-[9.5px] font-bold text-cyan-100">
-              {runningCount}명 경주
+            <span
+              title={rosterText(roster, { demo: Boolean(room?.demo) })}
+              className="shrink-0 rounded-md border border-cyan-400/40 bg-cyan-400/10 px-1.5 py-0.5 font-display text-[9.5px] font-bold text-cyan-100"
+            >
+              전체 {roster.total}명 · 달리는 중 {runningCount}명{room?.demo ? " · 가상" : ""}
             </span>
           </div>
         </aside>
