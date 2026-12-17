@@ -39,33 +39,19 @@ export function bossPatternFor(need) {
 }
 
 /**
- * 일반 문 한 등급(easy/normal) 안에서 미션 종류를 골고루 배치한다.
- *  - 객관식 위주 + 타이핑 2~3문 + 문장 나열 2~3문(등급 문 수에 따라).
+ * 일반 문 한 등급(easy/normal) 안에서 미션 종류를 골고루 배치한다. (2026-12-17 #37243)
+ *  - 객관식·타이핑·문장 나열을 1:1:1 로 번갈아 놓는다(예전엔 객관식 64%라 한 판이 죄다 4지선다였다).
+ *  - 등급마다 시작 종류를 돌려(easy=choice부터, normal=typing부터) 연속된 문이 같은 순서로 반복되지 않게 한다.
  *  - 결과는 등급 안에서 문 순서대로 쓰인다(가까운 문부터).
  */
-export function planTierKinds(count) {
+export const NORMAL_MISSION_CYCLE = ["choice", "typing", "order"];
+
+export function planTierKinds(count, start = 0) {
   const total = Math.max(0, Math.round(Number(count) || 0));
   if (!total) return [];
-  const kinds = Array(total).fill("choice");
-  if (total === 1) return ["typing"];
-  const typingCount = Math.min(Math.max(1, Math.round(total * 0.18)), Math.max(1, Math.floor(total / 3)));
-  const orderCount = Math.min(Math.max(1, Math.round(total * 0.18)), Math.max(1, Math.floor(total / 3)));
-
-  const place = (kind, n) => {
-    const step = total / n;
-    for (let i = 0; i < n; i += 1) {
-      let index = Math.min(total - 1, Math.floor(i * step + step / 2));
-      let guard = 0;
-      while (kinds[index] !== "choice" && guard < total) {
-        index = (index + 1) % total;
-        guard += 1;
-      }
-      if (kinds[index] === "choice") kinds[index] = kind;
-    }
-  };
-  place("typing", typingCount);
-  place("order", orderCount);
-  return kinds;
+  const len = NORMAL_MISSION_CYCLE.length;
+  const offset = ((Math.round(Number(start) || 0) % len) + len) % len;
+  return Array.from({ length: total }, (_, i) => NORMAL_MISSION_CYCLE[(offset + i) % len]);
 }
 
 /* ------------------------------ 문제 → 미션 ------------------------------ */

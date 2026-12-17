@@ -301,3 +301,38 @@ body.bl-caster-screen .bmn-bug-btn,
 body.bl-caster-screen .bmn-bug-back {
   display: none !important;
 }
+
+/* ── 2026-12-17 (테스크 #37211) 게임 보기·선택 버튼의 영어 단어가 중간에서 끊기는 문제 ────
+   모바일 2×2 보기에서 `knowled / ge`, `necessar / y`, `relations / hip` 처럼 단어가 잘렸다.
+   · word-keep: 단어 중간에서 줄바꾼지 않는다(한국어는 어절 단위 유지).
+   · game-line: 화면 폭에 따라 글자를 조금 작게(375px 11.6px → 넓은 화면 15px) 줄여 한 줄에 들어가게 한다. */
+.word-keep {
+  word-break: keep-all;
+  overflow-wrap: normal;
+  hyphens: none;
+}
+
+.game-line {
+  font-size: clamp(11px, 3.1vw, 15px);
+  line-height: 1.28;
+  letter-spacing: 0;
+}
+
+/* ── 2026-12-17 (테스크 #6) 플로팅 버튼이 서로 겹쳐 클릭이 안 되고 화면 내용을 가리던 문제 ────
+   세로 한 줄로 쌓는다: 🐛 버그 신고(12) → 🐛 1초 문항 신고(54) → 💬 AI 안내(96).
+   화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 --bl-float-bars 만큼 세 개 모두 함께 올라간다.
+   게임 화면(미로·조이스틱·미니맵)에서는 💬·🐛 플로팅 버튼을 숨겨 미니맵과 조작 버튼을 가리지 않게 한다
+   (body.bl-gameplay — GamePlayer·EscapeArena 가 켜고 끈다. 신고는 화면 안의 🐛 신고 버튼으로 한다). */
+body.bl-gameplay .ahw-fab,
+body.bl-gameplay .ahw-ring,
+body.bl-gameplay .ahw-panel,
+body.bl-gameplay #bmn-bug-btn {
+  display: none !important;
+}
+
+/* 모바일에서는 화면 아래 내용이 플로팅 버튼 밑에 깔리지 않게 스크롤 여백을 준다. */
+@media (max-width: 640px) {
+  main.notranslate {
+    padding-bottom: 124px;
+  }
+}

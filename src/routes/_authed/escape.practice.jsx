@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import InGameBugButton from "@/components/games/InGameBugButton";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Gamepad2, RotateCcw, Sparkles } from "lucide-react";
 import EscapeArena from "@/components/escape/EscapeArena";
@@ -89,7 +90,7 @@ function EscapePractice() {
                     key={option.id}
                     type="button"
                     onClick={() => setLanguage(option.id)}
-                    className={`flex-1 rounded-lg py-2 text-[11px] transition ${
+                    className={`word-keep flex-1 rounded-lg py-2 text-[11px] transition ${
                       language === option.id ? "bg-cyan-400 text-[#04101a]" : "text-slate-400 hover:bg-white/5"
                     }`}
                   >
@@ -107,7 +108,7 @@ function EscapePractice() {
                     type="button"
                     data-testid={`escape-course-${item.id}`}
                     onClick={() => setPreset(item.id)}
-                    className={`flex-1 rounded-lg py-2 text-[11px] transition ${
+                    className={`word-keep flex-1 rounded-lg py-2 text-[11px] transition ${
                       preset === item.id ? "bg-white/15 text-white" : "text-slate-400 hover:bg-white/5"
                     }`}
                   >
@@ -188,6 +189,7 @@ function EscapePractice() {
               >
                 <RotateCcw className="h-3.5 w-3.5" /> {ko ? "새 미로" : "New maze"}
               </button>
+              <InGameBugButton ko={ko} />
               <button
                 type="button"
                 onClick={() => setRun(null)}

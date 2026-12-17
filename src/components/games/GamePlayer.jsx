@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Headphones, Volume2, XCircle } from "lucide-react";
 import QuestionReportButton from "./QuestionReportButton";
+import { useGameplayMode } from "@/lib/gameplayMode";
 import TypingBattle from "./TypingBattle";
 import SentenceOrder from "./SentenceOrder";
 import VerbTyping from "./VerbTyping";
@@ -282,6 +283,8 @@ function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
 
 export default function GamePlayer({ gameId, questions, count, language, onComplete, onProgress, onRestart, onExit, roomCode = "" }) {
   const Game = REGISTRY[gameId];
+  // 게임 중에는 우하단 💬·🐛 플로팅 버튼을 숨겨 보기 버튼과 겹치지 않게 한다(2026-12-17 #6).
+  useGameplayMode();
   const [ask, setAsk] = useState({ prompt: "", answer: "" });
   // 각 게임이 문제를 바뀔 때마다 부르는 onProgress 신호에서 "지금 문제"만 붙잡아 둔다.
   // 키 입력마다 setState하지 않도록 문장이 바뀔 때만 갱신한다(1초 문항 신고용).

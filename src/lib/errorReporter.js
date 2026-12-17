@@ -264,7 +264,7 @@ export class BugErrorBoundary extends React.Component {
 
 /* ── 🐛 버그 신고 버튼 ─────────────────────────────────────── */
 const CSS = `
-.bmn-bug-btn{position:fixed;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:2147483000;
+.bmn-bug-btn{position:fixed;right:12px;bottom:calc(var(--bl-float-bars, 0px) + 12px + env(safe-area-inset-bottom));z-index:2147483000;
   display:inline-flex;align-items:center;gap:5px;border:0;border-radius:999px;padding:8px 12px;
   background:rgba(15,23,42,.82);color:#fff;font-size:12px;font-weight:800;cursor:pointer;
   box-shadow:0 4px 14px rgba(2,6,23,.28);opacity:.78;transition:opacity .15s,transform .15s;font-family:inherit}
@@ -358,4 +358,10 @@ export function installBugButton({ site }) {
 
   btn.addEventListener('click', open);
   document.body.appendChild(btn);
+  // 게임 화면(미로 등)은 플로팅 🐛 를 숨기는 대신 화면 안의 신고 버튼이 이 함수를 부른다.
+  try {
+    window.__blBugOpen = open;
+  } catch {
+    /* window 가 잠겨 있으면 넘어간다 */
+  }
 }

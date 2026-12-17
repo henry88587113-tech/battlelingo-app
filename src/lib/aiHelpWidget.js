@@ -294,7 +294,66 @@ function pickList(map, lang) {
 /* ───────────────────────── 답변 다듬기 ───────────────────────── */
 
 /**
- * LLM 이 답변 글 안에 넣은 경로(#/admin)·주소를 걷어 낸다.
+ * 사이트의 내부 라우트명(id·주소 꼬리)을 그 화면의 메뉴 이름으로 바꾼다.
+ *  · `escape` / `korean-battle` / `/escape` / `(#english-battle)` / `tournaments 메뉴` 가 그대로 나가면
+ *    사용자는 자기 화면에 없는 개발자 이름을 읽게 된다(2026-12-17 제보 #37189).
+ *  · 그냥 영어 단어로 쓰인 경우(`escape room`, `practice`)는 자연스러운 말이므로 건드리지 않는다.
+ *    경로(/escape) · 따옴표·괄호 안의 id · 하이픈 라우트(korean-battle) · `id + 메뉴/화면` 형태만 바꾼다.
+ */
+function routeTokenLabels(site, lang) {
+  const out = new Map(); // token(소문자) -> 메뉴 이름
+  for (const [id, link] of Object.entries(site.links || {})) {
+    const href = String((link && link.href) || '').trim();
+    const label = String(link[lang] || link.ko || id).replace(/[‘’']/g, '').trim();
+    if (!label) continue;
+    const lowerId = String(id || '').toLowerCase();
+    if (lowerId.includes('-')) out.set(lowerId, label);
+    if (href && !/^https?:/i.test(href) && !/\/$/.test(href)) {
+      const tail = String(href.split('/').filter(Boolean).pop() || '').toLowerCase();
+      if (tail) out.set(tail, label); // escape, tournaments, korean-battle …
+    }
+  }
+  return out;
+}
+
+function scrubRouteTokens(site, text, lang) {
+  let out = String(text || '');
+  if (!out) return out;
+  const labels = routeTokenLabels(site, lang);
+  const tokens = [...labels.keys()].sort((a, b) => b.length - a.length);
+  if (!tokens.length) return out;
+  const esc = (s) => s.replace(/[-:*+?^${}()|[\]\\]/g, '\\$&');
+  const alt = tokens.map(esc).join('|');
+  const labelOf = (t) => labels.get(String(t).toLowerCase()) || '';
+  // 1) 경로 형태(/escape, /battlelingo-app/english-battle) — 하이픈 라우트보다 먼저 걷어야 앞의 base 경로가 남지 않는다.
+  for (const token of tokens) {
+    out = out.replace(new RegExp(`\\s*\\/[0-9A-Za-z_\\-/]*${esc(token)}(?![0-9A-Za-z_\\-/])`, 'gi'), ` ‘${labelOf(token)}’`);
+  }
+  // 2) 하이픈 라우트(korean-battle, team-register)는 어디에 나와도 내부 이름이다.
+  const hyphenAlt = tokens.filter((t) => t.includes('-')).map(esc).join('|');
+  if (hyphenAlt) {
+    out = out.replace(new RegExp(`(^|[^0-9A-Za-z-])(${hyphenAlt})(?![0-9A-Za-z-])`, 'gi'), (m, pre, token) => `${pre}‘${labelOf(token)}’`);
+  }
+  // 3) 따옴표·괄호 안의 id: 'escape', “tournaments”, (community)
+  out = out.replace(new RegExp(`(['"“‘(\\[])\\s*(${alt})\\s*(['"”’)\\]]|$)`, 'gi'), (m, pre, token) => `(${labelOf(token)})`);
+  // 4) id + 메뉴/화면/페이지: tournaments 메뉴, rankings page
+  out = out.replace(new RegExp(`(^|[^0-9A-Za-z-])(${alt})\\s*(메뉴|화면|페이지|탭|menu|screen|page|tab)`, 'gi'), (m, pre, token, word) => `${pre}‘${labelOf(token)}’ ${word}`);
+  // 따옴표가 두 겹으로 겹친 경우('‘영어 배틀’')는 한 겹만 남긴다.
+  out = out.replace(/(['"“‘])‘([^’]{1,30})’(['"”’])/g, '‘$2’');
+  // ‘대회 스튜디오(대회 스튜디오)’ 처럼 같은 이름이 바로 겹치면 하나만 남긴다.
+  for (const label of new Set([...labels.values()].filter((v) => v && v.length >= 2))) {
+    const q = esc(label);
+    out = out.replace(new RegExp(`${q}\\s*\\(\\s*‘?${q}’?\\s*\\)`, 'g'), label);
+  }
+  return out
+    .replace(/\(\s*‘/g, '(‘')
+    .replace(/’\s*\)/g, '’)')
+    .replace(/[ \t]{2,}/g, ' ')
+    .trim();
+}
+
+/**
+ * LLM 이 답변 글 안에 넣은 경로(#/admin)·주소·내부 라우트명을 걷어 낸다.
  *  · 메뉴 이름만 말하게 하고, 실제 이동은 아래 바로가기 버튼이 맡는다.
  *  · 모델이 경로를 조금 틀리게 써도(#/admin/webzine) 사용자가 잘못된 주소를 보지 않는다.
  */
@@ -306,6 +365,7 @@ function cleanReply(site, text, lang) {
     const href = String((link && link.href) || '').trim();
     if (!href) continue;
     const label = (link[lang] || link.ko || id).replace(/[‘’']/g, '');
+    if (href.endsWith('/')) continue; // 홈(BASE 주소)은 꼬리 이름을 만들지 않는다
     if (href.startsWith('#/')) tokenLabel.set(href, label);
     else if (href.startsWith('/')) {
       tokenLabel.set(href, label);
@@ -313,10 +373,14 @@ function cleanReply(site, text, lang) {
       if (tail.length > 1 && !tokenLabel.has(tail)) tokenLabel.set(tail, label);
     }
   }
-  let out = String(text || '')
-    .replace(/\(\s*#[^)]*\)/g, '') // (… #/admin …)
-    .replace(/\(\s*https?:\/\/[^)]*\)/g, '') // (… https://… …)
-    .replace(/\s*https?:\/\/[^\s)]+/g, ko ? ' 안내 페이지' : ' the page');
+  let out = scrubRouteTokens(
+    site,
+    String(text || '')
+      .replace(/\(\s*#[^)]*\)/g, '') // (… #/admin …)
+      .replace(/\(\s*https?:\/\/[^)]*\)/g, '') // (… https://… …)
+      .replace(/\s*https?:\/\/[^\s)]+/g, ko ? ' 안내 페이지' : ' the page'),
+    lang,
+  );
   // 긴 주소부터 바꿔야 앞부분이 먼저 먹히지 않는다.
   for (const [token, label] of [...tokenLabel.entries()].sort((a, b) => b[0].length - a[0].length)) {
     const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -324,7 +388,6 @@ function cleanReply(site, text, lang) {
   }
   return out
     .replace(/\s*#\/[0-9A-Za-z_\-/#]*/g, ko ? ' 해당 메뉴' : ' that menu')
-    .replace(/\s*\/(?:escape|tournaments|rental|studio|broadcast|rankings|community|mypage|login|register|faq)(?![0-9A-Za-z])/g, ko ? ' 해당 메뉴' : ' that menu')
     .replace(/\(\s*\)/g, '')
     .replace(/[‘’]\s+메뉴/g, (m) => m) // 그대로 둔다(‘대회’ 메뉴)
     .replace(/\s{2,}/g, ' ')
@@ -341,46 +404,72 @@ function softenBrackets(text) {
 
 /* ───────────────────────── 무료 LLM 호출 ───────────────────────── */
 
+/**
+ * 지금 보고 있는 화면을 사람이 부르는 메뉴 이름으로 돌려준다.
+ *  · 모델에게 `/battlelingo-app/english-battle` 같은 내부 주소를 보여 주면 그 주소를 답변에 그대로 써 버린다.
+ *  · 그래서 주소는 보내지 않고, 주소에 맞는 메뉴 이름(영어 배틀)만 보낸다.
+ *  · 메뉴를 못 찾으면 빈 값 — 주소를 대신 보내지 않는다(내부 라우트명 노출 차단).
+ */
+function menuNameForPath(site, rawPath) {
+  const clean = String(rawPath || '').replace(/\?.*$/, '').replace(/\/+$/, '');
+  if (!clean) return '';
+  const entries = Object.entries(site.links || {})
+    .filter(([, link]) => link && link.href && !/^https?:/i.test(String(link.href)))
+    .sort((a, b) => String(b[1].href).length - String(a[1].href).length);
+  // 1) 같은 주소(끝 슬래시 무시)
+  for (const [, link] of entries) {
+    const href = String(link.href).replace(/\/+$/, '');
+    if (clean === href) return link.ko || '';
+  }
+  // 2) 하위 주소(/escape/practice → 방탈출 연습 모드)
+  for (const [, link] of entries) {
+    const href = String(link.href).replace(/\/+$/, '');
+    if (href && href !== '' && clean.startsWith(`${href}/`)) return link.ko || '';
+  }
+  return '';
+}
+
 function pageContext(site) {
   try {
     const path = site.hashRoutes === false ? `${location.pathname}${location.search}` : `${location.pathname}${location.hash}`;
     const title = String(document.title || '').trim();
     const clean = String(path || '').replace(/\?.*$/, '');
-    return { path: clean, title };
+    return { path: menuNameForPath(site, clean), rawPath: clean, title };
   } catch {
-    return { path: '', title: '' };
+    return { path: '', rawPath: '', title: '' };
   }
 }
 
 function buildSystemPrompt(site, answerLang, ctx) {
   const linkLines = Object.keys(site.links)
-    .map((id) => `  ${id} — ${site.links[id].ko} / ${site.links[id].en}`)
+    .map((id) => `  ${site.links[id].ko} / ${site.links[id].en}  [id: ${id}]`)
     .join('\n');
   return [
     `You are the live in-site help consultant ("AI 안내 도우미") inside the real website ${site.name.ko} (${site.name.en})${site.url ? ` at ${site.url}` : ''}.`,
     'A visitor is chatting with you in the help window at the bottom right of the page. You explain this website; you are not a tutor and you do not role-play.',
-    ctx && ctx.path ? `The visitor is looking at this page right now: ${ctx.path}${ctx.title ? ` (title: ${ctx.title})` : ''}` : '',
+    ctx && ctx.path ? `The visitor is looking at this menu right now: ${ctx.path}${ctx.title ? ` (screen title: ${ctx.title})` : ''}` : '',
     '',
     '=== FACT SHEET — the only things you may state as true ===',
     site.facts,
     '',
-    '=== MENU MAP — every real menu of this site (id — Korean / English) ===',
+    '=== MENU MAP — every real menu of this site (Korean name / English name [internal id]) ===',
     linkLines,
     '',
     '=== HOW TO ANSWER (this is a conversation, not a FAQ page) ===',
     `- Write in ${langLabel(answerLang)}, matching the language of the visitor's LAST message, even if earlier turns were in another language.`,
-    '- First sentence: answer the question directly. Second: the exact place to click (a menu name that exists in the MENU MAP). Third (optional): one short follow-up question that keeps the conversation going, the way a good counselor would ask.',
+    '- First sentence: answer the question directly. Second: the exact place to click (a menu NAME that exists in the MENU MAP). Third (optional): one short follow-up question that keeps the conversation going, the way a good counselor would ask.',
     '- Use the conversation so far. For a short follow-up ("그럼 학생은요?", "더 자세히", "왜 안 되죠?", "how about teachers?") continue the same topic and build on what you already said. Never restart, never repeat the previous answer word for word.',
     '- Keep it to 2-3 short sentences (under ~60 words). No headings, no bullet lists, no markdown, at most one emoji.',
     '- Only mention menus, buttons, pages and features that appear in the FACT SHEET or the MENU MAP. Never invent a menu, a button name, a price, a date, a schedule, a phone number, an email or a URL. If you are not certain of an exact number, do not give a number.',
-    '- Never write route paths (#/admin, /escape) or web addresses in the reply text — the menu name alone is enough, because the buttons under your message already open them.',
+    '- MENU NAMES ONLY: the visitor sees Korean/English menu names on screen (방탈출 대회, 대회, 한국어 배틀, 영어 배틀, 랭킹, 글로벌 커뮤니티, 중계화면 …). Always call a menu by that on-screen name. NEVER write an internal id (the [id: …] codes), a route path (anything starting with / or #/) or a web address inside reply or followups — those are developer codes the visitor never sees and must never read. The [id: …] tags are only for the "links" JSON field.',
     '- If the FACT SHEET does not cover the question: in ONE short sentence point to the closest real feature and menu, then offer to help with something else. NEVER answer with "제공된 정보에 없습니다", "안내드리기 어렵습니다", "I do not have that information" or anything similar — that answer is forbidden.',
+    '- If the visitor asks about a feature this site does not have (for example an AI avatar call or a wrong-answer notebook), say plainly that it is not here and point to the closest real feature of THIS site. Never describe a sister service feature as if it were this site\'s.',
     '- If the visitor says thanks, reply warmly in one sentence and ask if they need anything else.',
     '- Never ask for personal information, passwords or card numbers.',
     '',
     '=== OUTPUT — return ONE JSON object only (no markdown, no code fence) ===',
-    '{"reply": "your answer", "links": ["menuId", "menuId"], "followups": ["short next question", "short next question"]}',
-    '- links: 0-2 ids copied EXACTLY from the MENU MAP that are the best place to click for this question. Use [] when none fits.',
+    '{"reply": "your answer", "links": ["internal id", "internal id"], "followups": ["short next question", "short next question"]}',
+    '- links: 0-2 internal ids copied EXACTLY from the [id: …] tags of the MENU MAP that are the best place to click for this question. Use [] when none fits. The ids belong in this JSON field only — never in reply or followups.',
     '- followups: up to 3 very short questions (max 8 words each) the visitor is likely to ask next, in their language.',
   ]
     .filter(Boolean)
@@ -466,7 +555,7 @@ async function askFreeLLM(site, question, answerLang, history) {
       links: resolveLinks(site, data.links, answerLang === 'ko' ? 'ko' : 'en'),
       followups: Array.isArray(data.followups)
         ? data.followups
-            .map((f) => String(f || '').trim())
+            .map((f) => scrubRouteTokens(site, String(f || '').trim(), answerLang === 'ko' ? 'ko' : 'en'))
             .filter((f) => f && f.length <= 60)
             .slice(0, 3)
         : [],
@@ -504,14 +593,19 @@ const CSS = `
 @keyframes ahw-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 .ahw-panel[hidden]{display:none}
 .ahw-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;
-  background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff}
+  background:linear-gradient(135deg,#0369a1,#4338ca);color:#fff}
 .ahw-title{display:flex;align-items:center;gap:8px;min-width:0}
 .ahw-title b{font-size:13.5px;font-weight:900;letter-spacing:-.01em}
-.ahw-title small{font-size:11px;font-weight:700;opacity:.9;background:rgba(255,255,255,.18);padding:2px 7px;border-radius:999px;white-space:nowrap}
+.ahw-title small{font-size:11px;font-weight:700;opacity:.95;background:rgba(255,255,255,.22);padding:2px 7px;border-radius:999px;white-space:nowrap}
 .ahw-tools{display:flex;align-items:center;gap:6px}
-.ahw-tools button{border:0;background:rgba(255,255,255,.16);color:#fff;border-radius:9px;padding:5px 8px;
-  font:800 11px/1 system-ui,-apple-system,sans-serif;cursor:pointer}
-.ahw-tools button:hover{background:rgba(255,255,255,.3)}
+/* 닫기(✕)·언어 버튼: 밝은 파란 헤더 위에서도 하얀 아이콘이 또렷하게 보이도록 어두운 칩 + 흰 아이콘 */
+.ahw-tools button{border:1px solid rgba(255,255,255,.85);background:#0b1220;color:#fff;border-radius:9px;
+  min-height:28px;padding:6px 9px;font:800 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;
+  box-shadow:0 1px 3px rgba(2,6,23,.35)}
+.ahw-tools button:hover{background:#1e293b;color:#fff;border-color:#fff}
+.ahw-tools button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.ahw-tools button[data-ahw="close"]{min-width:30px;min-height:30px;display:inline-grid;place-items:center;
+  padding:0;font-size:15px;font-weight:900;line-height:1}
 .ahw-body{flex:1;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:10px;
   -webkit-overflow-scrolling:touch}
 .ahw-msg{display:flex;flex-direction:column;gap:5px;max-width:92%}
@@ -541,9 +635,13 @@ const CSS = `
 .ahw-form input{flex:1;min-width:0;border:1.5px solid #e2e8f0;border-radius:11px;padding:10px 11px;font-size:13px;
   font-family:inherit;outline:none;background:#f8fafc;color:#0f172a}
 .ahw-form input:focus{border-color:#6366f1;background:#fff}
-.ahw-form button{border:0;border-radius:11px;background:#0f172a;color:#fff;font:800 14px/1 system-ui,sans-serif;
-  padding:0 14px;cursor:pointer}
-.ahw-form button[disabled]{opacity:.5;cursor:default}
+.ahw-form button{border:1px solid rgba(148,163,184,.45);border-radius:11px;background:#0f172a;color:#fff;
+  font:900 16px/1 system-ui,-apple-system,"Segoe UI Symbol",sans-serif;padding:0 14px;min-width:46px;cursor:pointer;
+  box-shadow:0 2px 6px rgba(2,6,23,.28)}
+.ahw-form button:hover{background:#1e293b;color:#fff}
+.ahw-form button:focus-visible{outline:2px solid #0ea5e9;outline-offset:2px}
+/* 답을 찾는 동안에도 전송 아이콘이 반투명으로 사라지지 않게(흐릿함 제보) — 진한 회색 바탕 + 흰 화살표 */
+.ahw-form button[disabled]{opacity:1;background:#475569;color:#fff;border-color:#64748b;cursor:default;box-shadow:none}
 .ahw-note{font-size:10px;color:#94a3b8;text-align:center;line-height:1.3}
 @media (max-width:520px){
   .ahw-panel{left:8px;right:8px;width:auto;height:min(66vh,calc(100vh - var(--ahw-bottom,58px) - 130px))}
@@ -673,9 +771,17 @@ export function installAiHelp(siteConfig, options = {}) {
 
   function positionByBottomBars() {
     const bars = measureBottomBars(document, window);
-    const bugClearance = 58; // 🐛 버그 신고 버튼(40px, bottom 10px) 위로 띄운다
-    const bottom = bars > 0 ? Math.max(bugClearance, bars + 12) : bugClearance;
+    // 플로팅 버튼을 세로로 한 줄로 쌓는다(2026-12-17 #6 — 같은 자리에 겹쳐 클릭이 안 되던 문제):
+    //   🐛 버그 신고(bottom 12) → 🐛 1초 문항 신고(bottom 54) → 💬 AI 안내(bottom 96)
+    // 화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 그 높이만큼 세 개 모두 함께 올린다.
+    const base = bars > 0 ? bars + 12 : 12;
+    const bottom = base + 84;
     root.style.setProperty('--ahw-bottom', `${bottom}px`);
+    try {
+      document.documentElement.style.setProperty('--bl-float-bars', `${bars}px`);
+    } catch {
+      /* 스타일이 막혀도 위젯은 그대로 뜬다 */
+    }
   }
 
   function scrollToEnd() {
@@ -953,6 +1059,15 @@ export function __debugMatch(siteConfig, question) {
   const m = matchIntent(siteConfig, question);
   if (!m) return null;
   return m.special || m.id || null;
+}
+
+// 시험용: 모델이 쓴 답변·추천 질문에서 내부 라우트명이 어떻게 메뉴 이름으로 바뀌는지 본다.
+export function __debugClean(siteConfig, text, lang = 'ko') {
+  return cleanReply(siteConfig, text, lang);
+}
+
+export function __debugScrub(siteConfig, text, lang = 'ko') {
+  return scrubRouteTokens(siteConfig, text, lang);
 }
 
 export default installAiHelp;

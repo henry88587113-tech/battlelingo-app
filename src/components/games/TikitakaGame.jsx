@@ -244,7 +244,7 @@ export default function TikitakaGame({ questions, count, language, onComplete, o
                 key={choice}
                 type="button"
                 onClick={() => answer(choice)}
-                className="rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-sm text-slate-200 transition hover:border-violet-400/45 hover:bg-white/[0.07]"
+                className="word-keep game-line rounded-xl border border-white/10 bg-white/[0.03] px-4 py-3 text-left text-slate-200 transition hover:border-violet-400/45 hover:bg-white/[0.07]"
               >
                 {choice}
               </button>

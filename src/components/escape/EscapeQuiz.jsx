@@ -159,7 +159,7 @@ export default function EscapeQuiz({
                       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-white/10 font-display text-[10px] text-slate-300">
                         {choiceIndex + 1}
                       </span>
-                      <span className="min-w-0 flex-1">{choice}</span>
+                      <span className="word-keep game-line min-w-0 flex-1">{choice}</span>
                     </button>
                   );
                 })}

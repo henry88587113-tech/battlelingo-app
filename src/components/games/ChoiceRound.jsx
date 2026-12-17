@@ -201,7 +201,7 @@ export default function ChoiceRound({
                 disabled={revealed}
                 className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left text-sm transition-all duration-200 ${tone}`}
               >
-                <span>{choice}</span>
+                <span className="word-keep game-line min-w-0">{choice}</span>
                 {revealed && isAnswer && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />}
                 {revealed && isPicked && !isAnswer && <XCircle className="h-4 w-4 shrink-0 text-rose-400" />}
               </button>

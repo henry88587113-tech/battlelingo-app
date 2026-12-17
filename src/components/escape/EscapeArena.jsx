@@ -5,6 +5,7 @@ import EscapeJoystick from "@/components/escape/EscapeJoystick";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
+import { useGameplayMode } from "@/lib/gameplayMode";
 
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
@@ -105,6 +106,8 @@ export default function EscapeArena({
   resumeKey = "",
 }) {
   const ko = language !== "en";
+  // 미로·조이스틱·미니맵이 있는 게임 화면 — 우하단 💬·🐛 플로팅 버튼을 숨긴다(2026-12-17 #6).
+  useGameplayMode();
   const groupRef = useRef(null);
   const canvasRef = useRef(null);
   const minimapRef = useRef(null);

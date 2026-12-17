@@ -188,7 +188,7 @@ export function autoEscapeSelection(pool, tierCounts = DEFAULT_TIER_COUNTS, seed
   };
 
   for (const tier of ["easy", "normal"]) {
-    const kinds = planTierKinds(counts[tier]);
+    const kinds = planTierKinds(counts[tier], tier === "normal" ? 1 : 0);
     for (let i = 0; i < counts[tier]; i += 1) {
       const kind = kinds[i] || "choice";
       const picked = pickFromSelectionPool(tier, kind) || pickAny(tier, [kind]);
@@ -327,7 +327,7 @@ export function resolveEscapeQuestionSet(pool, selection, tierCounts = DEFAULT_T
 
   // 일반 문 — 등급 안에서 객관식·타이핑·문장 나열을 골고루.
   for (const tier of ["easy", "normal"]) {
-    const kinds = planTierKinds(counts[tier]);
+    const kinds = planTierKinds(counts[tier], tier === "normal" ? 1 : 0);
     for (let i = 0; i < counts[tier]; i += 1) {
       const kind = kinds[i] || "choice";
       const taken = take(tier, kind, `${tier}:${i}`);

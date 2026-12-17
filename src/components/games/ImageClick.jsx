@@ -172,7 +172,7 @@ export default function ImageClick({ questions, count, language, onComplete, onP
                   className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-4 transition-all duration-200 ${tone}`}
                 >
                   <span className="text-4xl leading-none sm:text-5xl">{card.emoji}</span>
-                  <span className="text-[11px] text-slate-300">{card.label}</span>
+                  <span className="word-keep game-line px-0.5 text-center text-slate-300">{card.label}</span>
                 </button>
               );
             })}
@@ -193,7 +193,7 @@ export default function ImageClick({ questions, count, language, onComplete, onP
                   disabled={revealed}
                   className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3.5 text-left text-base transition ${tone}`}
                 >
-                  <span>{choice}</span>
+                  <span className="word-keep game-line min-w-0">{choice}</span>
                   {revealed && isAnswer && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />}
                   {revealed && isPicked && !isAnswer && <XCircle className="h-4 w-4 shrink-0 text-rose-400" />}
                 </button>

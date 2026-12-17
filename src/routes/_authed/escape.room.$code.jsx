@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import InGameBugButton from "@/components/games/InGameBugButton";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { Copy, DoorOpen, Flag, Loader2, LogOut, Play, RefreshCw, Trophy, Users } from "lucide-react";
 import EscapeArena from "@/components/escape/EscapeArena";
@@ -346,6 +347,7 @@ function EscapeRoomPage() {
           </p>
         </div>
         <div className="flex flex-wrap gap-1.5">
+          <InGameBugButton ko={room.language !== "en"} />
           <button
             type="button"
             onClick={copyLink}

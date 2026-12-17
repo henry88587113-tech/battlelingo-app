@@ -198,7 +198,7 @@ function KoreanBattleHome() {
                   <ArrowUpRight className="h-4 w-4 text-slate-600 transition group-hover:text-white" />
                 </div>
                 <h2 className="relative mt-4 text-base font-semibold text-white">{game.ko}</h2>
-                <p className="relative font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">{game.en}</p>
+                <p className="word-keep relative font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">{game.en}</p>
                 <p className="relative mt-2.5 text-xs leading-relaxed text-slate-400">{game.desc}</p>
 
                 <div className="relative mt-3 flex flex-wrap items-center gap-1">
