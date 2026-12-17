@@ -773,10 +773,10 @@ export function installAiHelp(siteConfig, options = {}) {
   function positionByBottomBars() {
     const bars = measureBottomBars(document, window);
     // 플로팅 버튼을 세로로 한 줄로 쌓는다(2026-12-17 #6 — 같은 자리에 겹쳐 클릭이 안 되던 문제):
-    //   🐛 버그 신고(bottom 12) → 🐛 1초 문항 신고(bottom 54) → 💬 AI 안내(bottom 96)
+    //   🐛 버그 신고(bottom 12, 모바일 44px) → 🐛 1초 문항 신고(bottom 64) → 💬 AI 안내(bottom 107)
     // 화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 그 높이만큼 세 개 모두 함께 올린다.
     const base = bars > 0 ? bars + 12 : 12;
-    const bottom = base + 84;
+    const bottom = base + 95;
     root.style.setProperty('--ahw-bottom', `${bottom}px`);
     try {
       document.documentElement.style.setProperty('--bl-float-bars', `${bars}px`);

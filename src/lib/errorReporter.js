@@ -270,6 +270,11 @@ const CSS = `
   box-shadow:0 4px 14px rgba(2,6,23,.28);opacity:.78;transition:opacity .15s,transform .15s;font-family:inherit}
 .bmn-bug-btn:hover{opacity:1;transform:translateY(-1px)}
 .bmn-bug-btn:active{transform:translateY(0)}
+@media (max-width: 640px){
+  /* 모바일에서는 '버그 신고' 글자를 빼고 44px 원형 아이콘만 — 화면 내용을 덜 가린다(2026-12-17 #6). */
+  .bmn-bug-btn{width:44px;height:44px;padding:0;justify-content:center;gap:0;border-radius:999px;font-size:0}
+  .bmn-bug-btn span{font-size:19px;line-height:1}
+}
 @media print{.bmn-bug-btn{display:none}}
 .bmn-bug-back{position:fixed;inset:0;z-index:2147483001;background:rgba(2,6,23,.55);display:flex;
   align-items:flex-end;justify-content:center;padding:14px}
