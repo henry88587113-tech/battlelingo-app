@@ -41,6 +41,6 @@ if git fetch -q --depth=1 origin gh-pages 2>/dev/null; then
 fi
 cp -r "$OLDPWD/dist/." .
 git add -A
-git -c user.name="henry88587113-tech" -c user.email="henry88587113@gmail.com" commit -qm "deploy: $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+git -c user.name="henry88587113-tech" -c user.email="henry88587113@gmail.com" commit -qm "${DEPLOY_MSG:-deploy} · $(date -u +%Y-%m-%dT%H:%M:%SZ)"
 git push origin gh-pages
 echo "deployed -> gh-pages ($REMOTE_URL)"
