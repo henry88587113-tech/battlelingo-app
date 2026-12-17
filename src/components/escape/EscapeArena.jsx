@@ -6,6 +6,7 @@ import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escap
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 import { useGameplayMode } from "@/lib/gameplayMode";
+import InGameBugButton from "@/components/games/InGameBugButton";
 
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
@@ -1451,6 +1452,8 @@ export default function EscapeArena({
           <p className={`font-display text-[15px] font-bold leading-tight tabular-nums ${penalties ? "text-rose-300" : "text-white"}`}>
             {penalties}
           </p>
+          {/* 게임 중에는 우하단 플로팅 🐛 를 숨기므로, HUD 안에서 바로 신고한다(미니맵을 가리지 않는다). */}
+          <InGameBugButton ko={ko} className="mt-1 w-full justify-center px-1 py-1 text-[10px]" />
         </div>
       </div>
 

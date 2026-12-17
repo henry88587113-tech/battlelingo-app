@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import InGameBugButton from "@/components/games/InGameBugButton";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Gamepad2, RotateCcw, Sparkles } from "lucide-react";
 import EscapeArena from "@/components/escape/EscapeArena";
@@ -189,7 +188,6 @@ function EscapePractice() {
               >
                 <RotateCcw className="h-3.5 w-3.5" /> {ko ? "새 미로" : "New maze"}
               </button>
-              <InGameBugButton ko={ko} />
               <button
                 type="button"
                 onClick={() => setRun(null)}

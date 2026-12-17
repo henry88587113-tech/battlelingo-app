@@ -333,6 +333,6 @@ body.bl-gameplay #bmn-bug-btn {
 /* 모바일에서는 화면 아래 내용이 플로팅 버튼 밑에 깔리지 않게 스크롤 여백을 준다. */
 @media (max-width: 640px) {
   main.notranslate {
-    padding-bottom: 124px;
+    padding-bottom: 156px;
   }
 }
