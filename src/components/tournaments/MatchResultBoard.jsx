@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Crown, RotateCw, Trophy, Volume2, VolumeX, X } from "lucide-react";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
+import { fireWinConfetti } from "@/lib/confetti";
 
 // ── WIN / LOSE 점수 비교판 + 팡파레 ────────────────────────────────────
 // 경기(또는 라운드)가 끝나면 누가 이기고 누가 졌는지 한 화면에서 보여 준다.
@@ -33,11 +34,14 @@ export default function MatchResultBoard({
     playedRef.current = true;
     unlockAudio();
     playFanfare();
-  }, [soundOn]);
+    // 대회 결승(시상)이면 폭죽까지, 일반 경기 결과판은 팡파레 소리만.
+    if (champion) fireWinConfetti({ intensity: 1.2 });
+  }, [soundOn, champion]);
 
   const replay = () => {
     unlockAudio();
     playFanfare();
+    fireWinConfetti({ intensity: champion ? 1.2 : 0.9 });
     onReplay?.();
   };
 

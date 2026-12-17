@@ -11,7 +11,7 @@ import { liveViewOf } from "@/lib/liveView";
 const TURN_SECONDS = { beginner: 9, intermediate: 7.5, advanced: 6.5 };
 const TURNS = 6;
 
-export default function TikitakaGame({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function TikitakaGame({ questions, count, language, recordKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6턴).
   const roundSize = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : TURNS;
   // Shuffle once per question set, not on every new array reference.
@@ -160,6 +160,8 @@ export default function TikitakaGame({ questions, count, language, onComplete, o
           score={stats.current.score}
           accuracy={accuracyOf(stats.current.correct, stats.current.total)}
           combo={stats.current.maxCombo}
+          total={stats.current.total}
+          recordKey={recordKey}
           onRestart={onRestart}
           onExit={onExit}
         />

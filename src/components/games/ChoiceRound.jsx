@@ -18,6 +18,7 @@ export default function ChoiceRound({
   promptLabel = "상황",
   promptLabelEn = "",
   speakMode = false,
+  recordKey = "",
   onComplete,
   onProgress,
   onRestart,
@@ -140,6 +141,8 @@ export default function ChoiceRound({
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
+        total={stats.current.total}
+        recordKey={recordKey}
         onRestart={onRestart}
         onExit={onExit}
       />

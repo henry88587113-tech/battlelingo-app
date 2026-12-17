@@ -7,7 +7,7 @@ import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 15;
 
-export default function ImageClick({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function ImageClick({ questions, count, language, recordKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 8문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 8;
   // Shuffle once per question set, not on every new array reference.
@@ -119,6 +119,8 @@ export default function ImageClick({ questions, count, language, onComplete, onP
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
+        total={stats.current.total}
+        recordKey={recordKey}
         onRestart={onRestart}
         onExit={onExit}
       />

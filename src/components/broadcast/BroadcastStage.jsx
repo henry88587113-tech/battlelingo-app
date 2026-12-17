@@ -14,6 +14,7 @@ import { buildBroadcastModel } from "@/lib/broadcast";
 import { gameNameIn } from "@/lib/broadcastGold";
 import { useLang } from "@/lib/utils";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
+import { fireWinConfetti } from "@/lib/confetti";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
@@ -59,6 +60,8 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
     if (soundOn) {
       unlockAudio();
       playFanfare();
+      // 중계 시상대 진입 — 골드 폭죽으로 우승 순간을 표시한다.
+      fireWinConfetti({ intensity: 1.4 });
     }
   }, [model.finished, model.demo, roomCode, soundOn]);
 
@@ -112,6 +115,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
           onReplay={() => {
             unlockAudio();
             playFanfare();
+            fireWinConfetti({ intensity: 1.2 });
           }}
         />
       )}

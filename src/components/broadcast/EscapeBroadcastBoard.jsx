@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Crown, DoorOpen, Flame, QrCode, Radio, Timer, TrendingUp, Trophy, Users } from "lucide-react";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
 import BroadcastTicker from "./BroadcastTicker";
@@ -7,6 +7,7 @@ import EscapeQuestionStage from "./EscapeQuestionStage";
 import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
 import { escapeRosterRows, escapeRosterSummary, escapeRoomStatus, rosterText } from "@/lib/escapeRoster";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
+import { fireEscapeConfetti } from "@/lib/confetti";
 
 // ================================================================
 // 방탈출 25문항 대회의 16:9 중계 보드 — 챔피언십 골드 & 딥 네이비.
@@ -212,6 +213,31 @@ export default function EscapeBroadcastBoard({
 
   const roster = escapeRosterSummary(rows);
   const escapedRows = rows.filter((row) => row.escaped);
+
+  // 🎉 완주 순간 — 방 코드당 한 번만.
+  //    · 실제 방: 전원 탈출(escaped === total)이 되는 순간
+  //    · 30명 데모: 주자들이 쉬지 않고 다시 달리므로 "30명 모두 한 번이라도 탈출"을 완주로 본다
+  const celebratedRef = useRef(new Set());
+  const demoEscapedRef = useRef(new Set());
+  useEffect(() => {
+    const code = String(room?.code || "");
+    if (!code || !rows.length) return;
+    if (celebratedRef.current.has(code)) return;
+    if (room?.demo) {
+      rows.forEach((row) => {
+        if (row.escapedMs != null) demoEscapedRef.current.add(row.uid);
+      });
+      if (demoEscapedRef.current.size >= rows.length) {
+        celebratedRef.current.add(code);
+        fireEscapeConfetti();
+      }
+      return;
+    }
+    if (roster.total > 0 && roster.escaped >= roster.total) {
+      celebratedRef.current.add(code);
+      fireEscapeConfetti();
+    }
+  }, [room?.code, room?.demo, roster.total, roster.escaped, rows]);
   const runningCount = roster.running;
   const focus = focusUids.map((uid) => rows.find((row) => row.uid === uid)).filter(Boolean);
   // 기본 대상 — 손으로 고른 선수 → 지금 문제를 풀고 있는 선수 → 달리는 선수 → 집중 선수 → 1순위.

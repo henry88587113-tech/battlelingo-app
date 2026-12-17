@@ -9,7 +9,7 @@ import { liveViewOf } from "@/lib/liveView";
 
 const ROUND_TIME = 20;
 
-export default function ListeningDictation({ questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function ListeningDictation({ questions, count, language, recordKey = "", onComplete, onProgress, onRestart, onExit }) {
   // 방장이 고른 문제 수(없으면 6문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 6;
   // Shuffle once per question set, not on every new array reference.
@@ -127,6 +127,8 @@ export default function ListeningDictation({ questions, count, language, onCompl
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
+        total={stats.current.total}
+        recordKey={recordKey}
         onRestart={onRestart}
         onExit={onExit}
       />

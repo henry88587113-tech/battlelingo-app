@@ -7,6 +7,7 @@ import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } f
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 import { useGameplayMode } from "@/lib/gameplayMode";
 import InGameBugButton from "@/components/games/InGameBugButton";
+import { fireEscapeConfetti } from "@/lib/confetti";
 
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
@@ -300,6 +301,12 @@ export default function EscapeArena({
     startAtRef.current = startAt || Date.now();
     setCounting(Boolean(startAt && startAt > Date.now()));
   }, [startAt]);
+
+  // 🎉 탈출 성공 순간 — 초록 폭죽 한 번(다시 달릴 때마다 성공하면 그때마다 한 번).
+  useEffect(() => {
+    if (!result) return;
+    fireEscapeConfetti();
+  }, [result]);
 
   // 3·2·1 카운트다운과 오답 잠금 카운트는 120ms 시계로 갱신한다.
   useEffect(() => {

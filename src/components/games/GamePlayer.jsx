@@ -155,6 +155,8 @@ function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
         score={stats.current.score}
         accuracy={accuracyOf(stats.current.correct, stats.current.total)}
         combo={stats.current.maxCombo}
+        total={stats.current.total}
+        recordKey="topik"
         elapsedMs={elapsedMs}
         onRestart={onRestart}
         onExit={onExit}
@@ -302,6 +304,7 @@ export default function GamePlayer({ gameId, questions, count, language, onCompl
         questions={questions}
         count={count}
         language={language}
+        recordKey={gameId ? `${gameId}-${language || "ko"}` : ""}
         onComplete={onComplete}
         onProgress={handleProgress}
         onRestart={onRestart}

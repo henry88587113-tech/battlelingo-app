@@ -3,9 +3,11 @@
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
 import { toast } from "sonner";
+import { useEffect, useRef } from "react";
 import { buildScoreSheet } from "@/lib/broadcast";
 import { shareBattleLink } from "@/lib/games";
 import { formatSeconds } from "@/lib/winner";
+import { fireWinConfetti } from "@/lib/confetti";
 
 const num = (value) => Number(value) || 0;
 const accuracyText = (value) => (value == null ? "—" : `${Math.round(Number(value) || 0)}%`);
@@ -45,6 +47,16 @@ const REASON_TEXT = {
 };
 
 export default function RoomResultPanel({ room, mySide, scores = [], players = [], games = [], teamSize = 1 }) {
+  // 🎉 배틀(1:1·팀전·릴레이)에서 내 쪽이 이긴 순간 — 승패 패널이 처음 뜰 때 한 번만.
+  const winnerSide = room?.winner || "draw";
+  const iWon = Boolean(mySide) && winnerSide !== "draw" && winnerSide === mySide;
+  const cheeredRef = useRef(false);
+  useEffect(() => {
+    if (!iWon || cheeredRef.current) return;
+    cheeredRef.current = true;
+    fireWinConfetti();
+  }, [iWon]);
+
   if (!mySide) return null;
 
   const relay = (games || []).length > 1;

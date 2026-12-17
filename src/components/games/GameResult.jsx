@@ -1,6 +1,8 @@
+import { useEffect, useState } from "react";
 import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react";
 import { useSaveStatus } from "@/components/games/SaveStatus";
 import { useAuth } from "@/lib/AuthContext";
+import { fireComboConfetti, recordLocalBest } from "@/lib/confetti";
 
 function formatElapsed(ms, en = false) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
@@ -17,12 +19,33 @@ export default function GameResult({
   combo = 0,
   showCombo = true,
   elapsedMs = null,
+  total = 0,
+  recordKey = "",
   onRestart,
   onExit,
   en = false,
 }) {
   const { saving } = useSaveStatus();
   const { user, navigateToLogin } = useAuth();
+  // 🎉 고득점·신기록 순간에만 가볍게 한 번 터뜨린다(라운드가 끝나 이 카드가 처음 뜰 때).
+  //    · 5문항 이상 · 정답률 90% 이상 = 고득점
+  //    · 그 게임에서 이 기기의 최고 점수를 넘겼다 = 신기록
+  const answered = Math.max(0, Number(total) || 0);
+  const highScore = answered >= 5 && Number(score) > 0 && Number(accuracy) >= 90;
+  const celebrateKey = `${recordKey}|${answered}|${score}`;
+  const [praise, setPraise] = useState(highScore ? "high" : "");
+  useEffect(() => {
+    if (answered < 5 || Number(score) <= 0) return;
+    const record = recordKey ? recordLocalBest(recordKey, score) : false;
+    if (record) {
+      setPraise("record");
+      fireComboConfetti({ record: true });
+    } else if (highScore) {
+      setPraise("high");
+      fireComboConfetti();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [celebrateKey]);
   const hasElapsed = typeof elapsedMs === "number" && elapsedMs > 0;
   const tileCount = 1 + (showCombo ? 1 : 0) + (hasElapsed ? 1 : 0);
   const tileCols = tileCount >= 3 ? "grid-cols-3" : tileCount === 2 ? "grid-cols-2" : "grid-cols-1";
@@ -33,6 +56,17 @@ export default function GameResult({
       <p className="eyebrow">{label}</p>
       <p className="gold-text mt-3 font-display text-5xl font-bold tabular-nums">{Number(score).toLocaleString("en-US")}</p>
       <p className="mt-1 font-display text-[10px] uppercase tracking-[0.28em] text-slate-500">Final Score</p>
+      {praise && (
+        <p className="mt-2 inline-flex items-center gap-1 rounded-full border border-amber-300/40 bg-amber-300/10 px-2.5 py-1 font-display text-[10px] uppercase tracking-[0.16em] text-amber-100">
+          {praise === "record"
+            ? en
+              ? "New personal best 🎉"
+              : "신기록 🎉 이 기기 최고 점수"
+            : en
+              ? "High score · 90%+ accuracy"
+              : "고득점 · 정답률 90%+"}
+        </p>
+      )}
 
       <div className={`mx-auto mt-6 grid max-w-sm gap-2 ${tileCols}`}>
         <div className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-3">
