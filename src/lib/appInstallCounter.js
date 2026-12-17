@@ -17,8 +17,11 @@
  *  · 규칙: 읽기 공개, 쓰기는 로그인 세션 — 방문자에게 보이지 않는 익명 세션으로 쓴다.
  *
  * 중복 방지 — 문서 ID 를 `{site}_{device_id}` 로 만든다.
- *  · REST POST 는 같은 ID 가 이미 있으면 409(ALREADY_EXISTS) 로 끝난다.
- *    즉, 기기 저장소가 지워져 다시 시도해도 서버에서 한 번 더 막힌다.
+ *  · 문서를 '없을 때만 만들기(exists:false)' 로 쓰고, 같은 커밋에서 합계 카운터를 +1 한다.
+ *    이미 있는 기기면 커밋 전체가 실패(409)해 합계도 오르지 않는다 — 기기 저장소가 지워져
+ *    다시 시도해도 서버에서 한 번 더 막힌다.
+ *  · 합계는 `app_stats/{site}` 문서 하나(숫자만)라서, 관제탑은 문서 4개만 읽으면 된다.
+ *    설치 기기가 수천 대가 되어도 관제탑 읽기 비용은 그대로다.
  *
  * 안전장치
  *  · localhost·127.0.0.1 에서는 보내지 않는다(개발 중 소음 방지).
@@ -36,6 +39,7 @@ const FB = {
   apiKey: 'AIzaSyC9HzfiqS21HlJfK31lkr7YpIV4HLUTMqQ',
 };
 const COLLECTION = 'app_installs';
+const STATS = 'app_stats';
 const DEVICE_KEY = 'bmn_device_id_v1';
 const TOKEN_KEY = 'bmn_install_token_v1';
 const COUNTED_PREFIX = 'bmn_install_counted_v1_';
@@ -201,23 +205,46 @@ async function send(site, label, deviceId, docId, method) {
   const token = await getIdToken();
   if (!token) return { ok: false, error: 'no-session' };
 
-  const url = `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/${COLLECTION}?documentId=${encodeURIComponent(docId)}&key=${FB.apiKey}`;
+  const base = `projects/${FB.projectId}/databases/(default)/documents`;
+  const platform = platformOf();
+  /* 한 번의 커밋(트랜잭션)으로 두 가지를 같이 한다.
+      ① app_installs/{site}_{device_id} 문서 만들기 — 이미 있으면(같은 기기) 통째로 실패 → 중복 0
+      ② app_stats/{site} 합계 숫자 +1 — ①이 실패하면 ②도 적용되지 않는다(숫자 부풀림 0)
+     관제탑은 ② 문서 4개만 읽으면 되므로 설치 수가 늘어도 읽기 비용이 늘지 않는다. */
   const body = {
-    fields: {
-      site: { stringValue: site },
-      site_label: { stringValue: label },
-      device_id: { stringValue: deviceId },
-      platform: { stringValue: platformOf() },
-      method: { stringValue: method },
-      standalone: { booleanValue: isStandalone() },
-      created_at: { timestampValue: new Date().toISOString() },
-      ua: { stringValue: String(navigator.userAgent || '').slice(0, 300) },
-      lang: { stringValue: String(navigator.language || '').slice(0, 20) },
-    },
+    writes: [
+      {
+        update: {
+          name: `${base}/${COLLECTION}/${docId}`,
+          fields: {
+            site: { stringValue: site },
+            site_label: { stringValue: label },
+            device_id: { stringValue: deviceId },
+            platform: { stringValue: platform },
+            method: { stringValue: method },
+            standalone: { booleanValue: isStandalone() },
+            created_at: { timestampValue: new Date().toISOString() },
+            ua: { stringValue: String(navigator.userAgent || '').slice(0, 300) },
+            lang: { stringValue: String(navigator.language || '').slice(0, 20) },
+          },
+        },
+        currentDocument: { exists: false },
+      },
+      {
+        transform: {
+          document: `${base}/${STATS}/${site}`,
+          fieldTransforms: [
+            { fieldPath: 'count', increment: { integerValue: '1' } },
+            { fieldPath: platform, increment: { integerValue: '1' } },
+            { fieldPath: 'updated_at', setToServerValue: 'REQUEST_TIME' },
+          ],
+        },
+      },
+    ],
   };
 
   try {
-    const res = await fetch(url, {
+    const res = await fetch(`https://firestore.googleapis.com/v1/${base}:commit?key=${FB.apiKey}`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
       body: JSON.stringify(body),
