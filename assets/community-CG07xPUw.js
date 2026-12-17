@@ -1,0 +1,1 @@
+import{Ao as e,Eo as t}from"./index-D-NM3TkB.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
