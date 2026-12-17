@@ -1,0 +1,1 @@
+import{Io as e,Mo as t}from"./index-DBojja-j.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
