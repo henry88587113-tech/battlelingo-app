@@ -291,6 +291,54 @@ function pickList(map, lang) {
   return Array.isArray(list) ? list.slice(0, 4) : [];
 }
 
+/* ───────────────────────── 답변 다듬기 ───────────────────────── */
+
+/**
+ * LLM 이 답변 글 안에 넣은 경로(#/admin)·주소를 걷어 낸다.
+ *  · 메뉴 이름만 말하게 하고, 실제 이동은 아래 바로가기 버튼이 맡는다.
+ *  · 모델이 경로를 조금 틀리게 써도(#/admin/webzine) 사용자가 잘못된 주소를 보지 않는다.
+ */
+function cleanReply(site, text, lang) {
+  const ko = lang !== 'en';
+  // 1) 사이트가 아는 주소는 그 메뉴 이름으로 바꿔 준다(모델이 경로를 틀리게 써도 사용자는 이름만 본다).
+  const tokenLabel = new Map();
+  for (const [id, link] of Object.entries(site.links || {})) {
+    const href = String((link && link.href) || '').trim();
+    if (!href) continue;
+    const label = (link[lang] || link.ko || id).replace(/[‘’']/g, '');
+    if (href.startsWith('#/')) tokenLabel.set(href, label);
+    else if (href.startsWith('/')) {
+      tokenLabel.set(href, label);
+      const tail = `/${href.split('/').filter(Boolean).pop()}`;
+      if (tail.length > 1 && !tokenLabel.has(tail)) tokenLabel.set(tail, label);
+    }
+  }
+  let out = String(text || '')
+    .replace(/\(\s*#[^)]*\)/g, '') // (… #/admin …)
+    .replace(/\(\s*https?:\/\/[^)]*\)/g, '') // (… https://… …)
+    .replace(/\s*https?:\/\/[^\s)]+/g, ko ? ' 안내 페이지' : ' the page');
+  // 긴 주소부터 바꿔야 앞부분이 먼저 먹히지 않는다.
+  for (const [token, label] of [...tokenLabel.entries()].sort((a, b) => b[0].length - a[0].length)) {
+    const escaped = token.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    out = out.replace(new RegExp(`\\s*${escaped}(?![0-9A-Za-z/])`, 'g'), ` ‘${label}’`);
+  }
+  return out
+    .replace(/\s*#\/[0-9A-Za-z_\-/#]*/g, ko ? ' 해당 메뉴' : ' that menu')
+    .replace(/\s*\/(?:escape|tournaments|rental|studio|broadcast|rankings|community|mypage|login|register|faq)(?![0-9A-Za-z])/g, ko ? ' 해당 메뉴' : ' that menu')
+    .replace(/\(\s*\)/g, '')
+    .replace(/[‘’]\s+메뉴/g, (m) => m) // 그대로 둔다(‘대회’ 메뉴)
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s+([,.!?~])/g, '$1')
+    .replace(/([가-힣])\s+(에서|에게|으로|부터|까지|에는|에|은|는|이|가|을|를|와|과|도|의)(?=\s|$|[,.!?])/g, '$1$2')
+    .replace(/‘\s+/g, '‘')
+    .trim();
+}
+
+/** 내장 매뉴얼의 [메뉴] 표기를 ‘메뉴’ 로 바꿔 사람 말처럼 읽히게 한다. */
+function softenBrackets(text) {
+  return String(text || '').replace(/\[([^\]\n]{1,40})\]/g, '‘$1’');
+}
+
 /* ───────────────────────── 무료 LLM 호출 ───────────────────────── */
 
 function pageContext(site) {
@@ -325,6 +373,7 @@ function buildSystemPrompt(site, answerLang, ctx) {
     '- Use the conversation so far. For a short follow-up ("그럼 학생은요?", "더 자세히", "왜 안 되죠?", "how about teachers?") continue the same topic and build on what you already said. Never restart, never repeat the previous answer word for word.',
     '- Keep it to 2-3 short sentences (under ~60 words). No headings, no bullet lists, no markdown, at most one emoji.',
     '- Only mention menus, buttons, pages and features that appear in the FACT SHEET or the MENU MAP. Never invent a menu, a button name, a price, a date, a schedule, a phone number, an email or a URL. If you are not certain of an exact number, do not give a number.',
+    '- Never write route paths (#/admin, /escape) or web addresses in the reply text — the menu name alone is enough, because the buttons under your message already open them.',
     '- If the FACT SHEET does not cover the question: in ONE short sentence point to the closest real feature and menu, then offer to help with something else. NEVER answer with "제공된 정보에 없습니다", "안내드리기 어렵습니다", "I do not have that information" or anything similar — that answer is forbidden.',
     '- If the visitor says thanks, reply warmly in one sentence and ask if they need anything else.',
     '- Never ask for personal information, passwords or card numbers.',
@@ -405,6 +454,7 @@ async function askFreeLLM(site, question, answerLang, history) {
     }
     // 모델이 "모르겠다"로 도망간 답은 사용자에게 쓸모가 없다 — 매뉴얼 답으로 바꾼다.
     if (reply && REFUSAL_RE.test(reply)) return { ok: false, reason: 'refusal' };
+    reply = cleanReply(site, reply, answerLang === 'ko' ? 'ko' : 'en');
     if (!reply) {
       noteFailure();
       return { ok: false, reason: 'empty_reply' };
@@ -696,7 +746,7 @@ export function installAiHelp(siteConfig, options = {}) {
   const defaultChips = () => siteChips();
 
   function answerFromIntent(intent) {
-    const text = (intent.answer && (intent.answer[lang] || intent.answer.ko)) || '';
+    const text = softenBrackets((intent.answer && (intent.answer[lang] || intent.answer.ko)) || '');
     const links = resolveLinks(site, intent.links, lang);
     const followups = pickList(intent.followups, lang);
     return { text, links, followups };
@@ -720,7 +770,7 @@ export function installAiHelp(siteConfig, options = {}) {
   /** 매뉴얼에도 안 잡히는 질문의 마지막 그물 — 실제 메뉴 바로가기 + 되묻는 말. */
   function guideAnswer() {
     const links = resolveLinks(site, site.guideLinks || site.fallbackLinks || ['guide', 'support'], lang);
-    const text = (site.unknown && (site.unknown[lang] || site.unknown.ko)) || t().fallback;
+    const text = softenBrackets((site.unknown && (site.unknown[lang] || site.unknown.ko)) || t().fallback);
     return { text, links, followups: defaultChips(), tag: t().tagFallback, tagKind: 'fb' };
   }
 

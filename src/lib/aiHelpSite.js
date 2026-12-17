@@ -36,11 +36,6 @@ export const AI_HELP_SITE = {
     register: { ko: '회원가입', en: 'Sign up', href: L('/register') },
     practice: { ko: '연습', en: 'Practice', href: L('/practice') },
     home: { ko: '홈', en: 'Home', href: L('/') },
-    guide: {
-      ko: '30초 사용 가이드',
-      en: '30-second guide',
-      href: 'https://henry88587113-tech.github.io/battlelingo-learn/guide/battlelingo.html',
-    },
   },
   facts: [
     '- 배틀링고는 한국어·영어로 1:1·2:2·3:3 실시간 배틀을 즐기는 무료 언어 배틀 게임 플랫폼이다. 주소는 battlelingo.com 이다.',
@@ -49,6 +44,9 @@ export const AI_HELP_SITE = {
     '- 로그인은 오른쪽 위 로그인 → Google로 계속하기(또는 이메일 가입)로 3초면 된다. 로그인해야 기록·랭킹·대회 신청이 저장된다.',
     '- 한국어 배틀·영어 배틀에는 8종 게임이 있다: 한글 타자, 문장 나열, 동사 타이핑, 빈칸 채우기, 듣기, 받아쓰기, 그림 고르기, 티키타카. 난이도는 초급·중급·고급이다.',
     '- 한국어 배틀·영어 배틀 화면에서 연습(혼자 또는 AI 봇)과 예선 기록전, 매치룸을 고를 수 있고, 매치룸은 1:1·2:2·3:3으로 만든다.',
+    '- 홈의 빠른 시작에는 TOPIK 실전 모드(TOPIK I·II 시험지형 4지선다), 솔로 연습, 매치룸, 토너먼트, 대회 대여, 라이브 방송이 있다.',
+    '- AI 봇과 1:1 대결로 혼자서도 단판이나 5게임 릴레이를 초급·중급·고급 봇과 해 볼 수 있다.',
+    '- 대회 단계는 예선 → TOP100 → TOP32 → 32강 조별리그 → 16강 → 8강 → 4강 → 결승 순으로, 이긴 팀이 다음 라운드로 자동 진출한다.',
     '- 방을 만들면 6자리 방 코드가 나온다. 친구에게 그 코드를 보내면 친구가 코드를 입력해 바로 들어온다. 3:3은 한 팀 3명이다.',
     '- 방탈출 대회(/escape)는 미로에서 잠긴 문 25개를 풀고 탈출하는 게임이다. 세 가지로 들어간다: 연습 모드(혼자 바로 체험, 문 25개, 5초 페널티), 방 만들기(인원 설정·대기실·3·2·1 동시 출발), 주최자 화면(예선 기록전 개최·25문항 선택·상위 N명 선발).',
     '- 방탈출 문제는 4지선다·타이핑·문장 나열이 번갈아 나오고, 보스 문은 타이핑·객관식·나열을 섞어 연속 3~5문제를 맞혀야 열린다(하나라도 틀리면 처음부터).',
@@ -64,9 +62,9 @@ export const AI_HELP_SITE = {
     '- 화면 언어는 8개국어를 지원한다. 초보자도 AI 봇과 연습할 수 있고, 틀려도 점수만 안 오를 뿐 다음 문제로 넘어간다.',
     '- 대회 일정·정원·마감은 대회 페이지에 표시되는 값이니, 이 도우미는 날짜를 외워서 말하지 않고 대회 페이지로 안내한다.',
   ].join('\n'),
-  introLinks: ['faq', 'guide'],
+  introLinks: ['faq'],
   guideLinks: ['escape', 'tournaments', 'korean', 'faq'],
-  fallbackLinks: ['faq', 'community', 'guide'],
+  fallbackLinks: ['faq', 'community'],
   unknown: {
     ko: '그 부분은 제가 화면 기준으로 딱 잘라 말하기 어려워요. 대신 지금 가장 많이 찾으시는 곳을 아래에 바로 걸어 뒀어요 — 어느 쪽이 궁금하세요?',
     en: "I can't pin that down from the screen, but these are the places people look for most — which one do you need?",
