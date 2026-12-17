@@ -78,9 +78,9 @@ export const AI_HELP_SITE = {
   intents: [
     {
       id: 'escape',
-      strong: ['방탈출', '미로'],
+      strong: ['방탈출', '미로', '연습 모드'],
       keywords: {
-        ko: ['방탈출', '미로', '탈출', '문', '보스', '주최'],
+        ko: ['방탈출', '미로', '탈출', '문', '보스', '주최', '연습'],
         en: ['escape', 'maze', 'door', 'boss'],
       },
       answer: {
