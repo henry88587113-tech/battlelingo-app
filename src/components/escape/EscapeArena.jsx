@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, Timer, Trophy, Unlock } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
-import EscapeJoystick from "@/components/escape/EscapeJoystick";
+import EscapeDirPad from "@/components/escape/EscapeDirPad";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
@@ -114,6 +114,8 @@ export default function EscapeArena({
   const canvasRef = useRef(null);
   const minimapRef = useRef(null);
   const wrapRef = useRef(null);
+  // 그리기 루프가 마지막으로 쓴 카메라 값 — 클릭·탭한 화면 좌표를 미로 칸으로 되돌리는 데 쓴다.
+  const camRef = useRef({ camX: 0, camY: 0, tile: 24, w: 1, h: 1 });
   // 새로고침·중계 화면 왕복 뒤에도 "있던 그 자리"에서 이어 달린다.
   // 우선순위: 방 참가자 기록(players[uid].pos) → 브라우저에 남긴 마지막 칸 → 시작점.
   const resumeRef = useRef(null);
@@ -158,6 +160,7 @@ export default function EscapeArena({
   const penaltiesRef = useRef(restoredPenalties);
   const finishedRef = useRef(false);
   const quizDoorRef = useRef(null);
+  const quizOpenedAtRef = useRef(0);
   const penaltyUntilRef = useRef(0);
   const startAtRef = useRef(startAt || Date.now());
   const elapsedRef = useRef(0);
@@ -468,7 +471,12 @@ export default function EscapeArena({
         return;
       }
       quizDoorRef.current = door;
+      quizOpenedAtRef.current = Date.now();
       setQuizDoor(door);
+      // 미션 창이 열리면 걷기 키를 모두 놓는다 — 창을 닫은 뒤 캐릭터가 그 방향으로 계속 걸어
+      // 같은 문에 다시 부딪히는 일을 막는다(2026-12-17 재검수 #37726).
+      keysRef.current = { up: false, down: false, left: false, right: false };
+      stickRef.current = { x: 0, y: 0 };
       setLastPick(null);
       missionRef.current = { index: 0, cleared: 0 };
       setMissionTick({ index: 0, cleared: 0 });
@@ -905,6 +913,8 @@ export default function EscapeArena({
       canvas.dataset.avatar = `${Math.round(ppx)},${Math.round(ppy)}`;
       canvas.dataset.avatarSize = `${w}x${h}`;
       canvas.dataset.tile = tile.toFixed(1);
+      // 클릭·탭한 칸을 "어느 칸인지"로 되돌리기 위한 카메라 정보(칸 이동).
+      camRef.current = { camX, camY, tile, w, h };
       // 검증용 — 닉네임 배지가 그려졌는지, 지금 서 있는 칸.
       canvas.dataset.playerName = playerNameRef.current || (ko ? "나" : "Me");
       canvas.dataset.playerPos = `${posRef.current.x},${posRef.current.y}`;
@@ -1231,6 +1241,10 @@ export default function EscapeArena({
     (step, input) => {
       const door = quizDoorRef.current;
       if (!door) return;
+      // 문을 여는 데 쓰인 탭·클릭이 그대로 미션 보기 버튼을 눌러 "오답"이 되던 문제
+      // (2026-12-17 재검수 #37726 — 십자 패드로 문에 닿는 순간 엄지가 보기 위에 떨어졌다).
+      // 미션이 뜬 직후 260ms 안에 들어오는 제출은 무시한다.
+      if (Date.now() - quizOpenedAtRef.current < 260) return;
       if (Date.now() < penaltyUntilRef.current) return;
       const mission = doorMissionsRef.current.get(door.id);
       if (!mission) return;
@@ -1318,12 +1332,14 @@ export default function EscapeArena({
       return Boolean(active && active !== document.body && isTextField(active));
     };
     const down = (event) => {
+      // 미션 창이 열려 있으면 Esc 는 언제나 닫는다 — 타이핑 입력칸에 포커스가 가 있어도.
+      if (quizDoorRef.current && event.key === "Escape") {
+        event.preventDefault();
+        closeQuiz();
+        return;
+      }
       if (inTextField(event)) return;
       if (quizDoorRef.current) {
-        if (event.key === "Escape") {
-          closeQuiz();
-          return;
-        }
         const mission = doorMissions.get(quizDoorRef.current.id);
         const step = mission?.steps?.[Math.min(missionRef.current.index, mission.steps.length - 1)];
         const index = Number(event.key) - 1;
@@ -1356,8 +1372,12 @@ export default function EscapeArena({
       }
     };
     const up = (event) => {
-      if (inTextField(event)) return;
-      if (setKey(event, false)) event.preventDefault();
+      // 입력창에 글자를 치는 중에도 이동키의 "눌림"은 반드시 풀어 준다.
+      // (미션이 열리며 입력창에 포커스가 가면 keyup 이 입력창으로 가서, 문을 닫은 뒤에도
+      //  캐릭터가 계속 그 방향으로 걸어 문에 부딪히는 일이 있었다 — 2026-12-17 재검수 #37726)
+      const cleared = setKey(event, false);
+      if (!cleared) return;
+      if (!inTextField(event)) event.preventDefault();
     };
     // 창을 잃으면(Alt+Tab·탭 전환·중계 화면으로 이동) 키를 놓친 것으로 본다.
     // keyup 을 받지 못하면 캐릭터가 같은 방향으로 계속 달려 문에 들어가지 못한다.
@@ -1411,6 +1431,29 @@ export default function EscapeArena({
   }, [map, doorCount, playerPos]);
 
   const activeQuestion = quizDoor ? questionsByDoor.get(quizDoor.id) : null;
+
+  // 미로 칸을 클릭·탭하면 그 칸 쪽으로 한 칸 걷는다(2026-12-17 재검수 #37726).
+  //  · 누른 칸과 지배 축(가로/세로) 차이를 보고 한 칸만 이동한다 — 벽이면 게임 쪽에서 멈춘다.
+  //  · 바로 앞 칸이 잠긴 문이면 그 문의 미션이 열린다(칸 이동과 같은 판정을 쓴다).
+  //  · 그리기 루프가 남긴 카메라 값으로 화면 좌표 → 미로 칸을 되돌린다.
+  const stepTowardPoint = (event) => {
+    if (finishedRef.current || quizDoorRef.current) return;
+    if (startAtRef.current > Date.now()) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
+    const rect = canvas.getBoundingClientRect();
+    const cam = camRef.current;
+    if (!cam || !cam.tile) return;
+    const viewX = (event.clientX - rect.left) * (cam.w / Math.max(1, rect.width));
+    const viewY = (event.clientY - rect.top) * (cam.h / Math.max(1, rect.height));
+    const tileX = Math.floor((viewX + cam.camX) / cam.tile);
+    const tileY = Math.floor((viewY + cam.camY) / cam.tile);
+    const dx = tileX - posRef.current.x;
+    const dy = tileY - posRef.current.y;
+    if (!dx && !dy) return;
+    if (Math.abs(dx) >= Math.abs(dy)) apiRef.current.tryStep(Math.sign(dx), 0);
+    else apiRef.current.tryStep(0, Math.sign(dy));
+  };
 
   return (
     <div className="space-y-2.5" ref={groupRef} data-escape-board data-testid="escape-play">
@@ -1473,7 +1516,11 @@ export default function EscapeArena({
         className="relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#040814] shadow-[0_0_50px_rgba(6,20,40,0.7)]"
         style={{ height: compact ? 300 : "clamp(300px, 54vh, 560px)" }}
       >
-        <canvas ref={canvasRef} className="block h-full w-full touch-none" />
+        <canvas
+          ref={canvasRef}
+          className="block h-full w-full touch-none"
+          onPointerDown={stepTowardPoint}
+        />
 
         {/* 바로 옆에 잠긴 문이 있으면 바로 열 수 있는 버튼 — 이동 판정이 놓쳐도 진입할 수 있게. */}
         {nearDoorId && !quizDoor && !result ? (
@@ -1509,23 +1556,24 @@ export default function EscapeArena({
         ) : null}
       </div>
 
-      {/* 미로 아래 바 — 조이스틱·미니맵·가까운 문. 미로를 가리지 않는다. */}
+      {/* 미로 아래 바 — 십자 이동 패드·미니맵·가까운 문. 미로를 가리지 않는다. */}
       <div className="flex items-end justify-between gap-2">
         {!result ? (
-          <div className="md:hidden">
-            <EscapeJoystick
-              onChange={(vector) => {
-                stickRef.current = vector;
-              }}
-              disabled={Boolean(quizDoor)}
-            />
-          </div>
+          <EscapeDirPad
+            ko={ko}
+            disabled={Boolean(quizDoor) || Boolean(result)}
+            onStep={(dx, dy) => {
+              // 카운트다운(3·2·1) 중에는 걷지 않는다 — 출발 전 이동으로 문이 먼저 열리는 일 방지.
+              if (startAtRef.current > Date.now()) return;
+              apiRef.current.tryStep(dx, dy);
+            }}
+          />
         ) : (
           <span />
         )}
 
         <p className="mb-1 hidden self-center font-display text-[9px] uppercase tracking-[0.14em] text-slate-500 md:block">
-          WASD · {ko ? "방향키" : "Arrows"}
+          WASD · {ko ? "방향키" : "Arrows"} · {ko ? "칸을 눌러도 이동" : "or tap a tile"}
         </p>
 
         <div className="ml-auto flex items-end gap-2">

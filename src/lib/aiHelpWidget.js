@@ -572,22 +572,30 @@ async function askFreeLLM(site, question, answerLang, history) {
 
 /* ───────────────────────── 화면 ───────────────────────── */
 
+// 닫기(✕)·전송(➤) 아이콘은 글자(✕ · ➤) 대신 SVG 로 그린다.
+// 글자 아이콘은 기기·폰트에 따라 색이 먹혀 "어두운 사각형"만 보이는 일이 있었다
+// (2026-12-17 재검수 #37758). SVG 는 currentColor 로 항상 같은 밝기로 그려진다.
+const CLOSE_ICON =
+  '<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round"><path d="M5 5l14 14M19 5L5 19"/></svg>';
+const SEND_ICON =
+  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12h15"/><path d="M13 6l6 6-6 6"/></svg>';
+
 const CSS = `
-.ahw-fab{position:fixed;right:10px;bottom:calc(var(--ahw-bottom, 58px) + env(safe-area-inset-bottom));z-index:2147482900;
-  height:48px;min-width:48px;padding:0 14px 0 12px;border:0;border-radius:999px;display:inline-flex;align-items:center;gap:7px;
-  background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff;font:800 13px/1 system-ui,-apple-system,"Malgun Gothic",sans-serif;
+.ahw-fab{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + env(safe-area-inset-bottom));z-index:2147482900;
+  width:44px;height:44px;min-width:44px;padding:0;border:0;border-radius:999px;display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:0;
+  background:linear-gradient(135deg,#0ea5e9,#4f46e5);color:#fff;font:800 8px/1 system-ui,-apple-system,"Malgun Gothic",sans-serif;
   cursor:pointer;box-shadow:0 8px 22px rgba(37,99,235,.38);transition:transform .15s,box-shadow .15s,opacity .15s}
 .ahw-fab:hover{transform:translateY(-1px);box-shadow:0 10px 26px rgba(37,99,235,.5)}
 .ahw-fab:active{transform:translateY(0)}
-.ahw-fab .ahw-fab-ico{font-size:18px;line-height:1}
-.ahw-fab .ahw-fab-txt{letter-spacing:-.01em}
+.ahw-fab .ahw-fab-ico{font-size:16px;line-height:1}
+.ahw-fab .ahw-fab-txt{font-size:8px;font-weight:900;letter-spacing:.08em;line-height:1;margin-top:1px}
 .ahw-fab.is-open{background:#0f172a;box-shadow:0 8px 20px rgba(15,23,42,.34)}
-.ahw-ring{position:fixed;right:10px;bottom:calc(var(--ahw-bottom, 58px) + env(safe-area-inset-bottom));z-index:2147482899;
-  width:48px;height:48px;border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(79,70,229,.45);animation:ahw-pulse 2.6s ease-out infinite}
+.ahw-ring{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + env(safe-area-inset-bottom));z-index:2147482899;
+  width:44px;height:44px;border-radius:999px;pointer-events:none;box-shadow:0 0 0 0 rgba(79,70,229,.45);animation:ahw-pulse 2.6s ease-out infinite}
 @keyframes ahw-pulse{0%{box-shadow:0 0 0 0 rgba(79,70,229,.42)}70%{box-shadow:0 0 0 14px rgba(79,70,229,0)}100%{box-shadow:0 0 0 0 rgba(79,70,229,0)}}
 @media (prefers-reduced-motion: reduce){.ahw-ring{animation:none;display:none}.ahw-fab{transition:none}}
-.ahw-panel{position:fixed;right:10px;bottom:calc(var(--ahw-bottom, 58px) + 56px + env(safe-area-inset-bottom));z-index:2147483100;
-  width:372px;max-width:calc(100vw - 20px);height:min(540px,calc(100vh - var(--ahw-bottom, 58px) - 120px));
+.ahw-panel{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + 50px + env(safe-area-inset-bottom));z-index:2147483100;
+  width:372px;max-width:calc(100vw - 16px);height:min(540px,calc(100vh - var(--ahw-bottom, 12px) - 116px));
   display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;
   box-shadow:0 20px 52px rgba(2,6,23,.26);font-family:system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
   color:#0f172a;transform-origin:bottom right;animation:ahw-in .16s ease-out}
@@ -600,13 +608,14 @@ const CSS = `
 .ahw-title small{font-size:11px;font-weight:700;opacity:.95;background:rgba(255,255,255,.22);padding:2px 7px;border-radius:999px;white-space:nowrap}
 .ahw-tools{display:flex;align-items:center;gap:6px}
 /* 닫기(✕)·언어 버튼: 밝은 파란 헤더 위에서도 하얀 아이콘이 또렷하게 보이도록 어두운 칩 + 흰 아이콘 */
-.ahw-tools button{border:1px solid rgba(255,255,255,.85);background:#0b1220;color:#fff;border-radius:9px;
+.ahw-tools button{display:inline-grid;place-items:center;border:1px solid rgba(255,255,255,.85);background:#0b1220;color:#fff;border-radius:9px;
   min-height:28px;padding:6px 9px;font:800 12px/1 system-ui,-apple-system,sans-serif;cursor:pointer;
   box-shadow:0 1px 3px rgba(2,6,23,.35)}
+.ahw-tools button svg{display:block;color:#fff;stroke:#fff}
 .ahw-tools button:hover{background:#1e293b;color:#fff;border-color:#fff}
 .ahw-tools button:focus-visible{outline:2px solid #fff;outline-offset:2px}
 .ahw-tools button[data-ahw="close"]{min-width:30px;min-height:30px;display:inline-grid;place-items:center;
-  padding:0;font-size:15px;font-weight:900;line-height:1}
+  padding:0;line-height:1}
 .ahw-body{flex:1;overflow-y:auto;padding:12px;background:#f8fafc;display:flex;flex-direction:column;gap:10px;
   -webkit-overflow-scrolling:touch}
 .ahw-msg{display:flex;flex-direction:column;gap:5px;max-width:92%}
@@ -636,18 +645,18 @@ const CSS = `
 .ahw-form input{flex:1;min-width:0;border:1.5px solid #e2e8f0;border-radius:11px;padding:10px 11px;font-size:13px;
   font-family:inherit;outline:none;background:#f8fafc;color:#0f172a}
 .ahw-form input:focus{border-color:#6366f1;background:#fff}
-.ahw-form button{border:1px solid rgba(148,163,184,.45);border-radius:11px;background:#0f172a;color:#fff;
-  font:900 16px/1 system-ui,-apple-system,"Segoe UI Symbol",sans-serif;padding:0 14px;min-width:46px;cursor:pointer;
+.ahw-form button{display:inline-grid;place-items:center;border:1px solid rgba(255,255,255,.55);border-radius:11px;background:#0f172a;color:#fff;
+  padding:0 14px;min-width:46px;cursor:pointer;
   box-shadow:0 2px 6px rgba(2,6,23,.28)}
-.ahw-form button:hover{background:#1e293b;color:#fff}
+.ahw-form button svg{display:block;color:#fff;stroke:#fff}
+.ahw-form button:hover{background:#1e293b;color:#fff;border-color:#fff}
 .ahw-form button:focus-visible{outline:2px solid #0ea5e9;outline-offset:2px}
 /* 답을 찾는 동안에도 전송 아이콘이 반투명으로 사라지지 않게(흐릿함 제보) — 진한 회색 바탕 + 흰 화살표 */
 .ahw-form button[disabled]{opacity:1;background:#475569;color:#fff;border-color:#64748b;cursor:default;box-shadow:none}
+.ahw-form button[disabled] svg{color:#fff;stroke:#f1f5f9}
 .ahw-note{font-size:10px;color:#94a3b8;text-align:center;line-height:1.3}
 @media (max-width:520px){
-  .ahw-panel{left:8px;right:8px;width:auto;height:min(66vh,calc(100vh - var(--ahw-bottom,58px) - 130px))}
-  .ahw-fab .ahw-fab-txt{display:none}
-  .ahw-fab{padding:0;width:48px;justify-content:center}
+  .ahw-panel{left:8px;right:8px;width:auto;height:min(66vh,calc(100vh - var(--ahw-bottom, 12px) - 126px))}
 }
 @media print{.ahw-fab,.ahw-panel,.ahw-ring{display:none !important}}
 `;
@@ -723,7 +732,7 @@ export function installAiHelp(siteConfig, options = {}) {
       <div class="ahw-title"><b data-ahw="title"></b><small data-ahw="site"></small></div>
       <div class="ahw-tools">
         <button type="button" data-ahw="lang" title="한국어 / English">EN</button>
-        <button type="button" data-ahw="close" aria-label="닫기">✕</button>
+        <button type="button" data-ahw="close" aria-label="닫기">${CLOSE_ICON}</button>
       </div>
     </header>
     <div class="ahw-body" data-ahw="body" aria-live="polite"></div>
@@ -731,7 +740,7 @@ export function installAiHelp(siteConfig, options = {}) {
       <div class="ahw-chips" data-ahw="chips"></div>
       <form class="ahw-form" data-ahw="form">
         <input data-ahw="input" type="text" maxlength="300" autocomplete="off" enterkeyhint="send" />
-        <button type="submit" data-ahw="send">➤</button>
+        <button type="submit" data-ahw="send" aria-label="보내기">${SEND_ICON}</button>
       </form>
       <div class="ahw-note" data-ahw="note"></div>
     </div>`;
@@ -762,7 +771,7 @@ export function installAiHelp(siteConfig, options = {}) {
     titleEl.textContent = t().title;
     siteEl.textContent = site.name[lang] || site.name.ko;
     input.placeholder = t().placeholder;
-    sendBtn.textContent = '➤';
+    sendBtn.innerHTML = SEND_ICON;
     sendBtn.setAttribute('aria-label', t().send);
     noteEl.textContent = t().note;
     langBtn.textContent = lang === 'ko' ? 'EN' : '한국어';
@@ -772,12 +781,12 @@ export function installAiHelp(siteConfig, options = {}) {
 
   function positionByBottomBars() {
     const bars = measureBottomBars(document, window);
-    // 플로팅 버튼을 세로로 한 줄로 쌓는다(2026-12-17 #6 — 같은 자리에 겹쳐 클릭이 안 되던 문제):
-    //   🐛 버그 신고(bottom 12, 모바일 44px) → 🐛 1초 문항 신고(bottom 64) → 💬 AI 안내(bottom 107)
-    // 화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 그 높이만큼 세 개 모두 함께 올린다.
+    // 플로팅 버튼을 세로로 한 줄로 쌓는다(2026-12-17 #37758 — 화면 내용을 가리던 문제):
+    //   🐛 버그 신고(bottom 54, 38px 원형) → 💬 AI 안내(bottom 12, 44px 원형)
+    // AI 안내를 화면 맨 모서리에 두고 버그 신고를 그 위에 올려, 스택 높이를 155px → 100px 로 줄였다.
+    // 화면 아래 고정 바(앱 설치 배너·하단 내비)가 있으면 그 높이만큼 함께 올린다.
     const base = bars > 0 ? bars + 12 : 12;
-    const bottom = base + 95;
-    root.style.setProperty('--ahw-bottom', `${bottom}px`);
+    root.style.setProperty('--ahw-bottom', `${base}px`);
     try {
       document.documentElement.style.setProperty('--bl-float-bars', `${bars}px`);
     } catch {

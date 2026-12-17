@@ -272,6 +272,10 @@ export function buildEscapeMap(seed = 1, tierCounts = DEFAULT_TIER_COUNTS) {
     for (let x = 1; x < cols - 1; x += 1) {
       if (walls[y][x] !== 0) continue;
       if ((x === start.x && y === start.y) || (x === exit.x && y === exit.y)) continue;
+      // 출발 칸 바로 옆은 문으로 쓰지 않는다 — 출발 지점의 이웃이 모두 잠긴 문이면
+      // 방향키를 눌러도 캐릭터가 한 칸도 걷지 못해 "이동이 안 되는" 게임처럼 보였다
+      // (2026-12-17 재검수 #37726 · 200개 seed 중 48개가 이 상태였다).
+      if (Math.abs(x - start.x) + Math.abs(y - start.y) <= 1) continue;
       if (openNeighbors(walls, cols, rows, x, y).length !== 2) continue;
       candidates.push({ x, y });
     }

@@ -217,10 +217,12 @@ function KoreanBattleHome() {
                   ))}
                 </div>
 
-                <div className="relative mt-3 flex items-center justify-between border-t border-white/10 pt-3">
+                <div className="relative mt-3 flex items-center justify-start gap-3 border-t border-white/10 pt-3 sm:justify-between">
                   <span className="inline-flex items-center gap-1.5 font-display text-[10px] uppercase tracking-[0.16em] text-slate-500">
                     <Flame className="h-3.5 w-3.5" /> {game.duration}s
                   </span>
+                  {/* 모바일에서는 PLAY/BEST 를 왼쪽으로 모은다 — 카드 오른쪽 아래 모서리의
+                      플로팅 버튼(AI·🐛)이 글자를 가리지 않게(2026-12-17 재검수 #37758). */}
                   <span className={`font-display text-xs font-semibold tabular-nums ${accent.text}`}>
                     {best > 0 ? best.toLocaleString("en-US") : "PLAY"}
                   </span>

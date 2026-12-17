@@ -25,7 +25,8 @@ export default function ShareInvite() {
         </div>
       </div>
       <div className="mt-3 sm:ml-auto sm:mt-0">
-        <ShareButton label="공유하기" tone="solid" size="md" className="w-full sm:w-auto" />
+        {/* 모바일에서는 폭을 꽉 채우지 않고 왼쪽에 붙인다 — 오른쪽 아래 플로팅 버튼과 겹치지 않게(2026-12-17 #37758). */}
+        <ShareButton label="공유하기" tone="solid" size="md" className="sm:w-auto" />
       </div>
     </section>
   );
