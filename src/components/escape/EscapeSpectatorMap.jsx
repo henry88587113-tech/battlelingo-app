@@ -25,6 +25,8 @@ export default function EscapeSpectatorMap({
   showLive = true,
   bare = false,
   showAll = false,
+  maxOthers,
+  labelTop = 5,
 }) {
   const ko = language !== "en";
   const canvasRef = useRef(null);
@@ -35,8 +37,8 @@ export default function EscapeSpectatorMap({
   const elapsed = escaped ? Number(player.escapedMs) : startedAt ? Math.max(0, now - startedAt) : 0;
 
   // 매 렌더마다 최신 값만 담아 둔다(그리기 루프는 이 값만 읽는다).
-  const stateRef = useRef({ player, others, opened, activeDoor, accent, showAll });
-  stateRef.current = { player, others, opened, activeDoor, accent, showAll };
+  const stateRef = useRef({ player, others, opened, activeDoor, accent, showAll, maxOthers, labelTop });
+  stateRef.current = { player, others, opened, activeDoor, accent, showAll, maxOthers, labelTop };
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -164,32 +166,51 @@ export default function EscapeSpectatorMap({
       ctx.arc(ex, ey, tile * 0.42, 0, Math.PI * 2);
       ctx.stroke();
 
-      // 다른 선수들 — 각자 다른 색 점 + 닉네임으로 "누가 어디에 있는지"를 한눈에 보여 준다.
-      const othersList = (others || [])
-        .filter((entry) => entry && entry.uid !== player?.uid)
-        .slice(0, state.showAll ? 16 : 10);
+      // 다른 선수들 — 30명 한 방에서도 누가 어디에 있는지 보이게.
+      //   선두 labelTop명은 이름표를 크게 달고, 나머지는 선명한 컬러 아이콘으로만 찍어
+      //   미로가 이름표로 덮이지 않게 한다(30명 중계 가독성 규칙).
+      const progressOf = (entry) =>
+        entry?.escapedMs != null
+          ? 1e9 - Number(entry.escapedMs)
+          : (Number(entry?.doors) || 0) * 100000 - (Number(entry?.penalties) || 0) * 100;
+      const allOthers = (others || []).filter((entry) => entry && entry.uid !== player?.uid);
+      const limit = Number(state.maxOthers) || (state.showAll ? 40 : 10);
+      const rankedOthers = [...allOthers].sort((x, y) => progressOf(y) - progressOf(x));
+      const othersList = rankedOthers.slice(0, limit);
+      const leaders = new Set(rankedOthers.slice(0, Math.max(0, Number(state.labelTop) || 0)).map((entry) => entry.uid));
       for (const other of othersList) {
         const otherPos = other.pos || map.start;
         const ox = offsetX + (otherPos.x + 0.5) * tile;
         const oy = offsetY + (otherPos.y + 0.5) * tile;
         const color = paletteColor(other.uid);
         const gone = other.escapedMs != null;
+        const leader = leaders.has(other.uid);
         ctx.save();
-        ctx.globalAlpha = gone ? 0.5 : 0.92;
+        ctx.globalAlpha = gone ? 0.55 : leader ? 1 : 0.95;
         ctx.fillStyle = color;
         ctx.beginPath();
-        ctx.arc(ox, oy, Math.max(2, tile * 0.32), 0, Math.PI * 2);
+        ctx.arc(ox, oy, Math.max(2.6, tile * (leader ? 0.4 : 0.3)), 0, Math.PI * 2);
         ctx.fill();
-        ctx.strokeStyle = "rgba(3,7,16,0.92)";
-        ctx.lineWidth = Math.max(1, tile * 0.09);
+        // 25명 아이콘은 흰 테두리로 어두운 미로 위에서도 또렷하게.
+        ctx.strokeStyle = leader ? "#ffffff" : "rgba(255,255,255,0.85)";
+        ctx.lineWidth = Math.max(1, tile * (leader ? 0.1 : 0.07));
         ctx.stroke();
+        if (gone) {
+          ctx.fillStyle = "#04121a";
+          ctx.font = `bold ${Math.max(7, tile * 0.34)}px sans-serif`;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.fillText("✓", ox, oy + 0.5);
+        }
         ctx.restore();
-        drawNameTag(ctx, ox, Math.max(tile * 1.7, oy - tile * 0.5), {
-          text: other.name,
-          color,
-          fontPx: Math.max(9, tile * 0.6),
-          maxWidth: 190,
-        });
+        if (leader) {
+          drawNameTag(ctx, ox, Math.max(tile * 1.8, oy - tile * 0.55), {
+            text: other.name,
+            color,
+            fontPx: Math.max(11, tile * 0.78),
+            maxWidth: 230,
+          });
+        }
       }
 
       // 아바타

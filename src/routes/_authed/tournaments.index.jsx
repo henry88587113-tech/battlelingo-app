@@ -7,9 +7,14 @@ import { CountryFlag } from "@/components/profile/CountryFlag";
 import CreatePipelineDialog from "@/components/tournaments/CreatePipelineDialog";
 import EntryDialog from "@/components/tournaments/EntryDialog";
 import PipelineTimeline from "@/components/tournaments/PipelineTimeline";
+import WorldCupBracket from "@/components/tournaments/WorldCupBracket";
+import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
 import { useAuth } from "@/lib/AuthContext";
 import { normalizeCountry } from "@/lib/countries";
 import {
+  SIM_CUT_TOP100,
+  SIM_CUT_TOP32,
+  SIM_RESERVE_COUNT,
   SIM_RELAY,
   SIM_STAGE_LABEL,
   SIM_STAGE_ORDER,
@@ -53,7 +58,7 @@ const STATUS = {
   finished: { label: "종료", tone: "border-slate-500/30 bg-slate-500/10 text-slate-300" },
 };
 
-const SIM_STAGE_UI = ["QUALIFIER", "GROUP", "R16", "QF", "SF", "FINAL"];
+const SIM_STAGE_UI = ["QUALIFIER", "TOP100", "GROUP", "R16", "QF", "SF", "FINAL"];
 
 function TournamentsPage() {
   const { user } = useAuth();
@@ -90,7 +95,7 @@ function TournamentsPage() {
       const teamMode = mode === "team3";
       const record = await base44.entities.Tournament.create({
         name: teamMode ? "🌍 BATTLE LINGO 월드컵 · 3:3 팀전 1,002명 시뮬레이션" : "🌍 BATTLE LINGO 월드컵 · 개인전 1,000명 시뮬레이션",
-        description: "1,000명 다국적 참가자 예선 → 32강 자동 배정 → 16강 → 8강 → 4강 → 결승. 공식 랭킹·전적과 분리된 시뮬레이션 대회입니다.",
+        description: "1,000명 다국적 참가자 1차 예선 → TOP100 → 2차 선발 32강 → A~H조 조별리그 → 16강 교차 → 결승. 공식 랭킹·전적과 분리된 시뮬레이션 대회입니다.",
         size: teamMode ? 1002 : 1000,
         status: "live",
         pipeline: "sim",
@@ -142,7 +147,7 @@ function TournamentsPage() {
             </p>
             <h2 className="mt-1 text-lg font-bold text-white">예선 → 32강 조별 자동 배정 → 결승까지 한 번에</h2>
             <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-slate-400">
-              1,000명 다국적 참가자(국기·닉네임)를 만들고 예선 5종목 점수를 합산해 상위 32명(팀)을 8개 조에 자동 배정합니다. 대진표 초 단위 카운트다운과 중계화면(녹화용)까지 이어집니다. 공식 랭킹·전적은 오염되지 않습니다.
+              1,000명 다국적 참가자(국기·닉네임)가 1차 예선 5종목을 치러 상위 100명이 2차 선발에 오르고, 2차 선발 상위 32명(팀)이 A~H조 8개 조에 자동 배정됩니다. 조별 1·2위가 16강에 올라 교차 배정 후 결승까지, 대진표 초 단위 카운트다운과 중계화면·승패 점수판·팡파레까지 이어집니다. 공식 랭킹·전적은 오염되지 않습니다.
             </p>
           </div>
           {user?.role === "admin" ? (
@@ -250,6 +255,12 @@ function TournamentsPage() {
 }
 
 // ---------------------------------------------------------------- 시뮬레이션 대회 화면
+function msLabel(ms) {
+  const value = Math.max(0, Number(ms) || 0);
+  const total = Math.round(value / 1000);
+  return `${String(Math.floor(total / 60)).padStart(2, "0")}:${String(total % 60).padStart(2, "0")}`;
+}
+
 function LiveCountdown({ target, prefix = "경기 시작까지", compact = false }) {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
@@ -267,7 +278,7 @@ function LiveCountdown({ target, prefix = "경기 시작까지", compact = false
   );
 }
 
-function SimMatchRow({ match, leagueId, played, canWatch = false }) {
+function SimMatchRow({ match, leagueId, played, canWatch = false, onResult }) {
   const sides = [
     { entrant: match.a, score: match.totalA, winner: played && match.winnerSide === "a", label: match.aLabel },
     { entrant: match.b, score: match.totalB, winner: played && match.winnerSide === "b", label: match.bLabel },
@@ -276,7 +287,11 @@ function SimMatchRow({ match, leagueId, played, canWatch = false }) {
     <div className="rounded-lg border border-white/10 bg-white/[0.025] px-2 py-1.5">
       <div className="flex items-center justify-between gap-1">
         <span className="truncate font-display text-[8px] uppercase tracking-[0.14em] text-slate-500">{match.label}</span>
-        {played ? (
+        {match.walkover ? (
+          <span className="shrink-0 rounded bg-violet-500/20 px-1 font-display text-[7.5px] text-violet-200">
+            부전승 · {match.absentName} 불참
+          </span>
+        ) : played ? (
           <span className="shrink-0 font-display text-[8px] text-emerald-300">종료</span>
         ) : match.scheduledAt ? (
           <LiveCountdown target={match.scheduledAt} compact />
@@ -288,20 +303,40 @@ function SimMatchRow({ match, leagueId, played, canWatch = false }) {
         <div key={index} className={`mt-0.5 flex items-center justify-between gap-2 ${row.winner ? "text-amber-100" : "text-slate-300"}`}>
           <span className="flex min-w-0 items-center gap-1">
             {row.entrant?.country ? <CountryFlag code={row.entrant.country} className="h-2.5 w-3.5" /> : null}
-            <span className="truncate text-[10.5px]">{row.entrant?.nickname || row.label}</span>
+            <span className={`truncate text-[10.5px] ${row.winner ? "font-bold" : ""}`}>{row.entrant?.nickname || row.label}</span>
+            {played && row.entrant && row.entrant.id && (
+              <span
+                className={`shrink-0 rounded px-1 font-display text-[7px] font-bold ${
+                  row.winner ? "bg-emerald-400/20 text-emerald-200" : "bg-rose-500/15 text-rose-300/90"
+                }`}
+              >
+                {row.winner ? "WIN" : "LOSE"}
+              </span>
+            )}
           </span>
           {played && <span className={`shrink-0 font-display text-[10px] tabular-nums ${row.winner ? "text-amber-200" : "text-slate-400"}`}>{Number(row.score || 0).toLocaleString("en-US")}</span>}
         </div>
       ))}
-      {canWatch && match.a && match.b && (
-        <Link
-          to="/broadcast"
-          search={{ sim: leagueId, match: match.key }}
-          className="mt-1 flex items-center justify-center gap-1 rounded border border-rose-400/30 bg-rose-500/10 py-0.5 font-display text-[8.5px] text-rose-200 transition hover:bg-rose-500/20"
-        >
-          <MonitorPlay className="h-2.5 w-2.5" /> 이 경기 중계 보기
-        </Link>
-      )}
+      <div className="mt-1 flex items-center gap-1">
+        {canWatch && match.a && match.b && (
+          <Link
+            to="/broadcast"
+            search={{ sim: leagueId, match: match.key }}
+            className="flex flex-1 items-center justify-center gap-1 rounded border border-rose-400/30 bg-rose-500/10 py-0.5 font-display text-[8.5px] text-rose-200 transition hover:bg-rose-500/20"
+          >
+            <MonitorPlay className="h-2.5 w-2.5" /> 중계
+          </Link>
+        )}
+        {played && onResult && (
+          <button
+            type="button"
+            onClick={() => onResult(match)}
+            className="flex flex-1 items-center justify-center gap-1 rounded border border-amber-400/30 bg-amber-400/10 py-0.5 font-display text-[8.5px] text-amber-200 transition hover:bg-amber-400/20"
+          >
+            <Trophy className="h-2.5 w-2.5" /> 승패 점수판
+          </button>
+        )}
+      </div>
     </div>
   );
 }
@@ -314,6 +349,8 @@ function SimLeagueView({ leagueId }) {
   const [busy, setBusy] = useState("");
   const [search, setSearch] = useState("");
   const [limit, setLimit] = useState(50);
+  const [resultMatch, setResultMatch] = useState(null);
+  const [soundOn, setSoundOn] = useState(true);
   const isAdmin = user?.role === "admin";
 
   const load = useCallback(async () => {
@@ -352,7 +389,13 @@ function SimLeagueView({ leagueId }) {
           status: "live",
           sim_stage_times: { ...(record.sim_stage_times || {}), [next]: new Date().toISOString() },
         });
-        toast.success(next === "GROUP" ? "예선 집계 완료 · 32강 조별 자동 배정!" : `${SIM_STAGE_LABEL[next]} 대진 확정 · 다음 경기 일정이 열렸습니다!`);
+        toast.success(
+          next === "TOP100"
+            ? "1차 예선 집계 완료 · TOP100 발표!"
+            : next === "GROUP"
+              ? "2차 선발 집계 완료 · 32강 조별 자동 배정!"
+              : `${SIM_STAGE_LABEL[next]} 대진 확정 · 다음 경기 일정이 열렸습니다!`,
+        );
       }
       await load();
     } catch (error) {
@@ -410,13 +453,16 @@ function SimLeagueView({ leagueId }) {
   }
 
   const owner = sim.entrants.find((entrant) => entrant.owner);
+  const ownerSecond = owner ? sim.secondStandings.find((entrant) => entrant.id === owner.id) : null;
   const nextStage = simNextStageOf(sim.stage);
   const nextLabel =
     sim.stage === "QUALIFIER"
-      ? "예선 집계 & 32강 자동 배정"
-      : nextStage === "DONE"
-        ? "결승 진행 · 우승자 확정"
-        : `${SIM_STAGE_LABEL[sim.stage]} 진행 → ${SIM_STAGE_LABEL[nextStage]}`;
+      ? "1차 예선 집계 · TOP100 발표"
+      : sim.stage === "TOP100"
+        ? "2차 선발 집계 · 32강 자동 배정"
+        : nextStage === "DONE"
+          ? "결승 진행 · 우승자 확정"
+          : `${SIM_STAGE_LABEL[sim.stage]} 진행 → ${SIM_STAGE_LABEL[nextStage]}`;
   const nextMatch = sim.nextMatch;
   const needle = search.trim().toLowerCase();
   const standings = needle
@@ -444,12 +490,13 @@ function SimLeagueView({ leagueId }) {
         <p className="eyebrow">1,000 Players · Multi-National</p>
         <h1 className="mt-1 text-2xl font-bold text-white sm:text-3xl">{record.name}</h1>
         <p className="mt-1.5 max-w-3xl text-[12px] leading-relaxed text-slate-400">
-          {sim.totalPlayers.toLocaleString("en-US")}명의 다국적 참가자가 예선 5종목을 치르고, 상위 32명(팀)이 32강 조별리그에 자동 배정됩니다. 조별 1·2위가 16강에 올라 결승까지 이어지며, 모든 경기 점수는 5게임 합산입니다.
+          {sim.totalPlayers.toLocaleString("en-US")}명의 다국적 참가자가 1차 예선 5종목을 치러 상위 100명이 2차 선발에 오르고, 2차 선발 상위 32명(팀)이 A~H조 32강 조별리그에 자동 배정됩니다. 각 조 1·2위가 16강에 오른 뒤 A조 1위 vs B조 2위 식으로 교차 배정되어 결승까지 이어집니다. 모든 경기 점수는 5게임 합산입니다.
         </p>
         <div className="mt-3 flex flex-wrap items-center gap-2">
           {owner && (
             <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[10.5px] text-amber-100">
-              <Users className="h-3 w-3" /> 내 참가자: {owner.nickname} · 예선 {owner.rank}위{owner.rank <= 32 ? " · 32강 진출 🎉" : ""}
+              <Users className="h-3 w-3" /> 내 참가자: {owner.nickname} · 예선 {owner.rank}위{owner.rank <= SIM_CUT_TOP100 ? " · 100명 진출" : ""}
+              {ownerSecond?.secondRank <= SIM_CUT_TOP32 ? ` · 2차 ${ownerSecond.secondRank}위 · 32강 🎉` : ownerSecond?.secondRank ? ` · 2차 ${ownerSecond.secondRank}위` : ""}
             </span>
           )}
           <span className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1 font-display text-[10px] text-slate-300">현재 단계 · {SIM_STAGE_LABEL[sim.stage] || sim.stage}</span>
@@ -530,11 +577,11 @@ function SimLeagueView({ leagueId }) {
           <div>
             <p className="eyebrow">Qualifier Standing</p>
             <h2 className="mt-1 text-sm font-semibold text-white">
-              예선 전체 순위 · {sim.totalPlayers.toLocaleString("en-US")}명{sim.teamMode ? ` (${sim.teamCount}팀)` : ""}
+              1차 예선 전체 순위 · {sim.totalPlayers.toLocaleString("en-US")}명{sim.teamMode ? ` (${sim.teamCount}팀)` : ""}
             </h2>
-            <p className="mt-0.5 text-[10.5px] text-slate-500">5종목 합산 → 총점 · 정확도 · 완료시간 순 · 상위 32명이 32강 조별리그 진출</p>
+            <p className="mt-0.5 text-[10.5px] text-slate-500">5종목 합산 → 점수 우선 · 소요 시간이 빠른 순 · 상위 {SIM_CUT_TOP100}명이 2차 선발 진출</p>
           </div>
-          <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-1 font-display text-[9px] tracking-[0.12em] text-emerald-200">32강 커트라인 · {sim.countryCount}개국</span>
+          <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2.5 py-1 font-display text-[9px] tracking-[0.12em] text-emerald-200">TOP100 커트라인 · {sim.countryCount}개국</span>
         </div>
         <input
           value={search}
@@ -555,16 +602,16 @@ function SimLeagueView({ leagueId }) {
             </thead>
             <tbody className="divide-y divide-white/5">
               {shownStandings.map((entrant) => {
-                const qualified = entrant.rank <= 32;
+                const qualified = entrant.rank <= SIM_CUT_TOP100;
                 return (
-                  <tr key={entrant.id} className={`${qualified ? "bg-emerald-400/[0.05]" : ""} ${entrant.rank === 33 ? "border-t-2 border-emerald-400/50" : ""}`}>
+                  <tr key={entrant.id} className={`${qualified ? "bg-emerald-400/[0.05]" : ""} ${entrant.rank === SIM_CUT_TOP100 + 1 ? "border-t-2 border-emerald-400/50" : ""}`}>
                     <td className="px-2 py-1.5 font-display tabular-nums text-slate-400">{entrant.rank}</td>
                     <td className="px-2 py-1.5">
                       <span className="flex items-center gap-1.5">
                         <CountryFlag code={entrant.country} className="h-3 w-4" />
                         <span className={`truncate ${qualified ? "font-semibold text-white" : "text-slate-300"}`}>{entrant.nickname}</span>
                         {entrant.owner && <span className="rounded bg-amber-400/20 px-1 text-[8px] text-amber-200">나</span>}
-                        {qualified && <span className="rounded bg-emerald-400/20 px-1 text-[8px] text-emerald-200">32강</span>}
+                        {qualified && <span className="rounded bg-emerald-400/20 px-1 text-[8px] text-emerald-200">TOP100</span>}
                       </span>
                       {entrant.players && entrant.players.length > 0 && (
                         <span className="mt-0.5 block truncate text-[8.5px] text-slate-500">{entrant.players.map((player) => player.nickname).join(" · ")}</span>
@@ -591,38 +638,130 @@ function SimLeagueView({ leagueId }) {
         </div>
       </section>
 
+      {sim.stageIndex >= SIM_STAGE_ORDER.indexOf("TOP100") && (
+        <section className="panel p-4">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <p className="eyebrow">Second Round · TOP 100</p>
+              <h2 className="mt-1 text-sm font-semibold text-white">2차 선발 · {sim.secondStandings.length}명 → {SIM_CUT_TOP32}명</h2>
+              <p className="mt-0.5 text-[10.5px] text-slate-500">
+                1차 예선 상위 {SIM_CUT_TOP100}명이 5종목을 한 번 더 치르고, 점수 우선 · 소요 시간이 빠른 순으로 32강을 가립니다.
+              </p>
+            </div>
+            <span className={`rounded-full border px-2.5 py-1 font-display text-[9px] ${sim.stage === "TOP100" ? "border-amber-400/40 bg-amber-400/10 text-amber-200" : "border-emerald-400/40 bg-emerald-400/10 text-emerald-200"}`}>
+              {sim.stage === "TOP100" ? "2차 선발 진행 중" : "32강 확정"}
+            </span>
+          </div>
+
+          {sim.promotions.length > 0 && sim.stageIndex >= SIM_STAGE_ORDER.indexOf("GROUP") && (
+            <div className="mt-2 space-y-1 rounded-xl border border-violet-400/30 bg-violet-500/[0.08] px-3 py-2">
+              <p className="font-display text-[9px] uppercase tracking-[0.16em] text-violet-200">불참 → 차순위 승계</p>
+              {sim.promotions.map((promotion) => (
+                <p key={promotion.out.id} className="text-[10.5px] text-slate-300">
+                  <span className="text-rose-300">{promotion.out.nickname}</span> <span className="text-slate-500">(2차 {promotion.out.rank}위) 불참</span>
+                  <span className="mx-1 text-slate-600">→</span>
+                  <span className="font-semibold text-emerald-200">{promotion.in.nickname}</span> <span className="text-slate-500">({promotion.in.rank}위) 32강 승계</span>
+                </p>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-2 max-h-[420px] overflow-y-auto rounded-xl border border-white/10">
+            <table className="w-full min-w-[440px] text-left text-[11px]">
+              <thead className="sticky top-0 z-10 bg-[#0a1228] text-[9px] uppercase tracking-[0.12em] text-slate-500">
+                <tr>
+                  <th className="px-2 py-1.5">#</th>
+                  <th className="px-2 py-1.5">참가자</th>
+                  <th className="px-2 py-1.5 text-right">1차</th>
+                  <th className="px-2 py-1.5 text-right">2차 점수</th>
+                  <th className="px-2 py-1.5 text-right">소요</th>
+                  <th className="px-2 py-1.5 text-center">결과</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-white/5">
+                {sim.secondStandings.map((entrant) => {
+                  const advanced = entrant.rank <= SIM_CUT_TOP32;
+                  return (
+                    <tr key={entrant.id} className={`${advanced ? "bg-emerald-400/[0.05]" : ""} ${entrant.rank === SIM_CUT_TOP32 + 1 ? "border-t-2 border-emerald-400/50" : ""}`}>
+                      <td className="px-2 py-1.5 font-display tabular-nums text-slate-400">{entrant.rank}</td>
+                      <td className="px-2 py-1.5">
+                        <span className="flex items-center gap-1.5">
+                          <CountryFlag code={entrant.country} className="h-3 w-4" />
+                          <span className={`truncate ${advanced ? "font-semibold text-white" : "text-slate-300"}`}>{entrant.nickname}</span>
+                          {entrant.owner && <span className="rounded bg-amber-400/20 px-1 text-[8px] text-amber-200">나</span>}
+                        </span>
+                      </td>
+                      <td className="px-2 py-1.5 text-right font-display tabular-nums text-slate-500">{entrant.total}</td>
+                      <td className="px-2 py-1.5 text-right font-display tabular-nums text-cyan-200">{entrant.secondTotal}</td>
+                      <td className="px-2 py-1.5 text-right tabular-nums text-slate-400">{msLabel(entrant.secondDurationMs)}</td>
+                      <td className="px-2 py-1.5 text-center">
+                        {advanced ? (
+                          <span className="rounded bg-emerald-400/20 px-1.5 py-0.5 text-[8.5px] text-emerald-200">32강</span>
+                        ) : entrant.rank <= SIM_CUT_TOP32 + SIM_RESERVE_COUNT ? (
+                          <span className="rounded bg-violet-500/20 px-1.5 py-0.5 text-[8.5px] text-violet-200">차순위</span>
+                        ) : (
+                          <span className="text-[8.5px] text-slate-600">탈락</span>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+          {sim.promotions.length > 0 && sim.stageIndex >= SIM_STAGE_ORDER.indexOf("GROUP") && (
+            <p className="mt-1.5 text-[10px] text-slate-500">
+              불참자 자리는 차순위({sim.reserves.map((row) => `${row.nickname} ${row.rank}위`).slice(0, sim.promotions.length).join(", ")})가 승계해 32강 전원이 채워집니다.
+            </p>
+          )}
+        </section>
+      )}
+
       {sim.stageIndex >= SIM_STAGE_ORDER.indexOf("GROUP") && (
         <section className="panel p-4">
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="eyebrow">32강 Group Stage</p>
-              <h2 className="mt-1 text-sm font-semibold text-white">32강 조별리그 · 8개 조</h2>
-              <p className="mt-0.5 text-[10.5px] text-slate-500">예선 순위 Pot 1~4 자동 배정 · 각 조 1·2위 16강 진출 · 3판 풀리그</p>
+              <h2 className="mt-1 text-sm font-semibold text-white">32강 조별리그 · A~H조 4명씩</h2>
+              <p className="mt-0.5 text-[10.5px] text-slate-500">2차 선발 순위로 Pot 1~4 스네이크 자동 배정 · 조별 6경기 풀리그 · 승 3점 · 각 조 1·2위 16강</p>
             </div>
             <span className="rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 font-display text-[9px] text-cyan-200">{sim.stage === "GROUP" ? "32강 진행 중" : "32강 종료"}</span>
           </div>
           <div className="mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
             {sim.groups.map((group) => (
               <div key={group.letter} className="rounded-xl border border-white/10 bg-white/[0.03]">
-                <p className="border-b border-white/10 px-2.5 py-1.5 font-display text-[10px] uppercase tracking-[0.18em] text-cyan-200">GROUP {group.letter}</p>
+                <p className="flex items-center justify-between border-b border-white/10 px-2.5 py-1.5 font-display text-[10px] uppercase tracking-[0.18em] text-cyan-200">
+                  <span>GROUP {group.letter}</span>
+                  <span className="text-[7.5px] tracking-[0.1em] text-slate-500">승/패 · 승점 · 득실</span>
+                </p>
                 <div className="divide-y divide-white/5">
                   {group.rows.map((row, index) => (
-                    <div key={row.entrant.id} className={`flex items-center justify-between gap-1 px-2.5 py-1.5 ${index < 2 ? "bg-emerald-400/[0.05]" : ""}`}>
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full font-display text-[8px] font-bold ${index < 2 ? "bg-emerald-400/20 text-emerald-200" : "bg-white/5 text-slate-500"}`}>{index + 1}</span>
-                        <CountryFlag code={row.entrant.country} className="h-2.5 w-3.5" />
-                        <span className="truncate text-[10.5px] text-slate-200">{row.entrant.nickname}</span>
-                      </span>
-                      <span className="shrink-0 font-display text-[9px] tabular-nums text-slate-400">{row.revealed ? `${row.wins}승 ${row.losses}패` : `예선 ${row.entrant.rank}위`}</span>
+                    <div key={row.entrant.id} className={`px-2.5 py-1.5 ${index < 2 ? "bg-emerald-400/[0.05]" : ""}`}>
+                      <div className="flex items-center justify-between gap-1">
+                        <span className="flex min-w-0 items-center gap-1.5">
+                          <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full font-display text-[8px] font-bold ${index < 2 ? "bg-emerald-400/20 text-emerald-200" : "bg-white/5 text-slate-500"}`}>{index + 1}</span>
+                          <CountryFlag code={row.entrant.country} className="h-2.5 w-3.5" />
+                          <span className="truncate text-[10.5px] text-slate-200">{row.entrant.nickname}</span>
+                          {row.entrant.promoted && <span className="rounded bg-violet-500/20 px-1 text-[7px] text-violet-200">승계</span>}
+                        </span>
+                        <span className="shrink-0 font-display text-[9px] tabular-nums text-slate-400">
+                          {row.revealed ? `${row.wins}승 ${row.losses}패` : `2차 ${row.entrant.rank}위`}
+                        </span>
+                      </div>
+                      {row.revealed && (
+                        <div className="mt-0.5 flex items-center justify-end gap-2 font-display text-[8.5px] tabular-nums text-slate-500">
+                          <span>승점 <span className="text-cyan-200">{row.points}</span></span>
+                          <span>득실 <span className={row.diff >= 0 ? "text-emerald-300" : "text-rose-300"}>{row.diff > 0 ? "+" : ""}{row.diff}</span></span>
+                        </div>
+                      )}
                     </div>
                   ))}
                 </div>
-                <div className="space-y-1 border-t border-white/10 p-1.5">
+                <div className="max-h-[188px] space-y-1 overflow-y-auto border-t border-white/10 p-1.5">
                   {sim.groupMatches
                     .filter((match) => match.group === group.letter)
-                    .slice(0, 3)
                     .map((match) => (
-                      <SimMatchRow key={match.key} match={match} leagueId={record.id} played={Boolean(match.finished)} canWatch={isAdmin} />
+                      <SimMatchRow key={match.key} match={match} leagueId={record.id} played={Boolean(match.finished)} canWatch={isAdmin} onResult={setResultMatch} />
                     ))}
                 </div>
               </div>
@@ -636,26 +775,53 @@ function SimLeagueView({ leagueId }) {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <div>
               <p className="eyebrow">Knockout Bracket</p>
-              <h2 className="mt-1 text-sm font-semibold text-white">16강 → 8강 → 4강 → 결승</h2>
-              <p className="mt-0.5 text-[10.5px] text-slate-500">조별 1·2위 16강 자동 진출 · 승자는 다음 라운드 슬롯으로 자동 이동 · 5게임 합산</p>
+              <h2 className="mt-1 text-sm font-semibold text-white">16강 → 8강 → 4강 → 결승 · 월드컵 대진표</h2>
+              <p className="mt-0.5 text-[10.5px] text-slate-500">조별 1·2위 16강 자동 진출 · A조 1위 vs B조 2위 교차 배정 · 승자는 다음 칸으로 자동 이동</p>
             </div>
-            <span className="font-display text-[9px] text-slate-500">초 단위 카운트다운</span>
+            <span className="font-display text-[9px] text-slate-500">초 단위 카운트다운 · 승패 점수판</span>
           </div>
-          <div className="mt-3 overflow-x-auto pb-2">
-            <div className="flex min-w-max gap-2.5">
-              {["R16", "QF", "SF", "FINAL"].map((key) => (
-                <div key={key} className="w-[210px] shrink-0">
-                  <p className="mb-1.5 font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">{SIM_STAGE_LABEL[key]}</p>
-                  <div className="flex flex-col gap-2">
-                    {(sim.knockoutByStage[key] || []).map((match) => (
-                      <SimMatchRow key={match.key} match={match} leagueId={record.id} played={Boolean(match.finished)} canWatch={isAdmin} />
-                    ))}
-                  </div>
-                </div>
-              ))}
-            </div>
+          <div className="mt-3">
+            <WorldCupBracket sim={sim} leagueId={record.id} canWatch={isAdmin} />
           </div>
         </section>
+      )}
+
+      {sim.stageIndex >= SIM_STAGE_ORDER.indexOf("R16") && (
+        <section className="panel p-4">
+          <p className="eyebrow">Knockout Matches</p>
+          <h2 className="mt-1 text-sm font-semibold text-white">16강 ~ 결승 경기 목록</h2>
+          <div className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
+            {["R16", "QF", "SF", "FINAL"].map((key) => (
+              <div key={key}>
+                <p className="mb-1 font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">{SIM_STAGE_LABEL[key]}</p>
+                <div className="space-y-1">
+                  {(sim.knockoutByStage[key] || []).map((match) => (
+                    <SimMatchRow key={match.key} match={match} leagueId={record.id} played={Boolean(match.finished)} canWatch={isAdmin} onResult={setResultMatch} />
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {resultMatch && (
+        <MatchResultBoard
+          title={`${resultMatch.label} · ${resultMatch.a?.nickname || resultMatch.aLabel || "TBD"} vs ${resultMatch.b?.nickname || resultMatch.bLabel || "TBD"}`}
+          subtitle={`${SIM_STAGE_LABEL[resultMatch.stage] || resultMatch.stage} · 5게임 합산`}
+          aName={resultMatch.a?.nickname || resultMatch.aLabel}
+          bName={resultMatch.b?.nickname || resultMatch.bLabel}
+          aCountry={resultMatch.a?.country}
+          bCountry={resultMatch.b?.country}
+          rounds={resultMatch.rounds || []}
+          totalA={resultMatch.totalA}
+          totalB={resultMatch.totalB}
+          winnerSide={resultMatch.winnerSide}
+          champion={resultMatch.stage === "FINAL"}
+          soundOn={soundOn}
+          onToggleSound={() => setSoundOn((value) => !value)}
+          onClose={() => setResultMatch(null)}
+        />
       )}
     </div>
   );

@@ -48,6 +48,7 @@ import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData"
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
+import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
@@ -1456,6 +1457,7 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
   const [speed, setSpeed] = useState(1);
   const [replayKey, setReplayKey] = useState(0);
   const [soundOn, setSoundOn] = useState(true);
+  const [resultOpen, setResultOpen] = useState(false);
   const wrapRef = useRef(null);
   const [scale, setScale] = useState(1);
 
@@ -1522,6 +1524,12 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
     [sim, match, questions, elapsed],
   );
 
+  // 재생이 끝나면 승패 점수판을 한 번 띄운다(누가 WIN / LOSE인지 + 팡파레).
+  const finished = Boolean(frame?.meta?.finished);
+  useEffect(() => {
+    if (finished) setResultOpen(true);
+  }, [finished, matchKey, replayKey]);
+
   const syntheticTournament = useMemo(
     () =>
       sim
@@ -1570,6 +1578,15 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
           <button type="button" onClick={() => setSoundOn((value) => !value)} className="shrink-0 rounded-lg border border-white/10 bg-white/[0.04] px-3 py-1.5 font-display text-[12px] text-slate-300 transition hover:border-amber-400/40 hover:text-white">
             {soundOn ? "🔊 효과음" : "🔇 음소거"}
           </button>
+          {finished && match && (
+            <button
+              type="button"
+              onClick={() => setResultOpen(true)}
+              className="shrink-0 rounded-lg border border-amber-400/60 bg-amber-400/20 px-3 py-1.5 font-display text-[12px] font-bold text-amber-100 transition hover:bg-amber-400/30"
+            >
+              🏆 승패 점수판
+            </button>
+          )}
         </div>
       </div>
 
@@ -1607,6 +1624,33 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
           </div>
         )}
       </div>
+
+      {resultOpen && match && (
+        <MatchResultBoard
+          title={`${match.label} · ${match.a?.nickname || "TBD"} vs ${match.b?.nickname || "TBD"}`}
+          subtitle={`${SIM_STAGE_LABEL[match.stage] || match.stage} · 5게임 합산`}
+          aName={match.a?.nickname}
+          bName={match.b?.nickname}
+          aCountry={match.a?.country}
+          bCountry={match.b?.country}
+          rounds={match.rounds || []}
+          totalA={match.totalA}
+          totalB={match.totalB}
+          winnerSide={match.winnerSide}
+          champion={match.stage === "FINAL"}
+          soundOn={soundOn}
+          onToggleSound={() => setSoundOn((value) => !value)}
+          onClose={() => setResultOpen(false)}
+        >
+          <Link
+            to="/tournaments"
+            search={{ sim: leagueId }}
+            className="rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2 py-1 font-display text-[10px] text-cyan-100"
+          >
+            대진표로 돌아가기
+          </Link>
+        </MatchResultBoard>
+      )}
     </div>
   );
 }

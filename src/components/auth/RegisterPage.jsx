@@ -6,6 +6,7 @@ import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/co
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { safeReturnTo } from "@/lib/authReturnTo";
+import { checkDeviceLimit, linkDeviceToAccount } from "@/lib/deviceGuard";
 
 /**
  * The /register page. Firebase Authentication creates the account and signs the visitor in at
@@ -29,7 +30,17 @@ export function RegisterPage() {
     }
     setBusy(true);
     try {
-      await base44.auth.register({ email, password });
+      // 1기기 1계정 — 이 기기에 이미 계정이 있으면 새 가입을 막는다(관리자·테스트 예외).
+      const limit = await checkDeviceLimit(email);
+      if (!limit.ok) {
+        setError(
+          `이 기기에서는 이미 계정(${limit.email})을 만들었습니다. 1기기 1계정 원칙이라 새 계정을 만들 수 없습니다. 기존 계정으로 로그인하거나 다른 기기에서 가입해 주세요.\nThis device already has an account (${limit.email}). Please log in or use another device.`,
+        );
+        setBusy(false);
+        return;
+      }
+      const result = await base44.auth.register({ email, password });
+      await linkDeviceToAccount(email, result?.uid || result?.id || result?.user?.id || "");
       // A hard redirect: the app re-initializes with the new session.
       window.location.href = returnTo;
     } catch (err) {

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Headphones, Volume2, XCircle } from "lucide-react";
+import QuestionReportButton from "./QuestionReportButton";
 import TypingBattle from "./TypingBattle";
 import SentenceOrder from "./SentenceOrder";
 import VerbTyping from "./VerbTyping";
@@ -279,8 +280,16 @@ function TopikBattle({ questions, onComplete, onProgress, onRestart, onExit }) {
   );
 }
 
-export default function GamePlayer({ gameId, questions, count, language, onComplete, onProgress, onRestart, onExit }) {
+export default function GamePlayer({ gameId, questions, count, language, onComplete, onProgress, onRestart, onExit, roomCode = "" }) {
   const Game = REGISTRY[gameId];
+  const [ask, setAsk] = useState({ prompt: "", answer: "" });
+  // 각 게임이 문제를 바뀔 때마다 부르는 onProgress 신호에서 "지금 문제"만 붙잡아 둔다.
+  // 키 입력마다 setState하지 않도록 문장이 바뀔 때만 갱신한다(1초 문항 신고용).
+  const handleProgress = (signal) => {
+    const prompt = String(signal?.prompt || "");
+    if (prompt && prompt !== ask.prompt) setAsk({ prompt, answer: String(signal?.answer || "") });
+    onProgress?.(signal);
+  };
   if (!Game) {
     return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
   }
@@ -291,10 +300,11 @@ export default function GamePlayer({ gameId, questions, count, language, onCompl
         count={count}
         language={language}
         onComplete={onComplete}
-        onProgress={onProgress}
+        onProgress={handleProgress}
         onRestart={onRestart}
         onExit={onExit}
       />
+      <QuestionReportButton prompt={ask.prompt} answer={ask.answer} gameId={gameId} language={language} roomCode={roomCode} />
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import { normalizeCountry } from "@/lib/countries";
+import { normalizeCountry } from "./countries.js";
 
 export const STAGE_META = {
   ENTRY: { ko: "참가 신청", en: "ENTRY", short: "신청" },
@@ -129,10 +129,18 @@ export function groupLetter(index) {
 // 전부 결정적으로 다시 계산한다. DB에는 진행 단계(stage)와 단계 시작 시각만 두므로
 // 참가자 1,000명·점수·대진표를 저장하지 않아도 되고, 공식 랭킹(GameScore)과도 완전히 분리된다.
 
-export const SIM_STAGE_ORDER = ["QUALIFIER", "GROUP", "R16", "QF", "SF", "FINAL"];
+// 성헌님 확정 대회 흐름: 1차 예선(1,000→100) → 2차 선발(100→32) → 32강 조별(A~H) → 16강 교차 → 결승
+export const SIM_STAGE_ORDER = ["QUALIFIER", "TOP100", "GROUP", "R16", "QF", "SF", "FINAL"];
+
+// 1차 예선 통과 인원 / 2차 선발(32강) 인원
+export const SIM_CUT_TOP100 = 100;
+export const SIM_CUT_TOP32 = 32;
+// 32강 조별리그에 불참한 선수를 대신하는 차순위 인원(2차 선발 33위부터)
+export const SIM_RESERVE_COUNT = 8;
 
 export const SIM_STAGE_LABEL = {
-  QUALIFIER: "예선",
+  QUALIFIER: "1차 예선",
+  TOP100: "2차 선발",
   GROUP: "32강 조별",
   R16: "16강",
   QF: "8강",
@@ -150,6 +158,9 @@ export const SIM_KNOCKOUT = {
 
 export const SIM_RELAY = ["typing", "sentence-order", "fill-blank", "verb-typing", "listening"];
 export const SIM_GROUP_LETTERS = ["A", "B", "C", "D", "E", "F", "G", "H"];
+// 32강 조별리그에서 재접속 실패(불참)로 부전승 처리되는 경기 — 실제 대회에서도 일어나는 상황을 규칙대로 보여 준다.
+//   key: "G-<조>-<경기번호>"  absent: "a" | "b" (불참한 쪽)
+export const SIM_WALKOVERS = { "G-F-3": "b" };
 export const SIM_MATCH_GAP_MS = 6 * 60 * 1000;
 export const SIM_GROUP_GAP_MS = 3 * 60 * 1000;
 export const SIM_LEAD_MS = 3 * 60 * 1000;
@@ -346,16 +357,28 @@ function buildParticipants(league) {
   return teams;
 }
 
+// 동점 컷오프 규칙(성헌님 확정): 점수 우선 → 소요 시간이 빠른 순 → 정확도 → 닉네임.
 export function rankEntrants(entrants) {
   return [...entrants]
     .sort(
       (a, b) =>
         b.total - a.total ||
-        b.accuracy - a.accuracy ||
         a.durationMs - b.durationMs ||
+        b.accuracy - a.accuracy ||
         a.nickname.localeCompare(b.nickname),
     )
     .map((entrant, index) => ({ ...entrant, rank: index + 1 }));
+}
+
+// 2차 선발(100명 기록전) — 예선과 같은 5종목을 한 번 더 치르고 점수·시간을 새로 낸다.
+// 예선 점수를 그대로 쓰지 않고 다시 계산해야 "2차 선발"이 실제 대회처럼 보인다(결정적 시드).
+export function simSecondScores(entrant, seed) {
+  const rng = seededRandom(hash32(`${seed}:second:${entrant.id}`));
+  const scores = SIM_RELAY.map(() => clamp(Math.round(100 * (entrant.skill + (rng() - 0.5) * 0.24)), 0, 100));
+  const total = scores.reduce((sum, value) => sum + value, 0);
+  const accuracy = clamp(Math.round(entrant.skill * 100 + (rng() - 0.5) * 5), 0, 100);
+  const durationMs = Math.round(21000 + (1 - entrant.skill) * 60000 + rng() * 8000);
+  return { secondScores: scores, secondTotal: total, secondAccuracy: accuracy, secondDurationMs: durationMs };
 }
 
 // ---------------------------------------------------------------- 경기 점수
@@ -419,19 +442,48 @@ function groupMatchesOf(seed, groups, stageTimes, revealed) {
     ];
     pairs.forEach(([a, b], index) => {
       const key = `G-${group.letter}-${index + 1}`;
-      const result = simMatchResult(seed, key, a, b);
-      rows.push({
-        key,
-        stage: "GROUP",
-        group: group.letter,
-        label: `${group.letter}조 ${index + 1}경기`,
-        a,
-        b,
-        ...result,
-        finished: Boolean(revealed),
-        scheduled: !revealed,
-        scheduledAt: base ? new Date(base + order * SIM_GROUP_GAP_MS).toISOString() : "",
-      });
+      const absent = SIM_WALKOVERS[key];
+      if (absent) {
+        // 불참(재접속 실패) → 상대 부전승 3-0. 경기 점수는 0점 처리하되 표에는 승/패로 남긴다.
+        const winnerSide = absent === "a" ? "b" : "a";
+        const rounds = SIM_RELAY.map(() => ({ a: 0, b: 0 }));
+        rows.push({
+          key,
+          stage: "GROUP",
+          group: group.letter,
+          label: `${group.letter}조 ${index + 1}경기`,
+          a,
+          b,
+          rounds,
+          totalA: absent === "a" ? 0 : 15,
+          totalB: absent === "b" ? 0 : 15,
+          elapsedA: absent === "a" ? 0 : 12000,
+          elapsedB: absent === "b" ? 0 : 12000,
+          winnerSide,
+          winner: winnerSide === "a" ? a.nickname : b.nickname,
+          winnerEntrant: winnerSide === "a" ? a : b,
+          walkover: true,
+          absentSide: absent,
+          absentName: absent === "a" ? a.nickname : b.nickname,
+          finished: Boolean(revealed),
+          scheduled: !revealed,
+          scheduledAt: base ? new Date(base + order * SIM_GROUP_GAP_MS).toISOString() : "",
+        });
+      } else {
+        const result = simMatchResult(seed, key, a, b);
+        rows.push({
+          key,
+          stage: "GROUP",
+          group: group.letter,
+          label: `${group.letter}조 ${index + 1}경기`,
+          a,
+          b,
+          ...result,
+          finished: Boolean(revealed),
+          scheduled: !revealed,
+          scheduledAt: base ? new Date(base + order * SIM_GROUP_GAP_MS).toISOString() : "",
+        });
+      }
       order += 1;
     });
   });
@@ -466,7 +518,7 @@ function groupTableOf(group, matches) {
     (x, y) =>
       y.points - x.points ||
       y.diff - x.diff ||
-      y.entrant.total - x.entrant.total ||
+      (y.entrant.secondTotal || y.entrant.total) - (x.entrant.secondTotal || x.entrant.total) ||
       x.entrant.nickname.localeCompare(y.entrant.nickname),
   );
 }
@@ -509,7 +561,25 @@ export function buildSimLeague(record) {
   const teamMode = league.mode === "team3";
 
   const entrants = rankEntrants(buildParticipants(league));
-  const qualified = entrants.slice(0, 32);
+  // 1차 예선(1,000명) 상위 100명 → 2차 선발 기록전
+  const qualifierTop = entrants.slice(0, SIM_CUT_TOP100);
+  const secondStandings = rankEntrants(
+    qualifierTop.map((entrant) => ({ ...entrant, ...simSecondScores(entrant, seed) })),
+  );
+  const secondTop = secondStandings.slice(0, SIM_CUT_TOP32);
+  const reserves = secondStandings.slice(SIM_CUT_TOP32, SIM_CUT_TOP32 + SIM_RESERVE_COUNT);
+
+  // 32강 불참 → 차순위 승계: 2차 선발 상위 32명 중 불참자 자리에 33위부터 올린다.
+  const noShowSlots = secondTop.length >= SIM_CUT_TOP32 ? [11, 26] : [];
+  const promotions = [];
+  let reserveCursor = 0;
+  const qualified = secondTop.map((entrant, index) => {
+    if (!noShowSlots.includes(index) || reserveCursor >= reserves.length) return entrant;
+    const replacement = reserves[reserveCursor];
+    reserveCursor += 1;
+    promotions.push({ out: entrant, in: replacement, slot: index + 1 });
+    return { ...replacement, promoted: true, replacedRank: index + 1, replacedNickname: entrant.nickname };
+  });
 
   // 32강 조별 자동 배정 — Pot 1~4 스네이크(1~8 → A~H, 9~16 → H~A, ...)
   const groups = SIM_GROUP_LETTERS.map((letter) => ({ letter, rows: [] }));
@@ -597,10 +667,16 @@ export function buildSimLeague(record) {
     done,
     teamMode,
     entrants,
+    qualifierTop,
+    secondStandings,
+    secondTop,
+    reserves,
+    promotions,
     qualified,
     groups: groupTables,
     groupMatches,
     groupLookup: new Map(groupMatches.map((match) => [match.key, match])),
+    seeds,
     knockout,
     knockoutByStage: Object.fromEntries(
       KNOCKOUT_ORDER.map((key) => [key, knockout.filter((match) => match.stage === key)]),
