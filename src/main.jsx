@@ -8,6 +8,7 @@ import "./lib/installux.js";
 import { router, queryClient } from "./router.jsx";
 import { captureSalesRef } from "./lib/salesLead";
 import { BugErrorBoundary, installBugButton, installErrorCollector } from "./lib/errorReporter";
+import { installAppInstallCounter } from "./lib/appInstallCounter";
 import { installAiHelp } from "./lib/aiHelpWidget";
 import { AI_HELP_SITE } from "./lib/aiHelpSite";
 
@@ -26,6 +27,9 @@ if (typeof document !== "undefined") {
   if (document.body) installAiHelp(AI_HELP_SITE);
   else document.addEventListener("DOMContentLoaded", () => installAiHelp(AI_HELP_SITE));
 }
+
+// 📲 앱 설치(다운로드) 카운터 — 홈 화면 앱으로 열렸거나 방금 설치했을 때 1기기 1회 기록(관제탑 숫자)
+installAppInstallCounter({ site: "battlelingo" });
 
 // 첫 화면은 바로 그린다 — 저장소(Firestore/로컬) 초기화는 각 데이터 읽기가 initStore() 로 기다린다.
 // (예전에는 초기화가 끝날 때까지 #root 가 비어 있어 첫 로딩이 수 초간 빈 화면이었다 — 2026-12-17)

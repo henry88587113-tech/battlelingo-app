@@ -1,0 +1,270 @@
+/**
+ * appInstallCounter.js — 앱 설치(다운로드) 카운터 (4개 사이트 공용)
+ *
+ * 영고 · 말문클릭 · 플레이온 · 배틀링고에 같은 파일로 들어간다. 고칠 때는 4개 저장소에 함께 반영한다.
+ * 숫자는 통합 관제탑(bmn-monitor)의 「📲 앱 설치(다운로드) 현황」에 그대로 나타난다.
+ *
+ * 무엇을 세나
+ *  · 홈 화면에 설치한 앱을 열었을 때(method: 'standalone')
+ *      — 안드로이드 크롬 설치 앱, 아이폰 홈 화면 앱 모두 여기에 걸린다.
+ *  · 설치가 막 끝난 순간(method: 'appinstalled')
+ *      — 안드로이드·데스크톱 크롬/엣지가 보내 주는 설치 완료 이벤트.
+ *  · 같은 기기에서는 사이트마다 딱 1번만 센다. (localStorage 의 device_id + 서버 문서 ID)
+ *
+ * 왜 Firebase SDK 를 쓰지 않나
+ *  · 사이트마다 Firebase 프로젝트가 달라서 SDK 앱을 또 띄우면 번들이 커진다.
+ *  · 대신 playon-academy Firestore REST 에 바로 쓴다(추가 용량 0KB). 오류 수집기(errorReporter)와 같은 방식이다.
+ *  · 규칙: 읽기 공개, 쓰기는 로그인 세션 — 방문자에게 보이지 않는 익명 세션으로 쓴다.
+ *
+ * 중복 방지 — 문서 ID 를 `{site}_{device_id}` 로 만든다.
+ *  · REST POST 는 같은 ID 가 이미 있으면 409(ALREADY_EXISTS) 로 끝난다.
+ *    즉, 기기 저장소가 지워져 다시 시도해도 서버에서 한 번 더 막힌다.
+ *
+ * 안전장치
+ *  · localhost·127.0.0.1 에서는 보내지 않는다(개발 중 소음 방지).
+ *  · 첫 화면을 그리는 것을 막지 않는다 — 부팅 뒤 잠깐 뒤에 조용히 보낸다.
+ *  · 실패해도 앱 동작에는 아무 영향이 없다.
+ *  · 12/19 대회 문서(6b1656b5a577e5fc7dee2f4e) 등 서비스 데이터는 읽지도 쓰지도 않는다.
+ *
+ * 사용법 (main.jsx)
+ *   import { installAppInstallCounter } from './lib/appInstallCounter';
+ *   installAppInstallCounter({ site: 'younggo' });
+ */
+
+const FB = {
+  projectId: 'playon-academy',
+  apiKey: 'AIzaSyC9HzfiqS21HlJfK31lkr7YpIV4HLUTMqQ',
+};
+const COLLECTION = 'app_installs';
+const DEVICE_KEY = 'bmn_device_id_v1';
+const TOKEN_KEY = 'bmn_install_token_v1';
+const COUNTED_PREFIX = 'bmn_install_counted_v1_';
+
+const SITE_LABELS = {
+  younggo: '영고',
+  malmun: '말문클릭',
+  playon: '플레이온',
+  battlelingo: '배틀링고',
+};
+
+let tokenCache = null;
+let tokenExpiry = 0;
+let memoryDeviceId = '';
+let inFlight = null; // 같은 페이지에서 두 번 불려도 한 번만 보내기
+
+function isLocal() {
+  const h = typeof location !== 'undefined' ? location.hostname : '';
+  return h === 'localhost' || h === '127.0.0.1' || h === '' || h.endsWith('.local');
+}
+
+/** android / ios / desktop */
+export function platformOf() {
+  try {
+    const ua = navigator.userAgent || '';
+    const iOS = /iPad|iPhone|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1); // 아이패드 사파리는 Mac 으로 보고된다
+    if (iOS) return 'ios';
+    if (/Android/i.test(ua)) return 'android';
+    return 'desktop';
+  } catch (e) {
+    return 'desktop';
+  }
+}
+
+/** 홈 화면에 설치한 앱으로 실행 중인가 */
+export function isStandalone() {
+  try {
+    if (window.matchMedia && window.matchMedia('(display-mode: standalone)').matches) return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: minimal-ui)').matches) return true;
+    if (window.matchMedia && window.matchMedia('(display-mode: fullscreen)').matches) return true;
+    if (navigator.standalone === true) return true; // iOS 사파리
+  } catch (e) {
+    /* 무시 */
+  }
+  return false;
+}
+
+function newDeviceId() {
+  let rand = '';
+  try {
+    const buf = new Uint8Array(12);
+    (window.crypto || window.msCrypto).getRandomValues(buf);
+    rand = Array.prototype.map.call(buf, (b) => ('0' + b.toString(16)).slice(-2)).join('');
+  } catch (e) {
+    rand = String(Date.now().toString(16)) + Math.random().toString(16).slice(2, 10);
+  }
+  return 'd' + rand;
+}
+
+/** 기기 고유 ID — 저장소가 막힌 브라우저에서는 세션 동안만 쓰는 임시 ID */
+function getDeviceId() {
+  if (memoryDeviceId) return memoryDeviceId;
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = newDeviceId();
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    memoryDeviceId = id;
+    return id;
+  } catch (e) {
+    try {
+      let id = sessionStorage.getItem(DEVICE_KEY);
+      if (!id) {
+        id = newDeviceId();
+        sessionStorage.setItem(DEVICE_KEY, id);
+      }
+      memoryDeviceId = id;
+      return id;
+    } catch (e2) {
+      memoryDeviceId = newDeviceId();
+      return memoryDeviceId;
+    }
+  }
+}
+
+function alreadyCounted(site) {
+  try {
+    return localStorage.getItem(COUNTED_PREFIX + site) === '1';
+  } catch (e) {
+    return false;
+  }
+}
+
+function markCounted(site) {
+  try {
+    localStorage.setItem(COUNTED_PREFIX + site, '1');
+  } catch (e) {
+    /* 저장소가 막혀 있으면 서버 문서 ID 로만 막는다 */
+  }
+}
+
+async function getIdToken() {
+  if (tokenCache && Date.now() < tokenExpiry) return tokenCache;
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(TOKEN_KEY) || 'null');
+    if (saved && saved.token && Date.now() < saved.exp) {
+      tokenCache = saved.token;
+      tokenExpiry = saved.exp;
+      return tokenCache;
+    }
+  } catch (e) {
+    /* 무시 */
+  }
+  const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FB.apiKey}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ returnSecureToken: true }),
+  });
+  if (!res.ok) return '';
+  const json = await res.json().catch(() => ({}));
+  const token = json.idToken || '';
+  if (token) {
+    tokenCache = token;
+    tokenExpiry = Date.now() + 50 * 60 * 1000;
+    try {
+      sessionStorage.setItem(TOKEN_KEY, JSON.stringify({ token, exp: tokenExpiry }));
+    } catch (e) {
+      /* 무시 */
+    }
+  }
+  return token;
+}
+
+/**
+ * 설치 1건 기록.
+ *  · 이미 이 기기에서 센 사이트면 아무 것도 보내지 않는다.
+ *  · 같은 기기·같은 사이트 문서가 이미 있으면 서버가 409 로 막는다(중복 0).
+ */
+export async function countAppInstall({ site, method = 'standalone' }) {
+  const label = SITE_LABELS[site] || site;
+  if (typeof window === 'undefined' || isLocal()) return { ok: false, skipped: 'local' };
+  if (alreadyCounted(site)) return { ok: false, skipped: 'already' };
+  if (inFlight) return inFlight; // 이 페이지에서 이미 보내는 중
+
+  const deviceId = getDeviceId();
+  const docId = `${site}_${deviceId}`;
+
+  inFlight = send(site, label, deviceId, docId, method).then((out) => {
+    // 성공(또는 이미 있음)했을 때만 '셌다'로 표시한다 — 실패하면 다음 방문에 다시 시도한다.
+    if (out && out.ok) markCounted(site);
+    inFlight = null;
+    return out;
+  }, (e) => {
+    inFlight = null;
+    return { ok: false, error: String((e && e.message) || e) };
+  });
+  return inFlight;
+}
+
+async function send(site, label, deviceId, docId, method) {
+  const token = await getIdToken();
+  if (!token) return { ok: false, error: 'no-session' };
+
+  const url = `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/${COLLECTION}?documentId=${encodeURIComponent(docId)}&key=${FB.apiKey}`;
+  const body = {
+    fields: {
+      site: { stringValue: site },
+      site_label: { stringValue: label },
+      device_id: { stringValue: deviceId },
+      platform: { stringValue: platformOf() },
+      method: { stringValue: method },
+      standalone: { booleanValue: isStandalone() },
+      created_at: { timestampValue: new Date().toISOString() },
+      ua: { stringValue: String(navigator.userAgent || '').slice(0, 300) },
+      lang: { stringValue: String(navigator.language || '').slice(0, 20) },
+    },
+  };
+
+  try {
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify(body),
+      keepalive: true, // 설치 직후 페이지가 닫혀도 전송이 끊기지 않게
+    });
+    if (res.ok) return { ok: true, id: docId };
+    if (res.status === 409) return { ok: true, id: docId, duplicate: true };
+    if (res.status === 401 || res.status === 403) {
+      tokenCache = null;
+      tokenExpiry = 0;
+      try {
+        sessionStorage.removeItem(TOKEN_KEY);
+      } catch (e) {
+        /* 무시 */
+      }
+    }
+    return { ok: false, error: `HTTP ${res.status}` };
+  } catch (e) {
+    return { ok: false, error: 'network' };
+  }
+}
+
+/**
+ * 카운터 설치 — 앱 시작 때 1번 부른다.
+ *  · 이미 설치한 앱으로 열렸으면(standalone) 지금 1건 기록
+ *  · 설치가 막 끝난 순간(appinstalled)에도 1건 기록
+ */
+export function installAppInstallCounter({ site, delayMs = 1200 } = {}) {
+  if (typeof window === 'undefined' || !site || window.__bmnInstallCounter) return;
+  window.__bmnInstallCounter = { site };
+
+  const record = (method) => {
+    countAppInstall({ site, method }).catch(() => ({ ok: false }));
+  };
+
+  if (isStandalone()) {
+    // 첫 화면을 그리는 것을 막지 않도록 살짝 뒤에 보낸다.
+    window.setTimeout(() => record('standalone'), delayMs);
+  }
+
+  window.addEventListener('appinstalled', () => record('appinstalled'));
+
+  // 검수용: 콘솔에서 window.bmnAppInstall.probe('qa') 로 1건 보낼 수 있게 한다.
+  window.bmnAppInstall = {
+    site,
+    platform: platformOf(),
+    isStandalone: isStandalone(),
+    probe: (method) => countAppInstall({ site, method: method || 'qa' }),
+  };
+}
