@@ -330,6 +330,21 @@ body.bl-gameplay #bmn-bug-btn {
   display: none !important;
 }
 
+/* 게임 중 1초 문항 신고는 모바일에서 44px 아이콘만(문제 문장을 덜 가린다). */
+@media (max-width: 640px) {
+  body.bl-gameplay #bl-qreport-btn {
+    width: 44px;
+    height: 44px;
+    padding: 0;
+    justify-content: center;
+    gap: 0;
+    bottom: calc(var(--bl-float-bars, 0px) + 12px + env(safe-area-inset-bottom));
+  }
+  body.bl-gameplay #bl-qreport-btn .bl-qr-label {
+    display: none;
+  }
+}
+
 /* 모바일에서는 화면 아래 내용이 플로팅 버튼 밑에 깔리지 않게 스크롤 여백을 준다. */
 @media (max-width: 640px) {
   main.notranslate {

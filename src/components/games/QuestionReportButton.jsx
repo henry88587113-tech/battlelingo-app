@@ -79,7 +79,8 @@ export default function QuestionReportButton({ prompt = "", answer = "", gameId 
         style={{ bottom: "calc(var(--bl-float-bars, 0px) + 64px + env(safe-area-inset-bottom))" }}
         className="fixed right-3 z-[60] inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-[#1a1204]/90 px-3 py-2 font-display text-[11px] font-bold text-amber-100 shadow-[0_8px_30px_-10px_rgba(246,222,148,0.7)] backdrop-blur transition hover:bg-[#241a06]"
       >
-        🐛 1초 문항 신고
+        <span aria-hidden="true">🐛</span>
+        <span className="bl-qr-label">1초 문항 신고</span>
       </button>
 
       {open && (
