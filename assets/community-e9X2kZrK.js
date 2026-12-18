@@ -1,0 +1,1 @@
+import{ds as e,hs as t}from"./index-C7v2Y5fM.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};

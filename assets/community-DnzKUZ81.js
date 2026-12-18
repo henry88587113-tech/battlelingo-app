@@ -1,1 +1,0 @@
-import{ds as e,hs as t}from"./index-CaGtV4pA.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};
