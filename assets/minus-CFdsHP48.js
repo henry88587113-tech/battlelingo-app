@@ -1,0 +1,1 @@
+import{_o as e}from"./index-C9dt_MzB.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};
