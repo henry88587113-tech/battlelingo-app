@@ -1,1 +1,0 @@
-import{Ao as e,Po as t}from"./index-DSf-ouWZ.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

@@ -1,1 +1,0 @@
-import{P as e}from"./index-CWD52Tfe.js";var t=e;export{t as errorComponent};

@@ -1,1 +1,0 @@
-import{P as e}from"./index-CfIAIM_m.js";var t=e;export{t as errorComponent};

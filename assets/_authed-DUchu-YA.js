@@ -1,1 +1,0 @@
-import{L as e}from"./index-BDc3haz4.js";var t=e;export{t as errorComponent};

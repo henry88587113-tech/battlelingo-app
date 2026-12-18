@@ -1,1 +1,0 @@
-import{_ as e,fs as t,ms as n}from"./index-DKC_cRU_.js";import{t as r}from"./PreliminaryRunner-Dwa5LJ1h.js";var i=n();function a(){let{questions:n}=e.useLoaderData(),a=t();return(0,i.jsx)(r,{questions:n,backTo:`/english-battle/preliminary`,language:`en`,onExit:()=>a({to:`/english-battle`})})}export{a as component};

@@ -1,1 +1,0 @@
-import{Ra as e}from"./index-DBojja-j.js";var t=e(`ChevronRight`,[[`path`,{d:`m9 18 6-6-6-6`,key:`mthhwq`}]]);export{t};

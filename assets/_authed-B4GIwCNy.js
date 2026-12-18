@@ -1,1 +1,0 @@
-import{F as e}from"./index-C0aHDPTj.js";var t=e;export{t as errorComponent};

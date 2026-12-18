@@ -1,1 +1,0 @@
-import{P as e}from"./index-Ws2-nDBG.js";var t=e;export{t as errorComponent};

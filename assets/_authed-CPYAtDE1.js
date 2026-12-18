@@ -1,1 +1,0 @@
-import{I as e}from"./index-DSf-ouWZ.js";var t=e;export{t as errorComponent};

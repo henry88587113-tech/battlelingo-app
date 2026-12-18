@@ -1,1 +1,0 @@
-import{Ia as e}from"./index-n1n2UR1W.js";var t=e(`ChevronLeft`,[[`path`,{d:`m15 18-6-6 6-6`,key:`1wnfg3`}]]);export{t};

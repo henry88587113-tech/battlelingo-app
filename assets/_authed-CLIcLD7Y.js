@@ -1,1 +1,0 @@
-import{P as e}from"./index-mP5BIAR6.js";var t=e;export{t as errorComponent};

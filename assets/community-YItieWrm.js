@@ -1,1 +1,0 @@
-import{ms as e,us as t}from"./index-BN7s8SmD.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};

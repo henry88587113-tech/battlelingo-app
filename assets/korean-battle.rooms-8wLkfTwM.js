@@ -1,1 +1,0 @@
-import{t as e}from"./RoomsBoard-Dfz_sOrQ.js";import{Io as t}from"./index-DBojja-j.js";var n=t();function r(){return n.jsx(e,{language:`ko`})}export{r as component};

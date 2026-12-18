@@ -1,1 +1,0 @@
-import{P as e}from"./index-CR4FnAQT.js";var t=e;export{t as errorComponent};

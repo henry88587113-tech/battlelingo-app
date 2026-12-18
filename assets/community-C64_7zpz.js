@@ -1,1 +1,0 @@
-import{Oo as e,wo as t}from"./index-C3O02Cny.js";var n=e();function r(){return(0,n.jsx)(t,{})}export{r as component};

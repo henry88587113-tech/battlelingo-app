@@ -1,1 +1,0 @@
-import{go as e}from"./index-BDc3haz4.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};

@@ -1,1 +1,0 @@
-import{Co as e,Do as t}from"./index-CR4FnAQT.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};

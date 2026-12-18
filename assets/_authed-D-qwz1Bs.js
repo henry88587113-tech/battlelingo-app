@@ -1,1 +1,0 @@
-import{P as e}from"./index-BRLT4YLP.js";var t=e;export{t as errorComponent};

@@ -1,1 +1,0 @@
-import{F as e}from"./index-BGwbpNg6.js";var t=e;export{t as errorComponent};

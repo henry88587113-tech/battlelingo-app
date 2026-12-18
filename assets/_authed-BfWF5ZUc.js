@@ -1,1 +1,0 @@
-import{P as e}from"./index-DxI_XubC.js";var t=e;export{t as errorComponent};

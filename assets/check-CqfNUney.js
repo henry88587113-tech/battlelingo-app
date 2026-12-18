@@ -1,1 +1,0 @@
-import{Ia as e}from"./index-n1n2UR1W.js";var t=e(`Check`,[[`path`,{d:`M20 6 9 17l-5-5`,key:`1gmf2c`}]]);export{t};

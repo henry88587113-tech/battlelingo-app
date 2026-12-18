@@ -1,1 +1,0 @@
-import{Io as e,Po as t,p as n}from"./index-DBojja-j.js";import{t as r}from"./PreliminaryRunner-DtjbZezD.js";var i=e();function a(){let{questions:e}=n.useLoaderData(),a=t();return i.jsx(r,{questions:e,backTo:`/korean-battle`,onExit:()=>a({to:`/korean-battle`})})}export{a as component};

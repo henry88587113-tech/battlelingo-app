@@ -1,1 +1,0 @@
-import{Mo as e,Po as t,g as n}from"./index-DSf-ouWZ.js";import{t as r}from"./PreliminaryRunner-DJSkCSu2.js";var i=t();function a(){let{questions:t}=n.useLoaderData(),a=e();return i.jsx(r,{questions:t,backTo:`/english-battle/preliminary`,language:`en`,onExit:()=>a({to:`/english-battle`})})}export{a as component};

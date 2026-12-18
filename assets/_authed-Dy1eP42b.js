@@ -1,0 +1,1 @@
+import{L as e}from"./index-CaGtV4pA.js";var t=e;export{t as errorComponent};

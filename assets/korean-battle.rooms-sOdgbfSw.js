@@ -1,1 +1,0 @@
-import{t as e}from"./RoomsBoard-CKBGJr0Y.js";import{Ao as t}from"./index-C73UCaRe.js";var n=t();function r(){return(0,n.jsx)(e,{language:`ko`})}export{r as component};

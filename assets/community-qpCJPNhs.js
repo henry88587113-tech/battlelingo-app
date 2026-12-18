@@ -1,1 +1,0 @@
-import{Ao as e,Eo as t}from"./index-CuWR7oZX.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};

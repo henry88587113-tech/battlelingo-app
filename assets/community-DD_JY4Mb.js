@@ -1,1 +1,0 @@
-import{To as e,ko as t}from"./index-BlH9-HkX.js";var n=t();function r(){return(0,n.jsx)(e,{})}export{r as component};
