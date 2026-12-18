@@ -9,8 +9,8 @@ import {
 } from "@/lib/escapeMissions";
 
 // 문 앞에서 뜨는 미션 팝업. 제한 시간은 두지 않는다(천천히 풀어도 된다).
-//  - 일반 문: 4지선다 · 타이핑 · 문장 나열 중 1문제 → 정답이면 문이 열리고, 오답이면 5초 잠금
-//  - 보스 문: 미션 3~5문제를 연속으로 맞춰야 문이 열린다(하나라도 틀리면 처음부터 + 5초 잠금)
+//  - 일반 문: 4지선다 · 타이핑 · 문장 나열 중 1문제 → 정답이면 문이 열리고, 오답이면 1.5초 잠금
+//  - 보스 문: 미션 3~5문제를 연속으로 맞춰야 문이 열린다(하나라도 틀리면 처음부터 + 1.5초 잠금)
 export default function EscapeQuiz({
   door,
   question,
@@ -354,11 +354,11 @@ export default function EscapeQuiz({
               {isBoss ? <Crown className="h-3.5 w-3.5 text-amber-300" /> : <Lock className="h-3.5 w-3.5" />}
               {isBoss
                 ? ko
-                  ? `보스 미션 ${mission.need}문제를 연속으로 맞혀야 지름길이 열립니다 · 오답이면 5초 잠금`
-                  : `Clear ${mission.need} in a row to open the shortcut · wrong answer = 5s lock`
+                  ? `보스 미션 ${mission.need}문제를 연속으로 맞혀야 지름길이 열립니다 · 오답이면 1.5초 잠금`
+                  : `Clear ${mission.need} in a row to open the shortcut · wrong answer = 1.5s lock`
                 : ko
-                  ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 오답이면 5초 잠금"
-                  : "No time limit · correct opens the door · wrong = 5s lock"}
+                  ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 오답이면 1.5초 잠금"
+                  : "No time limit · correct opens the door · wrong = 1.5s lock"}
             </p>
           )}
 

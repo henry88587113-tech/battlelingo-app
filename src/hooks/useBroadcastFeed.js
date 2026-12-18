@@ -137,9 +137,9 @@ export function useEscapeFeed({ rows = [], lang = "ko", eventName = "" }) {
           icon: ESCAPE_KIND_ICON[row.lastDoorKind] || "🚪",
         });
       }
-      // 오답으로 5초 잠김에 걸린 순간 — 해설 티커에 바로 알린다.
+      // 오답으로 1.5초 잠김에 걸린 순간 — 해설 티커에 바로 알린다.
       if (penalties > (before.penalties || 0) && !(escapedMs != null && before.escapedMs == null)) {
-        fresh.push({ kind: "lock", name: row.name || "PLAYER", left: 5 });
+        fresh.push({ kind: "lock", name: row.name || "PLAYER", left: 1.5 });
       }
     });
 

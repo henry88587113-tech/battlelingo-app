@@ -352,7 +352,7 @@ function EscapeQualifierPage() {
             </span>
           ))}
           <span className="rounded-lg border border-white/10 px-2 py-1 font-display text-[10px] text-slate-400">문 {ESCAPE_DOORS}개 · 미로 #{event.map_seed}</span>
-          <span className="rounded-lg border border-white/10 px-2 py-1 font-display text-[10px] text-slate-400">오답 5초 잠금</span>
+          <span className="rounded-lg border border-white/10 px-2 py-1 font-display text-[10px] text-slate-400">오답 1.5초 잠금</span>
           <span className="rounded-lg border border-cyan-400/25 bg-cyan-400/10 px-2 py-1 font-display text-[10px] text-cyan-100">
             🔒 4지선다 · ⌨️ 타이핑 · 🧩 문장 나열 · 👑 보스 미션
           </span>

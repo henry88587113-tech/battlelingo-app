@@ -7,7 +7,7 @@
 //
 // 검증 경로(?e2e=1 이 붙으면 EscapeArena 가 window.__escapeTest 를 연다):
 //   /escape/practice?e2e=1 — 한국어·영어 각각 타이핑 문·문장 나열 문·보스 미션 문을 직접 열어
-//   오답(5초 잠금·연속 리셋)과 정답(문 열림)을 확인하고 스크린샷을 남긴다.
+//   오답(1.5초 잠금·연속 리셋)과 정답(문 열림)을 확인하고 스크린샷을 남긴다.
 import { chromium } from "playwright";
 import fs from "node:fs";
 
@@ -175,7 +175,7 @@ const closeQuiz = async (page) => {
   const page = await openPage({ width: 1280, height: 900 }, "ko");
   const { doors } = await startPractice(page, "ko");
 
-  // 1) 타이핑 문 — 오답으로 5초 잠금, 잠금 뒤 정답으로 문 열림
+  // 1) 타이핑 문 — 오답으로 1.5초 잠금, 잠금 뒤 정답으로 문 열림
   const typingDoor = doors.find((door) => door.kind === "typing");
   const before = await state(page);
   await openDoor(page, typingDoor.id);
@@ -188,16 +188,16 @@ const closeQuiz = async (page) => {
   const lockedText = await page.locator("[data-escape-quiz]").innerText();
   const afterMiss = await state(page);
   check(
-    "ko: 타이핑 오답 → 5초 잠금·오답 카운트",
+    "ko: 타이핑 오답 → 1.5초 잠금·오답 카운트",
     afterMiss.penalties === before.penalties + 1 && /오답|Wrong/.test(lockedText) && afterMiss.doors === before.doors,
     `penalties ${before.penalties}→${afterMiss.penalties}`,
   );
   await page.screenshot({ path: `${OUT}/ko-02-typing-locked.png` });
   const disabledDuringLock = await page.locator("[data-typing-input]").isDisabled();
   check("ko: 잠금 중 입력 비활성", disabledDuringLock);
-  await page.waitForTimeout(5400);
+  await page.waitForTimeout(1900);
   const enabledAfterLock = await page.locator("[data-typing-input]").isEnabled();
-  check("ko: 5초 뒤 다시 입력 가능", enabledAfterLock);
+  check("ko: 1.5초 뒤 다시 입력 가능", enabledAfterLock);
   await typeAnswer(page, typingDoor.steps[0].answer);
   await page.waitForSelector("[data-escape-quiz]", { state: "detached", timeout: 4000 });
   const afterTyping = await state(page);

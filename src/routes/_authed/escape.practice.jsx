@@ -137,8 +137,8 @@ function EscapePractice() {
           </div>
           <p className="text-[11px] leading-relaxed text-slate-400">
             {ko
-              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 문마다 4지선다·타이핑·문장 나열 미션이 번갈아 나오고, 보스 문은 연속 3~5문제를 맞혀야 열립니다. 기록은 저장되지 않습니다.`
-              : `Same rules as the real event (${ESCAPE_DOORS} doors · 5s lock · same maze), solo. Doors alternate multiple choice, typing and sentence order, and boss doors need 3–5 correct answers in a row. Records are not stored.`}
+              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 1.5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 문마다 4지선다·타이핑·문장 나열 미션이 번갈아 나오고, 보스 문은 연속 3~5문제를 맞혀야 열립니다. 기록은 저장되지 않습니다.`
+              : `Same rules as the real event (${ESCAPE_DOORS} doors · 1.5s lock · same maze), solo. Doors alternate multiple choice, typing and sentence order, and boss doors need 3–5 correct answers in a row. Records are not stored.`}
           </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -234,7 +234,7 @@ function EscapePractice() {
           <div className="grid gap-2 text-[11px] text-slate-500 sm:grid-cols-2">
             <p>· PC: 방향키 / WASD · 모바일: 화면 왼쪽 조이스틱</p>
             <p>· 미로를 누르면 그 칸까지 걸어갑니다(벽은 피해 갑니다)</p>
-            <p>· 문에 닿으면 미션 · 시간 제한 없이 풀고, 정답이면 열리고 오답이면 5초 잠금</p>
+            <p>· 문에 닿으면 미션 · 시간 제한 없이 풀고, 정답이면 열리고 오답이면 1.5초 잠금</p>
             <p>· 미니맵(오른쪽 아래)과 가까운 문 화살표를 보세요</p>
             <p>· 문 25개를 모두 열어야 EXIT가 열립니다</p>
           </div>

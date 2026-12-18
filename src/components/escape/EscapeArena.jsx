@@ -3,7 +3,7 @@ import { AlertTriangle, ArrowUp, Timer, Trophy, Unlock } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
 import EscapeJoystick from "@/components/escape/EscapeJoystick";
 import EscapeMapModal from "@/components/escape/EscapeMapModal";
-import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime, nearestClosedDoorGuide } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 
@@ -128,7 +128,7 @@ function pathDirections(map, from, to) {
 /**
  * 탑다운 미로 방탈출 플레이 화면.
  * - PC: 방향키/WASD, 모바일: 터치 조이스틱
- * - 잠긴 문에 닿으면 퀴즈 → 정답 시 문 열림, 오답 시 5초 잠금
+ * - 잠긴 문에 닿으면 퀴즈 → 정답 시 문 열림, 오답 시 1.5초(ESCAPE_PENALTY_MS) 잠금 → 같은 창에서 바로 재도전
  * - 문 25개를 모두 열고 탈출구에 닿으면 완주(1/1000초 기록)
  * - 카메라가 아바타를 화면 중앙에 고정(확대 추적)하고, 전체 지도는 미니맵으로 본다.
  * - HUD(통과한 문·탈출 기록·오답)는 미로 바깥 상단, 조이스틱·미니맵은 미로 아래 바에 둔다.
@@ -379,11 +379,13 @@ export default function EscapeArena({
   }, [startAt]);
 
   // 3·2·1 카운트다운과 오답 잠금 카운트는 120ms 시계로 갱신한다.
+  // 잠금이 풀리면(penaltyUntil 경과) 시계를 멈춘다 — 끝난 뒤에도 120ms 타이머가 계속 돌지 않게.
   useEffect(() => {
     if (!counting && !penaltyUntil) return undefined;
     const id = setInterval(() => {
       setClock((value) => value + 1);
       if (startAtRef.current <= Date.now()) setCounting(false);
+      if (penaltyUntil && Date.now() >= penaltyUntil) setPenaltyUntil(0);
     }, 120);
     return () => clearInterval(id);
   }, [counting, penaltyUntil]);
@@ -1585,15 +1587,13 @@ export default function EscapeArena({
     return missionSummary(entries);
   }, [map, doorMissions, doorCount]);
 
-  const radar = useMemo(() => {
-    let best = null;
-    for (const door of map.doors) {
-      if (openedRef.current.has(door.id)) continue;
-      const dist = Math.abs(door.x - posRef.current.x) + Math.abs(door.y - posRef.current.y);
-      if (!best || dist < best.dist) best = { door, dist };
-    }
-    return best;
-  }, [map, doorCount, playerPos]);
+  // 길 안내 — 아직 안 연 문 중 "실제 통로로" 가장 가까운 문까지의 걸음 수와 첫 걸음 방향(BFS).
+  // 벽 너머 맨해튼 거리를 재던 예전 화살표는 벽을 가리킬 수 있었다 → 걸어갈 수 있는 길만 따라간다.
+  // 표시는 미로 바깥 아래 바(미니맵 옆)의 화살표뿐 — 미로 캔버스·문 좌표 위에는 길 안내 마커를 그리지 않는다.
+  const radar = useMemo(
+    () => nearestClosedDoorGuide(map, posRef.current, openedRef.current),
+    [map, doorCount, playerPos],
+  );
 
   const activeQuestion = quizDoor ? questionsByDoor.get(quizDoor.id) : null;
 
@@ -1726,13 +1726,7 @@ export default function EscapeArena({
                 className="h-4 w-4 text-cyan-300"
                 style={{
                   transform: `rotate(${
-                    Math.abs(radar.door.x - playerPos.x) >= Math.abs(radar.door.y - playerPos.y)
-                      ? radar.door.x > playerPos.x
-                        ? 90
-                        : -90
-                      : radar.door.y > playerPos.y
-                        ? 180
-                        : 0
+                    radar.dx === 1 ? 90 : radar.dx === -1 ? -90 : radar.dy === 1 ? 180 : 0
                   }deg)`,
                 }}
               />

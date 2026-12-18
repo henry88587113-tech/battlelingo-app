@@ -208,8 +208,13 @@ export function escapeTeamTotals(players, map, teamSize = ESCAPE_TEAM_SIZE) {
 // 기본 배분: 쉬움 12 · 보통 10 · 보스 3 = 25문.
 export const DEFAULT_TIER_COUNTS = { easy: 12, normal: 10, boss: 3 };
 
-// 오답 시 문 잠금 페널티.
-export const ESCAPE_PENALTY_MS = 5000;
+// 오답 시 문 잠금 페널티 — 1.5초. 잠금이 풀리면 같은 미션 창에서 바로 다시 도전할 수 있다.
+// (5초는 문 앞에서 멈춘 것처럼 보여 답답하다는 제보로 1.5초로 단축 — 2026-12-18)
+export const ESCAPE_PENALTY_MS = 1500;
+
+// 문은 출발점에서 경로상 최소 이만큼(칸) 떨어진 곳에만 세운다.
+// 첫 문이 출발 바로 옆 칸에 붙어 시작하자마자 막히는 일을 막는 안전장치.
+export const ESCAPE_MIN_DOOR_DISTANCE = 3;
 
 // 문 등급별 문제 점수 — 쉬움 10 · 보통 20 · 보스 30점.
 // 기본 배분(12·10·3)이면 만점 410점. 순위는 탈출 시간이 우선이고,
@@ -657,10 +662,10 @@ export function buildEscapeMap(seed = 1, tierCounts = DEFAULT_TIER_COUNTS) {
     for (let x = 1; x < cols - 1; x += 1) {
       if (walls[y][x] !== 0) continue;
       if ((x === start.x && y === start.y) || (x === exit.x && y === exit.y)) continue;
-      // 출발 칸 바로 옆은 문으로 쓰지 않는다 — 출발 지점의 이웃이 모두 잠긴 문이면
-      // 방향키를 눌러도 캐릭터가 한 칸도 걷지 못해 "이동이 안 되는" 게임처럼 보였다
-      // (2026-12-17 재검수 #37726 · 200개 seed 중 48개가 이 상태였다).
-      if (Math.abs(x - start.x) + Math.abs(y - start.y) <= 1) continue;
+      // 출발점에서 경로상 1~2칸짜리(바로 옆·두 칸) 칸은 문 후보에서 뺀다 → 첫 문은 최소 3칸 걸어야 만난다.
+      // (출발 칸 바로 옆은 문으로 쓰지 않는다는 재검수 #37726 수정을 더 넓힌 안전장치 —
+      //  경로상 거리로 재서, 바로 옆·두 칸에서 시작하자마자 막히는 일을 막는다)
+      if ((distFromStart.get(keyOf(x, y)) ?? 0) < ESCAPE_MIN_DOOR_DISTANCE) continue;
       if (openNeighbors(walls, cols, rows, x, y).length !== 2) continue;
       candidates.push({ x, y });
     }
@@ -747,6 +752,13 @@ export function validateEscapeMap(map) {
     if (!dist.has(keyOf(exit.x, exit.y))) errors.push(`door ${door.id} is a cut vertex`);
   }
 
+  // 첫 문이 출발점 바로 옆에 붙지 않는다 — 모든 문이 경로상 3칸 이상 떨어져 있어야 한다.
+  for (const door of doors) {
+    if ((all.get(keyOf(door.x, door.y)) ?? 0) < ESCAPE_MIN_DOOR_DISTANCE) {
+      errors.push(`door ${door.id} too close to start (${all.get(keyOf(door.x, door.y))})`);
+    }
+  }
+
   const tiers = { easy: 0, normal: 0, boss: 0 };
   for (const door of doors) tiers[door.tier] += 1;
   for (const tier of ESCAPE_TIER_ORDER) {
@@ -756,6 +768,47 @@ export function validateEscapeMap(map) {
   }
 
   return { ok: errors.length === 0, errors, tiers, openCells: all.size };
+}
+
+/**
+ * 길 안내 — 지금 칸에서 "아직 안 연 문" 중 실제로 걸어갈 수 있는 가장 가까운 문과
+ * 그 문까지의 걸음 수, 그리고 최단 경로의 첫 걸음 방향을 찾는다.
+ * 벽을 통과하는 직선(맨해튼) 거리가 아니라 통로만 따라가므로 화살표가 벽을 가리키지 않는다.
+ * 반환: { door, dist, dx, dy } (dx·dy = 첫 걸음 방향) · 없으면 null.
+ */
+export function nearestClosedDoorGuide(map, from, openedIds = []) {
+  if (!map || !from) return null;
+  const opened = openedIds instanceof Set ? openedIds : new Set(openedIds || []);
+  const closed = new Map(
+    (map.doors || []).filter((door) => door && !opened.has(door.id)).map((door) => [keyOf(door.x, door.y), door]),
+  );
+  if (!closed.size) return null;
+  const sx = Math.round(Number(from.x));
+  const sy = Math.round(Number(from.y));
+  if (!Number.isFinite(sx) || !Number.isFinite(sy)) return null;
+  if (sx < 0 || sy < 0 || sx >= map.cols || sy >= map.rows || map.walls?.[sy]?.[sx] !== 0) return null;
+
+  const dist = new Map([[keyOf(sx, sy), 0]]);
+  const firstStep = new Map();
+  const queue = [[sx, sy]];
+  for (let head = 0; head < queue.length; head += 1) {
+    const [x, y] = queue[head];
+    const d = dist.get(keyOf(x, y));
+    for (const [dx, dy] of DIRS) {
+      const nx = x + dx;
+      const ny = y + dy;
+      if (nx < 0 || ny < 0 || nx >= map.cols || ny >= map.rows) continue;
+      if (map.walls?.[ny]?.[nx] !== 0) continue;
+      const k = keyOf(nx, ny);
+      if (dist.has(k)) continue;
+      dist.set(k, d + 1);
+      const step = d === 0 ? [dx, dy] : firstStep.get(keyOf(x, y));
+      firstStep.set(k, step);
+      if (closed.has(k)) return { door: closed.get(k), dist: d + 1, dx: step[0], dy: step[1] };
+      queue.push([nx, ny]);
+    }
+  }
+  return null;
 }
 
 // 미로·문 배치 지문(같은 seed면 같은 값). 서로 다른 화면이 같은 미로인지 비교할 때 쓴다.

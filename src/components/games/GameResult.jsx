@@ -1,9 +1,7 @@
 import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react";
 import { useSaveStatus } from "@/components/games/SaveStatus";
 import EscapeEventLink from "@/components/escape/EscapeEventLink";
-import EscapeEventLink from "@/components/escape/EscapeEventLink";
 import { useAuth } from "@/lib/AuthContext";
-import { nickOfUser } from "@/lib/escapeEvent";
 import { nickOfUser } from "@/lib/escapeEvent";
 
 function formatElapsed(ms, en = false) {

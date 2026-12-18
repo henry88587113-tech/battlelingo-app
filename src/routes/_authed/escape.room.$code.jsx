@@ -763,7 +763,7 @@ function EscapeRoomPage() {
               </div>
               <div className="flex items-center justify-between rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2">
                 <span>오답 페널티</span>
-                <span className="font-display text-[10px] text-slate-300">5초 잠금</span>
+                <span className="font-display text-[10px] text-slate-300">1.5초 잠금</span>
               </div>
             </div>
             {map ? (

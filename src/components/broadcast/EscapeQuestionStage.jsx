@@ -9,7 +9,7 @@ import { MISSION_BADGES, shuffledTokens } from "@/lib/escapeMissions";
 //  방 레코드의 questionSet(25문) + 선수 상태(activeDoor·activeStepIndex·missionNeed·
 //  lockedUntil·lastDoorId·lastDoorAt) 만으로 그린다. 추가 읽기·쓰기 없이 1.2초 동기화 그대로.
 //  · 4지선다 / 타이핑 / 문장 나열 / 보스(연속 미션) 네 가지를 선수 화면과 같은 순서로 보여 준다.
-//  · 아래 피드백 띠에서 정답(문 통과) · 오답(5초 잠금) · 탈출을 크게 알린다.
+//  · 아래 피드백 띠에서 정답(문 통과) · 오답(1.5초 잠금) · 탈출을 크게 알린다.
 // ================================================================
 
 const KIND_ICON = { choice: "🔒", typing: "⌨️", order: "🧩", boss: "👑" };
@@ -176,7 +176,7 @@ function FeedbackStrip({ state, player, now, ko, doors, nearest = null }) {
         <div className="relative min-w-0">
           <p className="font-display text-[22px] font-black leading-none text-rose-50">{ko ? "오답! 문이 잠겼습니다" : "WRONG! Door locked"}</p>
           <p className="mt-1 text-[12.5px] leading-none text-rose-100/80">
-            {ko ? "5초 뒤에 다시 도전할 수 있어요" : "Retry in 5 seconds"}
+            {ko ? "1.5초 뒤에 다시 도전할 수 있어요" : "Retry in 1.5 seconds"}
             {player?.lastDoorId ? ` · ${player.lastDoorId}` : ""}
           </p>
         </div>

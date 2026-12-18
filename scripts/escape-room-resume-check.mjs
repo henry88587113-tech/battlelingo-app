@@ -258,16 +258,16 @@ const movedPos = await posOf();
 check("시작 → 이동(좌표 변화)", movedPos !== startPos, `${firstDir} ${startPos} → ${movedPos}`);
 await page.screenshot({ path: `${OUT}/01-playing.png` });
 
-/* ── 2. 오답 1회 (5초 잠금) ── */
+/* ── 2. 오답 1회 (1.5초 잠금) ── */
 const choiceDoor = doors.find((door) => door.kind === "choice");
 const enteredChoice = await enterDoor(choiceDoor, true);
 check("4지선다 문 앞에서 진입('문 열기' 버튼)", enteredChoice, choiceDoor.id);
 if (enteredChoice) {
   await solveStep(choiceDoor, 0, true);
   const afterWrong = await state();
-  check("오답 → 오답 수 1 · 5초 잠금", afterWrong.penalties === 1 && afterWrong.penaltyLeft > 0, JSON.stringify(afterWrong));
+  check("오답 → 오답 수 1 · 1.5초 잠금", afterWrong.penalties === 1 && afterWrong.penaltyLeft > 0, JSON.stringify(afterWrong));
   await page.screenshot({ path: `${OUT}/02-wrong-lock.png` });
-  await page.waitForTimeout(5600);
+  await page.waitForTimeout(1900);
   await clearDoor(choiceDoor);
   await page.waitForTimeout(900);
 }

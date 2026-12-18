@@ -175,7 +175,7 @@ export default function EscapeLiveQuestionCard({ room, player, now = Date.now(),
 
             {lockLeft > 0 ? (
               <div className="flex items-center gap-2 rounded-lg border border-rose-400/50 bg-rose-500/15 px-2.5 py-1.5 font-display text-[13px] font-bold text-rose-100">
-                <Lock className="h-4 w-4" /> {ko ? "오답 5초 잠금" : "Wrong · locked"} {Math.ceil(lockLeft / 1000)}s
+                <Lock className="h-4 w-4" /> {ko ? "오답 1.5초 잠금" : "Wrong · locked"} {(lockLeft / 1000).toFixed(1)}s
                 <span className="ml-auto inline-flex items-center gap-1 text-[11px] font-normal text-rose-200/80">
                   <Timer className="h-3 w-3" /> {(lockLeft / 1000).toFixed(1)}s
                 </span>

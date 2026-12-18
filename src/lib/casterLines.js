@@ -83,9 +83,9 @@ const KO = {
     "해냈습니다! {name} 선수가 보스 문을 부수고 나옵니다. 이제 마지막 스퍼트!",
   ],
   lock: [
-    "아, 아쉽습니다! {name} 선수, 오답으로 5초 동안 문이 잠깁니다!",
-    "{name} 선수 실수가 나왔습니다. 5초 잠금! 이 5초가 치명적일 수 있습니다!",
-    "타이밍을 놓쳤습니다! {name} 선수, 5초 잠금에 걸렸습니다!",
+    "아, 아쉽습니다! {name} 선수, 오답으로 1.5초 동안 문이 잠깁니다!",
+    "{name} 선수 실수가 나왔습니다. 1.5초 잠금! 이 1.5초가 치명적일 수 있습니다!",
+    "타이밍을 놓쳤습니다! {name} 선수, 1.5초 잠금에 걸렸습니다!",
   ],
   win: [
     "탈출! 우승입니다! {name} 선수가 {time} 기록으로 가장 먼저 미로를 뚫었습니다!",
@@ -148,9 +148,9 @@ const EN = {
     "Sheer nerve! {name} breaks the boss door open. Final sprint time!",
   ],
   lock: [
-    "Oh, that hurts! {name} misses and the door locks for five seconds!",
-    "A rare slip from {name} — five second lockout! Those seconds matter!",
-    "Bad timing! {name} is locked out for five seconds!",
+    "Oh, that hurts! {name} misses and the door locks for 1.5 seconds!",
+    "A rare slip from {name} — a 1.5-second lockout! Those seconds matter!",
+    "Bad timing! {name} is locked out for 1.5 seconds!",
   ],
   win: [
     "Escape! We have a champion! {name} clears the maze in {time}!",

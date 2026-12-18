@@ -308,7 +308,7 @@ function EscapeHub() {
           </span>
           <span className="min-w-0 flex-1">
             <span className="block text-sm font-semibold text-white">연습 모드</span>
-            <span className="block text-[11px] text-slate-400">혼자 바로 체험 · 문 25개 · 5초 페널티</span>
+            <span className="block text-[11px] text-slate-400">혼자 바로 체험 · 문 25개 · 1.5초 페널티</span>
           </span>
           <ArrowRight className="h-4 w-4 text-cyan-300/70 transition group-hover:translate-x-0.5" />
         </button>
@@ -523,7 +523,7 @@ function EscapeHub() {
         <div className="mt-3 grid gap-2 text-[11px] leading-relaxed text-slate-400 sm:grid-cols-2 lg:grid-cols-4">
           <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
             <p className="font-semibold text-slate-200">잠긴 문 {ESCAPE_DOORS}개</p>
-            <p className="mt-1">문에 닿으면 미션이 뜹니다. 시간 제한은 없으니 천천히 풀어도 됩니다. 정답이면 열리고, 오답이면 5초 동안 잠깁니다.</p>
+            <p className="mt-1">문에 닿으면 미션이 뜹니다. 시간 제한은 없으니 천천히 풀어도 됩니다. 정답이면 열리고, 오답이면 1.5초 동안 잠깁니다.</p>
           </div>
           <div className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.06] p-3">
             <p className="font-semibold text-cyan-100">문마다 다른 미션</p>
