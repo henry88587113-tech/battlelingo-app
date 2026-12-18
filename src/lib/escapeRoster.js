@@ -25,7 +25,8 @@ export function escapeRoomStatus(room, now = Date.now()) {
 /** 이 방을 지금 달리는 선수 명단 — 실제 참가자, 없으면 30명 가상 주자(데모 방). */
 export function escapeRosterRows({ room, players = [], map, now = Date.now() } = {}) {
   const startedAt = Number(room?.startedAt) || 0;
-  if (room?.demo && !players.length && map) {
+  // 데모 방은 방장 1명이 자동 입장해 있어도(players.length 1) 30명 가상 주자가 달리는 것으로 센다.
+  if (room?.demo && players.length <= 1 && map) {
     return rankEscapePlayers(
       demoEscapePlayers({
         map,

@@ -7,6 +7,7 @@ import BroadcastSponsorBar, { SponsorCard } from "./BroadcastSponsorBar";
 import EscapeQuestionStage from "./EscapeQuestionStage";
 import AudienceQrModal, { qrImageUrl } from "./AudienceQr";
 import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime, rankEscapePlayers } from "@/lib/escapeRoom";
+import { demoEscapePlayers } from "@/lib/escapeDemo";
 import { useEscapeFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 
 // ================================================================
@@ -223,13 +224,21 @@ export default function EscapeBroadcastBoard({
   const [selectedUid, setSelectedUid] = useState("");
 
   const rows = useMemo(() => {
+    // 데모 방(컨트롤 타워에서 연 30명 테스트)은 방장 1명만 있어도 30명이 달린다.
+    // (2026-12-18 06시 병합 때 빠졌던 30명 중계 복원)
+    if (room?.demo && players.length <= 1 && map) {
+      return rankEscapePlayers(
+        demoEscapePlayers({ map, count: 30, startedAt: startedAt || now, now, seed: room.mapSeed || 1 }),
+      ).map((row, index) => ({ ...row, rank: index + 1 }));
+    }
     const byUid = {};
     players.forEach((player, index) => {
       byUid[player.uid || `p${index}`] = player;
     });
     // 닉네임·문 수·탈출 기록은 표준 순위 규칙(탈출 기록 → 문 수 → 오답)을 그대로 쓴다.
     return rankEscapePlayers(byUid).map((row, index) => ({ ...row, rank: index + 1 }));
-  }, [players]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [players, room?.demo, room?.mapSeed, map, startedAt, Math.floor(now / 500)]);
 
   const escapedRows = rows.filter((row) => row.escaped);
   const runningCount = rows.filter((row) => !row.escaped).length;
