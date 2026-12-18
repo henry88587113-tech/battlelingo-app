@@ -1,0 +1,1 @@
+import{L as e}from"./index-o-_aCVy-.js";var t=e;export{t as errorComponent};
