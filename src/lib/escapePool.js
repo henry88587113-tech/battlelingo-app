@@ -26,6 +26,7 @@ import {
   planTierKinds,
   stepFromItem,
   normalizeStep,
+  normalizeDoorMission,
   MISSION_KINDS,
 } from "./escapeMissions.js";
 
@@ -408,4 +409,106 @@ export function hydrateDoorQuestions(questions, { pool = [], seed = 1, language 
       tokens: first?.tokens ?? [],
     };
   });
+}
+
+/* ───────────── 대회 모드: 오답 뒤 '다른 새 문제' ─────────────
+ * 대결방·팀전·예선에서는 오답 뒤 같은 문제가 다시 나오면 안 된다.
+ * (정답을 안 보여 줘도, 같은 문제를 반복하면 외워서 통과할 수 있다)
+ * 그래서 오답이 나면 그 문의 미션을 아직 안 쓴 새 문제로 바꾼다.
+ * 등급(tier) · 종류(choice/typing/order) · 보스 문제 수는 그대로 유지한다.
+ * 대체 문제를 찾지 못하면 null (호출부는 그대로 둔다).
+ */
+
+export function stepSignature(step) {
+  return `${String(step?.prompt ?? "").trim()}::${String(step?.answer ?? "").trim()}`;
+}
+
+export function missionSignature(question) {
+  if (!question) return "";
+  const steps = Array.isArray(question.steps) && question.steps.length ? question.steps : [question];
+  return steps.map((step) => stepSignature(step)).join("|");
+}
+
+function pickPoolItem(pool, used, rng, filterFn) {
+  const candidates = pool.filter((item) => !used.has(stepSignature(item)) && filterFn(item));
+  if (!candidates.length) return null;
+  const picked = candidates[Math.floor((typeof rng === "function" ? rng() : Math.random()) * candidates.length)];
+  if (!picked) return null;
+  used.add(stepSignature(picked));
+  return picked;
+}
+
+/**
+ * 오답이 난 문의 미션을 '다른 새 문제'로 바꿈 — 같은 등급·같은 종류(보스는 같은 문제 수).
+ * @param {object[]} pool escapePoolFor(language)
+ * @param {{ tier?: string, currentQuestion: object, usedSignatures?: Set<string>, rng?: () => number }} options
+ * @returns {object|null} 새 미션 질문 (resolveEscapeQuestionSet 이 만든 문항과 같은 모양)
+ */
+export function buildReplacementQuestion(pool, { tier = "", currentQuestion, usedSignatures = new Set(), rng = Math.random } = {}) {
+  const list = Array.isArray(pool) ? pool : [];
+  const current = normalizeDoorMission(currentQuestion, tier);
+  if (!list.length || !current) return null;
+  const targetTier = tier || currentQuestion?.tier || "normal";
+  const currentSigs = new Set(current.steps.map((step) => stepSignature(step)));
+  const blocked = new Set(usedSignatures || []);
+  for (const sig of currentSigs) blocked.add(sig);
+
+  if (current.kind === "boss") {
+    const need = Math.max(1, current.need || current.steps.length);
+    const pattern = current.steps.map((step) => step.kind);
+    const buildSteps = (used, allowAnyKind) => {
+      const steps = [];
+      for (let s = 0; s < need; s += 1) {
+        const kind = pattern[s] || "choice";
+        let item = pickPoolItem(list, used, rng, (it) => it.tier === targetTier && it.kind === kind);
+        if (!item && allowAnyKind) item = pickPoolItem(list, used, rng, (it) => it.tier === targetTier);
+        if (!item) break;
+        steps.push(stepFromItem(item, MISSION_KINDS.includes(kind) ? kind : item.kind));
+      }
+      return steps;
+    };
+    // 1) 이번 판에서 아직 안 쓴 문제만 → 부족하면 2) 지금 문의 문제만 빼고 재사용(같은 문제는 절대 안 나오게)
+    let steps = buildSteps(new Set(blocked), true);
+    if (steps.length < need) {
+      steps = buildSteps(new Set(currentSigs), false);
+      if (steps.length < need) steps = buildSteps(new Set(currentSigs), true);
+    }
+    if (!steps.length) return null;
+    const first = steps[0];
+    return {
+      tier: targetTier,
+      kind: "boss",
+      need: steps.length,
+      steps,
+      prompt: first.prompt,
+      prompt_en: first.prompt_en,
+      choices: first.choices,
+      tokens: first.tokens,
+      answer: first.answer,
+      game_type: first.game_type,
+      explanation: first.explanation,
+    };
+  }
+
+  const kind = current.steps[0]?.kind || current.kind || "choice";
+  let item = pickPoolItem(list, new Set(blocked), rng, (it) => it.tier === targetTier && it.kind === kind);
+  if (!item) item = pickPoolItem(list, new Set(blocked), rng, (it) => it.tier === targetTier);
+  if (!item) item = pickPoolItem(list, new Set(currentSigs), rng, (it) => it.tier === targetTier && it.kind === kind);
+  if (!item) item = pickPoolItem(list, new Set(currentSigs), rng, (it) => it.tier === targetTier);
+  if (!item) return null;
+  const step = stepFromItem(item, kind);
+  return {
+    key: item.key,
+    tier: targetTier,
+    kind: step.kind,
+    need: 1,
+    steps: [step],
+    prompt: step.prompt,
+    prompt_en: step.prompt_en,
+    choices: step.choices,
+    tokens: step.tokens,
+    answer: step.answer,
+    game_type: step.game_type,
+    explanation: step.explanation,
+  };
 }

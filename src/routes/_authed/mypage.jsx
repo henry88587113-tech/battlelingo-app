@@ -15,6 +15,7 @@ import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
 import ShareButton, { MYPAGE_SHARE_TEXT } from "@/components/share/ShareButton";
+import EscapeWrongNotebook from "@/components/escape/EscapeWrongNotebook";
 import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/mypage")({
@@ -187,6 +188,9 @@ function MyPage() {
           </div>
         ))}
       </div>
+
+      {/* 📝 방탈출 오답노트 — 방탈출(연습·대결)에서 틀린 문제를 다시 보고 공부한다 (ts-fsrs 복습) */}
+      <EscapeWrongNotebook />
 
       <Link
         to={preferred === "en" ? "/english-battle" : "/korean-battle"}

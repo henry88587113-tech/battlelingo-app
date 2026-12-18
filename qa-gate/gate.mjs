@@ -15,7 +15,8 @@ import {
 import { QUESTION_BANK, TOPIK_BANK } from '../src/lib/questionBank.js';
 import { ENGLISH_BANK } from '../src/lib/englishBank.js';
 import { ENGLISH_BEGINNER_BANK } from '../src/lib/englishBeginnerBank.js';
-import { escapePoolFor, autoEscapeSelection, resolveEscapeQuestionSet } from '../src/lib/escapePool.js';
+import { escapePoolFor, autoEscapeSelection, resolveEscapeQuestionSet, buildReplacementQuestion, missionSignature, stepSignature } from '../src/lib/escapePool.js';
+import { normalizeDoorMission } from '../src/lib/escapeMissions.js';
 import { DEFAULT_TIER_COUNTS, ESCAPE_DOORS, buildEscapeMap, validateEscapeMap, escapeDoorRegionOf, ESCAPE_DOOR_REGION_COLS, ESCAPE_DOOR_REGION_ROWS } from '../src/lib/escapeRoom.js';
 import {
   TEACHER_SAMPLE_CSV,
@@ -351,6 +352,49 @@ console.log('== 6) 교사 문제 세트 — 붙여넣기·CSV 파서와 게임·
   // ⑥ 기본 문제은행은 그대로 — 교사 세트 기능이 기본 출제를 건드리지 않았는지
   const baseSelection = autoEscapeSelection(escapePoolFor('ko'), DEFAULT_TIER_COUNTS, 7);
   if (baseSelection.length !== ESCAPE_DOORS) r.fail('기본 문제은행', `자동 배치 ${baseSelection.length}문(25문이어야 함)`);
+}
+
+/* == 7) 대회 모드 오답 뒤 '다른 새 문제' — 같은 등급·종류(보스는 같은 문제 수)로 바꾸고,
+ *       이번 판에서 낸 문제나 방금 틀린 문제는 다시 나오지 않는다. */
+console.log('== 7) 방탈출 대회 모드 — 오답 뒤 대체 문제');
+for (const lang of ['ko', 'en']) {
+  const pool = escapePoolFor(lang);
+  const selection = autoEscapeSelection(pool, DEFAULT_TIER_COUNTS, 11);
+  const resolved = resolveEscapeQuestionSet(pool, selection, DEFAULT_TIER_COUNTS, 11);
+  const used = new Set();
+  for (const q of resolved) {
+    const mission = normalizeDoorMission(q, q.tier);
+    if (mission) for (const step of mission.steps) used.add(stepSignature(step));
+  }
+  for (const tier of ['easy', 'normal', 'boss']) {
+    const current = resolved.find((q) => q.tier === tier);
+    if (!current) { r.fail(`대체문제 ${lang}/${tier}`, '기준 문제 없음'); continue; }
+    const currentSig = missionSignature(current);
+    for (const rnd of [0.13, 0.51, 0.87]) {
+      const next = buildReplacementQuestion(pool, {
+        tier,
+        currentQuestion: current,
+        usedSignatures: used,
+        rng: () => rnd,
+      });
+      const where = `대체문제 ${lang}/${tier}/rnd${rnd}`;
+      if (!next) { r.fail(where, '대체 문제를 만들지 못함'); continue; }
+      if (next.tier !== tier) r.fail(where, `등급이 바뀜(${tier}→${next.tier})`);
+      if (tier === 'boss') {
+        if (next.kind !== 'boss' || next.need !== current.need) r.fail(where, `보스 구성을 유지하지 못함(${next.need}문제, 필요 ${current.need})`);
+      } else if (next.kind !== current.kind) {
+        r.fail(where, `미션 종류가 바뀜(${current.kind}→${next.kind})`);
+      }
+      if (missionSignature(next) === currentSig) r.fail(where, '방금 틀린 문제와 같은 문제가 나옴');
+      const mission = normalizeDoorMission(next, next.tier);
+      for (const step of mission?.steps || []) {
+        if (used.has(stepSignature(step))) r.fail(where, `이번 판에서 이미 낸 문제가 또 나옴: ${String(step.prompt).slice(0, 24)}`);
+        if (!step.answer) r.fail(where, '정답 누락');
+        if (step.kind === 'choice' && !(step.choices || []).includes(step.answer)) r.fail(where, '정답이 보기에 없음');
+      }
+    }
+  }
+  console.log(`   ${lang}: easy·normal·boss 대체 문제 — 등급·종류·보스 문제 수 유지 · 방금 문제/이미 낸 문제 없음`);
 }
 
 reportAndExit(r, { title: '배틀링고(battlelingo-app) 배포 전 차단기' });

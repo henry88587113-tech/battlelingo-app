@@ -9,8 +9,10 @@ import {
 } from "@/lib/escapeMissions";
 
 // 문 앞에서 뜨는 미션 팝업. 제한 시간은 두지 않는다(천천히 풀어도 된다).
-//  - 일반 문: 4지선다 · 타이핑 · 문장 나열 중 1문제 → 정답이면 문이 열리고, 오답이면 1.5초 잠금
-//  - 보스 문: 미션 3~5문제를 연속으로 맞춰야 문이 열린다(하나라도 틀리면 처음부터 + 1.5초 잠금)
+//  - 일반 문: 4지선다 · 타이핑 · 문장 나열 중 1문제 → 정답이면 문이 열린다
+//  - 보스 문: 미션 3~5문제를 연속으로 맞춰야 문이 열린다(하나라도 틀리면 처음부터)
+//  - 📖 연습(혼자 공부): 오답이면 정답·해설을 천천히 보고 [확인]을 눌러야 창이 닫힌다(자동 닫힘 없음)
+//  - 🏆 대회(대결방·팀전·예선): 오답이면 정답을 숨기고 "틀렸어요!"만 → 1.5초 뒤 다른 새 문제가 나온다
 export default function EscapeQuiz({
   door,
   question,
@@ -21,6 +23,8 @@ export default function EscapeQuiz({
   cleared = 0,
   onSubmit,
   onClose,
+  onAck = null,
+  practice = false,
   language = "ko",
 }) {
   const tier = ESCAPE_TIERS[door?.tier] || ESCAPE_TIERS.normal;
@@ -34,7 +38,7 @@ export default function EscapeQuiz({
   const [typed, setTyped] = useState("");
   const [picks, setPicks] = useState([]);
   const inputRef = useRef(null);
-  const stepKey = `${door?.id || ""}:${index}:${step?.answer || ""}`;
+  const stepKey = `${door?.id || ""}:${index}:${step?.prompt || ""}:${step?.answer || ""}`;
 
   // 문제가 바뀌면 입력·칩을 초기화하고(보스 미션 다음 문제), 데스크톱이면 입력창에 포커스를 준다.
   useEffect(() => {
@@ -55,7 +59,10 @@ export default function EscapeQuiz({
   const allPlaced = step?.kind === "order" && chips.length > 0 && picks.length === chips.length;
   const feedbackWrong = lastPick && lastPick.correct === false;
   const feedbackStep = lastPick && lastPick.correct === true;
-  const canSubmitTyping = step?.kind === "typing" && typed.trim().length > 0 && !locked;
+  // 📖 연습 모드 오답 — 정답·해설을 읽고 [확인]을 누를 때까지 입력을 막고 창을 유지한다
+  const awaitingAck = practice && feedbackWrong && !!lastPick?.awaitingAck;
+  const blocked = locked || awaitingAck;
+  const canSubmitTyping = step?.kind === "typing" && typed.trim().length > 0 && !blocked;
 
   const submitTyping = () => {
     if (!canSubmitTyping) return;
@@ -63,7 +70,7 @@ export default function EscapeQuiz({
   };
 
   const submitOrder = () => {
-    if (!allPlaced || locked) return;
+    if (!allPlaced || blocked) return;
     onSubmit?.(step, placed.join(" "));
   };
 
@@ -144,14 +151,15 @@ export default function EscapeQuiz({
               <div className="grid gap-2">
                 {step.choices.map((choice, choiceIndex) => {
                   const picked = lastPick?.value === choice;
-                  const isAnswer = lastPick && choice === lastPick.answer;
+                  // 대회 모드 오답은 lastPick.answer 가 없다 → 정답 보기(초록)를 표시하지 않는다(정답 노출 방지)
+                  const isAnswer = lastPick != null && lastPick.answer != null && choice === lastPick.answer;
                   return (
                     <button
                       key={`${choice}-${choiceIndex}`}
                       type="button"
                       data-choice={choice}
                       data-testid="escape-quiz-option"
-                      disabled={locked}
+                      disabled={blocked}
                       onClick={() => onSubmit?.(step, choice)}
                       className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition ${
                         isAnswer
@@ -159,7 +167,7 @@ export default function EscapeQuiz({
                           : picked
                             ? "border-rose-400/70 bg-rose-400/15 text-rose-100"
                             : "border-white/12 bg-white/[0.04] text-slate-200 hover:border-white/30"
-                      } ${locked ? "opacity-60" : ""}`}
+                      } ${blocked ? "opacity-60" : ""}`}
                     >
                       <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-white/10 font-display text-[10px] text-slate-300">
                         {choiceIndex + 1}
@@ -209,7 +217,7 @@ export default function EscapeQuiz({
                     submitTyping();
                   }
                 }}
-                disabled={locked}
+                disabled={blocked}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -265,7 +273,7 @@ export default function EscapeQuiz({
                     <button
                       key={`${token}-${position}`}
                       type="button"
-                      disabled={locked}
+                      disabled={blocked}
                       onClick={() => setPicks((current) => current.filter((__, at) => at !== position))}
                       className="rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-2 py-1.5 text-[13px] text-cyan-50"
                     >
@@ -284,7 +292,7 @@ export default function EscapeQuiz({
                       type="button"
                       data-token={token}
                       data-testid="escape-quiz-order-chip"
-                      disabled={locked || used}
+                      disabled={blocked || used}
                       onClick={() => setPicks((current) => [...current, chipIndex])}
                       className={`rounded-lg border px-2.5 py-2 text-[13px] transition ${
                         used
@@ -302,7 +310,7 @@ export default function EscapeQuiz({
                 <button
                   type="button"
                   onClick={() => setPicks([])}
-                  disabled={locked || !picks.length}
+                  disabled={blocked || !picks.length}
                   className="inline-flex items-center gap-1 rounded-xl border border-white/15 px-3 py-2 text-[11px] text-slate-300 transition hover:border-white/35 disabled:opacity-40"
                 >
                   <RotateCcw className="h-3.5 w-3.5" /> {ko ? "다시" : "Reset"}
@@ -312,7 +320,7 @@ export default function EscapeQuiz({
                   data-order-submit
                   data-testid="escape-quiz-submit"
                   onClick={submitOrder}
-                  disabled={!allPlaced || locked}
+                  disabled={!allPlaced || blocked}
                   className="flex-1 rounded-xl bg-cyan-400 py-2.5 font-display text-[13px] font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-40"
                 >
                   {ko ? "확인" : "Check"}
@@ -322,12 +330,33 @@ export default function EscapeQuiz({
           ) : null}
 
           {locked ? (
-            <div data-testid="escape-notice" className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
+            <div data-testid="escape-notice" data-result="wrong" className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
               <AlertTriangle className="h-4 w-4 shrink-0" />
               <span className="font-display tabular-nums">
-                {ko ? "오답! 문이 잠겼습니다" : "Wrong! Door locked"}
+                {ko ? "틀렸어요!" : "Wrong!"}
                 {isBoss ? (ko ? " · 연속 처음부터" : " · streak reset") : ""} · {(penaltyLeft / 1000).toFixed(1)}s
               </span>
+            </div>
+          ) : awaitingAck ? (
+            <div data-testid="escape-quiz-result" data-result="wrong" className="space-y-1.5 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-100">
+              <p className="font-semibold">
+                {isBoss
+                  ? (ko ? "보스 미션 오답 — 진행도가 0으로 돌아갑니다." : "Boss miss — streak resets.")
+                  : (ko ? "아쉬워요. 오답이에요." : "Not quite.")}{" "}
+                {ko ? "정답:" : "Answer:"}{" "}
+                <span data-testid="escape-quiz-answer" className="font-semibold text-emerald-200">{step?.answer}</span>
+              </p>
+              {step?.explanation ? (
+                <p data-testid="escape-quiz-explanation" className="text-[11px] leading-relaxed text-slate-300">{step.explanation}</p>
+              ) : null}
+              <button
+                type="button"
+                data-testid="escape-quiz-ack"
+                onClick={onAck}
+                className="w-full rounded-xl bg-cyan-400 py-2.5 font-display text-[13px] font-semibold text-[#04101a] transition hover:bg-cyan-300"
+              >
+                {ko ? "확인 · 계속하기" : "OK · Continue"}
+              </button>
             </div>
           ) : feedbackStep ? (
             <div data-testid="escape-quiz-result" data-result="correct" className="flex items-center gap-2 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2.5 text-[12px] text-emerald-200">
@@ -343,11 +372,7 @@ export default function EscapeQuiz({
           ) : feedbackWrong ? (
             <div data-testid="escape-quiz-result" data-result="wrong" className="flex items-center gap-2 rounded-xl border border-rose-400/40 bg-rose-500/10 px-3 py-2.5 text-[12px] text-rose-200">
               <AlertTriangle className="h-4 w-4 shrink-0" />
-              <span className="min-w-0">
-                {ko ? "오답입니다. 정답: " : "Wrong. Answer: "}
-                <span className="font-semibold text-rose-100">{step?.answer}</span>
-                {isBoss ? (ko ? " · 잠금이 풀리면 1번부터 다시" : " · restart after the lock") : ""}
-              </span>
+              <span className="min-w-0">{ko ? "틀렸어요!" : "Wrong!"}</span>
             </div>
           ) : (
             <p className="flex items-center gap-1.5 text-[11px] text-slate-500">
@@ -356,9 +381,13 @@ export default function EscapeQuiz({
                 ? ko
                   ? `보스 미션 ${mission.need}문제를 연속으로 맞혀야 지름길이 열립니다 · 오답이면 1.5초 잠금`
                   : `Clear ${mission.need} in a row to open the shortcut · wrong answer = 1.5s lock`
-                : ko
-                  ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 오답이면 1.5초 잠금"
-                  : "No time limit · correct opens the door · wrong = 1.5s lock"}
+                : practice
+                  ? ko
+                    ? "시간 제한은 없습니다 · 틀리면 정답·해설을 보고 [확인]을 누르세요"
+                    : "No time limit · a miss shows the answer — tap OK to continue"
+                  : ko
+                    ? "시간 제한은 없습니다 · 정답이면 문이 열리고, 틀리면 1.5초 뒤 새 문제"
+                    : "No time limit · correct opens the door · a miss gives a new question after 1.5s"}
             </p>
           )}
 

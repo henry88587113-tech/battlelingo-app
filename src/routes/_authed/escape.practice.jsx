@@ -137,8 +137,8 @@ function EscapePractice() {
           </div>
           <p className="text-[11px] leading-relaxed text-slate-400">
             {ko
-              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 1.5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 문마다 4지선다·타이핑·문장 나열 미션이 번갈아 나오고, 보스 문은 연속 3~5문제를 맞혀야 열립니다. 로그인하면 완주 기록이 🔑 방탈랭킹에 저장되고, 로그아웃 상태에서는 저장되지 않습니다.`
-              : `Same rules as the real event (${ESCAPE_DOORS} doors · 1.5s lock · same maze), solo. Doors alternate multiple choice, typing and sentence order, and boss doors need 3–5 correct answers in a row. Sign in to save your finish to the Escape Ranking; signed-out runs are not stored.`}
+              ? `혼자 공부하는 연습 모드입니다(문 ${ESCAPE_DOORS}개 · 같은 미로). 틀리면 정답과 해설을 천천히 읽고 [확인]을 눌러 계속하세요 — 창이 저절로 닫히지 않습니다. 끝나면 결과 화면의 오답지로 이번 판의 맞힌 문제·틀린 문제를 다시 보고, 틀린 문제는 마이페이지 오답노트에서 복습합니다. (1:1·팀전·예선 대회 방에서는 정답을 알려 주지 않고 1.5초 뒤 다른 새 문제가 나옵니다.) 로그인하면 완주 기록이 🔑 방탈랭킹에 저장되고, 로그아웃 상태에서는 저장되지 않습니다.`
+              : `Solo study practice (${ESCAPE_DOORS} doors · same maze). A miss shows the answer and explanation — the window stays until you tap OK. After the run, the answer sheet lists every question you solved, and missed questions are saved to your My Page notebook for review. (In 1:1, team and qualifier rooms the answer stays hidden and a different question appears after 1.5s.) Sign in to save your finish to the Escape Ranking.`}
           </p>
 
           <div className="grid gap-3 sm:grid-cols-2">

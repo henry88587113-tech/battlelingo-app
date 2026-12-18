@@ -5,6 +5,8 @@ import EscapeDirPad from "@/components/escape/EscapeDirPad";
 import EscapeMapModal from "@/components/escape/EscapeMapModal";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime, nearestClosedDoorGuide } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
+import { buildReplacementQuestion, escapePoolFor, stepSignature } from "@/lib/escapePool";
+import { recordWrongAnswers } from "@/lib/escapeWrongNotebook";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 import { useAuth } from "@/lib/AuthContext";
 import { appPath } from "@/lib/basePath";
@@ -13,6 +15,41 @@ import { saveEscapeRanking } from "@/lib/escapeRoomData";
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+
+/**
+ * 이번 판 응답 기록 → 결과 화면 '오답지'.
+ *  · 같은 문제를 여러 번 풀었으면 하나로 묶고, 한 번이라도 틀렸으면 '틀린 문제'에 둔다.
+ */
+function buildEscapeSheet(log) {
+  const map = new Map();
+  for (const row of log || []) {
+    const key = `${String(row.prompt || "")}::${String(row.answer || "")}`;
+    const prev = map.get(key);
+    if (!prev) {
+      map.set(key, {
+        ...row,
+        attempts: 1,
+        everWrong: !row.correct,
+        wrongAnswer: row.correct ? "" : row.myAnswer,
+        laterCorrect: false,
+      });
+    } else {
+      prev.attempts += 1;
+      if (!row.correct) {
+        prev.everWrong = true;
+        if (!prev.wrongAnswer) prev.wrongAnswer = row.myAnswer;
+      } else if (prev.everWrong) {
+        prev.laterCorrect = true;
+      }
+      prev.myAnswer = row.myAnswer;
+    }
+  }
+  const all = [...map.values()];
+  return {
+    wrong: all.filter((row) => row.everWrong),
+    correct: all.filter((row) => !row.everWrong),
+  };
+}
 
 /* -------------------- 새로고침 이어달리기(위치·오답·연 문) -------------------- */
 // 방+uid(+출발 시각)별로 마지막 위치·오답 수·연 문을 브라우저에 남긴다.
@@ -171,6 +208,10 @@ export default function EscapeArena({
   recordRef.current = { mode: recordMode, teamMode, code: recordCode, playerName };
   const onRankSaveRef = useRef(onRankSave);
   onRankSaveRef.current = onRankSave;
+  // 연습(혼자 공부) vs 대회(대결방·팀전·예선) — 오답 처리와 결과 화면이 달라진다.
+  const practiceMode = recordMode === "practice";
+  const practiceRef = useRef(practiceMode);
+  practiceRef.current = practiceMode;
   const [rankSave, setRankSave] = useState({ state: "idle" });
   const groupRef = useRef(null);
   const canvasRef = useRef(null);
@@ -180,6 +221,10 @@ export default function EscapeArena({
   // 우선순위: 방 참가자 기록(players[uid].pos) → 브라우저에 남긴 마지막 칸 → 시작점.
   const resumeRef = useRef(null);
   if (resumeRef.current === null) resumeRef.current = readResume(resumeKey);
+  // 이번 판 응답 기록 — 결과 화면 '오답지'(연습)에 쓰고, 재접속(F5) 뒤에도 남긴다.
+  const answersLogRef = useRef(Array.isArray(resumeRef.current?.log) ? resumeRef.current.log.slice(-160) : []);
+  const [answersLog, setAnswersLog] = useState(() => answersLogRef.current);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const restoredOpened = (() => {
     const ids = new Set((initialOpened || []).filter(Boolean));
     for (const id of resumeRef.current?.opened || []) if (typeof id === "string") ids.add(id);
@@ -222,6 +267,8 @@ export default function EscapeArena({
   const quizDoorRef = useRef(null);
   const quizOpenedAtRef = useRef(0);
   const penaltyUntilRef = useRef(0);
+  // 대회 모드 오답 — 1.5초 잠금이 끝나면 이 새 문제로 바꿔 준다 (1.5초 뒤 문을 다시 열면 다른 문제)
+  const pendingSwapRef = useRef(null);
   const startAtRef = useRef(startAt || Date.now());
   const elapsedRef = useRef(0);
   const presenceRef = useRef(onPresence);
@@ -279,14 +326,72 @@ export default function EscapeArena({
     setMissionTick({ index: 0, cleared: 0 });
   };
 
+  /** 이번 판 응답 한 건을 오답지 기록에 남긴다(맞힘·틀림 모두) */
+  const logAttempt = useCallback((door, step, input, correct) => {
+    if (!step) return;
+    const mine = Array.isArray(input) ? input.join(" ") : String(input ?? "");
+    const entry = {
+      doorId: door?.id || "",
+      tier: door?.tier || "",
+      kind: step.kind || "choice",
+      prompt: step.prompt || "",
+      myAnswer: mine,
+      answer: String(step.answer ?? ""),
+      explanation: step.explanation || "",
+      choices: step.kind === "choice" ? (step.choices || []) : [],
+      correct: !!correct,
+      at: Date.now(),
+    };
+    const next = [...answersLogRef.current, entry].slice(-160);
+    answersLogRef.current = next;
+    setAnswersLog(next);
+  }, []);
+
+  // 대회 모드에서 오답이 난 문은 "다른 새 문제"로 바꿔 둔다 (doorId → 질문).
+  // 연습 모드에서도 [확인]을 누르면 그 문을 새 문제로 바꿔 다음에 다시 열 때 같은 문제가 나오지 않게 한다.
+  const [missionSwaps, setMissionSwaps] = useState({});
+  const missionSwapsRef = useRef(missionSwaps);
+  missionSwapsRef.current = missionSwaps;
+
   const questionsByDoor = useMemo(() => {
     const out = new Map();
     (questions || []).forEach((question, index) => {
       const door = map.doors[index];
       if (door && question) out.set(door.id, question);
     });
+    for (const [doorId, question] of Object.entries(missionSwaps)) {
+      if (question && out.has(doorId)) out.set(doorId, question);
+    }
     return out;
-  }, [map, questions]);
+  }, [map, questions, missionSwaps]);
+  const questionsByDoorRef = useRef(questionsByDoor);
+  questionsByDoorRef.current = questionsByDoor;
+
+  /** 이번 판에서 이미 낸 문제 서명(문제문::정답) — 대체 문제를 고를 때 건너뛴다 */
+  const usedSignatures = useCallback(() => {
+    const used = new Set();
+    for (const q of questionsByDoorRef.current.values()) {
+      const mission = normalizeDoorMission(q, q?.tier);
+      if (mission) for (const step of mission.steps) used.add(stepSignature(step));
+      else if (q) used.add(stepSignature(q));
+    }
+    return used;
+  }, []);
+
+  /** 오답이 난 문에 대체 문제를 골라 둔다 — 없으면 null (그 문의 원래 문제가 그대로 남는다) */
+  const replacementFor = useCallback((door, currentMission) => {
+    if (!door) return null;
+    try {
+      const pool = escapePoolFor(language);
+      return buildReplacementQuestion(pool, {
+        tier: door.tier,
+        currentQuestion: currentMission,
+        usedSignatures: usedSignatures(),
+      });
+    } catch {
+      return null;
+    }
+  }, [language, usedSignatures]);
 
   // 문별 미션(4지선다·타이핑·문장 나열·보스 미션). 예전 방(문항 1개)도 그대로 읽힌다.
   // 정답이 비었거나 보기가 1개뿐인 문은 "풀 수 없는 문"이므로 미션을 붙이지 않는다
@@ -339,6 +444,7 @@ export default function EscapeArena({
       pos: { x: posRef.current.x, y: posRef.current.y },
       penalties: penaltiesRef.current,
       opened: [...openedRef.current],
+      log: answersLogRef.current,
     });
   };
 
@@ -404,7 +510,20 @@ export default function EscapeArena({
     const id = setInterval(() => {
       setClock((value) => value + 1);
       if (startAtRef.current <= Date.now()) setCounting(false);
-      if (penaltyUntil && Date.now() >= penaltyUntil) setPenaltyUntil(0);
+      if (penaltyUntil && Date.now() >= penaltyUntil) {
+        setPenaltyUntil(0);
+        const pending = pendingSwapRef.current;
+        pendingSwapRef.current = null;
+        if (pending && quizDoorRef.current?.id === pending.doorId) {
+          // "틀렸어요!" 1.5초가 끝나면 같은 문제가 아니라 다른 새 문제로 바꿔 준다.
+          if (pending.question) {
+            setMissionSwaps((prev) => ({ ...prev, [pending.doorId]: pending.question }));
+          }
+          setLastPick(null);
+          resetMission();
+          pushPresenceRef.current?.(true);
+        }
+      }
     }, 120);
     return () => clearInterval(id);
   }, [counting, penaltyUntil]);
@@ -608,6 +727,7 @@ export default function EscapeArena({
       }
       quizDoorRef.current = door;
       quizOpenedAtRef.current = Date.now();
+      pendingSwapRef.current = null;
       // 문에 닿은 순간 이동 입력을 비운다 — 창을 닫았을 때 눌린 채로 남지 않게.
       clearMoveInput(true);
       setQuizDoor(door);
@@ -1314,9 +1434,13 @@ export default function EscapeArena({
               streak: missionRef.current.cleared,
               prompt: step?.prompt || "",
               answer: step?.answer || "",
+              explanation: step?.explanation || "",
               options: step?.choices || [],
               tokens: step?.tokens || [],
               result: pick ? (pick.correct ? "정답" : "오답") : "",
+              awaitingAck: !!pick?.awaitingAck,
+              practice: practiceRef.current,
+              penaltyLeft: Math.max(0, penaltyUntilRef.current - Date.now()),
             }
             : null,
         };
@@ -1410,18 +1534,46 @@ export default function EscapeArena({
       if (!isStepCorrect(activeStep, input)) {
         penaltiesRef.current += 1;
         setPenalties(penaltiesRef.current);
+        logAttempt(door, activeStep, input, false);
+        // 틀린 문제는 모든 모드에서 마이페이지 오답노트(ts-fsrs 복습)에 저장한다.
+        recordWrongAnswers([{
+          prompt: activeStep?.prompt || "",
+          userAnswer: Array.isArray(input) ? input.join(" ") : String(input ?? ""),
+          correct: activeStep?.answer || "",
+          explanation: activeStep?.explanation || "",
+          choices: activeStep?.kind === "choice" ? (activeStep.choices || []) : [],
+          tier: door.tier,
+          kind: activeStep?.kind || "choice",
+          doorId: door.id,
+        }]);
         // 보스 미션은 한 문제라도 틀리면 연속이 끊긴다 → 1번 문제부터 다시.
         missionRef.current = { index: 0, cleared: 0 };
         setMissionTick({ index: 0, cleared: 0 });
-        setLastPick({ correct: false, value: input, answer: activeStep?.answer });
+        if (practiceRef.current) {
+          // 📖 혼자 공부(연습) — 정답·해설을 읽을 때까지 창을 닫지 않는다(자동 닫힘 없음). [확인]을 눌러야 닫힌다.
+          setLastPick({
+            correct: false,
+            value: input,
+            answer: activeStep?.answer,
+            explanation: activeStep?.explanation || "",
+            awaitingAck: true,
+          });
+          pushPresenceRef.current?.(true);
+          persistProgressRef.current();
+          return;
+        }
+        // 🏆 대회(대결방·팀전·예선) — 정답을 표시하지 않고 "틀렸어요!"만. 1.5초 뒤 다른 새 문제로 바뀐다.
+        setLastPick({ correct: false, value: input });
         penaltyUntilRef.current = Date.now() + ESCAPE_PENALTY_MS;
         setPenaltyUntil(penaltyUntilRef.current);
+        pendingSwapRef.current = { doorId: door.id, question: replacementFor(door, mission) };
         // 중계 화면이 바로 "문 잠김"으로 바뀌도록 잠금 상태를 즉시 보낸다.
         pushPresenceRef.current?.(true);
         // 새로고침해도 누적 오답 수가 그대로 남도록 브라우저에도 적는다.
         persistProgressRef.current();
         return;
       }
+      logAttempt(door, activeStep, input, true);
       const cleared = mission.kind === "boss" ? current.cleared + 1 : 1;
       if (mission.kind === "boss" && cleared < mission.need) {
         const next = { index: Math.min(current.index + 1, mission.need - 1), cleared };
@@ -1435,11 +1587,12 @@ export default function EscapeArena({
       setLastPick({ correct: true, value: input, answer: activeStep?.answer });
       openDoor(door);
     },
-    [openDoor],
+    [openDoor, logAttempt, replacementFor],
   );
 
   const closeQuiz = () => {
     const doorId = quizDoorRef.current?.id || "";
+    pendingSwapRef.current = null;
     quizDoorRef.current = null;
     setQuizDoor(null);
     setLastPick(null);
@@ -1451,6 +1604,17 @@ export default function EscapeArena({
     // 닫은 뒤 포커스를 놀이판으로 되돌린다 — "닫으면 바로 방향키가 먹히는" 조건.
     groupRef.current?.focus?.({ preventScroll: true });
   };
+
+  /** 📖 연습 모드 — 오답 해설을 다 본 뒤 [확인]을 누르면 그 문을 새 문제로 바꿔 두고 창을 닫는다. */
+  const acknowledgePracticeWrong = useCallback(() => {
+    const door = quizDoorRef.current;
+    if (!door) return;
+    const mission = doorMissionsRef.current.get(door.id);
+    const nextQuestion = mission ? replacementFor(door, mission) : null;
+    if (nextQuestion) setMissionSwaps((prev) => ({ ...prev, [door.id]: nextQuestion }));
+    closeQuiz();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [replacementFor]);
 
   // 내 발밑(상하좌우)에 잠긴 문이 있으면 미션을 연다 — 화면 버튼과 E 키가 같이 쓴다.
   const openAdjacentDoor = useCallback(() => {
@@ -1654,6 +1818,7 @@ export default function EscapeArena({
   );
 
   const activeQuestion = quizDoor ? questionsByDoor.get(quizDoor.id) : null;
+  const resultSheet = result ? buildEscapeSheet(answersLog) : null;
 
   return (
     <div className="space-y-2.5 outline-none" ref={groupRef} tabIndex={-1} data-escape-board data-testid="escape-play">
@@ -1845,6 +2010,8 @@ export default function EscapeArena({
           cleared={missionTick.cleared}
           onSubmit={submitMission}
           onClose={closeQuiz}
+          onAck={acknowledgePracticeWrong}
+          practice={practiceMode}
           language={language}
         />
       ) : null}
@@ -1910,6 +2077,80 @@ export default function EscapeArena({
               {ko ? "로그인하면 방탈랭킹에 완주 기록이 저장돼요." : "Sign in to save your run to the Escape Ranking."}
               <a href={appPath("/login")} className="font-semibold text-cyan-300 underline underline-offset-2">
                 {ko ? "로그인" : "Sign in"}
+              </a>
+            </p>
+          ) : null}
+          {/* 📋 오답지 — 연습(혼자 공부) 결과 화면. 대회 모드는 정답 비공개라 저장된 오답노트만 안내 */}
+          {resultSheet && practiceMode ? (
+            <div className="mt-3 rounded-xl border border-white/10 bg-black/25 p-3" data-testid="escape-result-sheet-wrap">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-[12px] font-semibold text-cyan-100">
+                  📋 {ko ? "오답지" : "Answer sheet"}{" "}
+                  <span className="text-[10px] text-slate-500">{ko ? "이번 판에서 푼 문제 · 내 답 · 정답 · 해설" : "This run · your answer · answer · explanation"}</span>
+                </p>
+                <button
+                  type="button"
+                  data-testid="escape-result-sheet-toggle"
+                  onClick={() => setSheetOpen((v) => !v)}
+                  className="rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-200 hover:border-cyan-400/50"
+                >
+                  {sheetOpen
+                    ? (ko ? "오답지 접기" : "Hide sheet")
+                    : (ko
+                      ? `오답지 펼쳐 보기 (틀린 ${resultSheet.wrong.length} · 맞힌 ${resultSheet.correct.length})`
+                      : `Show sheet (${resultSheet.wrong.length} missed · ${resultSheet.correct.length} correct)`)}
+                </button>
+              </div>
+              {sheetOpen ? (
+                <div className="mt-2.5 space-y-3" data-testid="escape-result-sheet">
+                  {resultSheet.wrong.length ? (
+                    <section data-testid="escape-sheet-wrong">
+                      <p className="mb-1.5 text-[11px] font-semibold text-rose-300">{ko ? "틀린 문제" : "Missed"} {resultSheet.wrong.length}</p>
+                      <ul className="space-y-2">
+                        {resultSheet.wrong.map((row, i) => (
+                          <li key={`w-${i}`} data-testid="escape-sheet-item" data-result="wrong" className="rounded-lg border border-rose-400/25 bg-rose-500/[0.07] px-3 py-2">
+                            <p className="text-[12.5px] font-semibold text-white">Q. {row.prompt}</p>
+                            <p className="mt-1 text-[11.5px] text-rose-200">{ko ? "내 답" : "My answer"} · {row.wrongAnswer || (ko ? "(무응답)" : "(none)")}{row.laterCorrect ? (ko ? " (다시 맞힘)" : " (later correct)") : ""}</p>
+                            <p className="text-[11.5px] text-emerald-200">{ko ? "정답" : "Answer"} · {row.answer}</p>
+                            {row.explanation ? <p className="mt-1 text-[11px] leading-relaxed text-slate-400">💡 {row.explanation}</p> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
+                  {resultSheet.correct.length ? (
+                    <section data-testid="escape-sheet-correct">
+                      <p className="mb-1.5 text-[11px] font-semibold text-emerald-300">{ko ? "맞힌 문제" : "Correct"} {resultSheet.correct.length}</p>
+                      <ul className="space-y-2">
+                        {resultSheet.correct.map((row, i) => (
+                          <li key={`c-${i}`} data-testid="escape-sheet-item" data-result="correct" className="rounded-lg border border-emerald-400/25 bg-emerald-500/[0.07] px-3 py-2">
+                            <p className="text-[12.5px] font-semibold text-white">Q. {row.prompt}</p>
+                            <p className="mt-1 text-[11.5px] text-slate-300">{ko ? "내 답" : "My answer"} · {row.myAnswer}</p>
+                            <p className="text-[11.5px] text-emerald-200">{ko ? "정답" : "Answer"} · {row.answer}</p>
+                            {row.explanation ? <p className="mt-1 text-[11px] leading-relaxed text-slate-400">💡 {row.explanation}</p> : null}
+                          </li>
+                        ))}
+                      </ul>
+                    </section>
+                  ) : null}
+                  {!resultSheet.wrong.length && !resultSheet.correct.length ? (
+                    <p className="text-[11px] text-slate-400">{ko ? "이번 판에 기록된 문제가 없어요." : "No questions recorded."}</p>
+                  ) : null}
+                  <p className="text-[10.5px] text-slate-400">
+                    {ko ? "틀린 문제는 마이페이지 오답노트에 저장돼요." : "Missed questions are saved to your notebook."}{" "}
+                    <a href={appPath("/mypage")} data-testid="escape-sheet-notebook-link" className="font-semibold text-cyan-300 underline underline-offset-2">
+                      {ko ? "마이페이지 오답노트에서 복습하기 →" : "Review on My Page →"}
+                    </a>
+                  </p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
+          {result && !practiceMode ? (
+            <p data-testid="escape-result-notebook-note" className="mt-2 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-slate-300">
+              {ko ? "틀린 문제의 정답·해설은 마이페이지 오답노트에 저장됐어요." : "Missed answers are saved to your My Page notebook."}{" "}
+              <a href={appPath("/mypage")} className="font-semibold text-cyan-300 underline underline-offset-2">
+                {ko ? "마이페이지 오답노트에서 복습하기 →" : "Review on My Page →"}
               </a>
             </p>
           ) : null}
