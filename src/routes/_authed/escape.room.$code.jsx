@@ -8,7 +8,7 @@ import EscapeStatusBoard from "@/components/escape/EscapeStatusBoard";
 import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
 import EscapeQuestionStage from "@/components/broadcast/EscapeQuestionStage";
 import { useAuth } from "@/lib/AuthContext";
-import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, buildEscapeMap, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime } from "@/lib/escapeRoom";
+import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime } from "@/lib/escapeRoom";
 import {
   escapePlayerOf,
   escapeNameOf,
@@ -61,6 +61,8 @@ function EscapeRoomPage() {
   // 내 화면의 즉시값(통과 문·오답) — 3초 순위표 스냅샷이 따라오기 전까지 내 행에 먼저 쓴다.
   const [myLive, setMyLive] = useState(null);
   const [result, setResult] = useState(null);
+  // 🔑 방탈랭킹 저장 결과 — EscapeArena 가 완주 후 알려 준다(saved·guest·error).
+  const [rankSave, setRankSave] = useState({ state: "idle" });
   const [tab, setTab] = useState("maze");
   const [selectedUid, setSelectedUid] = useState("");
   const [copied, setCopied] = useState(false);
@@ -840,6 +842,10 @@ function EscapeRoomPage() {
                     onFinish={onFinish}
                     onPresence={onPresence}
                     onProgress={setMyLive}
+                    recordMode={teamRoom ? "team" : "solo"}
+                    teamMode={teamRoom ? escapeTeamModeOfSize(teamSize) : "solo"}
+                    recordCode={code}
+                    onRankSave={setRankSave}
                   />
                 ) : showMaze && result ? (
                   <div className="panel border-emerald-400/30 p-4">
@@ -847,6 +853,21 @@ function EscapeRoomPage() {
                     <p className="mt-1 text-[11px] text-slate-400">
                       {formatEscapeTime(result.escapedMs)} · 문 {result.doors}/{ESCAPE_DOORS} · 점수 {result.score ?? 0} · 오답 {result.penalties}
                     </p>
+                    {rankSave.state === "saved" ? (
+                      <p data-testid="escape-rank-saved" className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-[11px] text-amber-100">
+                        🔑 방탈랭킹에 저장됐어요.
+                        <a href={appPath("/rankings")} className="font-semibold text-amber-200 underline underline-offset-2">방탈랭킹 보기</a>
+                      </p>
+                    ) : rankSave.state === "guest" ? (
+                      <p data-testid="escape-rank-guest" className="mt-2 inline-flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-slate-300">
+                        🔑 로그인하면 방탈랭킹에 완주 기록이 저장돼요.
+                        <a href={appPath("/login")} className="font-semibold text-cyan-300 underline underline-offset-2">로그인</a>
+                      </p>
+                    ) : rankSave.state === "error" ? (
+                      <p data-testid="escape-rank-error" className="mt-2 inline-flex rounded-lg border border-rose-400/30 bg-rose-400/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+                        방탈랭킹 저장에 실패했어요.
+                      </p>
+                    ) : null}
                     <div className="mt-3 flex flex-wrap gap-2">
                       <a
                         href={appPath("/rooms")}

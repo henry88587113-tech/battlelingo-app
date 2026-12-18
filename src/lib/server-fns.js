@@ -41,6 +41,7 @@ import {
   saveQuestionFor,
 } from "@/lib/admin.server";
 import { getMemberHistoryFor, getMemberInsightsFor } from "@/lib/insights.server";
+import { aggregateEscapeRankings } from "@/lib/escapeRanking";
 import { getMemberGameDetailFor, getMemberGameHistoryFor } from "@/lib/member-history.server";
 import {
   cancelFriendRequestFor,
@@ -258,6 +259,45 @@ export const getRankings = createServerFn({ method: "GET" })
       .map((row, index) => ({ ...row, rank: index + 1 }));
 
     return { personal, teams, totalRuns: scores.length };
+  });
+
+// 🔑 방탈랭킹 — 방탈출 완주 기록만 별도 컬렉션(EscapeRecord)에서 집계한다.
+// 일반 게임(GameScore) 누적 랭킹과 섞지 않으며, 최단 탈출 시간 순으로 정렬한다.
+export const getEscapeRankings = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      language: z.enum(["all", "ko", "en"]).optional(),
+      course: z.enum(["all", "easy", "standard", "boss", "custom"]).optional(),
+      mode: z.enum(["all", "practice", "solo", "team", "qualifier"]).optional(),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    const base44 = context.getBase44();
+    const page = await base44.entities.EscapeRecord.list({ sort: "-created_date", limit: 2000 });
+    const records = page.items || page || [];
+    const { players, totalRuns, totalEscapes } = aggregateEscapeRankings(records, data || {});
+    const top = players.slice(0, 50);
+    // 최신 닉네임·프로필 사진은 프로필(PlayerProfile)을 우선한다(개인 랭킹과 같은 규칙).
+    const profilePage = top.length
+      ? await base44.asServiceRole.entities.PlayerProfile.filter(
+          { email: { $in: top.map((row) => row.email) } },
+          { limit: 50 },
+        ).catch(() => ({ items: [] }))
+      : { items: [] };
+    const profilesByEmail = new Map((profilePage.items || []).map((item) => [String(item.email || "").toLowerCase(), item]));
+    return {
+      players: top.map((row) => {
+        const profile = profilesByEmail.get(row.email);
+        return {
+          ...row,
+          name: profile?.nickname || row.name,
+          avatar: profile?.profile_image_url || "",
+        };
+      }),
+      totalRuns,
+      totalEscapes,
+    };
   });
 
 export const createRoom = createServerFn({ method: "POST" })

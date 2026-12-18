@@ -137,8 +137,8 @@ function EscapePractice() {
           </div>
           <p className="text-[11px] leading-relaxed text-slate-400">
             {ko
-              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 1.5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 문마다 4지선다·타이핑·문장 나열 미션이 번갈아 나오고, 보스 문은 연속 3~5문제를 맞혀야 열립니다. 기록은 저장되지 않습니다.`
-              : `Same rules as the real event (${ESCAPE_DOORS} doors · 1.5s lock · same maze), solo. Doors alternate multiple choice, typing and sentence order, and boss doors need 3–5 correct answers in a row. Records are not stored.`}
+              ? `실제 대회와 같은 규칙(문 ${ESCAPE_DOORS}개 · 오답 1.5초 잠금 · 같은 미로)으로 혼자 달려 봅니다. 문마다 4지선다·타이핑·문장 나열 미션이 번갈아 나오고, 보스 문은 연속 3~5문제를 맞혀야 열립니다. 로그인하면 완주 기록이 🔑 방탈랭킹에 저장되고, 로그아웃 상태에서는 저장되지 않습니다.`
+              : `Same rules as the real event (${ESCAPE_DOORS} doors · 1.5s lock · same maze), solo. Doors alternate multiple choice, typing and sentence order, and boss doors need 3–5 correct answers in a row. Sign in to save your finish to the Escape Ranking; signed-out runs are not stored.`}
           </p>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -283,6 +283,8 @@ function EscapePractice() {
             language={language}
             playerName={ko ? "나" : "Me"}
             resumeKey={`practice:${run.seed}`}
+            recordMode="practice"
+            teamMode="solo"
             onFinish={(payload) => {
               clearPracticeRun(run.seed);
               setLastResult(payload);

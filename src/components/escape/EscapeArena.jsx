@@ -1,11 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, ArrowUp, Timer, Trophy, Unlock } from "lucide-react";
+import { AlertTriangle, ArrowUp, KeyRound, Timer, Trophy, Unlock } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
 import EscapeJoystick from "@/components/escape/EscapeJoystick";
 import EscapeMapModal from "@/components/escape/EscapeMapModal";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime, nearestClosedDoorGuide } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
+import { useAuth } from "@/lib/AuthContext";
+import { appPath } from "@/lib/basePath";
+import { saveEscapeRanking } from "@/lib/escapeRoomData";
 
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
@@ -152,8 +155,23 @@ export default function EscapeArena({
   initialPos = null,
   initialPenalties = 0,
   resumeKey = "",
+  // 🔑 방탈랭킹(방탈출 전용 완주 기록) — 로그인 사용자가 완주하면 이 모드·코스로 저장한다.
+  // mode: practice(연습) · solo(개인전 방) · team(팀전 방) · qualifier(예선 기록전)
+  recordMode = "practice",
+  teamMode = "solo",
+  recordCode = "",
+  // 저장 결과(저장됨/비로그인/실패)를 부모 결과 화면에도 알려 준다.
+  onRankSave = null,
 }) {
   const ko = language !== "en";
+  const { user } = useAuth();
+  const userRef = useRef(user);
+  userRef.current = user;
+  const recordRef = useRef({ mode: recordMode, teamMode, code: recordCode, playerName });
+  recordRef.current = { mode: recordMode, teamMode, code: recordCode, playerName };
+  const onRankSaveRef = useRef(onRankSave);
+  onRankSaveRef.current = onRankSave;
+  const [rankSave, setRankSave] = useState({ state: "idle" });
   const groupRef = useRef(null);
   const canvasRef = useRef(null);
   const minimapRef = useRef(null);
@@ -489,6 +507,41 @@ export default function EscapeArena({
       setResult(payload);
       setElapsed(escapedMs);
       onFinish?.(payload);
+      // 🔑 방탈랭킹 — 로그인 사용자의 완주만 별도 컬렉션(EscapeRecord)에 저장한다.
+      // 비로그인은 저장하지 않고 안내만 띄운다(기존 "기록은 저장되지 않습니다" 유지).
+      const currentUser = userRef.current;
+      const meta = recordRef.current;
+      if (currentUser?.email) {
+        setRankSave({ state: "saving" });
+        const runKey = `${meta.mode}:${resumeKey || meta.code || map.seed}:${startAtRef.current}`;
+        saveEscapeRanking({
+          user: currentUser,
+          runKey,
+          mode: meta.mode,
+          teamMode: meta.teamMode,
+          code: meta.code,
+          language,
+          map,
+          payload,
+          name: meta.playerName || currentUser.nickname || currentUser.full_name || "",
+        }).then((outcome) => {
+          const next = outcome?.state === "saved" ? { state: "saved", duplicate: Boolean(outcome.duplicate) } : outcome || { state: "error" };
+          setRankSave(next);
+          try {
+            onRankSaveRef.current?.(next);
+          } catch {
+            /* 부모 콜백 오류는 저장 결과에 영향 없다 */
+          }
+        });
+      } else {
+        const next = { state: "guest" };
+        setRankSave(next);
+        try {
+          onRankSaveRef.current?.(next);
+        } catch {
+          /* noop */
+        }
+      }
     };
 
     let lastPresenceKey = "";
@@ -1827,6 +1880,32 @@ export default function EscapeArena({
             ))}
             <span>· {ko ? "1/1000초까지 기록" : "to 1/1000s"}</span>
           </div>
+          {/* 🔑 방탈랭킹 저장 결과 안내 */}
+          {rankSave.state === "saved" ? (
+            <p data-testid="escape-rank-saved" className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-[11px] text-amber-100">
+              <KeyRound className="h-3.5 w-3.5 text-amber-300" />
+              {ko ? "방탈랭킹에 저장됐어요 — 최단 탈출 기록에 반영됩니다." : "Saved to Escape Ranking."}
+              <a href={appPath("/rankings")} className="font-semibold text-amber-200 underline underline-offset-2">
+                {ko ? "방탈랭킹 보기" : "View"}
+              </a>
+            </p>
+          ) : rankSave.state === "saving" ? (
+            <p data-testid="escape-rank-saving" className="mt-2 text-[11px] text-slate-400">
+              {ko ? "방탈랭킹에 기록 저장 중…" : "Saving to Escape Ranking…"}
+            </p>
+          ) : rankSave.state === "error" ? (
+            <p data-testid="escape-rank-error" className="mt-2 rounded-lg border border-rose-400/30 bg-rose-400/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+              {ko ? "방탈랭킹 저장에 실패했어요. 잠시 후 다시 시도해 주세요." : "Could not save to Escape Ranking. Please try again."}
+            </p>
+          ) : rankSave.state === "guest" ? (
+            <p data-testid="escape-rank-guest" className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-slate-300">
+              <KeyRound className="h-3.5 w-3.5 text-slate-400" />
+              {ko ? "로그인하면 방탈랭킹에 완주 기록이 저장돼요." : "Sign in to save your run to the Escape Ranking."}
+              <a href={appPath("/login")} className="font-semibold text-cyan-300 underline underline-offset-2">
+                {ko ? "로그인" : "Sign in"}
+              </a>
+            </p>
+          ) : null}
           <div className="mt-3 flex flex-wrap gap-2">
             {resultActions}
             {onExit ? (

@@ -10,6 +10,7 @@ import { base44 } from "@/api/base44Client";
 import { ESCAPE_DOORS, ESCAPE_TEAM_SIZES, attachQuestionsToDoors, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfMode, escapeTeamSizeOfRoom, isEscapeTeamMode, normalizeEscapeTeamMode, pickEscapeTeam } from "@/lib/escapeRoom";
 import { escapePoolFor, packEscapeSelection, resolveEscapeQuestionSet } from "@/lib/escapePool";
 import { teacherEscapeSpecs } from "@/lib/teacherBankCore";
+import { escapeCourseOf, ESCAPE_RECORD_COLLECTION } from "@/lib/escapeRanking";
 
 export const ESCAPE_ROOT = "arenaV5/escape";
 export const escapeRoomPath = (code) => `${ESCAPE_ROOT}/rooms/${String(code || "").toUpperCase()}`;
@@ -502,6 +503,80 @@ export async function submitEscapeResult(code, player, result) {
   };
   await rtdbSet(path, payload);
   return { ok: true, result: payload };
+}
+
+/* ------------------------------ 방탈랭킹(방탈출 전용 완주 기록) ------------------------------ */
+// 로그인 사용자가 방탈출을 완주했을 때 EscapeRecord 컬렉션에 1건 남긴다.
+// 일반 게임 누적 랭킹(GameScore)과는 완전히 분리된 컬렉션이며, 🔑 방탈랭킹 탭에서만 집계된다.
+// 같은 판(새로고침 등)이 두 번 저장되지 않도록 브라우저에 저장한 runKey를 확인한다.
+const RANK_SAVED_KEY = "bl.escape.ranked.v1";
+
+function readRankSaved() {
+  try {
+    const raw = window.localStorage.getItem(RANK_SAVED_KEY);
+    const value = raw ? JSON.parse(raw) : {};
+    return value && typeof value === "object" ? value : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeRankSaved(map) {
+  try {
+    // 오래된 항목은 200개까지만 남긴다(저장소 용량 보호).
+    const entries = Object.entries(map || {}).slice(-200);
+    window.localStorage.setItem(RANK_SAVED_KEY, JSON.stringify(Object.fromEntries(entries)));
+  } catch {
+    /* 저장소를 못 써도 이번 저장 결과는 그대로 돌려준다 */
+  }
+}
+
+/**
+ * 방탈출 완주 기록 저장 — 로그인 사용자만.
+ * @returns {Promise<{state: "guest"|"saved"|"error", duplicate?: boolean, record?: object, message?: string}>}
+ */
+export async function saveEscapeRanking({ user, runKey, mode = "practice", teamMode = "solo", code = "", language = "ko", map, payload, name = "" }) {
+  if (!user?.email) return { state: "guest" };
+  const escapedMs = Math.max(0, Math.round(Number(payload?.escapedMs) || 0));
+  if (!escapedMs) return { state: "error", message: "기록 시간이 없습니다." };
+  const key = String(runKey || `${mode}:${code || map?.seed || 0}:${escapedMs}`);
+  const saved = readRankSaved();
+  if (saved[key]) return { state: "saved", duplicate: true };
+  const tierCounts = map?.tierCounts || payload?.byTier || null;
+  const recordMode = ["practice", "solo", "team", "qualifier"].includes(mode) ? mode : "practice";
+  // 연습 모드의 화면 표시 이름("나"/"Me")과 게스트 이름은 랭킹에 쓰지 않고 계정 이름을 쓴다.
+  const rawName = String(name || "").trim();
+  const genericName = !rawName || rawName === "나" || rawName.toLowerCase() === "me" || rawName.startsWith("게스트");
+  const displayName = genericName
+    ? String(user.nickname || user.full_name || String(user.email).split("@")[0] || "PLAYER").trim()
+    : rawName;
+  const record = {
+    user_id: String(user.id || ""),
+    email: String(user.email || "").toLowerCase(),
+    name: displayName.slice(0, 40),
+    mode: recordMode,
+    team_mode: teamMode || "solo",
+    course: escapeCourseOf(tierCounts),
+    tier_counts: tierCounts || null,
+    language: language === "en" ? "en" : "ko",
+    escaped_ms: escapedMs,
+    score: Math.max(0, Math.round(Number(payload?.score) || 0)),
+    max_score: Math.max(0, Math.round(Number(payload?.maxScore) || 0)),
+    penalties: Math.max(0, Number(payload?.penalties) || 0),
+    doors: Math.max(0, Number(payload?.doors) || 0),
+    map_seed: Number(map?.seed) || 0,
+    record_code: String(code || ""),
+    run_key: key,
+  };
+  try {
+    const created = await base44.entities[ESCAPE_RECORD_COLLECTION].create(record);
+    saved[key] = created?.id || true;
+    writeRankSaved(saved);
+    return { state: "saved", record: created || record };
+  } catch (error) {
+    console.warn("[escape] 방탈랭킹 저장 실패:", error?.message || error);
+    return { state: "error", message: error?.message || "" };
+  }
 }
 
 /* ------------------------------ 예선/대회 레코드(EscapeEvent) ------------------------------ */

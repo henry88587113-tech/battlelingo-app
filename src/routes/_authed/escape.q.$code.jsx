@@ -64,6 +64,8 @@ function EscapeQualifierPage() {
   const [results, setResults] = useState([]);
   const [loadingResults, setLoadingResults] = useState(false);
   const [myResult, setMyResult] = useState(null);
+  // 🔑 방탈랭킹 저장 결과 — EscapeArena 가 완주 후 알려 준다(saved·guest·error).
+  const [rankSave, setRankSave] = useState({ state: "idle" });
   const [phase, setPhase] = useState("intro");
   const [run, setRun] = useState(null);
   const [nickname, setNickname] = useState(player.guest ? "" : player.name);
@@ -409,6 +411,10 @@ function EscapeQualifierPage() {
           playerName={run?.player?.name || player.name}
           onFinish={onFinish}
           onExit={() => setPhase(myResult ? "submitted" : "intro")}
+          recordMode="qualifier"
+          teamMode="solo"
+          recordCode={code}
+          onRankSave={setRankSave}
         />
       ) : null}
 
@@ -448,6 +454,21 @@ function EscapeQualifierPage() {
           <p className="mt-2 text-[11px] text-slate-500">
             순위표는 필요할 때 새로고침됩니다. 주최자가 상위 N명을 선발하면 본선 토너먼트 진출 명단이 확정됩니다.
           </p>
+          {rankSave.state === "saved" ? (
+            <p data-testid="escape-rank-saved" className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-amber-300/30 bg-amber-300/10 px-2.5 py-1.5 text-[11px] text-amber-100">
+              🔑 방탈랭킹에 저장됐어요.
+              <Link to="/rankings" className="font-semibold text-amber-200 underline underline-offset-2">방탈랭킹 보기</Link>
+            </p>
+          ) : rankSave.state === "guest" ? (
+            <p data-testid="escape-rank-guest" className="mt-2 flex flex-wrap items-center gap-1.5 rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px] text-slate-300">
+              🔑 로그인하면 방탈랭킹에 완주 기록이 저장돼요.
+              <Link to="/login" className="font-semibold text-cyan-300 underline underline-offset-2">로그인</Link>
+            </p>
+          ) : rankSave.state === "error" ? (
+            <p data-testid="escape-rank-error" className="mt-2 rounded-lg border border-rose-400/30 bg-rose-400/10 px-2.5 py-1.5 text-[11px] text-rose-200">
+              방탈랭킹 저장에 실패했어요.
+            </p>
+          ) : null}
         </section>
       ) : null}
 
