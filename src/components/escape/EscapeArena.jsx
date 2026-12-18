@@ -20,6 +20,18 @@ const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
 const MAX_START_AHEAD_MS = 5000;
 const clampStartAt = (value, nowMs = Date.now()) => (value ? Math.min(Math.max(0, Number(value) || 0), nowMs + MAX_START_AHEAD_MS) : nowMs);
 
+// ── 중계 화면 실시간 입력 동기화 ─────────────────────────────────────
+// 선수가 타이핑 글자·단어 칩·4지선다를 바꿀 때마다 300ms 디바운스로 선수 문서의 draft 에 올린다.
+// 문제를 열거나 닫거나 다음 문제로 넘어갈 때(빈 입력)는 기다리지 않고 바로 비운다.
+const DRAFT_DEBOUNCE_MS = 300;
+const EMPTY_DRAFT = { doorId: "", stepIndex: 0, kind: "", text: "", picks: [], choice: -1 };
+const draftSigOf = (draft) =>
+  !draft || !draft.kind
+    ? ""
+    : `${draft.doorId || ""}|${Number(draft.stepIndex) || 0}|${draft.kind}|${draft.kind === "typing" ? draft.text || "" : ""}|${
+        draft.kind === "order" ? (draft.picks || []).join(",") : ""
+      }|${draft.kind === "choice" ? Number(draft.choice) : ""}`;
+
 /**
  * 이번 판 응답 기록 → 결과 화면 '오답지'.
  *  · 같은 문제를 여러 번 풀었으면 하나로 묶고, 한 번이라도 틀렸으면 '틀린 문제'에 둔다.
@@ -193,6 +205,10 @@ export default function EscapeArena({
   onPresence = null,
   // 내 진행(통과 문·오답)을 화면(순위표)에 바로 알린다 — 서버 기록(3초)을 기다리지 않게.
   onProgress = null,
+  // 중계 화면 실시간 입력 표시 — 선수가 입력 중인 글자·단어 칩·4지선다를 300ms 디바운스로 보낸다.
+  onDraft = null,
+  // 제출 결과(정답/오답) — 중계 화면의 녹색/빨간색 강조에 쓴다.
+  onResult = null,
   initialPos = null,
   initialPenalties = 0,
   resumeKey = "",
@@ -281,6 +297,100 @@ export default function EscapeArena({
   useEffect(() => {
     presenceRef.current = onPresence;
   }, [onPresence]);
+
+  // ── 중계 화면 실시간 입력(타이핑 글자·단어 칩·4지선다) + 제출 결과 동기화 ──
+  //  EscapeQuiz 가 입력이 바뀔 때마다 onDraft 로 알려 준다 → 300ms 디바운스로 draft 에 올린다.
+  //  빈 입력(문제 열기·닫기·다음 문제)은 기다리지 않고 바로 비운다.
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
+  const onResultRef = useRef(onResult);
+  onResultRef.current = onResult;
+  const draftTimerRef = useRef(null);
+  const draftPendingRef = useRef(null);
+  const draftSentSigRef = useRef("");
+  const draftLatestRef = useRef(null);
+
+  const flushDraft = useCallback((draft) => {
+    const handler = onDraftRef.current;
+    if (!handler) return;
+    const sig = draftSigOf(draft);
+    if (sig === draftSentSigRef.current) return;
+    draftSentSigRef.current = sig;
+    handler(
+      sig
+        ? {
+            doorId: draft.doorId || "",
+            stepIndex: Math.max(0, Number(draft.stepIndex) || 0),
+            kind: draft.kind,
+            text: String(draft.text || "").slice(0, 120),
+            picks: Array.isArray(draft.picks) ? draft.picks.slice(0, 24) : [],
+            choice: Number.isFinite(Number(draft.choice)) ? Number(draft.choice) : -1,
+          }
+        : EMPTY_DRAFT,
+    );
+  }, []);
+
+  const cancelDraftTimer = useCallback(() => {
+    if (draftTimerRef.current) {
+      clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    }
+  }, []);
+
+  const queueDraft = useCallback(
+    (draft) => {
+      if (!onDraftRef.current) return;
+      draftLatestRef.current = draft && draft.kind ? draft : null;
+      cancelDraftTimer();
+      if (!draftSigOf(draft)) {
+        draftPendingRef.current = null;
+        flushDraft(null); // 빈 입력 — 기다리지 않고 바로 비운다
+        return;
+      }
+      draftPendingRef.current = draft;
+      draftTimerRef.current = setTimeout(() => {
+        draftTimerRef.current = null;
+        flushDraft(draftPendingRef.current);
+      }, DRAFT_DEBOUNCE_MS);
+    },
+    [cancelDraftTimer, flushDraft],
+  );
+
+  const handleQuizDraft = useCallback(
+    (draft) => {
+      if (!onDraftRef.current) return;
+      const door = quizDoorRef.current;
+      // 문제 창이 닫힌 뒤 늦게 도착한 입력은 버린다 — 지금 열린 문의 입력만 올린다.
+      if (!draft || !door || draft.doorId !== door.id) return;
+      queueDraft(draft);
+    },
+    [queueDraft],
+  );
+
+  const publishResultNow = useCallback((result) => {
+    const handler = onResultRef.current;
+    if (!handler || !result) return;
+    handler({
+      doorId: result.doorId || "",
+      stepIndex: Math.max(0, Number(result.stepIndex) || 0),
+      kind: result.kind || "choice",
+      correct: Boolean(result.correct),
+      text: String(result.text || "").slice(0, 120),
+      picks: Array.isArray(result.picks) ? result.picks.slice(0, 24) : [],
+      choice: Number.isFinite(Number(result.choice)) ? Number(result.choice) : -1,
+      at: Number(result.at) || Date.now(),
+    });
+  }, []);
+
+  // 화면을 떠날 때 남은 디바운스 타이머를 정리한다.
+  useEffect(
+    () => () => {
+      if (draftTimerRef.current) clearTimeout(draftTimerRef.current);
+      draftTimerRef.current = null;
+    },
+    [],
+  );
+
   const progressRef = useRef(onProgress);
   progressRef.current = onProgress;
   const progressSigRef = useRef("");
@@ -739,6 +849,8 @@ export default function EscapeArena({
       setLastPick(null);
       missionRef.current = { index: 0, cleared: 0 };
       setMissionTick({ index: 0, cleared: 0 });
+      // 중계 화면에 앞 문제에서 치던 입력이 남아 있지 않게 바로 비운다.
+      queueDraft(null);
       syncNearDoor();
       pushPresence(true);
     };
@@ -1506,6 +1618,8 @@ export default function EscapeArena({
         setLastPick(null);
         missionRef.current = { index: 0, cleared: 0 };
         setMissionTick({ index: 0, cleared: 0 });
+        // 문을 연 뒤에는 입력 중인 답안을 비운다 — 결과(정답 초록 강조)는 lastResult 로 따로 보여 준다.
+        queueDraft(null);
         // 문으로 걸어 들어가기 전에 남은 이동 입력을 비운다(입력이 남아 문을 건너뛰지 않게).
         clearMoveInput(false);
         apiRef.current.stepIntoDoor(door);
@@ -1513,7 +1627,7 @@ export default function EscapeArena({
       }, 420);
       persistProgressRef.current();
     },
-    [onDoorOpen],
+    [onDoorOpen, queueDraft],
   );
   openDoorRef.current = openDoor;
 
@@ -1536,9 +1650,33 @@ export default function EscapeArena({
       if (!mission) return;
       const current = missionRef.current;
       const activeStep = mission.steps[Math.min(current.index, mission.steps.length - 1)] || step;
+      // 중계 화면의 초록/빨강 강조에 쓸 "선수가 낸 입력" — 정답 텍스트는 넣지 않는다.
+      const stepKind = activeStep?.kind || "choice";
+      const latestDraft = draftLatestRef.current;
+      const draftForStep =
+        latestDraft && latestDraft.doorId === door.id && Number(latestDraft.stepIndex) === current.index ? latestDraft : null;
+      const submittedInput = (() => {
+        if (stepKind === "typing") return { text: String(typeof input === "string" ? input : draftForStep?.text || "") };
+        if (stepKind === "order") {
+          return { picks: draftForStep?.kind === "order" && Array.isArray(draftForStep.picks) ? draftForStep.picks : [] };
+        }
+        const choices = activeStep?.choices || [];
+        const picked = choices.indexOf(typeof input === "string" ? input : String(input ?? ""));
+        const choiceIndex = picked >= 0 ? picked : draftForStep?.kind === "choice" ? Number(draftForStep.choice) : -1;
+        return { choice: choiceIndex };
+      })();
+      const resultBase = {
+        doorId: door.id,
+        stepIndex: Math.min(current.index, Math.max(0, mission.steps.length - 1)),
+        kind: stepKind,
+        ...submittedInput,
+      };
+      // 제출하면 대기 중인 디바운스 입력은 버린다(결과에 입력이 함께 들어간다).
+      cancelDraftTimer();
       if (!isStepCorrect(activeStep, input)) {
         penaltiesRef.current += 1;
         setPenalties(penaltiesRef.current);
+        publishResultNow({ ...resultBase, correct: false });
         logAttempt(door, activeStep, input, false);
         // 틀린 문제는 모든 모드에서 마이페이지 오답노트(ts-fsrs 복습)에 저장한다.
         recordWrongAnswers([{
@@ -1578,6 +1716,7 @@ export default function EscapeArena({
         persistProgressRef.current();
         return;
       }
+      publishResultNow({ ...resultBase, correct: true });
       logAttempt(door, activeStep, input, true);
       const cleared = mission.kind === "boss" ? current.cleared + 1 : 1;
       if (mission.kind === "boss" && cleared < mission.need) {
@@ -1592,7 +1731,7 @@ export default function EscapeArena({
       setLastPick({ correct: true, value: input, answer: activeStep?.answer });
       openDoor(door);
     },
-    [openDoor, logAttempt, replacementFor],
+    [openDoor, logAttempt, replacementFor, cancelDraftTimer, publishResultNow],
   );
 
   const closeQuiz = () => {
@@ -1602,6 +1741,8 @@ export default function EscapeArena({
     setQuizDoor(null);
     setLastPick(null);
     resetMission();
+    // 중계 화면에 남아 있던 입력 중인 답안을 바로 비운다.
+    queueDraft(null);
     // 누르고 있던 이동키·조이스틱을 비우고, 그 키는 손을 뗄 때까지 무시한다.
     // (이걸 빼면 X를 누른 다음 프레임에 같은 문에 다시 부딪혀 창이 곧바로 다시 열렸다)
     clearMoveInput(true);
@@ -2018,6 +2159,7 @@ export default function EscapeArena({
           onAck={acknowledgePracticeWrong}
           practice={practiceMode}
           language={language}
+          onDraft={handleQuizDraft}
         />
       ) : null}
 

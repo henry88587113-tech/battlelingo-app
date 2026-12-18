@@ -7,6 +7,9 @@ import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
 import EscapeStatusBoard from "@/components/escape/EscapeStatusBoard";
 import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
 import EscapeQuestionStage from "@/components/broadcast/EscapeQuestionStage";
+import EscapeFirstFinishCelebration from "@/components/escape/EscapeFirstFinishCelebration";
+import { fireWinConfetti } from "@/lib/confetti";
+import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime } from "@/lib/escapeRoom";
 import {
@@ -15,12 +18,15 @@ import {
   escapeRoomCapacity,
   rememberEscapeName,
   closeEscapeRoom,
+  claimEscapeFirstFinish,
   joinEscapeRoom,
   leaveEscapeRoom,
   markEscapeRoomLive,
   publishEscapeDoor,
+  publishEscapeDraft,
   publishEscapeFinish,
   publishEscapePresence,
+  publishEscapeResult,
   resolveEscapeHost,
   removeEscapeRoom,
   setEscapeHostWatching,
@@ -230,6 +236,43 @@ function EscapeRoomLobby({ code, user }) {
   }, [room]);
 
   const me = room?.players?.[player.uid] || null;
+
+  // 🎉 1등 완주 축하 — 방에 기록된 firstFinish(방마다 한 번)를 이 화면에서 처음 본 순간 딱 한 번 띄운다.
+  //   폭죽(confetti) + 팡파레(효과음) + [닉네임] 님이 1등으로 탈출했습니다! 배너(3.8초 뒤 자동 닫힘)
+  const firstFinish = room?.firstFinish && room.firstFinish.uid ? room.firstFinish : null;
+  const [firstOpen, setFirstOpen] = useState(false);
+  const firstCelebratedRef = useRef("");
+  useEffect(() => {
+    if (!firstFinish) return;
+    const key = `${firstFinish.uid}|${Number(firstFinish.at) || 0}`;
+    if (firstCelebratedRef.current === key) return;
+    firstCelebratedRef.current = key;
+    // 이미 한참 전에 난 1등(60초 이상 전) — 새로고침·늦은 입장 때 다시 띄우지 않는다.
+    const age = Date.now() - (Number(firstFinish.at) || 0);
+    if (age > 60000) return;
+    try {
+      const seen = window.sessionStorage.getItem(`bl.escape.firstFinishSeen.v1.${code}`);
+      if (seen === key) return;
+      window.sessionStorage.setItem(`bl.escape.firstFinishSeen.v1.${code}`, key);
+    } catch {
+      /* 저장소를 못 써도 이번 화면에는 띄운다 */
+    }
+    setFirstOpen(true);
+    fireWinConfetti({ intensity: 1.5 });
+    unlockAudio();
+    playFanfare();
+  }, [firstFinish?.uid, firstFinish?.at, code]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // 브라우저 자동재생 정책 — 방 안에서 첫 클릭·키 입력이 있을 때 효과음 잠금을 풀어 둔다(팡파레가 바로 울리게).
+  useEffect(() => {
+    const wake = () => unlockAudio();
+    window.addEventListener("pointerdown", wake, { passive: true });
+    window.addEventListener("keydown", wake);
+    return () => {
+      window.removeEventListener("pointerdown", wake);
+      window.removeEventListener("keydown", wake);
+    };
+  }, []);
   // 순위표 행 — 내 행은 상단 HUD와 같은 즉시값으로 덮어 3초 지연을 없앤다.
   const boardRows = useMemo(() => {
     if (!myLive) return boardPlayers;
@@ -543,14 +586,37 @@ function EscapeRoomLobby({ code, user }) {
     (payload) => {
       setResult(payload);
       publishEscapeFinish(code, player.uid, payload).catch(() => {});
+      // 🎉 가장 먼저 탈출한 선수라면 방에 "1등 완주"를 한 번만 기록한다 — 방 안·중계 화면의 축하 팡파레가 뜬다.
+      claimEscapeFirstFinish(code, {
+        uid: player.uid,
+        name: me?.name || displayName,
+        team: escapeTeamOf(me) || "",
+        escapedMs: payload?.escapedMs,
+      }).catch(() => {});
     },
-    [code, player.uid],
+    [code, player.uid, me, displayName],
   );
 
   // 위치·상태 스냅샷(3초/문 앞) — 중계 화면이 이 값으로 왼쪽 화면을 그린다.
   const onPresence = useCallback(
     (payload) => {
       publishEscapePresence(code, player.uid, payload).catch(() => {});
+    },
+    [code, player.uid],
+  );
+
+  // 중계 화면 실시간 입력(타이핑 글자·단어 칩·4지선다) — 300ms 디바운스로 선수 문서의 draft 에 올린다.
+  const onDraft = useCallback(
+    (payload) => {
+      publishEscapeDraft(code, player.uid, payload).catch(() => {});
+    },
+    [code, player.uid],
+  );
+
+  // 제출 결과(정답/오답) — 중계 화면이 1.5초 동안 카드를 초록/빨강으로 강조한다.
+  const onResult = useCallback(
+    (payload) => {
+      publishEscapeResult(code, player.uid, payload).catch(() => {});
     },
     [code, player.uid],
   );
@@ -1175,6 +1241,8 @@ function EscapeRoomLobby({ code, user }) {
                     onDoorOpen={onDoorOpen}
                     onFinish={onFinish}
                     onPresence={onPresence}
+                    onDraft={onDraft}
+                    onResult={onResult}
                     onProgress={setMyLive}
                     recordMode={teamRoom ? "team" : "solo"}
                     teamMode={teamRoom ? escapeTeamModeOfSize(teamSize) : "solo"}
@@ -1330,6 +1398,16 @@ function EscapeRoomLobby({ code, user }) {
             <p className="mt-3 text-xs text-slate-400">같은 미로 · 같은 25문 · 동시 출발</p>
           </div>
         </div>
+      ) : null}
+
+      {/* 🎉 1등 완주 축하 — 방 안의 모든 참가자·관전자 화면에 한 번만(3.8초 뒤 또는 [확인]) */}
+      {firstOpen && firstFinish ? (
+        <EscapeFirstFinishCelebration
+          finish={firstFinish}
+          ko={room?.language !== "en"}
+          variant="room"
+          onClose={() => setFirstOpen(false)}
+        />
       ) : null}
     </div>
   );

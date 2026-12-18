@@ -26,6 +26,8 @@ export default function EscapeQuiz({
   onAck = null,
   practice = false,
   language = "ko",
+  // 중계 화면 실시간 입력 표시 — 타이핑 글자·단어 칩 선택·4지선다 선택을 부모(EscapeArena)에 알린다.
+  onDraft = null,
 }) {
   const tier = ESCAPE_TIERS[door?.tier] || ESCAPE_TIERS.normal;
   const ko = language !== "en";
@@ -38,12 +40,20 @@ export default function EscapeQuiz({
   const [typed, setTyped] = useState("");
   const [picks, setPicks] = useState([]);
   const inputRef = useRef(null);
+  const onDraftRef = useRef(onDraft);
+  onDraftRef.current = onDraft;
   const stepKey = `${door?.id || ""}:${index}:${step?.prompt || ""}:${step?.answer || ""}`;
+  const draftBase = (kind) => ({ doorId: door?.id || "", stepIndex: index, kind, text: "", picks: [], choice: -1 });
+  const reportDraft = (kind, patch = {}) => {
+    onDraftRef.current?.({ ...draftBase(kind), ...patch });
+  };
 
   // 문제가 바뀌면 입력·칩을 초기화하고(보스 미션 다음 문제), 데스크톱이면 입력창에 포커스를 준다.
+  // 중계 화면에도 빈 입력을 곧바로 알린다(앞 문제에서 치던 글자가 남지 않게).
   useEffect(() => {
     setTyped("");
     setPicks([]);
+    if (step) onDraftRef.current?.({ doorId: door?.id || "", stepIndex: index, kind: step.kind || "choice", text: "", picks: [], choice: -1 });
     if (step?.kind === "typing" && typeof window !== "undefined") {
       const fine = window.matchMedia?.("(pointer: fine)")?.matches;
       if (fine) {
@@ -52,6 +62,7 @@ export default function EscapeQuiz({
       }
     }
     return undefined;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepKey, step?.kind]);
 
   const chips = useMemo(() => (step?.kind === "order" ? shuffledTokens(step) : []), [step]);
@@ -66,11 +77,13 @@ export default function EscapeQuiz({
 
   const submitTyping = () => {
     if (!canSubmitTyping) return;
+    reportDraft("typing", { text: typed });
     onSubmit?.(step, typed);
   };
 
   const submitOrder = () => {
     if (!allPlaced || blocked) return;
+    reportDraft("order", { picks });
     onSubmit?.(step, placed.join(" "));
   };
 
@@ -160,7 +173,10 @@ export default function EscapeQuiz({
                       data-choice={choice}
                       data-testid="escape-quiz-option"
                       disabled={blocked}
-                      onClick={() => onSubmit?.(step, choice)}
+                      onClick={() => {
+                        reportDraft("choice", { choice: choiceIndex });
+                        onSubmit?.(step, choice);
+                      }}
                       className={`flex items-center gap-3 rounded-xl border px-3 py-2.5 text-left text-[13px] transition ${
                         isAnswer
                           ? "border-emerald-400/70 bg-emerald-400/15 text-emerald-100"
@@ -210,7 +226,11 @@ export default function EscapeQuiz({
                 data-typing-input
                 data-testid="escape-quiz-typing-input"
                 value={typed}
-                onChange={(event) => setTyped(event.target.value)}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setTyped(value);
+                  reportDraft("typing", { text: value });
+                }}
                 onKeyDown={(event) => {
                   if (event.key === "Enter") {
                     event.preventDefault();
@@ -274,7 +294,11 @@ export default function EscapeQuiz({
                       key={`${token}-${position}`}
                       type="button"
                       disabled={blocked}
-                      onClick={() => setPicks((current) => current.filter((__, at) => at !== position))}
+                      onClick={() => {
+                        const next = picks.filter((__, at) => at !== position);
+                        setPicks(next);
+                        reportDraft("order", { picks: next });
+                      }}
                       className="rounded-lg border border-cyan-400/40 bg-cyan-400/15 px-2 py-1.5 text-[13px] text-cyan-50"
                     >
                       {token}
@@ -293,7 +317,11 @@ export default function EscapeQuiz({
                       data-token={token}
                       data-testid="escape-quiz-order-chip"
                       disabled={blocked || used}
-                      onClick={() => setPicks((current) => [...current, chipIndex])}
+                      onClick={() => {
+                        const next = [...picks, chipIndex];
+                        setPicks(next);
+                        reportDraft("order", { picks: next });
+                      }}
                       className={`rounded-lg border px-2.5 py-2 text-[13px] transition ${
                         used
                           ? "border-white/5 bg-white/[0.02] text-slate-600"
@@ -309,7 +337,10 @@ export default function EscapeQuiz({
               <div className="flex gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setPicks([])}
+                  onClick={() => {
+                    setPicks([]);
+                    reportDraft("order", { picks: [] });
+                  }}
                   disabled={blocked || !picks.length}
                   className="inline-flex items-center gap-1 rounded-xl border border-white/15 px-3 py-2 text-[11px] text-slate-300 transition hover:border-white/35 disabled:opacity-40"
                 >

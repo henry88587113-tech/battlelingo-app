@@ -949,6 +949,7 @@ function BroadcastHub({ user, data, search }) {
           siteUrl={siteUrl}
           eventName={tournamentName || escapeRoom.title}
           config={data.config}
+          soundOn={soundOn}
         />
       );
     } else {

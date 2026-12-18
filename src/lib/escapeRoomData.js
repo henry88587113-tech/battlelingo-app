@@ -407,6 +407,8 @@ export async function joinEscapeRoom(code, player) {
     lastDoorId: "",
     lastDoorKind: "",
     lastDoorAt: 0,
+    draft: null,
+    lastResult: null,
     finishedAt: 0,
     joinedAt: Date.now(),
     updatedAt: Date.now(),
@@ -467,6 +469,44 @@ export async function publishEscapePresence(code, uid, { pos, activeDoor, active
   });
 }
 
+// 중계 화면 실시간 입력 표시 — 선수가 입력 중인 타이핑 글자·단어 칩 선택·4지선다 선택을
+// 250~350ms 디바운스로 올린다. 선수 문서의 draft 한 칸만 쓰는 가벼운 업데이트다.
+//   draft: { doorId, stepIndex, kind, text, picks, choice } — kind 가 비면 들어 있던 입력을 비운다.
+//   (정답 문장은 올리지 않는다 — 선수가 실제로 친/고른 내용만 올린다)
+export async function publishEscapeDraft(code, uid, draft) {
+  if (!code || !uid) return;
+  const kind = ["typing", "order", "choice"].includes(draft?.kind) ? draft.kind : "";
+  const next = kind
+    ? {
+        doorId: String(draft.doorId || ""),
+        stepIndex: Math.max(0, Number(draft.stepIndex) || 0),
+        kind,
+        text: String(draft.text || "").slice(0, 120),
+        picks: Array.isArray(draft.picks) ? draft.picks.slice(0, 24).map((n) => Math.max(0, Number(n) || 0)) : [],
+        choice: Number.isFinite(Number(draft.choice)) ? Number(draft.choice) : -1,
+      }
+    : { doorId: "", stepIndex: 0, kind: "", text: "", picks: [], choice: -1 };
+  await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, { draft: next });
+}
+
+// 제출 결과(정답/오답) — 중계 화면의 초록/빨강 강조에 쓴다.
+//   정답 텍스트(정해진 답)는 넣지 않고, 선수가 실제로 낸 입력(text·picks·choice)과 맞음 여부만 올린다.
+export async function publishEscapeResult(code, uid, result) {
+  if (!code || !uid || !result) return;
+  await rtdbUpdate(`${escapeRoomPath(code)}/players/${uid}`, {
+    lastResult: {
+      doorId: String(result.doorId || ""),
+      stepIndex: Math.max(0, Number(result.stepIndex) || 0),
+      kind: ["typing", "order", "choice"].includes(result.kind) ? result.kind : "choice",
+      correct: Boolean(result.correct),
+      text: String(result.text || "").slice(0, 120),
+      picks: Array.isArray(result.picks) ? result.picks.slice(0, 24).map((n) => Math.max(0, Number(n) || 0)) : [],
+      choice: Number.isFinite(Number(result.choice)) ? Number(result.choice) : -1,
+      at: Number(result.at) || Date.now(),
+    },
+  });
+}
+
 // 완주했을 때 한 번 — 탈출 기록은 덮어쓰지 않는다(먼저 기록이 최종).
 export async function publishEscapeFinish(code, uid, { escapedMs, doors, penalties, opened, score }) {
   if (!code || !uid) return;
@@ -485,6 +525,24 @@ export async function publishEscapeFinish(code, uid, { escapedMs, doors, penalti
       updatedAt: Date.now(),
     };
   });
+}
+
+// 🎉 1등 완주(최초 탈출) — 방마다 딱 한 번만 기록된다. 먼저 탈출한 선수가 있으면 덮어쓰지 않는다.
+//   { uid, name, team, escapedMs, at } → 방 안(참가자·관전자)과 중계 화면의 1등 축하 팡파레에 쓴다.
+//   동시에 두 명이 들어와도 트랜잭션이 한 명만 남긴다.
+export async function claimEscapeFirstFinish(code, { uid, name, team, escapedMs }) {
+  if (!code || !uid) return null;
+  const result = await rtdbTransaction(`${escapeRoomPath(code)}/firstFinish`, (current) => {
+    if (current && current.uid) return current;
+    return {
+      uid: String(uid),
+      name: String(name || "PLAYER").slice(0, 24),
+      team: team === "red" || team === "blue" ? team : "",
+      escapedMs: Math.max(0, Math.round(Number(escapedMs) || 0)),
+      at: Date.now(),
+    };
+  });
+  return result || null;
 }
 
 // 대기실에서 팀 바꾸기 — 옮기려는 팀에 자리(2:2는 2명, 3:3은 3명)가 있어야 한다. 경기가 시작된 뒤에는 바꿀 수 없다.

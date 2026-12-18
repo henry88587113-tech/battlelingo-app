@@ -1,7 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Crown, DoorOpen, Eye, Flame, QrCode, Radio, Timer, TrendingUp, Trophy } from "lucide-react";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
 import EscapeTeamScoreboard from "@/components/escape/EscapeTeamScoreboard";
+import EscapeFirstFinishCelebration from "@/components/escape/EscapeFirstFinishCelebration";
+import { fireWinConfetti } from "@/lib/confetti";
+import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import BroadcastTicker from "./BroadcastTicker";
 import BroadcastSponsorBar, { SponsorCard } from "./BroadcastSponsorBar";
 import EscapeQuestionStage from "./EscapeQuestionStage";
@@ -35,8 +38,20 @@ const PLAYER_STATE = {
   explore: { ko: "미로 탐색", en: "Exploring", tone: "border-amber-200/35 bg-amber-300/10 text-amber-100", dot: "bg-amber-300" },
   quiz: { ko: "퀴즈 푸는 중", en: "Solving", tone: "border-cyan-300/50 bg-cyan-400/15 text-cyan-100", dot: "bg-cyan-400" },
   locked: { ko: "문 잠김", en: "Locked", tone: "border-rose-400/55 bg-rose-500/20 text-rose-100", dot: "bg-rose-500" },
+  correct: { ko: "정답!", en: "Correct!", tone: "border-emerald-300/70 bg-emerald-400/25 text-emerald-50", dot: "bg-emerald-300" },
   escaped: { ko: "탈출 성공", en: "Escaped", tone: "border-emerald-300/60 bg-emerald-400/20 text-emerald-100", dot: "bg-emerald-400" },
 };
+
+// 제출 결과(정답) 가 방금 올라온 선수 — 중계 SPLIT A/B 카드 배지를 1.5초 동안 초록으로 보여 준다.
+const RESULT_FRESH_MS = 1500;
+function freshCorrectOf(player, now) {
+  const res = player?.lastResult;
+  if (!res || !res.doorId || !res.correct) return false;
+  const at = Number(res.at) || 0;
+  if (!at) return false;
+  const delta = now - at;
+  return delta >= 0 && delta < RESULT_FRESH_MS;
+}
 
 const KIND_ICON = { choice: "🔒", typing: "⌨️", order: "🧩", boss: "👑" };
 
@@ -64,6 +79,7 @@ function playerStateOf(player, now) {
   if (!player) return "waiting";
   if (player.escapedMs != null) return "escaped";
   if (Number(player.lockedUntil) > now) return "locked";
+  if (freshCorrectOf(player, now)) return "correct";
   if (player.activeDoor) return "quiz";
   return "explore";
 }
@@ -211,6 +227,7 @@ export default function EscapeBroadcastBoard({
   siteUrl = "",
   eventName = "",
   config = null,
+  soundOn = true,
 }) {
   const now = useClock(Boolean(room));
   const status = statusOf(room, now);
@@ -246,7 +263,10 @@ export default function EscapeBroadcastBoard({
   // 기본 대상 — 손으로 고른 선수 → 지금 문제를 풀고 있는 선수 → 달리는 선수 → 집중 선수 → 1순위.
   // (탈출을 마친 선수만 잡혀 오른쪽에 "탈출 완료" 카드만 뜨는 일을 막는다.)
   const explicitRow = rows.find((row) => row.uid === selectedUid) || null;
-  const liveRow = rows.find((row) => row.escapedMs == null && row.activeDoor) || rows.find((row) => row.escapedMs == null) || null;
+  // 방금 정답을 낸 선수 → 지금 문제를 풀고 있는 선수 → 달리는 선수 → 집중 선수 → 1순위.
+  const answeringRow = rows.find((row) => row.escapedMs == null && freshCorrectOf(row, now)) || null;
+  const liveRow =
+    answeringRow || rows.find((row) => row.escapedMs == null && row.activeDoor) || rows.find((row) => row.escapedMs == null) || null;
   const selectedRow = explicitRow || liveRow || focus[0] || rows[0] || null;
   const averageDoors = rows.length
     ? (rows.reduce((sum, row) => sum + Math.min(ESCAPE_DOORS, Number(row.doors) || 0), 0) / rows.length).toFixed(1)
@@ -257,6 +277,27 @@ export default function EscapeBroadcastBoard({
   const ko = room?.language !== "en";
   const teamSize = escapeTeamSizeOfRoom(room);
   const teamRoom = teamSize > 0;
+
+  // 🎉 1등 완주 축하 — 방에 기록된 firstFinish(방마다 한 번)를 중계 화면에서 처음 본 순간 딱 한 번 띄운다.
+  //   팡파레 폭죽 + 효과음 + "🎉 [닉네임] 님이 1등으로 탈출했습니다!" 배너(3.8초 뒤 자동 닫힘·[확인] 가능)
+  const firstFinish = room?.firstFinish && room.firstFinish.uid ? room.firstFinish : null;
+  const [firstOpen, setFirstOpen] = useState(false);
+  const firstCelebratedRef = useRef("");
+  useEffect(() => {
+    if (!firstFinish) return;
+    const key = `${firstFinish.uid}|${Number(firstFinish.at) || 0}`;
+    if (firstCelebratedRef.current === key) return;
+    firstCelebratedRef.current = key;
+    // 이미 한참 전에 난 1등(60초 이상 전) — 중계를 늦게 열었을 때 다시 띄우지 않는다.
+    const age = Date.now() - (Number(firstFinish.at) || 0);
+    if (age > 60000) return;
+    setFirstOpen(true);
+    fireWinConfetti({ intensity: 1.6 });
+    if (soundOn) {
+      unlockAudio();
+      playFanfare();
+    }
+  }, [firstFinish?.uid, firstFinish?.at, soundOn]); // eslint-disable-line react-hooks/exhaustive-deps
   const [tickerLang, setTickerLang] = useTickerLang();
   const feed = useEscapeFeed({ rows, lang: tickerLang, eventName: eventName || room?.title || "" });
 
@@ -592,6 +633,16 @@ export default function EscapeBroadcastBoard({
         program={eventName || room?.title || "BATTLELINGO ESCAPE CHAMPIONSHIP"}
         next={room?.code ? `CODE ${room.code}` : ""}
       />
+
+      {/* ── 🎉 1등 완주 축하 팡파레 (한 경기당 1번) ─────────────── */}
+      {firstOpen && firstFinish ? (
+        <EscapeFirstFinishCelebration
+          finish={firstFinish}
+          ko={ko}
+          variant="broadcast"
+          onClose={() => setFirstOpen(false)}
+        />
+      ) : null}
     </div>
   );
 }

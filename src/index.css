@@ -160,6 +160,31 @@
     background: linear-gradient(155deg, rgba(255, 244, 208, 0.06), rgba(8, 13, 28, 0.6) 46%, rgba(6, 10, 22, 0.7));
   }
 
+  /* 중계 SPLIT B 문제 카드 — 정답 녹색 / 오답 빨간색 강조 (제출 결과 1.5초) */
+  .bt-quiz-correct {
+    border: 2px solid #34d399;
+    border-radius: 18px;
+    background:
+      linear-gradient(160deg, rgba(6, 46, 34, 0.96), rgba(3, 18, 15, 0.98)) padding-box,
+      linear-gradient(150deg, #6ee7b7, rgba(16, 185, 129, 0.6) 45%, #a7f3d0) border-box;
+    box-shadow:
+      0 0 0 1px rgba(52, 211, 153, 0.6),
+      0 0 46px -8px rgba(16, 185, 129, 0.95),
+      inset 0 0 50px -16px rgba(16, 185, 129, 0.9);
+  }
+
+  .bt-quiz-wrong {
+    border: 2px solid #fb7185;
+    border-radius: 18px;
+    background:
+      linear-gradient(160deg, rgba(52, 10, 22, 0.96), rgba(20, 4, 11, 0.98)) padding-box,
+      linear-gradient(150deg, #fda4af, rgba(244, 63, 94, 0.62) 45%, #fecdd3) border-box;
+    box-shadow:
+      0 0 0 1px rgba(251, 113, 133, 0.6),
+      0 0 46px -8px rgba(244, 63, 94, 0.95),
+      inset 0 0 50px -16px rgba(244, 63, 94, 0.9);
+  }
+
   .bt-gold-line {
     height: 1px;
     background: linear-gradient(90deg, transparent, rgba(246, 222, 148, 0.5), transparent);
