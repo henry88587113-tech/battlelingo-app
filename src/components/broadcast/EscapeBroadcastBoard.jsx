@@ -440,6 +440,9 @@ export default function EscapeBroadcastBoard({
                     <span className="h-2 w-2 rounded-full" style={{ background: ESCAPE_TIERS[tier].color }} /> {ESCAPE_TIERS[tier].ko}
                   </span>
                 ))}
+                <span data-testid="escape-broadcast-exit-legend" className="inline-flex items-center gap-1.5 text-amber-200">
+                  <span className="h-2.5 w-2.5 rounded-sm bg-amber-300 ring-1 ring-amber-100/70" /> 🚪 EXIT 출구
+                </span>
                 <span className="ml-auto truncate font-display text-[10.5px] text-slate-500">
                   {viewMode === "all"
                     ? "선수 아이콘을 클릭하면 오른쪽이 그 선수 문제로 바뀝니다"

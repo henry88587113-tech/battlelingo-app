@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowRight, Copy, DoorOpen, Gamepad2, GraduationCap, Hash, Loader2, RefreshCw, Rocket, Sparkles, Trophy, Users } from "lucide-react";
+import { ArrowRight, Copy, DoorOpen, Gamepad2, GraduationCap, Hash, Loader2, Lock, LogIn, RefreshCw, Rocket, Sparkles, Trophy, Users } from "lucide-react";
 import EscapeEventForm from "@/components/escape/EscapeEventForm";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, formatEscapeTime } from "@/lib/escapeRoom";
@@ -53,6 +53,13 @@ function EscapeHub() {
   const player = useMemo(() => escapePlayerOf(user), [user]);
   const { set: presetSet } = Route.useSearch();
 
+  // 🔐 비로그인 방문자 — 방 만들기·초대 코드 입장에는 로그인·회원가입이 필요하다.
+  // 지금 주소(/escape)를 returnTo 로 들고 /login 으로 보내고, 로그인·가입을 마치면 이 화면으로 돌아온다.
+  const goLogin = () => {
+    const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/escape";
+    navigate({ to: "/login", search: { returnTo: here } });
+  };
+
   const [rooms, setRooms] = useState([]);
   const [events, setEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
@@ -95,6 +102,8 @@ function EscapeHub() {
       const now = Date.now();
       const lobbyRows = (roomsRef.current || []).filter((room) => {
         if (!room?.code || room.status !== "waiting") return false;
+        // 🔒 잠금 방(학원·학교 전용)은 자동 입장 대상이 아니다 — 비밀번호를 아는 사람만 들어간다.
+        if (room.locked) return false;
         if (Number(room.teamSize) !== ESCAPE_EVENT_TEAM_SIZE) return false;
         const max = Number(room.maxPlayers) || ESCAPE_EVENT_ROOM_PLAYERS;
         return (Number(room.playerCount) || 0) < max;
@@ -297,6 +306,23 @@ function EscapeHub() {
           </div>
         </section>
       ) : null}
+      {!user ? (
+        <div
+          data-testid="escape-hub-login-notice"
+          className="flex flex-wrap items-center gap-2 rounded-xl border border-cyan-400/30 bg-cyan-400/[0.07] px-3 py-2 text-[11px] text-cyan-100"
+        >
+          <Lock className="h-3.5 w-3.5 shrink-0" />
+          <span className="min-w-0 flex-1">방탈출 대회/대결(방 만들기·초대 링크 입장)에 참가하려면 로그인·회원가입이 필요해요. 로그인 없이 혼자 해 보려면 연습 모드를 누르세요.</span>
+          <button
+            type="button"
+            data-testid="escape-hub-login-cta"
+            onClick={goLogin}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-cyan-400 px-2.5 py-1.5 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300"
+          >
+            <LogIn className="h-3.5 w-3.5" /> 로그인 · 무료 회원가입
+          </button>
+        </div>
+      ) : null}
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <button
           type="button"
@@ -315,7 +341,14 @@ function EscapeHub() {
 
         <button
           type="button"
-          onClick={() => setShowCreate((value) => !value)}
+          onClick={() => {
+            // 비로그인이면 방 만들기 폼 대신 로그인·회원가입 안내를 보여 준다.
+            if (!user) {
+              setShowCreate(true);
+              return;
+            }
+            setShowCreate((value) => !value);
+          }}
           className="panel group flex items-center gap-3 border-violet-400/25 bg-gradient-to-br from-violet-500/10 to-transparent p-4 text-left transition hover:border-violet-400/50"
         >
           <span className="grid h-10 w-10 place-items-center rounded-xl bg-violet-400/15 text-violet-200">
@@ -361,27 +394,57 @@ function EscapeHub() {
       </div>
 
       {showCreate ? (
-        <section className="panel space-y-3 p-4 sm:p-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="eyebrow">Host a room</p>
-              <h2 className="mt-1 text-base font-semibold text-white">방탈출 방 만들기</h2>
+        user ? (
+          <section className="panel space-y-3 p-4 sm:p-5">
+            <div className="flex items-center justify-between">
+              <div>
+                <p className="eyebrow">Host a room</p>
+                <h2 className="mt-1 text-base font-semibold text-white">방탈출 방 만들기</h2>
+              </div>
+              <button type="button" onClick={() => setShowCreate(false)} className="text-[11px] text-slate-400 hover:text-white">
+                닫기
+              </button>
             </div>
-            <button type="button" onClick={() => setShowCreate(false)} className="text-[11px] text-slate-400 hover:text-white">
-              닫기
-            </button>
-          </div>
-          <EscapeEventForm
-            defaultMode="room"
-            defaultTeamMode={fromResult ? ESCAPE_EVENT_TEAM_MODE : "solo"}
-            busy={busy}
-            error={formError}
-            onSubmit={createRoom}
-            submitLabel="방 만들고 대기실 열기"
-            presetTeacherCode={presetSet}
-            defaultSource={presetSet ? "teacher" : "bank"}
-          />
-        </section>
+            <EscapeEventForm
+              defaultMode="room"
+              defaultTeamMode={fromResult ? ESCAPE_EVENT_TEAM_MODE : "solo"}
+              busy={busy}
+              error={formError}
+              onSubmit={createRoom}
+              submitLabel="방 만들고 대기실 열기"
+              presetTeacherCode={presetSet}
+              defaultSource={presetSet ? "teacher" : "bank"}
+            />
+          </section>
+        ) : (
+          <section
+            data-testid="escape-create-login-required"
+            className="panel space-y-3 border-cyan-400/35 bg-gradient-to-br from-cyan-500/[0.10] via-transparent to-transparent p-5 text-center sm:p-6"
+          >
+            <span className="mx-auto grid h-12 w-12 place-items-center rounded-2xl bg-cyan-400/15 text-cyan-200">
+              <Lock className="h-6 w-6" />
+            </span>
+            <div className="space-y-1">
+              <h2 className="text-base font-bold text-white">방탈출 대회/대결에 참가하려면 로그인·회원가입이 필요해요</h2>
+              <p className="text-[12px] leading-relaxed text-slate-400">
+                방을 만들려면 먼저 로그인하거나 무료 회원가입을 해 주세요. 로그인·가입을 마치면 이 방탈출 입구로 자동으로 돌아옵니다.
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                data-testid="escape-create-login-cta"
+                onClick={goLogin}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-[12px] font-bold text-[#04101a] transition hover:bg-cyan-300"
+              >
+                <LogIn className="h-4 w-4" /> 로그인 · 무료 회원가입하고 방 만들기
+              </button>
+              <button type="button" onClick={() => setShowCreate(false)} className="rounded-xl border border-white/15 px-4 py-2.5 text-[11px] text-slate-300 transition hover:border-white/35">
+                닫기
+              </button>
+            </div>
+          </section>
+        )
       ) : null}
 
       <div className="grid gap-3 lg:grid-cols-[1.15fr_1fr]">
@@ -430,8 +493,18 @@ function EscapeHub() {
                     {room.code.slice(0, 2)}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span data-no-i18n className="block truncate text-[12px] text-white">
-                      {room.title}
+                    <span className="flex items-center gap-1">
+                      {room.locked ? (
+                        <span
+                          data-testid={`escape-room-locked-${room.code}`}
+                          className="shrink-0 rounded bg-amber-400/20 px-1 py-0.5 font-display text-[9px] font-bold text-amber-200"
+                        >
+                          🔒 잠금
+                        </span>
+                      ) : null}
+                      <span data-no-i18n className="block min-w-0 truncate text-[12px] text-white">
+                        {room.title}
+                      </span>
                     </span>
                     <span className="block text-[10px] text-slate-500">
                       {room.code} · {room.playerCount || 0}/{normalizeEscapeCapacity(room.maxPlayers)}명 · {STATUS_LABEL[room.status] || room.status}

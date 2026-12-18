@@ -40,6 +40,9 @@ export default function EscapeEventForm({
   const [mode, setMode] = useState(defaultMode);
   // 방 게임 방식 — 개인전 / 2:2 팀전(블루 2 vs 레드 2) / 3:3 팀전(블루 3 vs 레드 3).
   const [teamMode, setTeamMode] = useState(defaultTeamMode);
+  // 🌐 공개 방(누구나 입장) / 🔒 잠금 방(학원·학교 전용 — 비밀번호 또는 초대 링크로만 입장)
+  const [visibility, setVisibility] = useState("public");
+  const [roomPassword, setRoomPassword] = useState("");
   const [name, setName] = useState("");
   const [language, setLanguage] = useState("ko");
   const [capacity, setCapacity] = useState(() => {
@@ -68,7 +71,10 @@ export default function EscapeEventForm({
     [teacherSet, tierCounts],
   );
   const teacherReady = Boolean(teacherSummary?.complete);
-  const canSubmit = tierCheck.ok && (source === "teacher" ? teacherReady : status.complete);
+  // 잠금 방은 비밀번호(4자 이상)가 있어야 만들 수 있다(예선 기록전은 공개 범위 선택이 없다).
+  const lockedRoom = mode === "room" && visibility === "locked";
+  const lockedOk = !lockedRoom || roomPassword.trim().length >= 4;
+  const canSubmit = tierCheck.ok && (source === "teacher" ? teacherReady : status.complete) && lockedOk;
 
   useEffect(() => {
     if (questionMode === "auto") setSelection(autoEscapeSelection(pool, tierCounts, autoSeed));
@@ -125,6 +131,8 @@ export default function EscapeEventForm({
       teacherSet: source === "teacher" && teacherSet ? teacherSet : null,
       teamMode: mode === "room" ? teamMode : "solo",
       teamSize: mode === "room" ? teamSize : 0,
+      locked: lockedRoom,
+      roomPassword: lockedRoom ? roomPassword.trim() : "",
     };
     onSubmit?.(payload);
   };
@@ -205,6 +213,69 @@ export default function EscapeEventForm({
                 );
               })}
             </div>
+          </div>
+        ) : null}
+
+        {/* 공개 범위 — 🌐 공개 방(누구나 입장) / 🔒 잠금 방(학원·학교 전용: 비밀번호 또는 초대 링크로만 입장) */}
+        {mode === "room" ? (
+          <div className="sm:col-span-2" data-testid="escape-visibility">
+            <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">
+              {ko ? "공개 범위" : "Visibility"}
+            </p>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {[
+                { id: "public", icon: "🌐", ko: "공개 방", subKo: "누구나 입장 — 방탈출 입구·매치룸 목록에 보입니다", en: "Public room", subEn: "Anyone can join — listed in the escape and rooms lobby" },
+                { id: "locked", icon: "🔒", ko: "잠금 방 (학원·학교 전용)", subKo: "비밀번호 또는 초대 링크로만 입장 — 목록에 🔒 표시", en: "Locked room (school / academy only)", subEn: "Password or invite link only — marked 🔒 in the list" },
+              ].map((option) => {
+                const active = visibility === option.id;
+                return (
+                  <button
+                    key={option.id}
+                    type="button"
+                    data-testid={`escape-visibility-${option.id}`}
+                    onClick={() => setVisibility(option.id)}
+                    className={`flex items-start gap-2 rounded-xl border px-3 py-2 text-left transition ${
+                      active
+                        ? option.id === "locked"
+                          ? "border-amber-300/60 bg-amber-300/12 text-white"
+                          : "border-cyan-400/60 bg-cyan-400/12 text-white"
+                        : "border-white/10 bg-white/[0.02] text-slate-400 hover:border-white/25"
+                    }`}
+                  >
+                    <span className="text-base leading-none">{option.icon}</span>
+                    <span className="min-w-0">
+                      <span className="block text-[12px] font-semibold">{ko ? option.ko : option.en}</span>
+                      <span className="block text-[10px] text-slate-400">{ko ? option.subKo : option.subEn}</span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+            {lockedRoom ? (
+              <div className="mt-2">
+                <label className="block">
+                  <span className="mb-1 block text-[10px] text-amber-200/90">{ko ? "🔒 방 비밀번호 (4자 이상)" : "🔒 Room password (4+ characters)"}</span>
+                  <input
+                    data-testid="escape-room-password"
+                    value={roomPassword}
+                    onChange={(event) => setRoomPassword(event.target.value.slice(0, 24))}
+                    maxLength={24}
+                    placeholder={ko ? "예: 1234 또는 우리반이름" : "e.g. 1234"}
+                    className="w-full rounded-xl border border-amber-300/35 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none placeholder:text-slate-600 focus:border-amber-300/70"
+                  />
+                </label>
+                <p className="mt-1 text-[10px] text-slate-500">
+                  {ko
+                    ? "초대 링크를 복사해 보내면 링크 안에 열쇠가 들어 있어, 링크를 받은 학생은 비밀번호 없이 바로 들어옵니다. 방탈출 입구 목록에는 🔒 잠금으로 표시됩니다."
+                    : "Copying the invite link embeds the key, so students enter without typing the password. The lobby list shows a 🔒 lock."}
+                </p>
+                {!lockedOk ? (
+                  <p className="mt-1 text-[11px] text-amber-300">
+                    {ko ? "잠금 방은 비밀번호(4자 이상)가 있어야 만들 수 있습니다." : "A locked room needs a password (4+ characters)."}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         ) : null}
         <div>

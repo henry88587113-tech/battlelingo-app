@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Radio, Swords, Wifi, WifiOff } from "lucide-react";
+import { ArrowRight, Radio, Swords, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import CreateRoomDialog from "@/components/rooms/CreateRoomDialog";
 import { BotBattleLauncher } from "@/components/rooms/CreateRoomDialog";
@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { joinRoom, reapStaleRoom } from "@/lib/server-fns";
 import { publishJoin, removeRoomNodes } from "@/lib/rtdbArena";
 import { liveLobbyEntries, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
+import { subscribeEscapeLobby } from "@/lib/escapeRoomData";
 
 function lobbyToRoom(entry) {
   return {
@@ -44,6 +45,14 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
   const directory = useProfileDirectory();
   const navigate = useNavigate();
   const [joining, setJoining] = useState("");
+
+  // 🏰 열린 방탈출 공개 방 — 같은 실시간 로비(arenaV5/escape/lobby)를 읽어 매치룸 목록에도 함께 보여 준다.
+  //    🔒 잠금 방(학원·학교 전용)은 여기서는 보이지 않는다.
+  const [escapeRooms, setEscapeRooms] = useState([]);
+  useEffect(() => {
+    if (language === "en") return undefined;
+    return subscribeEscapeLobby((rows) => setEscapeRooms(rows || []));
+  }, [language]);
 
   const [nowTick, setNowTick] = useState(Date.now());
   useEffect(() => {
@@ -86,6 +95,21 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
   const entryOf = (code) =>
     entries.find((entry) => String(entry.code || "").toUpperCase() === String(code || "").toUpperCase()) || null;
   const active = matches.filter((room) => language === "all" || (room.language || "ko") === language);
+  // 방탈출 공개 방 — 대기/카운트다운/진행 중이고 사람이 있으며, 30분 넘게 신호가 없는 방은 뺌
+  const escapeOpen = useMemo(() => {
+    if (language === "en") return [];
+    return escapeRooms
+      .filter((r) => {
+        if (!r?.code || r.locked) return false;
+        if (!["waiting", "countdown", "live"].includes(r.status)) return false;
+        if (Number(r.playerCount || 0) <= 0) return false;
+        const updated = Number(r.updatedAt || 0);
+        if (updated && nowTick - updated > 30 * 60 * 1000) return false;
+        return true;
+      })
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 6);
+  }, [escapeRooms, language, nowTick]);
   const finished = rooms
     .filter(
       (room) => normalizeRoomStatus(room.status) === "finished" && (language === "all" || (room.language || "ko") === language),
@@ -175,6 +199,55 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
           </div>
         </div>
       </div>
+
+      {escapeOpen.length > 0 && (
+        <section data-testid="rooms-public-escape" className="space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="inline-flex items-center gap-2 text-sm font-semibold text-white">
+              🏰 열린 방탈출 공개 방
+              <span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 font-display text-[10px] text-violet-100">{escapeOpen.length}</span>
+            </h2>
+            <Link to="/escape" className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:underline">
+              방탈출 입구로 <ArrowRight className="h-3 w-3" />
+            </Link>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+            {escapeOpen.map((room) => (
+              <Link
+                key={room.code}
+                to="/escape/room/$code"
+                params={{ code: room.code }}
+                data-testid={`rooms-escape-card-${room.code}`}
+                className="panel group flex flex-col gap-2 border-violet-400/25 bg-gradient-to-br from-violet-500/10 to-transparent p-4 transition hover:border-violet-400/55"
+              >
+                <div className="flex items-center gap-1.5">
+                  <span className="rounded border border-violet-400/50 bg-violet-500/15 px-1.5 py-0.5 font-display text-[9px] font-bold tracking-[0.14em] text-violet-100">
+                    🏰 방탈출 {Number(room.teamSize) > 0 ? `${room.teamSize}:${room.teamSize} 팀전` : "개인전"}
+                  </span>
+                  <span
+                    className={`ml-auto rounded px-1.5 py-0.5 font-display text-[9px] font-bold ${
+                      room.status === "live" || room.status === "countdown"
+                        ? "bg-rose-500/20 text-rose-200"
+                        : "bg-emerald-400/15 text-emerald-200"
+                    }`}
+                  >
+                    {room.status === "waiting" ? "대기 중" : room.status === "countdown" ? "곧 시작" : "진행 중"}
+                  </span>
+                </div>
+                <p data-no-i18n className="truncate text-sm font-semibold text-white">
+                  {room.title}
+                </p>
+                <p className="text-[11px] text-slate-400">
+                  {room.code} · {room.playerCount || 0}/{room.maxPlayers || 0}명 · {room.language === "en" ? "English" : "한국어"}
+                </p>
+                <span className="mt-auto inline-flex items-center gap-1 pt-1 text-[11px] font-semibold text-cyan-200 transition group-hover:text-cyan-100">
+                  방탈출 방 입장 <ArrowRight className="h-3.5 w-3.5" />
+                </span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      )}
 
       {finished.length > 0 && (
         <section>

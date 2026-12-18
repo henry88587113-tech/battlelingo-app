@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { Copy, DoorOpen, Flag, Loader2, LogOut, Play, RefreshCw, Trophy, Users } from "lucide-react";
+import { Copy, DoorOpen, Flag, Loader2, Lock, LogIn, LogOut, Play, RefreshCw, Trophy, Users } from "lucide-react";
 import EscapeArena from "@/components/escape/EscapeArena";
 import EscapeLeaderboard from "@/components/escape/EscapeLeaderboard";
 import EscapeSpectatorMap from "@/components/escape/EscapeSpectatorMap";
@@ -22,6 +22,8 @@ import {
   publishEscapeFinish,
   publishEscapePresence,
   resolveEscapeHost,
+  removeEscapeRoom,
+  setEscapeHostWatching,
   startEscapeRoom,
   subscribeEscapeRoom,
   switchEscapeTeam,
@@ -46,10 +48,121 @@ const BOARD_REFRESH_MS = 3000;
 // 참가할 수 있는 방 상태(대기·카운트다운·진행 중). 끝난 방(closed)·마감된 방에는 '늦게 합류'를 보여 주지 않는다.
 const JOINABLE_STATUS = new Set(["waiting", "countdown", "live"]);
 
+// 🔐 로그인·회원가입 필수 — 비로그인으로 초대 링크(/escape/room/$code)를 열면
+// 게스트(게스트T9 등)로 자동 입장시키지 않고, 안내 카드 + [로그인 · 무료 회원가입하고 방 들어가기] 버튼을 보여 준다.
+// 버튼은 지금 주소(쿼리 ?nick=·team=·from= 포함)를 returnTo 로 들고 /login 으로 가고,
+// 로그인·회원가입을 마치면 그 주소로 자동 복귀해 대기실에 바로 합류한다.
 function EscapeRoomPage() {
   const { code: rawCode } = Route.useParams();
   const code = String(rawCode || "").toUpperCase();
-  const { user } = useAuth();
+  const { user, isLoadingAuth } = useAuth();
+  if (isLoadingAuth) {
+    return (
+      <div className="panel grid place-items-center gap-2 p-10 text-slate-400">
+        <Loader2 className="h-5 w-5 animate-spin" />
+        <p className="text-[11px]">대기실을 불러오는 중...</p>
+      </div>
+    );
+  }
+  if (!user) return <EscapeLoginGate code={code} />;
+  return <EscapeRoomLobby code={code} user={user} />;
+}
+
+/** 비로그인 초대 링크 입장 안내 — 로그인/회원가입 뒤 원래 방(쿼리 포함)으로 자동 복귀한다. */
+function EscapeLoginGate({ code }) {
+  const navigate = useNavigate();
+  const goLogin = () => {
+    // 실제 주소창 주소(하위 경로 /battlelingo-app + 쿼리)를 그대로 되돌아올 주소로 넘긴다.
+    const here = typeof window !== "undefined" ? window.location.pathname + window.location.search : `/escape/room/${code}`;
+    navigate({ to: "/login", search: { returnTo: here } });
+  };
+  return (
+    <div
+      data-testid="escape-login-required"
+      className="panel mx-auto max-w-xl space-y-4 border-cyan-400/30 bg-gradient-to-br from-cyan-500/[0.12] via-transparent to-violet-500/[0.10] p-6 text-center sm:p-8"
+    >
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-cyan-400/15 text-cyan-200">
+        <Lock className="h-7 w-7" />
+      </span>
+      <div className="space-y-1.5">
+        <p className="eyebrow text-cyan-300/80">Escape Room · {code}</p>
+        <h2 className="text-lg font-bold text-white sm:text-xl">방탈출 대회/대결에 참가하려면 로그인·회원가입이 필요해요</h2>
+        <p className="text-[12px] leading-relaxed text-slate-400">
+          초대받은 방 대기실에 들어가려면 먼저 로그인하거나 무료 회원가입을 해 주세요. 로그인·가입을 마치면 이 방으로 자동으로 돌아와 바로 합류합니다.
+        </p>
+      </div>
+      <button
+        type="button"
+        data-testid="escape-login-cta"
+        onClick={goLogin}
+        className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 px-5 py-3.5 font-display text-sm font-bold text-[#04101a] shadow-[0_10px_30px_-10px_rgba(34,211,238,0.9)] transition hover:bg-cyan-300 sm:w-auto"
+      >
+        <LogIn className="h-4 w-4" /> 로그인 · 무료 회원가입하고 방 들어가기
+      </button>
+      <p className="text-[11px] text-slate-500">
+        로그인 없이 혼자 체험하려면{" "}
+        <a href={appPath("/escape/practice")} className="font-semibold text-cyan-300 underline underline-offset-2">
+          연습 모드
+        </a>
+        를 이용하세요.
+      </p>
+    </div>
+  );
+}
+
+/** 🔒 잠금 방(학원·학교 전용) 입구 — 방장에게 받은 비밀번호를 넣거나, 초대 링크(열쇠 포함)로 들어온다. */
+function EscapeLockGate({ room, error, onUnlock }) {
+  const [pw, setPw] = useState("");
+  const submit = (event) => {
+    event.preventDefault();
+    onUnlock(pw);
+  };
+  return (
+    <div
+      data-testid="escape-room-locked"
+      className="panel mx-auto max-w-xl space-y-4 border-amber-400/35 bg-gradient-to-br from-amber-400/[0.10] via-transparent to-cyan-500/[0.06] p-6 text-center sm:p-8"
+    >
+      <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl bg-amber-300/15 text-amber-200">
+        <Lock className="h-7 w-7" />
+      </span>
+      <div className="space-y-1.5">
+        <p className="eyebrow text-amber-200/80">Escape Room · {room.code}</p>
+        <h2 className="text-lg font-bold text-white sm:text-xl">🔒 잠금 방 — 비밀번호 또는 초대 링크가 필요해요</h2>
+        <p data-no-i18n className="text-sm font-semibold text-amber-100">{room.title}</p>
+        <p className="text-[12px] leading-relaxed text-slate-400">
+          학원·학교 전용 잠금 방입니다. 방장에게 받은 비밀번호를 입력하거나, 받은 초대 링크로 들어와 주세요.
+        </p>
+      </div>
+      <form onSubmit={submit} className="flex flex-wrap items-center justify-center gap-2">
+        <input
+          data-testid="escape-lock-password"
+          type="password"
+          value={pw}
+          onChange={(event) => setPw(event.target.value.slice(0, 24))}
+          maxLength={24}
+          placeholder="방 비밀번호"
+          autoFocus
+          className="w-44 rounded-xl border border-white/20 bg-[#040a18] px-3 py-2.5 text-center font-display text-sm text-white outline-none placeholder:text-slate-600 focus:border-amber-300/70"
+        />
+        <button
+          type="submit"
+          data-testid="escape-lock-submit"
+          className="rounded-xl bg-amber-300 px-4 py-2.5 font-display text-sm font-bold text-[#1a1204] transition hover:bg-amber-200"
+        >
+          입장하기
+        </button>
+      </form>
+      {error ? (
+        <p data-testid="escape-lock-error" className="text-[11px] text-rose-400">
+          {error}
+        </p>
+      ) : null}
+      <p className="text-[11px] text-slate-500">초대 링크에는 방 열쇠가 들어 있어, 링크로 들어오면 비밀번호를 따로 넣지 않아도 됩니다.</p>
+    </div>
+  );
+}
+
+function EscapeRoomLobby({ code, user }) {
   const navigate = useNavigate();
   const player = useMemo(() => escapePlayerOf(user), [user]);
   // 🎮 경기 결과 화면에서 넘겨준 닉네임·팀 — 대기실 입장과 팀 배정에 그대로 쓴다.
@@ -67,6 +180,11 @@ function EscapeRoomPage() {
   const [selectedUid, setSelectedUid] = useState("");
   const [copied, setCopied] = useState(false);
   const [busy, setBusy] = useState(false);
+  // 팀 바꾸기 요청이 도는 동안 같은 버튼을 여러 번 누르지 않게 막는다(옮기는 중 표시).
+  const [switchingTeam, setSwitchingTeam] = useState("");
+  // 🔒 잠금 방 — 비밀번호를 맞혔거나 그 탭에서 이미 한 번 열었으면 들어간다(새로고침해도 유지).
+  const [unlockedByPassword, setUnlockedByPassword] = useState(false);
+  const [lockError, setLockError] = useState("");
   const [error, setError] = useState("");
   const [spectate, setSpectate] = useState(false);
   const joinedRef = useRef(false);
@@ -138,6 +256,37 @@ function EscapeRoomPage() {
   // 방장 판별: uid → 방을 만든 브라우저 열쇠 → (방장이 명단에 없으면) 첫 참가자.
   const hostCheck = room ? resolveEscapeHost(room, player) : { isHost: false };
   const isHost = hostCheck.isHost;
+  // 🔒 잠금 방(학원·학교 전용) — 방장 · 이미 들어온 선수 · 초대 링크(?invite=열쇠) · 비밀번호를 맞힌 사람만 들어간다.
+  const lockedRoom = Boolean(room?.locked);
+  const inviteParam = typeof window !== "undefined" ? new URLSearchParams(window.location.search).get("invite") || "" : "";
+  const inviteOk = Boolean(room?.inviteKey) && inviteParam === room.inviteKey;
+  const unlocked = !lockedRoom || isHost || Boolean(me) || inviteOk || unlockedByPassword;
+  useEffect(() => {
+    if (!lockedRoom || unlockedByPassword) return;
+    try {
+      if (window.sessionStorage.getItem(`bl.escape.unlocked.${code}`) === "1") setUnlockedByPassword(true);
+    } catch {
+      /* 저장소를 못 써도 비밀번호를 다시 넣으면 된다 */
+    }
+  }, [lockedRoom, unlockedByPassword, code]);
+  const tryUnlock = (value) => {
+    const input = String(value || "").trim();
+    if (!input) {
+      setLockError("비밀번호를 입력해 주세요.");
+      return;
+    }
+    if (input !== String(room?.roomPassword || "")) {
+      setLockError("비밀번호가 맞지 않습니다. 방장에게 다시 확인해 주세요.");
+      return;
+    }
+    setLockError("");
+    setUnlockedByPassword(true);
+    try {
+      window.sessionStorage.setItem(`bl.escape.unlocked.${code}`, "1");
+    } catch {
+      /* 저장소를 못 쓰면 이번 화면에서만 기억한다 */
+    }
+  };
   const hostMissing = Boolean(room?.hostUid) && !Object.keys(room?.players || {}).includes(room.hostUid);
   const started = Boolean(room?.startedAt && now >= room.startedAt);
   const countdownLeft = room?.startedAt ? Math.max(0, room.startedAt - now) : 0;
@@ -168,10 +317,14 @@ function EscapeRoomPage() {
 
   // 대기실 단계에서만 자동 입장한다. 이미 시작된 방은 관전(중계)이 기본이고,
   // 늦게 합류하려면 "참가하기"를 눌러야 한다.
+  // 방장이 '선수로 안 뛰고 관전·진행만' 하기로 해 둔 방(hostWatching)이면 자동 입장하지 않는다.
   useEffect(() => {
     if (!room || spectate) return undefined;
     if (joinedRef.current) return undefined;
     if (room.status !== "waiting") return undefined;
+    if (isHost && room.hostWatching) return undefined;
+    // 🔒 잠금 방 — 비밀번호(또는 초대 링크의 열쇠)를 통과하기 전에는 선수로 입장하지 않는다.
+    if (!unlocked) return undefined;
     joinedRef.current = true;
     // 정원이 찼으면 조용히 넘기지 않고 그 사실을 화면에 남긴다(관전은 그대로 가능).
     joinEscapeRoom(code, { ...player, name: displayName }).catch((err) => {
@@ -182,13 +335,23 @@ function EscapeRoomPage() {
       }
     });
     return undefined;
-  }, [room, spectate, code, player, displayName]);
+  }, [room, spectate, isHost, unlocked, code, player, displayName]);
+
+  // 방장이 관전·진행만 하기로 해 둔 방(hostWatching)은 새로고침·다시 열기 후에도
+  // 선수로 다시 들어가지 않고 관전 상태로 이어 간다.
+  useEffect(() => {
+    if (!room || !isHost) return;
+    if (room.status !== "waiting") return;
+    if (room.hostWatching && !joinedRef.current) setSpectate(true);
+  }, [room, isHost]);
 
   const joinNow = async () => {
     joinedRef.current = true;
     setSpectate(false);
     try {
       rememberEscapeName(nickname);
+      // 관전 중이던 방장이 선수로 돌아오면 '관전 중' 표시를 먼저 내린다.
+      if (isHost && room?.hostWatching) await setEscapeHostWatching(code, false);
       await joinEscapeRoom(code, { ...player, name: displayName });
     } catch (err) {
       // 정원이 찼으면 그 사실을 그대로 알려 준다(조융한 실패 금지).
@@ -196,10 +359,26 @@ function EscapeRoomPage() {
     }
   };
 
+  // 선수로 안 뛰고 관전·진행만 하기 — 선수 명단에서 빠지고(인원·팀 정원·완주 집계에서 제외),
+  // 방장은 방·방장 권한(시작·방 닫기·초대 링크)을 그대로 유지한다.
+  const startSpectating = async () => {
+    setError("");
+    setSpectate(true);
+    joinedRef.current = true;
+    try {
+      if (isHost) await setEscapeHostWatching(code, true);
+      await leaveEscapeRoom(code, player.uid, { keepRoom: true });
+    } catch (err) {
+      setError(err?.message || "관전으로 전환하지 못했습니다.");
+    }
+  };
+
   // 닉네임을 바꾸면 참가 기록에 바로 반영한다(중계 화면 이름도 같이 바뀐다).
   const applyNickname = async () => {
     const saved = rememberEscapeName(nickname);
     setNickname(saved);
+    // 관전 중에는 선수로 다시 들어가지 않는다(이름만 저장).
+    if (spectate) return;
     const nextName = saved || player.name;
     if (me?.name === nextName) return; // 이미 같은 이름이면 다시 쓰지 않는다(불필요한 쓰기·충돌 방지)
     try {
@@ -245,8 +424,10 @@ function EscapeRoomPage() {
   );
 
   const copyLink = async () => {
+    // 🔒 잠금 방은 초대 링크에 열쇠(?invite=)를 넣어 보낸다 — 링크를 받은 사람은 비밀번호 없이 바로 들어온다.
+    const invitePath = room?.locked && room?.inviteKey ? `/escape/room/${code}?invite=${encodeURIComponent(room.inviteKey)}` : `/escape/room/${code}`;
     try {
-      await navigator.clipboard.writeText(appUrl(`/escape/room/${code}`));
+      await navigator.clipboard.writeText(appUrl(invitePath));
       setCopied(true);
       setTimeout(() => setCopied(false), 1600);
     } catch {
@@ -283,7 +464,14 @@ function EscapeRoomPage() {
   const leave = async () => {
     setBusy(true);
     try {
-      await leaveEscapeRoom(code, player.uid);
+      if (isHost && !me) {
+        // 관전 중인 방장이 나가기 — 선수 명단에 없으므로 방을 지우지 않는다.
+        // 선수가 남아 있으면 방장 감시 표시만 내려 다음 사람이 이어받게 하고, 빈 방이면 정리한다.
+        if (players.length) await setEscapeHostWatching(code, false);
+        else await removeEscapeRoom(code);
+      } else {
+        await leaveEscapeRoom(code, player.uid);
+      }
     } finally {
       setBusy(false);
       navigate({ to: "/escape" });
@@ -329,7 +517,7 @@ function EscapeRoomPage() {
   );
   // 입장 요청이 서버에 닿기 전 잠깐 "0/6명"으로 보이던 문제 — 대기실에서는 나를 먼저 넣어
   // 인원·팀 배정이 처음부터 맞게 보이게 한다(기록에 들어오면 그 값이 그대로 대체된다).
-  const selfPending = Boolean(room) && !me && !spectate && room.status === "waiting" && !error;
+  const selfPending = Boolean(room) && !me && !spectate && unlocked && !(isHost && room?.hostWatching) && room.status === "waiting" && !error;
   const playersView = useMemo(() => {
     if (!selfPending) return livePlayers;
     const self = {
@@ -394,6 +582,11 @@ function EscapeRoomPage() {
     );
   }
 
+  // 🔒 잠금 방(학원·학교 전용) — 방장·이미 들어온 선수·초대 링크(열쇠)·비밀번호를 맞힌 사람만 대기실로 들어간다.
+  if (!unlocked) {
+    return <EscapeLockGate room={room} error={lockError} onUnlock={tryUnlock} />;
+  }
+
   const players = playersView;
   const inGame = Boolean(me) && !spectate && room.status !== "closed";
   const showMaze = inGame && started && map;  // 지금 푸는 문제는 1.2초마다 갱신되는 실시간 값(players)에서 먼저 찾는다(3초 순위표 지연을 피함).
@@ -421,12 +614,18 @@ function EscapeRoomPage() {
     : `${
         !teamCounts.blue && !teamCounts.red ? "블루·레드" : !teamCounts.blue ? "블루" : "레드"
       } 팀에 선수가 없습니다 · 두 팀 모두 최소 1명이 필요합니다 (지금 🔵 ${teamCounts.blue} · 🔴 ${teamCounts.red})`;
+  // 내 팀(현재 내가 배정된 팀) — 팀 선택 바·로스터 카드에서 '현재 내 팀 ✓' / '[이 팀으로 옮기기]' 를 가른다.
+  const myTeam = escapeTeamOf(players.find((entry) => entry.uid === player.uid));
   const switchTeam = async (team) => {
+    if (!team || team === myTeam || switchingTeam) return;
     setError("");
+    setSwitchingTeam(team);
     try {
       await switchEscapeTeam(code, player.uid, team);
     } catch (err) {
       setError(err?.message || "팀을 바꾸지 못했습니다.");
+    } finally {
+      setSwitchingTeam("");
     }
   };
   const liveTab = tab === "maze" && !inGame ? "cast" : tab;
@@ -442,6 +641,11 @@ function EscapeRoomPage() {
           </h2>
           <p className="mt-1 text-[11px] text-slate-400">
             {room.language === "en" ? "English" : "한국어"} ·{" "}
+            {room.locked ? (
+              <span data-testid="escape-room-locked-badge" className="font-semibold text-amber-200">
+                🔒 잠금 방 ·{" "}
+              </span>
+            ) : null}
             {teamRoom ? (
               <span className="font-semibold text-amber-200">
                 🔵 {ESCAPE_TEAMS.blue.ko} {teamSize} vs 🔴 {ESCAPE_TEAMS.red.ko} {teamSize} · {teamSize}:{teamSize} 팀전
@@ -634,11 +838,59 @@ function EscapeRoomPage() {
             {teamRoom ? (
               <div className="mt-3 space-y-2">
                 <EscapeTeamScoreboard players={players} language={room.language} teamSize={teamSize} />
+                {/* 내 팀 선택 바 — 누구나 한눈에 보고 1클릭으로 팀을 옮긴다 */}
+                <div data-testid="escape-team-switch-bar" className="rounded-xl border border-white/12 bg-white/[0.03] p-2.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-display text-[10px] uppercase tracking-[0.16em] text-slate-300">내 팀 선택</p>
+                    {myTeam ? (
+                      <span
+                        data-testid="escape-my-team"
+                        className="ml-auto inline-flex items-center gap-1 rounded-md border border-emerald-400/45 bg-emerald-400/10 px-2 py-0.5 font-display text-[10.5px] font-bold text-emerald-200"
+                      >
+                        현재 내 팀 ✓ {ESCAPE_TEAMS[myTeam].icon} {ESCAPE_TEAMS[myTeam].ko}
+                      </span>
+                    ) : (
+                      <span className="ml-auto text-[10px] text-slate-500">팀 배정 중…</span>
+                    )}
+                  </div>
+                  <div className="mt-2 grid grid-cols-2 gap-2">
+                    {["blue", "red"].map((teamId) => {
+                      const meta = ESCAPE_TEAMS[teamId];
+                      const mine = myTeam === teamId;
+                      const full = !mine && teamCounts[teamId] >= teamSize;
+                      const moving = switchingTeam === teamId;
+                      return (
+                        <button
+                          key={teamId}
+                          type="button"
+                          data-testid={`escape-team-switch-${teamId}`}
+                          aria-pressed={mine}
+                          onClick={() => switchTeam(teamId)}
+                          disabled={!myTeam || mine || full || Boolean(switchingTeam)}
+                          className={`inline-flex min-h-[38px] items-center justify-center gap-1.5 rounded-lg border px-2 py-2 font-display text-[11.5px] font-semibold transition ${
+                            mine
+                              ? "cursor-default border-emerald-400/60 bg-emerald-400/15 text-emerald-100"
+                              : full
+                                ? "cursor-not-allowed border-white/10 bg-white/[0.02] text-slate-500"
+                                : "border-white/25 bg-white/[0.04] text-white hover:bg-white/10"
+                          }`}
+                          style={mine || full ? undefined : { borderColor: meta.line }}
+                        >
+                          {moving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : null}
+                          {mine
+                            ? `현재 내 팀 ✓ ${meta.icon} ${meta.ko}`
+                            : `${meta.icon} ${meta.ko}으로 옮기기${full ? " (만원)" : ""}`}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
                 <div className="grid grid-cols-2 gap-2">
                   {["blue", "red"].map((teamId) => {
                     const meta = ESCAPE_TEAMS[teamId];
                     const members = players.filter((entry) => escapeTeamOf(entry) === teamId);
-                    const other = teamId === "blue" ? "red" : "blue";
+                    const mine = myTeam === teamId;
+                    const full = members.length >= teamSize;
                     return (
                       <div
                         key={teamId}
@@ -650,21 +902,35 @@ function EscapeRoomPage() {
                           {meta.icon} {meta.ko}
                           <span className="ml-auto text-slate-400">{members.length}/{teamSize}</span>
                         </p>
+                        {mine ? (
+                          <p data-testid="escape-team-current-badge" className="mt-1.5 rounded-lg border border-emerald-400/40 bg-emerald-400/10 px-2 py-1.5 text-center font-display text-[10.5px] font-semibold text-emerald-200">
+                            현재 내 팀 ✓
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            data-testid={`escape-team-move-${teamId}`}
+                            onClick={() => switchTeam(teamId)}
+                            disabled={full || !myTeam || Boolean(switchingTeam)}
+                            className={`mt-1.5 w-full rounded-lg border px-2 py-1.5 font-display text-[10.5px] font-semibold transition ${
+                              full
+                                ? "cursor-not-allowed border-white/10 bg-white/[0.02] text-slate-500"
+                                : "bg-white/[0.05] text-white hover:bg-white/10"
+                            }`}
+                            style={full ? undefined : { borderColor: meta.line }}
+                          >
+                            {switchingTeam === teamId ? "옮기는 중…" : full ? `${meta.ko} 만원 · 자리 없음` : "▶ 이 팀으로 옮기기"}
+                          </button>
+                        )}
                         <ul className="mt-1.5 space-y-1">
                           {members.map((entry) => (
                             <li key={entry.uid} className="flex items-center gap-1.5 text-[11.5px] text-slate-200">
                               <span data-no-i18n className="min-w-0 flex-1 truncate">{entry.name}</span>
+                              {entry.uid === player.uid ? (
+                                <span data-no-i18n className="rounded bg-cyan-400/25 px-1 font-display text-[8px] font-bold text-cyan-100">나</span>
+                              ) : null}
                               {entry.uid === room.hostUid ? (
                                 <span className="rounded bg-amber-400/20 px-1 font-display text-[8px] font-bold text-amber-200">HOST</span>
-                              ) : null}
-                              {entry.uid === player.uid ? (
-                                <button
-                                  type="button"
-                                  onClick={() => switchTeam(other)}
-                                  className="shrink-0 rounded border border-white/20 px-1.5 py-0.5 text-[9.5px] text-slate-300 hover:border-white/45 hover:text-white"
-                                >
-                                  {other === "red" ? "레드로" : "블루로"}
-                                </button>
                               ) : null}
                             </li>
                           ))}
@@ -715,15 +981,38 @@ function EscapeRoomPage() {
                 </li>
               ) : null}
             </ul>
-            {!isHost ? (
+            {spectate ? (
+              <div className="mt-3 space-y-2">
+                <p
+                  data-testid="escape-spectating-note"
+                  className="rounded-lg border border-cyan-400/25 bg-cyan-400/[0.06] px-3 py-2 text-[11px] text-cyan-100"
+                >
+                  👀 관전·진행만 하는 중 — 선수 명단·정원·팀 인원에서 빠져 있습니다.
+                  {isHost ? " 시작·방 닫기·초대 링크는 그대로 쓸 수 있습니다." : ""}
+                </p>
+                {room.status === "waiting" ? (
+                  <button
+                    type="button"
+                    data-testid="escape-join-spectate"
+                    onClick={joinNow}
+                    disabled={busy}
+                    className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/45 bg-cyan-400/12 px-3.5 py-2 font-display text-[11.5px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20 disabled:opacity-50"
+                  >
+                    <Play className="h-3.5 w-3.5" /> 나도 선수로 참가하기
+                  </button>
+                ) : null}
+              </div>
+            ) : (
               <button
                 type="button"
-                onClick={() => setSpectate(true)}
+                data-testid="escape-spectate-only"
+                onClick={startSpectating}
+                disabled={busy}
                 className="mt-3 text-[11px] text-slate-500 underline-offset-2 hover:text-slate-300 hover:underline"
               >
-                참가하지 않고 관전만 하기
+                {isHost ? "선수로 안 뛰고 관전·진행만 하기" : "참가하지 않고 관전만 하기"}
               </button>
-            ) : null}
+            )}
           </section>
 
           <section className="panel p-4">

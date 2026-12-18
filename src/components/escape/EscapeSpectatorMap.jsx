@@ -167,15 +167,79 @@ export default function EscapeSpectatorMap({
         }
       }
 
-      // 탈출구
+      // 탈출구 — 중계 화면에서도 한눈에 보이게: 빛무리 + 꽉 찬 출구 배지(금색, 문을 다 열면 초록) + 깃발 + EXIT 글자.
       const ex = offsetX + (map.exit.x + 0.5) * tile;
       const ey = offsetY + (map.exit.y + 0.5) * tile;
       const allOpen = opened.size >= ESCAPE_DOORS;
-      ctx.strokeStyle = allOpen ? "#34d399" : "#f43f5e";
-      ctx.lineWidth = Math.max(1.5, tile * 0.14);
+      const exitMain = allOpen ? "#34d399" : "#fbbf24";
+      const exitSoft = allOpen ? "rgba(52, 211, 153, 0.42)" : "rgba(251, 191, 36, 0.36)";
+      const exitPulse = 0.55 + 0.45 * Math.sin(time / 300);
+      // 1) 바깥으로 퍼지는 빛
+      const exitGlow = ctx.createRadialGradient(ex, ey, tile * 0.15, ex, ey, tile * 1.6);
+      exitGlow.addColorStop(0, allOpen ? "rgba(52, 211, 153, 0.6)" : "rgba(251, 191, 36, 0.55)");
+      exitGlow.addColorStop(1, "rgba(0, 0, 0, 0)");
+      ctx.fillStyle = exitGlow;
       ctx.beginPath();
-      ctx.arc(ex, ey, tile * 0.42, 0, Math.PI * 2);
+      ctx.arc(ex, ey, tile * 1.6, 0, Math.PI * 2);
+      ctx.fill();
+      // 2) 출구 칸 배지 — 칸을 꽉 채우는 둥근 사각형(금색/초록) + 밝게 맥박치는 테두리
+      const bx = offsetX + map.exit.x * tile;
+      const by = offsetY + map.exit.y * tile;
+      const bw = tile * 0.96;
+      ctx.save();
+      ctx.fillStyle = exitSoft;
+      ctx.fillRect(bx + tile * 0.02, by + tile * 0.02, bw, bw);
+      ctx.strokeStyle = exitMain;
+      ctx.lineWidth = Math.max(1.5, tile * 0.11);
+      ctx.strokeRect(bx + tile * 0.03, by + tile * 0.03, bw, bw);
+      ctx.globalAlpha = 0.35 + 0.55 * exitPulse;
+      ctx.lineWidth = Math.max(1, tile * 0.06);
+      ctx.strokeRect(bx - tile * 0.08, by - tile * 0.08, bw + tile * 0.16, bw + tile * 0.16);
+      ctx.restore();
+      // 3) 깃발 — 기둥 + 삼각 깃발(출구 표시)
+      const fxp = bx + tile * 0.76;
+      const fyp = by + tile * 0.1;
+      ctx.strokeStyle = exitMain;
+      ctx.lineWidth = Math.max(1, tile * 0.07);
+      ctx.beginPath();
+      ctx.moveTo(fxp, fyp);
+      ctx.lineTo(fxp, fyp + tile * 0.28);
       ctx.stroke();
+      ctx.fillStyle = exitMain;
+      ctx.beginPath();
+      ctx.moveTo(fxp, fyp);
+      ctx.lineTo(fxp + tile * 0.24, fyp + tile * 0.08);
+      ctx.lineTo(fxp, fyp + tile * 0.16);
+      ctx.closePath();
+      ctx.fill();
+      // 4) EXIT 글자 — 어두운 테두리를 먼저 받쳐 미로 위에서도 또렷하게
+      const exitFont = Math.max(6.5, tile * (tile >= 22 ? 0.42 : 0.5));
+      ctx.font = `900 ${exitFont}px system-ui, sans-serif`;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = Math.max(1.5, exitFont * 0.28);
+      ctx.strokeStyle = "rgba(3, 7, 18, 0.92)";
+      ctx.strokeText("EXIT", ex, ey + tile * 0.1);
+      ctx.fillStyle = allOpen ? "#ecfdf5" : "#fff7d6";
+      ctx.fillText("EXIT", ex, ey + tile * 0.1);
+      // 5) 출구 칸 바로 위 "🚪 EXIT" 이름표 — 칸이 작아도 바로 보이게
+      const tagText = "🚪 EXIT";
+      const tagFont = Math.max(8, Math.min(13, tile * 0.62));
+      ctx.font = `900 ${tagFont}px system-ui, sans-serif`;
+      const tagPadX = tagFont * 0.5;
+      const tagW = Math.min(tile * 3.2, ctx.measureText(tagText).width + tagPadX * 2);
+      const tagH = tagFont * 1.55;
+      const tagX = Math.max(2, Math.min(w - tagW - 2, ex - tagW / 2));
+      const tagY = Math.max(2, by - tagH - Math.max(2, tile * 0.16));
+      ctx.fillStyle = exitMain;
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(tagX, tagY, tagW, tagH, tagH * 0.35);
+      else ctx.rect(tagX, tagY, tagW, tagH);
+      ctx.fill();
+      ctx.fillStyle = "#160f02";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(tagText, tagX + tagW / 2, tagY + tagH / 2 + 0.5);
 
       // 다른 선수들 — 30명 한 방에서도 누가 어디에 있는지 보이게.
       //   선두 labelTop명은 이름표를 크게 달고, 나머지는 선명한 컬러 아이콘으로만 찍어
@@ -433,6 +497,9 @@ export default function EscapeSpectatorMap({
             <span className="h-1.5 w-1.5 rounded-full" style={{ background: ESCAPE_TIERS[tier].color }} /> {ESCAPE_TIERS[tier].ko}
           </span>
         ))}
+        <span className="inline-flex items-center gap-1 text-amber-200">
+          <span className="h-1.5 w-1.5 rounded-sm bg-amber-300" /> {ko ? "🚪 EXIT 출구" : "🚪 EXIT"}
+        </span>
         <span className="ml-auto">{ko ? "위치·상태는 3초/문 통과 시 동기화" : "synced every 3s / on door"}</span>
       </div>
       )}

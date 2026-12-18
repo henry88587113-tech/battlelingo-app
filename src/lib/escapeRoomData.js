@@ -115,6 +115,11 @@ export function makeHostKey() {
   return `h-${Math.random().toString(36).slice(2, 10)}${Math.random().toString(36).slice(2, 6)}`;
 }
 
+// 🔒 잠금 방 열쇠 — 초대 링크(?invite=열쇠)에 들어가는 값. 링크를 받은 사람만 비밀번호 없이 입장한다.
+export function makeEscapeInviteKey() {
+  return `k-${Math.random().toString(36).slice(2, 12)}`;
+}
+
 export function rememberEscapeHost(code, hostKey) {
   if (!code || !hostKey) return;
   try {
@@ -142,6 +147,9 @@ export function resolveEscapeHost(room, player) {
   if (room.hostKey && key && key === room.hostKey) return { isHost: true, reason: "key" };
   const players = Object.entries(room.players || {});
   const hostPresent = Boolean(room.hostUid) && players.some(([uid]) => uid === room.hostUid);
+  // 방장이 '선수로 안 뛰고 관전·진행만' 하기로 한 상태(hostWatching) — 명단에 없어도
+  // 방장 자리를 비줘 둔다. 첫 참가자에게 방장 권한이 넘어가면 학생이 시작·방 닫기를 하게 된다.
+  if (room.hostUid && room.hostWatching) return { isHost: false, reason: "" };
   if (!hostPresent && players.length) {
     const earliest = players
       .map(([uid, value]) => ({ uid, joinedAt: Number(value?.joinedAt) || 0 }))
@@ -161,7 +169,7 @@ export function escapeRoomCapacity(room) {
   return normalizeEscapeCapacity(room?.maxPlayers);
 }
 
-export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey, teamMode, teamSize, questionSource, teacherSetCode, teacherSetTitle }) {
+export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, mapSeed, tierCounts, questionSet, eventId, hostKey, teamMode, teamSize, questionSource, teacherSetCode, teacherSetTitle, locked, roomPassword, inviteKey }) {
   const now = Date.now();
   // teamSize(2/3)를 직접 받으면 그쪽을 우선한다 — 폼이 고른 "2:2 / 3:3"이 그대로 방에 남는다.
   const wanted = Math.round(Number(teamSize) || 0);
@@ -181,6 +189,11 @@ export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, m
     hostName: host?.name || "",
     hostEmail: host?.email || "",
     hostKey: hostKey || "",
+    // 🔒 잠금 방(학원·학교 전용) — 비밀번호를 알거나 초대 링크(?invite=열쇠)로 들어와야 입장한다.
+    //    공개 방(기본)은 누구나 입장한다.
+    locked: Boolean(locked),
+    roomPassword: locked ? String(roomPassword || "").trim().slice(0, 24) : "",
+    inviteKey: locked ? inviteKey || makeEscapeInviteKey() : "",
     status: "waiting",
     mapSeed: Number(mapSeed) || 1,
     tierCounts: tierCounts || null,
@@ -192,6 +205,9 @@ export function newEscapeRoomRecord({ code, title, language, maxPlayers, host, m
     teacherSetTitle: teacherSetTitle || "",
     eventId: eventId || "",
     playerCount: 0,
+    // 방장이 '선수로 안 뛰고 관전·진행만' 하기로 했는지 — true 면 방장이 명단에 없어도
+    // 다른 참가자에게 방장 권한이 넘어가지 않는다(resolveEscapeHost).
+    hostWatching: false,
     countdownEndsAt: 0,
     startedAt: 0,
     createdAt: now,
@@ -221,6 +237,8 @@ export function lobbySummaryOf(room) {
     playerCount: Math.max(0, players || Number(room.playerCount) || 0),
     status: room.status || "waiting",
     hostName: room.hostName || "",
+    // 대기실 목록에 🔒 표시를 하기 위한 값(비밀번호·열쇠는 로비에 쓰지 않는다)
+    locked: Boolean(room.locked),
     tierCounts: room.tierCounts || null,
     demo: Boolean(room.demo),
     updatedAt: Date.now(),
@@ -426,13 +444,23 @@ export async function switchEscapeTeam(code, uid, team) {
   return next;
 }
 
-export async function leaveEscapeRoom(code, uid) {
+// 방장이 '선수로 안 뛰고 관전·진행만' 할 때의 표시 — 방 문서에 남겨 새로고침해도 유지되고,
+// 방장이 명단에 없어도 다른 참가자에게 방장 권한이 넘어가지 않게 한다.
+export async function setEscapeHostWatching(code, watching) {
+  if (!code) return;
+  await rtdbUpdate(escapeRoomPath(code), { hostWatching: Boolean(watching), updatedAt: Date.now() });
+  await syncEscapeLobby(code);
+}
+
+// leaveOptions.keepRoom: 마지막 선수가 빠져도 방을 지우지 않는다(방장이 관전·진행만 하기로 명단에서 빠질 때).
+export async function leaveEscapeRoom(code, uid, { keepRoom = false } = {}) {
   if (!code || !uid) return;
   await rtdbRemove(`${escapeRoomPath(code)}/players/${uid}`);
   const room = await rtdbGet(escapeRoomPath(code));
   const count = Object.keys(room?.players || {}).length;
   // 마지막 참가자가 나갔다(방장이 혼자 있다가 나간 경우 포함) — 빈 방이 목록에 남지 않게 방·대기실 기록을 지운다.
-  if (!room || count === 0) {
+  // 단, 방장이 '관전·진행만' 으로 선수 명단에서 빠지는 경우(keepRoom)는 방을 그대로 둔다.
+  if (!room || (count === 0 && !keepRoom)) {
     await removeEscapeRoom(code);
     return;
   }
@@ -609,7 +637,7 @@ export async function updateEscapeEvent(id, patch) {
 
 // 미로 seed와 25문항을 확정해 방을 연다(참가자 전원이 같은 미로·같은 문항).
 // source:"teacher" 이면 기본 문제온행 대신 선생님이 올린 세트 문항을 25문에 순환해 채운다.
-export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code, teamMode, teamSize, source, teacherSet }) {
+export async function openEscapeRoomFor({ name, language, capacity, tierCounts, selection, eventId, host, code, teamMode, teamSize, source, teacherSet, locked, roomPassword }) {
   const mapSeed = makeEscapeSeed();
   const map = buildEscapeMap(mapSeed, tierCounts);
   const teacherQuestions = source === "teacher" ? teacherSet?.questions || [] : [];
@@ -641,6 +669,8 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
     questionSource: teacherQuestions.length ? "teacher" : "bank",
     teacherSetCode: teacherQuestions.length ? teacherSet?.code || "" : "",
     teacherSetTitle: teacherQuestions.length ? teacherSet?.title || "" : "",
+    locked,
+    roomPassword,
   });
   const created = await createEscapeRoom(record);
   rememberEscapeHost(created.code, hostKey);
