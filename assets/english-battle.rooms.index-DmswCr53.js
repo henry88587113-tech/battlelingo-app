@@ -1,0 +1,1 @@
+import{t as e}from"./RoomsBoard-kGJibit2.js";import{ms as t}from"./index-DKC_cRU_.js";var n=t();function r(){return(0,n.jsx)(e,{language:`en`,basePath:`/english-battle/rooms`})}export{r as component};
