@@ -242,6 +242,9 @@ export default function AppShell({ children }) {
   const [installLang] = useLang();
   // ❓ 사용법 — 어느 화면을 보고 있어도 그 화면의 순서를 바로 볼 수 있게 경로로 안내를 고른다.
   const usagePathname = useRouterState({ select: (state) => state.location.pathname });
+  // 게임·방탈출·중계처럼 화면을 바로 써야 하는 곳은 새 공지 배너를 본문 흐름 안에 둔다(HUD를 가리지 않게).
+  // 나머지 화면은 헤더 아래 고정 토스트로 띄워 공지가 늦게 떠도 내용이 밀리지 않게 한다.
+  const flashInFlow = /^\/(korean-battle|english-battle)\/[^/]+|^\/(escape|broadcast|studio|rental|rooms)(\/|$)/.test(usagePathname || "");
 
   // 공지·대회 시작 알림 엔진: 화면을 열어 둔 동안 실시간으로 알림을 울린다.
   useNotifyEngine();
@@ -447,11 +450,20 @@ export default function AppShell({ children }) {
           </div>
         </header>
 
-        {/* 새 공지 알림 — 본문 흐름을 밀어 내지 않도록 헤더 아래에 겹쳐 띄운다.
-            (공지 구독으로 배너가 늦게 삽입돼도 페이지 제목·탭이 수직으로 밀리지 않게) */}
+        {/* 새 공지 알림 — 게임·방탈출·중계처럼 화면을 바로 써야 하는 곳은 본문 흐름 안에 한 줄로,
+            그 밖의 화면은 헤더 아래 고정 토스트로 띄운다(공지가 늦게 삽입돼도 제목·탭이 수직으로 밀리지 않게). */}
         {flash && (
-          <div className="pointer-events-none fixed inset-x-0 top-[72px] z-40 px-4 lg:left-[258px] lg:right-0 lg:px-8" data-flash-banner>
-            <div className="pointer-events-auto mx-auto flex max-w-[720px] items-center gap-2 rounded-xl border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-xl">
+          <div
+            className={
+              flashInFlow
+                ? "px-4 pt-3 lg:px-8"
+                : "pointer-events-none fixed inset-x-0 top-[72px] z-40 px-4 lg:left-[258px] lg:right-0 lg:px-8"
+            }
+            data-flash-banner
+          >
+            <div
+              className={`mx-auto flex max-w-[720px] items-center gap-2 rounded-xl border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-xl ${flashInFlow ? "" : "pointer-events-auto"}`}
+            >
               <span className="animate-pulse text-sm" aria-hidden="true">
                 📢
               </span>
