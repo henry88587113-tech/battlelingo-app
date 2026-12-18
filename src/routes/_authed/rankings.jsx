@@ -115,7 +115,7 @@ function RankingsPage() {
         <div>
           <p className="eyebrow">Leaderboard</p>
           <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">랭킹</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">
+          <p className="mt-2 max-w-2xl break-keep break-words text-sm text-slate-400">
             솔로 연습과 매치룸에서 기록된 실제 점수만 집계합니다. 경기 수·승률은 종료된 매치룸 기준이며,
             방탈출 완주 기록은 <span className="text-cyan-200">🔑 방탈랭킹</span> 탭에서 최단 탈출 시간으로 따로 집계됩니다.
           </p>

@@ -447,10 +447,11 @@ export default function AppShell({ children }) {
           </div>
         </header>
 
-        {/* 새 공지 알림 — 화면을 덮지 않도록 본문 흐름 안에 한 줄로 넣는다(상단 통계를 가리지 않게). */}
+        {/* 새 공지 알림 — 본문 흐름을 밀어 내지 않도록 헤더 아래에 겹쳐 띄운다.
+            (공지 구독으로 배너가 늦게 삽입돼도 페이지 제목·탭이 수직으로 밀리지 않게) */}
         {flash && (
-          <div className="px-4 pt-3 lg:px-8" data-flash-banner>
-            <div className="mx-auto flex max-w-[720px] items-center gap-2 rounded-xl border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-xl">
+          <div className="pointer-events-none fixed inset-x-0 top-[72px] z-40 px-4 lg:left-[258px] lg:right-0 lg:px-8" data-flash-banner>
+            <div className="pointer-events-auto mx-auto flex max-w-[720px] items-center gap-2 rounded-xl border border-cyan-400/40 bg-[#071026]/95 px-3.5 py-2 shadow-xl">
               <span className="animate-pulse text-sm" aria-hidden="true">
                 📢
               </span>
