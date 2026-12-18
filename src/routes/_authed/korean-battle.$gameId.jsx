@@ -265,7 +265,7 @@ function KoreanGameRoute() {
       />
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-        <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5">
+        <span className="rounded-md border border-white/10 bg-white/[0.04] px-2 py-0.5 break-keep break-words">
           {usingTeacher
             ? `${teacherPool.length}${ko ? "문항" : "q"} · ${gameId === "typing" ? (ko ? "60초 동안 진행" : "60s") : ko ? "정답당 10점" : "10 pts"}`
             : isTopik
@@ -277,10 +277,10 @@ function KoreanGameRoute() {
         ) : null}
         {isTopik ? (
           <>
-            <span className="inline-flex items-center gap-1">
-              <ListChecks className="h-3 w-3" /> 어휘·문법 · 순서 배열 · 내용 일치 · 중심 생각 · 듣기
+            <span className="inline-flex items-center gap-1 break-keep break-words">
+              <ListChecks className="h-3 w-3 shrink-0" /> 어휘·문법 · 순서 배열 · 내용 일치 · 중심 생각 · 듣기
             </span>
-            <span>10문제 · 100점 만점 · 문제당 30초</span>
+            <span className="break-keep break-words">10문제 · 100점 만점 · 문제당 30초</span>
           </>
         ) : (
           <>

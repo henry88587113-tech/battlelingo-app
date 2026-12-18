@@ -277,18 +277,18 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
             )}
             {/* 정답을 고르기 전에는 대본을 노출하지 않는다(2026-12-14 수정). */}
             {revealed && (
-              <p className="mt-3 whitespace-pre-line border-t border-white/10 pt-3 text-sm leading-6 text-slate-300">{current.audio}</p>
+              <p className="mt-3 whitespace-pre-line break-keep break-words border-t border-white/10 pt-3 text-sm leading-6 text-slate-300">{current.audio}</p>
             )}
           </div>
         ) : (
           current.passage && (
             <div className="relative mt-4 rounded-xl border border-white/12 bg-black/25 px-4 py-3.5">
-              <p className="whitespace-pre-line text-[15px] leading-7 text-slate-100">{current.passage}</p>
+              <p className="whitespace-pre-line break-keep break-words text-[15px] leading-7 text-slate-100">{current.passage}</p>
             </div>
           )
         )}
 
-        <p className="relative mt-4 text-sm font-medium leading-relaxed text-white sm:text-[15px]">{current.prompt}</p>
+        <p className="relative mt-4 break-keep break-words text-sm font-medium leading-relaxed text-white sm:text-[15px]">{current.prompt}</p>
 
         <div className="relative mt-4 grid gap-2">
           {displayChoices.map((choice, position) => {
@@ -316,7 +316,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
                 >
                   {OPTION_MARKS[position]}
                 </span>
-                <span className="flex-1 leading-relaxed">{choice}</span>
+                <span className="flex-1 break-keep break-words leading-relaxed">{choice}</span>
                 {revealed && isAnswer && <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />}
                 {revealed && isPicked && !isAnswer && <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />}
               </button>
@@ -326,7 +326,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
 
         {revealed && (
           <div
-            className={`relative mt-4 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
+            className={`relative mt-4 break-keep break-words rounded-xl border px-4 py-3 text-xs leading-relaxed ${
               isCorrectPick
                 ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"

@@ -32,7 +32,7 @@ export default function GameResult({
   return (
     <div className="panel relative overflow-hidden p-6 text-center sm:p-9">
       <div className="pointer-events-none absolute -top-16 left-1/2 h-40 w-40 -translate-x-1/2 rounded-full bg-cyan-400/20 blur-3xl" />
-      <p className="eyebrow">{label}</p>
+      <p className="eyebrow break-keep break-words">{label}</p>
       <p className="gold-text mt-3 font-display text-5xl font-bold tabular-nums">{Number(score).toLocaleString("en-US")}</p>
       <p className="mt-1 font-display text-[10px] uppercase tracking-[0.28em] text-slate-500">Final Score</p>
 
@@ -58,7 +58,7 @@ export default function GameResult({
       </div>
 
       {user ? (
-        <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-slate-500">
+        <p className="mt-4 break-keep break-words inline-flex items-center gap-1.5 text-[11px] text-slate-500">
           {saving ? (
             <>
               <Loader2 className="h-3 w-3 animate-spin" /> {en ? "Saving…" : "기록 저장 중…"}
@@ -74,7 +74,7 @@ export default function GameResult({
         <button
           type="button"
           onClick={() => navigateToLogin()}
-          className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-medium text-cyan-100 transition hover:bg-cyan-400/20"
+          className="mt-4 inline-flex break-keep break-words items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-400/10 px-3 py-1.5 text-[11px] font-medium text-cyan-100 transition hover:bg-cyan-400/20"
         >
           <LogIn className="h-3 w-3" /> {en ? "Sign in to save your score and join the ranking" : "기록을 저장하고 랭킹에 등록하려면 로그인하세요"}
         </button>
@@ -84,7 +84,7 @@ export default function GameResult({
         <button
           type="button"
           onClick={onRestart}
-          className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300"
+          className="inline-flex break-keep break-words items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300"
         >
           <RotateCcw className="h-3.5 w-3.5" />
           {en ? "Play again" : "다시 하기"}
@@ -92,7 +92,7 @@ export default function GameResult({
         <button
           type="button"
           onClick={onExit}
-          className="inline-flex items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+          className="inline-flex break-keep break-words items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-slate-200 transition hover:border-white/30 hover:bg-white/5"
         >
           <ArrowLeft className="h-3.5 w-3.5" />
           {en ? "Exit" : "나가기"}

@@ -89,6 +89,12 @@ function checkBank(bank, label, guard) {
     else scanText(r, `${where} 정답`, String(q.answer));
     if (q.explanation) scanText(r, `${where} 해설`, String(q.explanation));
 
+    // TOPIK 듣기 대본·지문도 표기 검사 대상에 넣는다(예전에는 발문·보기·해설만 검사했다).
+    if (q.game_type === 'topik') {
+      if (q.passage) scanText(r, `${where} 지문`, String(q.passage));
+      if (q.audio) scanText(r, `${where} 대본`, String(q.audio));
+    }
+
     if (['fill-blank', 'listening', 'tikkitaka', 'topik'].includes(q.game_type)) {
       checkChoice(r, { where, prompt: null, options: q.choices, answer: q.answer });
     }
