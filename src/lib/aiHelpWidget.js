@@ -596,9 +596,10 @@ const CSS = `
 @media (prefers-reduced-motion: reduce){.ahw-ring{animation:none;display:none}.ahw-fab{transition:none}}
 .ahw-panel{position:fixed;right:calc(var(--bl-float-right, 6px));bottom:calc(var(--ahw-bottom, 12px) + 50px + env(safe-area-inset-bottom));z-index:2147483100;
   width:372px;max-width:calc(100vw - 16px);height:min(540px,calc(100vh - var(--ahw-bottom, 12px) - 116px));
-  display:flex;flex-direction:column;background:#fff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;
+  /* 불투명 배경 — 뒤 화면 글자·플로팅 버튼이 비쳐 보이지 않게 한다(2026-12-18 재검수). */
+  display:flex;flex-direction:column;background:#ffffff;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:18px;overflow:hidden;
   box-shadow:0 20px 52px rgba(2,6,23,.26);font-family:system-ui,-apple-system,"Malgun Gothic","Apple SD Gothic Neo",sans-serif;
-  color:#0f172a;transform-origin:bottom right;animation:ahw-in .16s ease-out}
+  color:#0f172a;transform-origin:bottom right;animation:ahw-in .16s ease-out;isolation:isolate}
 @keyframes ahw-in{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}
 .ahw-panel[hidden]{display:none}
 .ahw-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:11px 12px;
@@ -620,7 +621,7 @@ const CSS = `
   -webkit-overflow-scrolling:touch}
 .ahw-msg{display:flex;flex-direction:column;gap:5px;max-width:92%}
 .ahw-msg.user{align-self:flex-end;align-items:flex-end}
-.ahw-bubble{font-size:13px;line-height:1.55;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-break:break-word}
+.ahw-bubble{font-size:13px;line-height:1.55;padding:10px 12px;border-radius:14px;white-space:pre-wrap;word-break:keep-all;overflow-wrap:break-word}
 .ahw-bot .ahw-bubble{background:#fff;border:1px solid #e2e8f0;border-bottom-left-radius:5px}
 .ahw-user .ahw-bubble{background:#4f46e5;color:#fff;border-bottom-right-radius:5px}
 .ahw-tag{font-size:10.5px;font-weight:800;color:#64748b;letter-spacing:.02em}

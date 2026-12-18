@@ -50,6 +50,7 @@ import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/ser
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
 import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
+import { appUrl } from "@/lib/basePath";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
@@ -274,7 +275,9 @@ function BroadcastHub({ user, data, search }) {
   const { tournaments } = useTournaments();
 
   useEffect(() => {
-    setOrigin(window.location.origin);
+    // QR·링크가 사이트 루트(/)가 아니라 지금 배포 경로 전체(/battlelingo-app/)를 가리키게 한다.
+    // (예전에는 origin 만 넣어 QR 이 https://…github.io/ 로 열려 404 가 났다 — 2026-12-18 재검수)
+    setOrigin(appUrl("/"));
     const timer = setInterval(() => setNowTick(Date.now()), 15000);
     return () => clearInterval(timer);
   }, []);
@@ -1121,18 +1124,22 @@ function BroadcastHub({ user, data, search }) {
           />
         )}
 
-        {/* 방 목록을 접었을 때 — 왼쪽 가장자리 손잡이로 다시 펼친다. */}
+        {/* 방 목록을 접었을 때 — 흐름 안의 얇은 세로 띠로 다시 펼친다.
+            (예전에는 absolute 로 보드 위에 떠 있어 보기 A/B·문제 안내를 가렸다 — 2026-12-18 재검수)
+            레이아웃 칸을 따로 차지하므로 16:9 보드·문제 영역과 겹치지 않는다. */}
         {isDesktop && !railOpen && (
-          <button
-            type="button"
-            onClick={() => setRailOpen(true)}
-            title="방 목록 펼치기"
-            aria-label="방 목록 펼치기"
-            className="absolute left-0 top-1/2 z-20 inline-flex -translate-y-1/2 items-center gap-1 rounded-r-lg border border-l-0 border-cyan-400/40 bg-[#070d20]/95 px-1.5 py-3 font-display text-[10.5px] font-semibold text-cyan-100 shadow-[0_0_22px_-10px_rgba(34,211,238,0.95)] transition hover:bg-cyan-400/15"
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-            <span className="[writing-mode:vertical-rl] tracking-[0.16em]">방 목록</span>
-          </button>
+          <div className="relative z-20 flex w-8 shrink-0 flex-col items-center justify-center border-r border-white/10 bg-[#070d20]">
+            <button
+              type="button"
+              onClick={() => setRailOpen(true)}
+              title="방 목록 펼치기"
+              aria-label="방 목록 펼치기"
+              className="inline-flex h-28 w-7 flex-col items-center justify-center gap-1 rounded-md border border-cyan-400/40 bg-cyan-400/[0.06] font-display text-[10.5px] font-semibold text-cyan-100 transition hover:border-cyan-300 hover:bg-cyan-400/15"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+              <span className="[writing-mode:vertical-rl] tracking-[0.16em]">방 목록</span>
+            </button>
+          </div>
         )}
 
         <main className="flex min-w-0 flex-1 flex-col">

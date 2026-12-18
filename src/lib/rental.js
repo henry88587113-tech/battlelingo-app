@@ -16,7 +16,7 @@ export const RENTAL_PLANS = [
     maxTeams: 8,
     badge: "1회 무료",
     tagline: "처음이면 부담 없이",
-    features: ["대회 1회", "최대 8팀", "우리 문제은행 출제", "전용 초대 링크·QR"],
+    features: ["대회 1회", "최대 8팀", "우리 문제은행 출제", "전용 초대 링크·QR", "성적 리포트"],
     accent: "emerald",
   },
   {
@@ -42,7 +42,7 @@ export const RENTAL_PLANS = [
     maxTeams: 32,
     badge: "월 4회",
     tagline: "매주 돌리는 정기 대회",
-    features: ["월 4회", "최대 32팀", "기관 로고·대표색", "성적 리포트"],
+    features: ["월 4회", "최대 32팀", "기관 로고·대표색", "전용 초대 링크·QR", "성적 리포트"],
     accent: "violet",
   },
   {
@@ -55,7 +55,7 @@ export const RENTAL_PLANS = [
     maxTeams: 64,
     badge: "무제한",
     tagline: "학기 내내 쓰는 학교 전용",
-    features: ["대회 무제한", "최대 64팀", "로고·중계 커스텀", "성적 리포트 · 우선 지원"],
+    features: ["대회 무제한", "최대 64팀", "로고·중계 커스텀", "전용 초대 링크·QR", "성적 리포트 · 우선 지원"],
     accent: "amber",
   },
   {
@@ -68,7 +68,7 @@ export const RENTAL_PLANS = [
     maxTeams: 128,
     badge: "문의",
     tagline: "운영진이 직접 진행",
-    features: ["전담 운영", "현장 진행·중계", "맞춤 문제 제작", "리포트·시상 자료"],
+    features: ["전담 운영", "현장 진행·중계", "맞춤 문제 제작", "전용 초대 링크·QR", "성적 리포트·시상 자료"],
     accent: "rose",
   },
 ];

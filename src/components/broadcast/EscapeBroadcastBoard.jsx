@@ -415,6 +415,7 @@ export default function EscapeBroadcastBoard({
                 others={viewMode === "all" ? rows : rows.filter((row) => row.uid !== selectedRow?.uid)}
                 accent="#22d3ee"
                 showAll={viewMode === "all"}
+                labelTop={5}
                 language={room?.language}
                 startedAt={startedAt}
                 now={now}
@@ -461,7 +462,7 @@ export default function EscapeBroadcastBoard({
               {rows.length === 0 ? (
                 <p className="px-3 py-8 text-center text-[12px] text-slate-500">참가자를 기다리는 중입니다.</p>
               ) : (
-                rows.slice(0, 12).map((row) => (
+                rows.slice(0, Math.max(12, Math.min(30, rows.length))).map((row) => (
                   <RankRow
                     key={row.uid}
                     row={row}

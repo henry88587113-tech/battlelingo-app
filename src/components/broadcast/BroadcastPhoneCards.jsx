@@ -15,8 +15,10 @@ const LABEL = {
 };
 
 // 시연용 데모 보드에서만 쓰는 콤보·선택 연출(실제 경기에서는 선수 데이터를 그대로 쓴다).
+// 선택·채점은 실제로 제출한 선수(레드 1번·블루 1번 = index 0·3)에만 표시한다.
+// DEMO_SCORES 의 4라운드 제출 기록과 데모 카드가 "제출 2 / 6" 으로 똑같이 맞도록.
 const DEMO_COMBOS = [3, 2, 5, 1, 2, 6];
-const DEMO_PICKS = [0, -1, 1, 0, -1, 0];
+const DEMO_PICKS = [0, -1, -1, 0, -1, -1];
 
 // 시연 보드에서만 쓰는 선수 화면 스냅샷 — 실제 경기에서는 liveView를 그대로 쓴다.
 // 채점 표시(✓ 정답 / ✗ 오답)는 반드시 실제 정답과 고른 보기를 비교해 정한다
@@ -24,7 +26,8 @@ const DEMO_PICKS = [0, -1, 1, 0, -1, 0];
 function demoLiveView(model, player, index) {
   const options = (model.question?.choices || model.question?.options || []).slice(0, 4);
   const useOptions = model.family !== "type" && options.length > 0;
-  const pick = DEMO_PICKS[index % DEMO_PICKS.length];
+  // 제출한 선수만 고른 답과 채점 결과를 보여 준다 — 아직 푸는 중인 선수는 선택 없음(플레이 중).
+  const pick = player.submitted ? DEMO_PICKS[index % DEMO_PICKS.length] : -1;
   const selected = useOptions && pick >= 0 ? options[pick] : "";
   const answer = String(model.question?.answer || "");
   return {
@@ -33,12 +36,12 @@ function demoLiveView(model, player, index) {
     totalQuestions: Number(model.questionTotal) || 1,
     prompt: model.question?.prompt || "",
     options: useOptions ? options : [],
-    currentInput: useOptions ? "" : "도서관에 갈",
+    currentInput: useOptions ? "" : player.submitted ? "도서관에 갈" : "",
     selectedOption: selected,
     lastResult: selected ? (selected === answer ? "correct" : "wrong") : null,
     score: Number(player.score) || 0,
-    combo: Number(player.combo) || DEMO_COMBOS[index % DEMO_COMBOS.length],
-    accuracy: 100,
+    combo: Number(player.combo) || (player.submitted ? DEMO_COMBOS[index % DEMO_COMBOS.length] : 0),
+    accuracy: player.submitted ? 100 : 0,
     elapsedMs: 0,
   };
 }

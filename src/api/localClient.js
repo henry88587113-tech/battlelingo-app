@@ -997,18 +997,53 @@ function readFileAsDataUrl(file) {
 }
 
 // Firestore 문서 1MB 제한 안에 들어가도록 큰 이미지는 줄여서 data URL 로 보관한다.
+// createImageBitmap 으로 못 읽는 사진(아이폰 HEIC 등)은 <img> 로 한 번 더 시도한다.
+async function loadImageForUpload(file) {
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      if (bitmap && bitmap.width && bitmap.height) return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close?.() };
+    } catch {
+      /* <img> 경로로 재시도 */
+    }
+  }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("decode"));
+      image.src = url;
+    });
+    const width = img.naturalWidth || img.width || 0;
+    const height = img.naturalHeight || img.height || 0;
+    if (!width || !height) throw new Error("decode");
+    return { source: img, width, height, close: () => URL.revokeObjectURL(url) };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
 async function shrinkImage(file, maxSide = 1000, quality = 0.82) {
   if (!/^image\//.test(file.type || "")) return readFileAsDataUrl(file);
   try {
-    const bitmap = await createImageBitmap(file);
-    const scale = Math.min(1, maxSide / Math.max(bitmap.width, bitmap.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-    canvas.getContext("2d").drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
-    if (!blob) return readFileAsDataUrl(file);
-    return readFileAsDataUrl(blob);
+    const loaded = await loadImageForUpload(file);
+    try {
+      const scale = Math.min(1, maxSide / Math.max(loaded.width, loaded.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(loaded.width * scale));
+      canvas.height = Math.max(1, Math.round(loaded.height * scale));
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = "#ffffff";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.drawImage(loaded.source, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+      if (!blob) return readFileAsDataUrl(file);
+      return readFileAsDataUrl(blob);
+    } finally {
+      loaded.close?.();
+    }
   } catch {
     return readFileAsDataUrl(file);
   }

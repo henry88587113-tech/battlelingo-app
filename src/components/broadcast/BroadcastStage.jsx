@@ -17,6 +17,7 @@ import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import { fireWinConfetti } from "@/lib/confetti";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
+import { appUrl } from "@/lib/basePath";
 
 export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false }) {
   const directory = useProfileDirectory();
@@ -66,7 +67,8 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
   }, [model.finished, model.demo, roomCode, soundOn]);
 
   useEffect(() => {
-    setOrigin(window.location.origin);
+    // 관중 QR 이 사이트 루트가 아니라 지금 배포 경로 전체(/battlelingo-app/)를 가리키게 한다.
+    setOrigin(appUrl("/"));
   }, []);
 
   const siteUrl = origin || "";

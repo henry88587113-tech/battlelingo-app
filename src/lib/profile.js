@@ -61,34 +61,71 @@ export function photoOf(profile) {
   return String(profile?.profile_image_url || "").trim();
 }
 
-// Shrinks a picked photo to 512px on the long edge before uploading.
-// 고해상도 사진은 크기를 줄이고, 이미 작아도 1.2MB 를 넘으면 JPEG 로 다시 인코딩한다.
-export async function resizeImageFile(file, max = 512) {
-  if (typeof document === "undefined" || typeof createImageBitmap !== "function") return file;
-  const bitmap = await createImageBitmap(file);
+// 사진 파일을 브라우저에서 읽어 캔버스에 그릴 수 있는 원본으로 바꾼다.
+//  · createImageBitmap 이 빠르고 회전(EXIF)도 반영해 주지만, 일부 브라우저(구형 사파리·아이폰 HEIC 등)는
+//    이 함수로 읽지 못한다 → 그때는 <img> 로 한 번 더 시도한다(사파리는 HEIC 를 <img> 로 읽는다).
+async function loadPhotoSource(file) {
+  if (typeof document === "undefined") throw new Error("unsupported");
+  if (typeof createImageBitmap === "function") {
+    try {
+      const bitmap = await createImageBitmap(file);
+      if (bitmap && bitmap.width && bitmap.height) return { source: bitmap, width: bitmap.width, height: bitmap.height, close: () => bitmap.close?.() };
+    } catch {
+      /* 아래 <img> 경로로 재시도 */
+    }
+  }
+  const url = URL.createObjectURL(file);
   try {
-    const width = bitmap.width || 1;
-    const height = bitmap.height || 1;
+    const img = await new Promise((resolve, reject) => {
+      const image = new Image();
+      image.onload = () => resolve(image);
+      image.onerror = () => reject(new Error("decode"));
+      image.src = url;
+    });
+    const width = img.naturalWidth || img.width || 0;
+    const height = img.naturalHeight || img.height || 0;
+    if (!width || !height) throw new Error("decode");
+    return { source: img, width, height, close: () => URL.revokeObjectURL(url) };
+  } catch (error) {
+    URL.revokeObjectURL(url);
+    throw error;
+  }
+}
+
+// Shrinks a picked photo to 512px on the long edge before uploading — always re-encoded as JPEG.
+// 20MB·아이폰 HEIC 고해상도 사진도 여기서 512px JPEG(수십~수백 KB)로 줄여 업로드 실패를 막는다.
+export async function resizeImageFile(file, max = 512) {
+  if (typeof document === "undefined") return file;
+  const loaded = await loadPhotoSource(file);
+  try {
+    const { source, width, height } = loaded;
     const scale = Math.min(1, max / Math.max(width, height));
-    if (scale >= 1 && file.size <= 1200 * 1024) return file;
     const canvas = document.createElement("canvas");
     canvas.width = Math.max(1, Math.round(width * scale));
     canvas.height = Math.max(1, Math.round(height * scale));
     const context = canvas.getContext("2d");
-    if (!context) return file;
-    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.88));
-    if (!blob) return file;
-    // 재인코딩 결과가 오히려 크면 원본을 그대로 쓴다.
-    if (blob.size >= file.size) return file;
+    if (!context) throw new Error("canvas");
+    // PNG 투명 영역이 JPEG 에서 검게 변하지 않도록 흰 바탕을 깐다.
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    context.drawImage(source, 0, 0, canvas.width, canvas.height);
+    let quality = 0.88;
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    // 512px 이면 보통 100KB 안팎이지만, 복잡한 사진은 조금 더 줄여 Firestore 1MB 제한을 안전하게 피한다.
+    while (blob && blob.size > 350 * 1024 && quality > 0.6) {
+      quality -= 0.1;
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", quality));
+    }
+    if (!blob) throw new Error("encode");
     return new File([blob], "profile.jpg", { type: "image/jpeg" });
   } finally {
-    if (typeof bitmap.close === "function") bitmap.close();
+    loaded.close?.();
   }
 }
 
 // 사진 선택 → 검증 → 리사이즈. 실패 사유는 그대로 화면에 보여 줄 수 있는 한국어 문장으로 돌려준다.
-export async function preparePhoto(file, { max = 512 } = {}) {
+export async function preparePhoto(file, opts = {}) {
+  const max = typeof opts === "number" ? opts : Number(opts?.max) || 512;
   if (!file) throw new Error("사진을 선택해 주세요.");
   const type = String(file.type || "").toLowerCase();
   const name = String(file.name || "").toLowerCase();

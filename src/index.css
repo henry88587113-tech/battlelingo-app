@@ -56,6 +56,9 @@
 
   body {
     @apply bg-background font-body text-foreground antialiased;
+    /* 단어 중간에서 줄이 끊기지 않게(한국어는 어절 단위 유지, 긴 영문·주소는 넘칠 때만 나눔). */
+    word-break: keep-all;
+    overflow-wrap: break-word;
     background-image:
       radial-gradient(1000px 620px at 10% -12%, rgba(91, 33, 182, 0.35), transparent 62%),
       radial-gradient(880px 520px at 95% -5%, rgba(8, 145, 178, 0.22), transparent 58%),

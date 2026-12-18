@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Camera, Loader2, Save, Trash2 } from "lucide-react";
+import { Bookmark, Camera, Loader2, Save, Trash2, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
@@ -18,22 +18,42 @@ const COLORS = [
   { id: "rose", tone: "from-rose-500 to-pink-400", ring: "ring-rose-400/60" },
 ];
 
+// 임시저장 — 쓰던 프로필을 브라우저(localStorage)에 남겨 두었다가 다시 들어오면 그대로 이어 쓴다.
+// 저장이 끝나면 지운다. 사진은 업로드된 주소(작은 data URL)만 담고, 주소가 너무 길면 사진은 빼고 저장한다.
+const DRAFT_PREFIX = "bl.profile.draft.v1:";
+function draftKeyOf(email, userId) {
+  return `${DRAFT_PREFIX}${String(email || userId || "me").trim().toLowerCase()}`;
+}
+function readProfileDraft(key) {
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return null;
+    const value = JSON.parse(raw);
+    if (!value || typeof value !== "object" || !value.form) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 export default function ProfileEditor({ email, userId, profile, onSaved }) {
   const queryClient = useQueryClient();
   const fileRef = useRef(null);
-  const [form, setForm] = useState({
-    nickname: profile?.nickname || "",
-    team: profile?.team || "",
-    country: normalizeCountry(profile?.country),
-    preferred_language: profile?.preferred_language || "ko",
-    avatar_color: profile?.avatar_color || "cyan",
-    bio: profile?.bio || "",
-  });
-  const [photo, setPhoto] = useState(profile?.profile_image_url || "");
+  const draftKey = draftKeyOf(email, userId);
+  const [draft] = useState(() => readProfileDraft(draftKey));
+  const [form, setForm] = useState(() => ({
+    nickname: draft?.form?.nickname ?? (profile?.nickname || ""),
+    team: draft?.form?.team ?? (profile?.team || ""),
+    country: normalizeCountry(draft?.form?.country ?? profile?.country),
+    preferred_language: draft?.form?.preferred_language ?? (profile?.preferred_language || "ko"),
+    avatar_color: draft?.form?.avatar_color ?? (profile?.avatar_color || "cyan"),
+    bio: draft?.form?.bio ?? (profile?.bio || ""),
+  }));
+  const [photo, setPhoto] = useState(draft?.photo ?? (profile?.profile_image_url || ""));
   const [uploading, setUploading] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(draft ? "임시저장해 둔 내용을 불러왔습니다. 이어서 쓰고 저장해 주세요." : "");
 
   const pickPhoto = async (event) => {
     const file = event.target.files?.[0];
@@ -43,8 +63,8 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
     setError("");
     setNotice("");
     try {
-      // 아이폰 HEIC·고용량 사진도 여기서 512px JPEG 로 변환한다. 읽지 못하면 안내 문구를 보여 준다.
-      const prepared = await preparePhoto(file, 512);
+      // 아이폰 HEIC·고용량(20MB) 사진도 여기서 512px JPEG 로 변환한다. 읽지 못하면 안내 문구를 보여 준다.
+      const prepared = await preparePhoto(file, { max: 512 });
       const uploaded = await base44.integrations.Core.UploadFile({ file: prepared });
       if (!uploaded?.file_url) throw new Error("사진을 올리지 못했습니다.");
       setPhoto(uploaded.file_url);
@@ -53,6 +73,25 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
       setError(photoErrorMessage(err, "사진을 올리지 못했습니다."));
     } finally {
       setUploading(false);
+    }
+  };
+
+  const clearPhoto = () => {
+    setPhoto("");
+    setNotice("사진을 지웠습니다. 저장을 눌러 반영하세요.");
+  };
+
+  const saveDraft = () => {
+    try {
+      // 사진이 아주 긴 data URL 이면 저장소 한도를 넘을 수 있으니 사진은 빼고 글만 임시저장한다.
+      const forDraft = { form, savedAt: Date.now() };
+      if (photo && photo.length <= 400000) forDraft.photo = photo;
+      window.localStorage.setItem(draftKey, JSON.stringify(forDraft));
+      const when = new Date().toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit" });
+      setError("");
+      setNotice(`임시저장했습니다 (${when}). 이 화면을 다시 열면 불러옵니다.`);
+    } catch {
+      setError("임시저장에 실패했습니다. 브라우저 저장 공간을 확인해 주세요.");
     }
   };
 
@@ -90,6 +129,11 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
         (saved?.rooms || []).map((code) => syncRoomPlayerName(code, userId, nickname, photo, form.country)),
       );
       await queryClient.invalidateQueries({ queryKey: ["profile", "me"] });
+      try {
+        window.localStorage.removeItem(draftKey);
+      } catch {
+        /* 저장소를 못 지워도 저장 자체는 끝났다 */
+      }
       setNotice("프로필을 저장했습니다.");
       await onSaved();
     } catch (err) {
@@ -107,13 +151,27 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
       </div>
 
       <div className="flex items-center gap-3 rounded-xl border border-white/10 bg-black/20 p-3">
-        <ProfileAvatar
-          name={form.nickname || email}
-          photo={photo}
-          color={form.avatar_color}
-          className="h-16 w-16 rounded-2xl"
-          textClassName="text-xl"
-        />
+        <div className="relative shrink-0">
+          <ProfileAvatar
+            name={form.nickname || email}
+            photo={photo}
+            color={form.avatar_color}
+            className="h-16 w-16 rounded-2xl"
+            textClassName="text-xl"
+          />
+          {photo && (
+            <button
+              type="button"
+              onClick={clearPhoto}
+              data-testid="profile-photo-clear"
+              aria-label="선택한 사진 지우기"
+              title="사진 지우기"
+              className="absolute -right-1.5 -top-1.5 grid h-6 w-6 place-items-center rounded-full border border-white/40 bg-slate-900 text-white shadow-md transition hover:border-rose-300 hover:bg-rose-500"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
         <div className="min-w-0 flex-1">
           <p data-no-i18n className="truncate text-sm font-medium text-white">{form.nickname || "닉네임 미설정"}</p>
           <p className="mt-0.5 text-[11px] text-slate-500">{PHOTO_HINT}</p>
@@ -130,13 +188,10 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
             {photo && (
               <button
                 type="button"
-                onClick={() => {
-                  setPhoto("");
-                  setNotice("기본 이미지로 되돌렸습니다. 저장을 눌러 반영하세요.");
-                }}
+                onClick={clearPhoto}
                 className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-2.5 py-1.5 text-[11px] text-slate-400 transition hover:border-rose-400/40 hover:text-rose-200"
               >
-                <Trash2 className="h-3.5 w-3.5" /> 기본 이미지로
+                <Trash2 className="h-3.5 w-3.5" /> 사진 지우기
               </button>
             )}
           </div>
@@ -250,15 +305,27 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
       {error && <p className="text-xs text-rose-300">{error}</p>}
       {notice && <p className="text-xs text-emerald-300">{notice}</p>}
 
-      <button
-        type="button"
-        onClick={save}
-        disabled={busy || uploading || !form.nickname.trim()}
-        className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-60"
-      >
-        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-        저장
-      </button>
+      <div className="flex flex-wrap items-center gap-2">
+        <button
+          type="button"
+          onClick={save}
+          disabled={busy || uploading || !form.nickname.trim()}
+          className="inline-flex items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-60"
+        >
+          {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
+          저장
+        </button>
+        <button
+          type="button"
+          onClick={saveDraft}
+          disabled={busy || uploading}
+          data-testid="profile-draft-save"
+          className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-white/[0.04] px-4 py-2.5 font-display text-xs font-semibold text-slate-200 transition hover:border-cyan-400/40 hover:text-cyan-100 disabled:opacity-60"
+        >
+          <Bookmark className="h-4 w-4" />
+          임시저장
+        </button>
+      </div>
     </div>
   );
 }

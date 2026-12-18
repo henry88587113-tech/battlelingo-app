@@ -1,9 +1,22 @@
 // Full-screen card shared by the auth pages; it sets its own color tokens so it stays readable under any theme.
+import { ArrowLeft } from "lucide-react";
+import { Link } from "@tanstack/react-router";
 import { LanguageSwitcher } from "@/components/layout/AppShell";
+import { useLang } from "@/lib/utils";
 
 export function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
+  const [lang] = useLang();
+  const ko = lang === "ko";
   return (
     <div className="relative flex min-h-screen items-center justify-center bg-background px-4 py-8 text-foreground">
+      {/* 로그인·가입 화면에서도 사이트로 돌아갈 길을 항상 보여 준다(2026-12-18 재검수). */}
+      <Link
+        to="/"
+        className="absolute left-4 top-4 z-20 inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-sm font-semibold text-card-foreground shadow-sm transition hover:border-primary hover:text-primary"
+      >
+        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        {ko ? "홈으로" : "Home"}
+      </Link>
       <div className="absolute right-4 top-4 z-20">
         <LanguageSwitcher theme="light" />
       </div>

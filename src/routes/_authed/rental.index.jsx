@@ -211,7 +211,7 @@ function RentalPage() {
       <section id="rental-plans" className="scroll-mt-20 space-y-4">
         <header className="flex flex-wrap items-end justify-between gap-3">
           <div>
-            <p className="eyebrow">Pricing</p>
+            <p className="eyebrow">요금제 안내</p>
             <h2 className="mt-1.5 text-xl font-bold text-white sm:text-2xl">요금제</h2>
             <p className="mt-1 text-xs text-slate-400">팀 수와 횟수만 다릅니다. 모든 플랜에 전용 초대 링크·QR·성적 리포트가 포함됩니다.</p>
           </div>
@@ -231,17 +231,13 @@ function RentalPage() {
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <p className="font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">{item.en}</p>
-                    <h3 className="mt-1 text-sm font-bold text-white">{item.name}</h3>
+                    <h3 className="text-sm font-bold text-white">{item.name}</h3>
                   </div>
                   <span className={`shrink-0 rounded-full border px-2 py-0.5 font-display text-[9px] tracking-[0.12em] ${PLAN_ACCENT[item.accent] || PLAN_ACCENT.cyan}`}>
                     {item.badge}
                   </span>
                 </div>
-                <p className="mt-3 font-display text-xl font-bold text-white">
-                  {item.priceLabel}
-                  {item.price !== null && <span className="ml-1 text-[10px] font-normal text-slate-500">{item.id === "monthly" || item.id === "pro" ? "/ 월" : "/ 회"}</span>}
-                </p>
+                <p className="mt-3 font-display text-xl font-bold text-white">{item.priceLabel}</p>
                 <p className="mt-0.5 text-[11px] text-slate-400">{item.tagline}</p>
                 <ul className="mt-3 flex-1 space-y-1.5">
                   {item.features.map((feature) => (
@@ -253,7 +249,7 @@ function RentalPage() {
                 <button
                   type="button"
                   onClick={() => choosePlan(item.id)}
-                  className={`mt-4 inline-flex items-center justify-center gap-1 rounded-xl px-3 py-2 font-display text-[11px] font-semibold tracking-[0.06em] transition ${
+                  className={`mt-4 inline-flex h-9 items-center justify-center gap-1 rounded-xl px-3 font-display text-[11px] font-semibold tracking-[0.06em] transition ${
                     selected
                       ? "bg-cyan-400 text-[#04101a] hover:bg-cyan-300"
                       : "border border-white/15 text-slate-200 hover:border-cyan-400/40 hover:text-cyan-200"
@@ -272,7 +268,7 @@ function RentalPage() {
 
       {/* STEPS */}
       <section className="space-y-3">
-        <p className="eyebrow">How it works</p>
+        <p className="eyebrow">진행 방법</p>
         <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
           {STEPS.map((step) => {
             const Icon = step.icon;
@@ -293,7 +289,7 @@ function RentalPage() {
       <section id="rental-apply" className="scroll-mt-20 grid gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.75fr)]">
         <form onSubmit={submit} className="panel space-y-4 p-5 sm:p-6">
           <header>
-            <p className="eyebrow">Application</p>
+            <p className="eyebrow">신청서</p>
             <h2 className="mt-1.5 text-xl font-bold text-white">대여 신청</h2>
             <p className="mt-1 text-xs text-slate-400">남겨 주시면 본사에서 확인하고 개최자 권한을 열어 드립니다. 영업일 기준 1일 이내 연락드립니다.</p>
           </header>
@@ -324,6 +320,8 @@ function RentalPage() {
             <label className="block">
               <span className="mb-1 block text-[11px] text-slate-400">기관명 *</span>
               <input
+                required
+                aria-required="true"
                 value={form.orgName}
                 onChange={(event) => setForm((prev) => ({ ...prev, orgName: event.target.value }))}
                 placeholder="예: 한빛초등학교 · 김선생 국어학원"
@@ -334,6 +332,8 @@ function RentalPage() {
             <label className="block">
               <span className="mb-1 block text-[11px] text-slate-400">담당자 *</span>
               <input
+                required
+                aria-required="true"
                 value={form.contactName}
                 onChange={(event) => setForm((prev) => ({ ...prev, contactName: event.target.value }))}
                 placeholder="이름"
@@ -344,6 +344,8 @@ function RentalPage() {
             <label className="block">
               <span className="mb-1 block text-[11px] text-slate-400">이메일 *</span>
               <input
+                required
+                aria-required="true"
                 type="email"
                 value={form.email}
                 onChange={(event) => setForm((prev) => ({ ...prev, email: event.target.value }))}
@@ -354,6 +356,10 @@ function RentalPage() {
             <label className="block">
               <span className="mb-1 block text-[11px] text-slate-400">연락처 *</span>
               <input
+                required
+                aria-required="true"
+                type="tel"
+                inputMode="tel"
                 value={form.phone}
                 onChange={(event) => setForm((prev) => ({ ...prev, phone: event.target.value }))}
                 placeholder="010-0000-0000"
@@ -363,7 +369,7 @@ function RentalPage() {
           </div>
 
           <div>
-            <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">희망 플랜</p>
+            <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">희망 플랜 *</p>
             <div className="flex flex-wrap gap-1.5">
               {RENTAL_PLANS.map((item) => (
                 <button
@@ -483,7 +489,9 @@ function RentalPage() {
             <p className="mt-2 text-[11.5px] leading-relaxed text-slate-400">
               학교 행사·축제·수업 시간 대회는 일정과 인원을 알려 주시면 맞춰 준비합니다.
             </p>
-            <p className="mt-2 text-[11.5px] text-slate-300">이메일 henry7113@gmail.com</p>
+            <p className="mt-2 text-[11.5px] text-slate-300">
+              이메일 <a href="mailto:henry7113@gmail.com" className="text-cyan-300 underline-offset-2 hover:text-cyan-200 hover:underline">henry7113@gmail.com</a>
+            </p>
             <p className="mt-1 text-[10.5px] text-slate-500">평일 10:00–18:00 (KST)</p>
           </div>
         </aside>

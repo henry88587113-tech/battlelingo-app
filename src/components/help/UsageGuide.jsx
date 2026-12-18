@@ -38,6 +38,9 @@ const PALETTES = {
     tipText: "#a7f3d0",
     accent: "#22d3ee",
     accentText: "#04101a",
+    closeBg: "#0b1220",
+    closeBorder: "rgba(255, 255, 255, 0.6)",
+    closeText: "#ffffff",
   },
   light: {
     buttonBorder: "#bfd3ea",
@@ -61,6 +64,9 @@ const PALETTES = {
     tipText: "#047857",
     accent: "#0f2f4d",
     accentText: "#ffffff",
+    closeBg: "#eaf2fb",
+    closeBorder: "#cbd5e1",
+    closeText: "#0f2f4d",
   },
 };
 
@@ -142,11 +148,16 @@ export function UsageGuideDialog({ guide, vars = {}, theme = "dark", onClose }) 
     };
     document.addEventListener("keydown", onKey);
     const previous = document.body.style.overflow;
+    const prevPadRight = document.body.style.paddingRight;
+    // 스크롤바가 사라지며 배경 화면이 가로로 밀려 잘리던 문제 — 그 폭만큼 오른쪽 여백을 채운다.
+    const scrollbar = window.innerWidth - document.documentElement.clientWidth;
     document.body.style.overflow = "hidden";
+    if (scrollbar > 0) document.body.style.paddingRight = `${scrollbar}px`;
     closeRef.current?.focus?.();
     return () => {
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = previous;
+      document.body.style.paddingRight = prevPadRight;
     };
   }, [close]);
 
@@ -220,14 +231,17 @@ export function UsageGuideDialog({ guide, vars = {}, theme = "dark", onClose }) 
             data-testid="usage-guide-close"
             style={{
               flexShrink: 0,
-              width: 32,
-              height: 32,
+              width: 34,
+              height: 34,
               borderRadius: 10,
-              border: `1px solid ${palette.softBorder}`,
-              background: palette.soft,
-              color: palette.title,
+              border: `1px solid ${palette.closeBorder}`,
+              background: palette.closeBg,
+              color: palette.closeText,
               fontSize: 16,
+              fontWeight: 800,
               lineHeight: 1,
+              display: "inline-grid",
+              placeItems: "center",
               cursor: "pointer",
             }}
           >

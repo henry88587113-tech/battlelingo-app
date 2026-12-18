@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AlertTriangle, ArrowUp, KeyRound, Timer, Trophy, Unlock } from "lucide-react";
 import EscapeQuiz from "@/components/escape/EscapeQuiz";
-import EscapeJoystick from "@/components/escape/EscapeJoystick";
+import EscapeDirPad from "@/components/escape/EscapeDirPad";
 import EscapeMapModal from "@/components/escape/EscapeMapModal";
 import { ESCAPE_DOORS, ESCAPE_PENALTY_MS, ESCAPE_TIERS, ESCAPE_TIER_ORDER, escapeResultScore, formatEscapeTime, nearestClosedDoorGuide } from "@/lib/escapeRoom";
 import { MISSION_BADGES, isStepCorrect, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
@@ -220,6 +220,7 @@ export default function EscapeArena({
   const penaltiesRef = useRef(restoredPenalties);
   const finishedRef = useRef(false);
   const quizDoorRef = useRef(null);
+  const quizOpenedAtRef = useRef(0);
   const penaltyUntilRef = useRef(0);
   const startAtRef = useRef(startAt || Date.now());
   const elapsedRef = useRef(0);
@@ -606,6 +607,7 @@ export default function EscapeArena({
         return;
       }
       quizDoorRef.current = door;
+      quizOpenedAtRef.current = Date.now();
       // 문에 닿은 순간 이동 입력을 비운다 — 창을 닫았을 때 눌린 채로 남지 않게.
       clearMoveInput(true);
       setQuizDoor(door);
@@ -1397,6 +1399,9 @@ export default function EscapeArena({
     (step, input) => {
       const door = quizDoorRef.current;
       if (!door) return;
+      // 문을 여는 데 쓰인 탭·십자 패드 손가락이 그대로 보기 버튼을 눌러 "오답"이 되던 문제를 막는다
+      // (2026-12-17 재검수 #37726). 미션이 뜬 직후 260ms 안에 들어오는 제출은 무시한다.
+      if (Date.now() - quizOpenedAtRef.current < 260) return;
       if (Date.now() < penaltyUntilRef.current) return;
       const mission = doorMissionsRef.current.get(door.id);
       if (!mission) return;
@@ -1754,22 +1759,24 @@ export default function EscapeArena({
         ) : null}
       </div>
 
-      {/* 미로 아래 바 — 조이스틱·미니맵·가까운 문. 미로를 가리지 않는다. */}
+      {/* 미로 아래 바 — 십자 이동 패드·미니맵·가까운 문. 미로를 가리지 않는다. */}
       <div className="flex items-end justify-between gap-2">
         {!result ? (
-          <div className="md:hidden">
-            <EscapeJoystick
-              onChange={setStick}
-              resetSignal={joystickReset}
-              disabled={Boolean(quizDoor)}
-            />
-          </div>
+          <EscapeDirPad
+            ko={ko}
+            disabled={Boolean(quizDoor) || Boolean(result)}
+            onStep={(dx, dy) => {
+              // 카운트다운(3·2·1) 중에는 걷지 않는다 — 출발 전 이동으로 문이 먼저 열리는 일 방지.
+              if (startAtRef.current > Date.now()) return;
+              apiRef.current.tryStep(dx, dy);
+            }}
+          />
         ) : (
           <span />
         )}
 
         <p className="mb-1 hidden self-center font-display text-[9px] uppercase tracking-[0.14em] text-slate-500 md:block">
-          WASD · {ko ? "방향키" : "Arrows"}
+          WASD · {ko ? "방향키" : "Arrows"} · {ko ? "칸을 눌러도 이동" : "or tap a tile"}
         </p>
 
         <div className="ml-auto flex items-end gap-2">

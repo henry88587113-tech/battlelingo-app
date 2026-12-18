@@ -410,10 +410,10 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
 
   const redPlayers = livePlayers.length ? fromLive("red") : baseRed;
   const bluePlayers = livePlayers.length ? fromLive("blue") : baseBlue;
-  const submittedCount =
-    livePlayers.length && live?.submittedCount != null
-      ? Number(live.submittedCount) || 0
-      : [...redPlayers, ...bluePlayers].filter((player) => player.submitted).length;
+  // 제출 현황 카운트는 화면의 선수 카드(제출 상태)와 항상 같은 수여야 한다.
+  // (예전에는 RTDB 의 별도 카운터를 우선해, 카드와 서로 다른 순간의 스냅샷으로 "제출 2/6 인데
+  //  카드 4명이 제출" 처럼 어긋났다 — 2026-12-18 재검수)
+  const submittedCount = [...redPlayers, ...bluePlayers].filter((player) => player.submitted).length;
 
   const pool = demo ? [] : (questions || []).filter((question) => question.game_type === gameId);
   const poolQuestion = pool.length ? pool[(round - 1) % pool.length] : DEMO_QUESTION;

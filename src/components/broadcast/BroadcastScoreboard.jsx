@@ -90,7 +90,7 @@ export default function BroadcastScoreboard({ model }) {
   const blueScore = Number(model?.blue?.score) || 0;
   const total = Number(model?.total) || 1;
   const rule = model?.relay
-    ? `${total}판 ${Math.ceil((total + 1) / 2)}선승제`
+    ? `${total}판 릴레이`
     : total > 1
       ? `${total}게임 합산`
       : "단판 승부";
