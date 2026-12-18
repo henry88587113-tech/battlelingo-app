@@ -70,7 +70,9 @@ function watch(page, tag) {
     const loc = (m.location && m.location().url) || '';
     const text = m.text().slice(0, 220);
     const known = /accounts:signUp|identitytoolkit/.test(loc + text)
-      || (!LIVE && (/Failed to load resource.*403/.test(text) || /Could not reach Cloud Firestore|code=unavailable/.test(text)));
+      || (!LIVE && (/Failed to load resource.*403/.test(text) || /Could not reach Cloud Firestore|code=unavailable/.test(text)))
+      // GitHub Pages SPA 딥링크: /escape/practice·/login 등은 404.html 로 앱만 띄운다(문서 404는 정상)
+      || (/Failed to load resource: the server responded with a status of 404/.test(text) && /\/battlelingo-app\/(escape|login|mypage|rankings)/.test(loc));
     (known ? noise : errors).push(`${tag}: ${text}${loc ? ` @${loc.slice(0, 100)}` : ''}`);
   });
   page.on('pageerror', (e) => errors.push(`${tag}:pageerror: ${e.message.slice(0, 220)}`));
