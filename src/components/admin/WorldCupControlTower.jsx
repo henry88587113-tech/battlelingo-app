@@ -27,7 +27,7 @@ import {
   simNextStageOf,
   simPlayerCount,
 } from "@/lib/tournament";
-import { openEscapeRoomFor, escapePlayerOf, subscribeEscapeLobby, markEscapeDemo } from "@/lib/escapeRoomData";
+import { openEscapeRoomFor, escapePlayerOf, isEscapeLobbyRoomOpen, subscribeEscapeLobby, markEscapeDemo } from "@/lib/escapeRoomData";
 
 const sleep = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
@@ -228,7 +228,10 @@ export default function WorldCupControlTower() {
   };
 
   const escapeRooms = useMemo(
-    () => (rooms || []).filter((room) => Number(room.maxPlayers) >= 20).slice(0, 4),
+    () => (rooms || [])
+      .filter((room) => Number(room.maxPlayers) >= 20 && isEscapeLobbyRoomOpen(room))
+      .sort((a, b) => Number(b.updatedAt || 0) - Number(a.updatedAt || 0))
+      .slice(0, 4),
     [rooms],
   );
   const latestEscape = escapeCode ? escapeRooms.find((room) => room.code === escapeCode) || escapeRooms[0] : escapeRooms[0];

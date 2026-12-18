@@ -15,6 +15,10 @@ import { saveEscapeRanking } from "@/lib/escapeRoomData";
 const keyAt = (x, y) => `${x},${y}`;
 const MOVE_MS = 110;
 const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+// ⏱ 기기 시계 오차 방어 — 출발 시각이 내 시계보다 아주 멀리(최대 5초 넘게) 미래여도
+// 카운트다운이 몇 분씩 길어지거나 이동이 오래 막히지 않게 한다. (경과 시간은 늘 Math.max(0, now - startAt))
+const MAX_START_AHEAD_MS = 5000;
+const clampStartAt = (value, nowMs = Date.now()) => (value ? Math.min(Math.max(0, Number(value) || 0), nowMs + MAX_START_AHEAD_MS) : nowMs);
 
 /**
  * 이번 판 응답 기록 → 결과 화면 '오답지'.
@@ -269,7 +273,7 @@ export default function EscapeArena({
   const penaltyUntilRef = useRef(0);
   // 대회 모드 오답 — 1.5초 잠금이 끝나면 이 새 문제로 바꿔 준다 (1.5초 뒤 문을 다시 열면 다른 문제)
   const pendingSwapRef = useRef(null);
-  const startAtRef = useRef(startAt || Date.now());
+  const startAtRef = useRef(clampStartAt(startAt));
   const elapsedRef = useRef(0);
   const presenceRef = useRef(onPresence);
   const lastPresenceAt = useRef(0);
@@ -496,11 +500,12 @@ export default function EscapeArena({
   const mapOpenRef = useRef(false);
   mapOpenRef.current = mapOpen;
   const [clock, setClock] = useState(0);
-  const [counting, setCounting] = useState(() => Boolean(startAt && startAt > Date.now()));
+  const [counting, setCounting] = useState(() => Boolean(startAt && clampStartAt(startAt) > Date.now()));
 
   useEffect(() => {
-    startAtRef.current = startAt || Date.now();
-    setCounting(Boolean(startAt && startAt > Date.now()));
+    const safeStartAt = clampStartAt(startAt);
+    startAtRef.current = safeStartAt;
+    setCounting(Boolean(startAt && safeStartAt > Date.now()));
   }, [startAt]);
 
   // 3·2·1 카운트다운과 오답 잠금 카운트는 120ms 시계로 갱신한다.

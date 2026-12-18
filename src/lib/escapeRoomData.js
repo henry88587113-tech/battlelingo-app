@@ -237,6 +237,8 @@ export function lobbySummaryOf(room) {
     playerCount: Math.max(0, players || Number(room.playerCount) || 0),
     status: room.status || "waiting",
     hostName: room.hostName || "",
+    // 같은 방장이 새 방을 만들었을 때 이전 대기 방을 정리하는 데 쓴다(열쇠·비밀번호는 넣지 않는다).
+    hostUid: room.hostUid || "",
     // 대기실 목록에 🔒 표시를 하기 위한 값(비밀번호·열쇠는 로비에 쓰지 않는다)
     locked: Boolean(room.locked),
     tierCounts: room.tierCounts || null,
@@ -244,6 +246,68 @@ export function lobbySummaryOf(room) {
     updatedAt: Date.now(),
     createdAt: room.createdAt || Date.now(),
   };
+}
+
+/* ------------------------------ 목록 만료 규칙 ------------------------------ */
+// 오래된 테스트 대기 방이 입구·매치룸·중계 목록에 계속 쌓이지 않게, 세 화면이 같은 기준을 쓴다.
+//  · 대기(waiting) 방은 30분 넘게 갱신이 없으면 만료 — 방장 화면이 20초마다 로비를 다시 쓰므로
+//    30분 동안 신호가 없다는 건 방장이 창을 닫고 아무도 없는 방이라는 뜻이다.
+//  · 방을 만든 지 60초가 지나도 참가자가 0명인 대기 방은 빈 방으로 뺀다.
+export const ESCAPE_WAITING_STALE_MS = 30 * 60 * 1000;
+export const ESCAPE_EMPTY_GRACE_MS = 60 * 1000;
+
+export function isEscapeLobbyRoomOpen(row, now = Date.now()) {
+  if (!row?.code) return false;
+  const status = String(row.status || "waiting");
+  if (status === "closed" || status === "completed" || status === "finished") return false;
+  const updatedAt = Number(row.updatedAt) || 0;
+  const createdAt = Number(row.createdAt) || updatedAt;
+  if (status === "waiting") {
+    if (updatedAt && now - updatedAt >= ESCAPE_WAITING_STALE_MS) return false;
+    if (!updatedAt && createdAt && now - createdAt >= ESCAPE_WAITING_STALE_MS) return false;
+    if (Number(row.playerCount) === 0 && createdAt && now - createdAt > ESCAPE_EMPTY_GRACE_MS) return false;
+  }
+  return true;
+}
+
+/**
+ * 같은 방장(hostUid)이 새 방을 만들었을 때 이전 대기 방(waiting)을 정리한다.
+ * 진행 중(live)·카운트다운·종료된 방과 다른 사람의 방은 건드리지 않는다.
+ */
+export async function removePreviousEscapeWaitingRooms(hostUid, keepCode = "") {
+  const host = String(hostUid || "");
+  if (!host) return 0;
+  let lobby = null;
+  try {
+    lobby = await rtdbGet(`${ESCAPE_ROOT}/lobby`);
+  } catch {
+    lobby = null;
+  }
+  let removed = 0;
+  for (const [rawCode, row] of Object.entries(lobby || {})) {
+    const roomCode = normalizeEscapeCode(rawCode);
+    if (!roomCode || roomCode === normalizeEscapeCode(keepCode)) continue;
+    if (!row || String(row.status || "waiting") !== "waiting") continue;
+    if (row.demo) continue;
+    let owner = String(row.hostUid || "");
+    if (!owner) {
+      // 이 필드가 생기기 전에 만든 방은 로비 요약에 hostUid 가 없어 방 기록에서 확인한다.
+      try {
+        owner = String((await rtdbGet(escapeRoomPath(roomCode)))?.hostUid || "");
+      } catch {
+        owner = "";
+      }
+    }
+    if (owner && owner === host) {
+      try {
+        await removeEscapeRoom(roomCode);
+        removed += 1;
+      } catch {
+        /* 한 방을 못 지워도 새 방 만들기는 계속한다 */
+      }
+    }
+  }
+  return removed;
 }
 
 /**
@@ -674,6 +738,8 @@ export async function openEscapeRoomFor({ name, language, capacity, tierCounts, 
   });
   const created = await createEscapeRoom(record);
   rememberEscapeHost(created.code, hostKey);
+  // 같은 방장이 새 방을 만들면 이전 대기 방은 정리한다 — 지난 테스트 대기 방이 목록에 계속 쌓이지 않게.
+  await removePreviousEscapeWaitingRooms(host?.uid, created.code);
   // 방을 만든 방장을 처음부터 명단에 넣는다 — 대기실이 잠깐 "0/6명"으로 보였다가 늦게 1/6이 되던 지연을 없앤다.
   // (실패해도 방 화면이 다시 합류를 시도하므로 방 생성은 성공으로 둔다.)
   if (host?.uid) {

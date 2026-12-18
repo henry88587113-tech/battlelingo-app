@@ -12,7 +12,30 @@ import { rankEscapePlayers } from "./escapeRoom";
 
 export const DEMO_PLAYER_COUNT = 30;
 
+// 카운트다운 상한(ms) — 기기 시계 오차로 3·2·1 이 몇 분씩 길어지지 않게 한다.
+export const ESCAPE_COUNTDOWN_CAP_MS = 5000;
+
 const ESCAPE_STATUS_KEYS = ["waiting", "countdown", "live", "closed"];
+
+/**
+ * 미로가 열렸는지 — 방 상태가 "live"면 기기 시계와 무관하게 즉시 열린다.
+ * (방장 PC 시계가 학생 기기보다 빨라 startedAt 이 학생 기기에 '미래'로 보여도
+ *  "곧 시작합니다" 에 갇히지 않게 — 2026-12-18 EHUDT9 실전 버그)
+ */
+export function escapeRunStarted(room, now = Date.now()) {
+  if (!room) return false;
+  if (String(room.status || "") === "live") return true;
+  const startedAt = Number(room.startedAt) || 0;
+  return Boolean(startedAt && now >= startedAt);
+}
+
+/** 카운트다운 남은 시간(ms) — 클라이언트 시계가 느려도 상한을 넘지 않는다. */
+export function escapeCountdownLeftMs(room, now = Date.now(), capMs = ESCAPE_COUNTDOWN_CAP_MS) {
+  if (!room || String(room.status || "") !== "countdown") return 0;
+  const startedAt = Number(room.startedAt) || 0;
+  if (!startedAt) return 0;
+  return Math.min(Math.max(0, startedAt - now), capMs);
+}
 
 /** 방 상태 → 중계 표기용 상태 키(waiting·countdown·live·closed). */
 export function escapeRoomStatus(room, now = Date.now()) {

@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { joinRoom, reapStaleRoom } from "@/lib/server-fns";
 import { publishJoin, removeRoomNodes } from "@/lib/rtdbArena";
 import { liveLobbyEntries, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
-import { subscribeEscapeLobby } from "@/lib/escapeRoomData";
+import { isEscapeLobbyRoomOpen, subscribeEscapeLobby } from "@/lib/escapeRoomData";
 
 function lobbyToRoom(entry) {
   return {
@@ -96,12 +96,14 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
     entries.find((entry) => String(entry.code || "").toUpperCase() === String(code || "").toUpperCase()) || null;
   const active = matches.filter((room) => language === "all" || (room.language || "ko") === language);
   // 방탈출 공개 방 — 대기/카운트다운/진행 중이고 사람이 있으며, 30분 넘게 신호가 없는 방은 뺌
+  // (대기 방은 escapeRoomData.isEscapeLobbyRoomOpen 과 같은 만료 기준: 30분·빈 방 1분).
   const escapeOpen = useMemo(() => {
     if (language === "en") return [];
     return escapeRooms
       .filter((r) => {
         if (!r?.code || r.locked) return false;
         if (!["waiting", "countdown", "live"].includes(r.status)) return false;
+        if (!isEscapeLobbyRoomOpen(r, nowTick)) return false;
         if (Number(r.playerCount || 0) <= 0) return false;
         const updated = Number(r.updatedAt || 0);
         if (updated && nowTick - updated > 30 * 60 * 1000) return false;

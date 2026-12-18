@@ -13,6 +13,7 @@ import {
   normalizeEscapeCode,
   openEscapeRoomFor,
   rememberEscapeName,
+  isEscapeLobbyRoomOpen,
   subscribeEscapeLobby,
 } from "@/lib/escapeRoomData";
 import {
@@ -61,6 +62,12 @@ function EscapeHub() {
   };
 
   const [rooms, setRooms] = useState([]);
+  // 목록 만료(30분 지난 대기 방·빈 방 숨김)가 화면을 열어 둔 채로도 반영되게 30초마다 시계를 움직인다.
+  const [nowTick, setNowTick] = useState(Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNowTick(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
   const [events, setEvents] = useState([]);
   const [loadingEvents, setLoadingEvents] = useState(true);
   const [code, setCode] = useState("");
@@ -238,18 +245,15 @@ function EscapeHub() {
     }
   };
 
-  // 방이 닫히지 않고 남아 있어도(만든 사람이 창을 닫음) 30분 넘게 아무 신호가 없으면 목록에서 숨긴다.
-  // (실시간 방은 문 통과·이동 때마다 updatedAt 이 갱신되므로 진행 중인 방은 그대로 보인다.)
-  const STALE_MS = 30 * 60 * 1000;
+  // 방이 닫히지 않고 남아 있어도(방장이 창을 닫아 로비 동기화가 끝난 방) 30분 넘게 신호가 없거나
+  // 참가자 0명인 채 1분이 지나면 목록에서 숨긴다 — escapeRoomData.isEscapeLobbyRoomOpen 과 같은 기준.
+  // (실시간 방은 호스트 화면이 20초마다 로비 updatedAt 을 갱신하므로 진행 중인 방은 그대로 보인다.)
+  const STALE_LIVE_MS = 3 * 60 * 60 * 1000;
   const openRooms = rooms.filter((room) => {
-    if (room.status === "closed") return false;
-    if (room.updatedAt && Date.now() - Number(room.updatedAt) >= STALE_MS) return false;
-    // 참가자 0명인 대기실은 빈 방 — 방장이 나갔거나(삭제 전 기록) 아직 아무도 못 들어온 상태다.
-    // 1분이 지나도 0명이면 목록에서 숨긴다(방을 막 만든 순간의 깜박임은 남긴다).
-    if (Number(room.playerCount) === 0) {
-      const bornAt = Number(room.createdAt || room.updatedAt || 0);
-      if (bornAt && Date.now() - bornAt > 60 * 1000) return false;
-    }
+    if (!isEscapeLobbyRoomOpen(room, nowTick)) return false;
+    if (!["waiting", "countdown", "live"].includes(String(room.status || "waiting"))) return false;
+    const updatedAt = Number(room.updatedAt || room.createdAt || 0);
+    if (updatedAt && nowTick - updatedAt >= STALE_LIVE_MS) return false;
     return true;
   });
 

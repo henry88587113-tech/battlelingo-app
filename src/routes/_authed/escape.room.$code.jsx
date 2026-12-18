@@ -32,6 +32,7 @@ import {
 import { appPath, appUrl } from "@/lib/basePath";
 import { ESCAPE_EVENT_TEAM_LABEL, readEscapeEventQuery } from "@/lib/escapeEvent";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
+import { ESCAPE_COUNTDOWN_CAP_MS, escapeCountdownLeftMs, escapeRunStarted } from "@/lib/escapeRoster";
 import { MISSION_BADGES, missionSummary, normalizeDoorMission } from "@/lib/escapeMissions";
 
 export const Route = createFileRoute("/_authed/escape/room/$code")({
@@ -192,6 +193,11 @@ function EscapeRoomLobby({ code, user }) {
   const pickedByUserRef = useRef(false);
   const lastBoardAt = useRef(0);
   const [now, setNow] = useState(Date.now());
+  // ⏱ 기기 시계 오차 방어 — 방장 PC 시계와 내 기기 시계가 달라도 카운트다운·출발이 멈추지 않게.
+  //  countdownAnchor: 내 화면에 카운트다운이 뜬 순간부터 최대 5초로 묶은 종료 시각(내 시계).
+  //  localStart: 방이 live 가 됐을 때 내 시계 기준으로 잡은 출발선(시계가 느려 startedAt 이 미래일 때).
+  const [countdownAnchor, setCountdownAnchor] = useState({ startedAt: 0, endsAt: 0 });
+  const [localStart, setLocalStart] = useState({ startedAt: 0, at: 0 });
   // 내 닉네임 — 중계 화면에 이 이름이 따라다닌다(게스트도 구분되게).
   const [nickname, setNickname] = useState(() => incoming.nick || (user?.id ? player.name : escapeNameOf()));
   const displayName = (nickname || "").trim() || player.name;
@@ -251,8 +257,6 @@ function EscapeRoomLobby({ code, user }) {
     teamAppliedRef.current = true;
     switchEscapeTeam(code, player.uid, incoming.team).catch(() => {});
   }, [room, me, incoming.team, code, player.uid]);
-  // 이번 판에서 남긴 위치만 복원한다 — 방을 다시 시작했는데 예전 판 위치로 끖고 가지 않게.
-  const sameRunPos = me?.pos && (!room?.startedAt || Number(me?.seenAt || 0) >= Number(room.startedAt)) ? me.pos : null;
   // 방장 판별: uid → 방을 만든 브라우저 열쇠 → (방장이 명단에 없으면) 첫 참가자.
   const hostCheck = room ? resolveEscapeHost(room, player) : { isHost: false };
   const isHost = hostCheck.isHost;
@@ -288,11 +292,32 @@ function EscapeRoomLobby({ code, user }) {
     }
   };
   const hostMissing = Boolean(room?.hostUid) && !Object.keys(room?.players || {}).includes(room.hostUid);
-  const started = Boolean(room?.startedAt && now >= room.startedAt);
-  const countdownLeft = room?.startedAt ? Math.max(0, room.startedAt - now) : 0;
+  const roomStartedAt = Number(room?.startedAt) || 0;
+  const roomLive = room?.status === "live";
+  // 방 상태가 live 면 기기 시계와 무관하게 즉시 미로가 열린다(기기 시계가 몇 분 느린 참가자가 "곧 시작합니다"에 갇히던 버그).
+  const started = escapeRunStarted(room, now);
+  // 카운트다운은 내 화면에 카운트다운이 뜬 순간부터 최대 5초 — 방장 기기와의 시계 오차로 10초·1분씩 늘어나지 않게.
+  const countdownLeft =
+    room?.status !== "countdown" || !roomStartedAt
+      ? 0
+      : countdownAnchor.startedAt === roomStartedAt
+        ? Math.min(ESCAPE_COUNTDOWN_CAP_MS, Math.max(0, countdownAnchor.endsAt - now))
+        : escapeCountdownLeftMs(room, now);
   const showCountdown = Boolean(room?.status === "countdown" && countdownLeft > 0);
   // 카운트다운이 끝났는데도 live로 넘어가지 못한 경우(방장 화면이 닫혔거나 쓰기가 실패) — 누구든 다시 시작할 수 있게
   const startStuck = Boolean(room?.status === "countdown" && !showCountdown);
+  // EscapeArena·순위표·관전 지도가 쓰는 출발 시각(내 기기 시계 기준).
+  // 내 시계가 방장보다 느려 room.startedAt 이 아직 미래면 live 를 처음 본 순간을 출발선으로 삼는다
+  // (그렇지 않으면 started=true 여도 EscapeArena 안의 이동 게이트(startAt <= Date.now())에 막혀 못 걷는다).
+  const startAtClient = roomStartedAt
+    ? localStart.startedAt === roomStartedAt
+      ? Math.min(roomStartedAt, localStart.at)
+      : roomLive
+        ? Math.min(roomStartedAt, now)
+        : roomStartedAt
+    : 0;
+  // 이번 판에서 남긴 위치만 복원한다 — 방을 다시 시작했는데 예전 판 위치로 끖고 가지 않게.
+  const sameRunPos = me?.pos && (!startAtClient || Number(me?.seenAt || 0) >= startAtClient) ? me.pos : null;
 
   // 방장 화면이 출발 시각이 지났는지 확인해 상태를 live로 확정한다.
   useEffect(() => {
@@ -301,6 +326,26 @@ function EscapeRoomLobby({ code, user }) {
     if (!room.startedAt || now < room.startedAt) return;
     markEscapeRoomLive(code).catch(() => {});
   }, [room, isHost, now, code]);
+
+  // ⏱ 기기 시계 오차 방어 — 카운트다운 종료 시각을 '내 화면에 뜬 순간 + 최대 5초'로 고정한다.
+  // (기기 시계가 5분 느리면 startedAt - now 가 5분+3.2초가 되어 '5'에서 몇 분씩 멈추던 문제)
+  useEffect(() => {
+    if (room?.status !== "countdown" || !roomStartedAt) return;
+    setCountdownAnchor((prev) => {
+      if (prev.startedAt === roomStartedAt) return prev;
+      const left = Math.min(Math.max(0, roomStartedAt - Date.now()), ESCAPE_COUNTDOWN_CAP_MS);
+      return { startedAt: roomStartedAt, endsAt: Date.now() + left };
+    });
+  }, [room?.status, roomStartedAt]);
+
+  // ⏱ 방이 live 가 되면 내 시계 기준 출발선을 한 번만 잡는다 — 시계가 느린 기기도 즉시 출발·경과 시간 계산.
+  useEffect(() => {
+    if (!roomLive || !roomStartedAt) return;
+    setLocalStart((prev) => {
+      if (prev.startedAt === roomStartedAt) return prev;
+      return { startedAt: roomStartedAt, at: Math.min(roomStartedAt, Date.now()) };
+    });
+  }, [roomLive, roomStartedAt]);
 
   // 중계 목록 카드의 인원("2/6명")이 대기실과 어긋나지 않게, 방장 화면이 20초마다 로비 요약을
   // 방 기록에서 다시 쓴다(예전에 목록만 0/6명으로 남던 문제).
@@ -1120,7 +1165,7 @@ function EscapeRoomLobby({ code, user }) {
                     key={`${code}-${room.startedAt}`}
                     map={map}
                     questions={questions}
-                    startAt={room.startedAt}
+                    startAt={startAtClient || room.startedAt}
                     language={room.language}
                     playerName={me?.name || displayName}
                     initialOpened={me?.opened || []}
@@ -1197,7 +1242,7 @@ function EscapeRoomLobby({ code, user }) {
                 )}
               </div>
               <div className="space-y-2">
-                <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} startedAt={room.startedAt} teamSize={teamSize} />
+                <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} startedAt={startAtClient || room.startedAt} teamSize={teamSize} />
                 <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-[10px] leading-relaxed text-slate-500">
                   <Flag className="mb-1 inline h-3 w-3 text-emerald-400" /> 먼저 탈출한 순서대로 1·2·3위가 정해집니다. 아직 달리는 중인 참가자는 통과 문 수로 줄을 섭니다.
                 </div>
@@ -1225,7 +1270,7 @@ function EscapeRoomLobby({ code, user }) {
                   player={selectedPlayer}
                   others={players.filter((entry) => entry.uid !== selectedUid)}
                   language={room.language}
-                  startedAt={room.startedAt}
+                  startedAt={startAtClient || room.startedAt}
                   now={now}
                   heightClass="h-[300px] w-full sm:h-[360px]"
                   onSelectPlayer={pickCastPlayer}
@@ -1259,7 +1304,7 @@ function EscapeRoomLobby({ code, user }) {
                 <EscapeStatusBoard
                   players={players}
                   language={room.language}
-                  startedAt={room.startedAt}
+                  startedAt={startAtClient || room.startedAt}
                   selectedUid={selectedUid}
                   onSelect={pickCastPlayer}
                   now={now}
@@ -1270,7 +1315,7 @@ function EscapeRoomLobby({ code, user }) {
           ) : null}
 
           {liveTab === "board" ? (
-            <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} startedAt={room.startedAt} limit={200} teamSize={teamSize} />
+            <EscapeLeaderboard players={boardRows} language={room.language} meUid={player.uid} startedAt={startAtClient || room.startedAt} limit={200} teamSize={teamSize} />
           ) : null}
         </>
       ) : null}

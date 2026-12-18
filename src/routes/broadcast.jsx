@@ -44,7 +44,7 @@ import { BROADCAST_ROOT } from "@/lib/rtdbBroadcast";
 import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
-import { subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
+import { isEscapeLobbyRoomOpen, subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
 import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary } from "@/lib/escapeRoster";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
@@ -491,14 +491,15 @@ function BroadcastHub({ user, data, search }) {
     (escapeRows || []).forEach((row) => {
       const code = upper(row?.code);
       if (!code) return;
-      const status = row.status || "waiting";
+      // 카운트다운이 출발 시각을 넘겼으면 LIVE 로 보여 준다(중계 화면과 같은 기준).
+      const status = escapeRoomStatus({ ...row, status: row.status }, nowTick);
       const updated = Number(row.updatedAt) || 0;
       const age = updated ? nowTick - updated : 0;
-      if (!isAdmin) {
+      if (!isAdmin || !showAll) {
         if (!["live", "countdown", "waiting"].includes(status)) return;
-        if (updated && age > 3 * 60 * 60 * 1000) return;
-      } else if (!showAll) {
-        if (!["live", "countdown", "waiting"].includes(status)) return;
+        // 오래된 대기 방(30분 이상 갱신 없음)·빈 대기 방은 목록에서 내린다 — 관리자 '전체 보기'에서는 남겨 둔다.
+        if (!isEscapeLobbyRoomOpen({ ...row, status }, nowTick)) return;
+        if (status !== "waiting" && updated && age > 3 * 60 * 60 * 1000) return;
       } else if (updated && age > RECORD_FRESH_MS) {
         return;
       }
