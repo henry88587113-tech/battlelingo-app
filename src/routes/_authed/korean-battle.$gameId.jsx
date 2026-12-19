@@ -262,6 +262,7 @@ function KoreanGameRoute() {
         loading={teacherLoading}
         error={teacherError}
         onPick={changeSource}
+        resetKey={round}
       />
 
       <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">

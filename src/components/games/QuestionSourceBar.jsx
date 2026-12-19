@@ -7,7 +7,7 @@ import { normalizeTeacherCode, teacherGameReady } from "@/lib/teacherBankCore";
  * 학습게임 문제 출제 소스 — 기본 문제은행 / 내 교사 문제 세트(목록 선택 또는 코드 입력).
  * 고르면 주소에 ?set=코드 가 붙고, 이 화면이 그 세트 문항으로 게임을 시작한다.
  */
-export default function QuestionSourceBar({ ko = true, gameId, teacherSet = null, loading = false, error = "", onPick }) {
+export default function QuestionSourceBar({ ko = true, gameId, teacherSet = null, loading = false, error = "", onPick, resetKey = 0 }) {
   const [sets, setSets] = useState([]);
   const [code, setCode] = useState(teacherSet?.code || "");
   const [busy, setBusy] = useState(false);
@@ -26,6 +26,14 @@ export default function QuestionSourceBar({ ko = true, gameId, teacherSet = null
   useEffect(() => {
     if (teacherSet?.code) setCode(teacherSet.code);
   }, [teacherSet?.code]);
+
+  // 새 판(다시 하기·난이도 변경) — 세트 코드 입력칸을 주소의 유효한 ?set= 값으로 되돌리고,
+  // 주소에 세트 코드가 없으면 비운다. 잘못 입력한 코드가 결과 화면 뒤에 남지 않게 한다(2026-12-19).
+  useEffect(() => {
+    setCode(teacherSet?.code || "");
+    setNotice("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [resetKey]);
 
   const loadByCode = async () => {
     const normalized = normalizeTeacherCode(code);

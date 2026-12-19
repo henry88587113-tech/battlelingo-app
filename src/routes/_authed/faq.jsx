@@ -38,7 +38,9 @@ function FaqPage() {
   const countText = String(faq.countTemplate).replace("{n}", items.length);
 
   return (
-    <div className="mx-auto w-full max-w-[900px] pb-16">
+    // pt-12 — 헤더 아래 고정으로 뜨는 '새 공지' 배너(상단 72px, 높이 약 42px)가
+    // 첫 문구 HELP CENTER 와 겹치지 않도록 위쪽 여백을 확보한다(데스크톱·모바일 390×844, 2026-12-19).
+    <div className="mx-auto w-full max-w-[900px] pb-16 pt-12">
       <style>{FAQ_CSS}</style>
       <section className="blfaq" dir={lang === "ar" ? "rtl" : "ltr"} aria-label={faq.title}>
         <div className="blfaq-head">

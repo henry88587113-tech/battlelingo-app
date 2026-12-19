@@ -11,6 +11,9 @@ export const SITE_TITLE = "BATTLE LINGO · 배틀링고";
 export const INVITE_SHARE_TEXT = "친구와 함께 배틀링고에서 언어 배틀 한 판! 8개 종목 · 실시간 대전 · 한국어 월드컵";
 export const MYPAGE_SHARE_TEXT = "배틀링고에서 나와 함께 언어 배틀해요! 8개 종목 · 실시간 대전";
 
+// 공유 링크 복사 토스트의 고정 ID — 같은 ID로 다시 띄우면 sonner 가 새로 쌓지 않고 기존 토스트를 바꾼다.
+const SHARE_COPIED_TOAST_ID = "bl-share-link-copied";
+
 const TONES = {
   // 히어로·배너 위에 올리는 밝은 시안 버튼
   solid:
@@ -61,8 +64,11 @@ export default function ShareButton({
     setBusy(false);
     if (result.status === "copied") {
       setCopied(true);
+      if (timer.current) clearTimeout(timer.current);
       timer.current = setTimeout(() => setCopied(false), 2200);
+      // 고정 ID — 공유하기를 연달아 눌러도 토스트가 겹쳐 쌓이지 않고 하나만 새로 고쳐 보인다(2026-12-19).
       toast.success(translateUi("링크가 복사되었습니다", lang), {
+        id: SHARE_COPIED_TOAST_ID,
         description: translateUi("붙여넣기만 하면 공유됩니다.", lang),
       });
       if (onShared) onShared(result);
