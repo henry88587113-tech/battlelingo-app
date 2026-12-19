@@ -20,18 +20,40 @@ export function graceMinutesOf(match) {
   return Number.isFinite(value) && value >= 0 ? value : GRACE_MINUTES;
 }
 
-export function matchTiming(match, now = Date.now()) {
+// 방이 실제로 열린 시각(ms). 12/19 이전 방은 opened_at 이 없어 created_date 로 대신한다.
+export function openedAtOf(room) {
+  const value = Date.parse(room?.opened_at || room?.created_date || "");
+  return Number.isFinite(value) ? value : 0;
+}
+
+// 지각 유예의 기준 시각 = max(경기 예정 시각, 방이 열린 시각).
+// 예정보다 일찍 열린 방은 예정 시각부터, 앞 라운드가 늦어 예정 시각 한참 뒤에 열린 방은
+// 방이 열린 시각부터 유예(기본 5분)를 센다 — "열리자마자 몰수"가 생기지 않게.
+export function graceAnchorOf(match, room) {
+  const scheduled = Date.parse(match?.scheduled_at || "");
+  const opened = openedAtOf(room);
+  return Math.max(Number.isFinite(scheduled) ? scheduled : 0, opened);
+}
+
+/**
+ * @param {object} match BracketMatch (또는 방 화면에서는 room)
+ * @param {number} now
+ * @param {object|null} room 열린 MatchRoom (있으면 열린 시각으로 유예 기준 보정)
+ */
+export function matchTiming(match, now = Date.now(), room = null) {
   const scheduled = Date.parse(match?.scheduled_at || "");
   if (!Number.isFinite(scheduled)) {
     return { valid: false, scheduled: 0, openAt: 0, graceAt: 0, open: false, started: false, gracePassed: false };
   }
   const openAt = scheduled - autoOpenMinutesOf(match) * 60000;
-  const graceAt = scheduled + graceMinutesOf(match) * 60000;
+  const anchor = room ? graceAnchorOf(match, room) : scheduled;
+  const graceAt = anchor + graceMinutesOf(match) * 60000;
   return {
     valid: true,
     scheduled,
     openAt,
     graceAt,
+    graceAnchor: anchor,
     open: now >= openAt,
     started: now >= scheduled,
     gracePassed: now >= graceAt,

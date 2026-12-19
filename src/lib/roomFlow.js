@@ -30,18 +30,43 @@ export function balancedStartOf(players = [], room, now = Date.now()) {
   const required = requiredPlayersOf(room);
   const graceMinutes = Math.max(1, Number(room?.walkover_grace_minutes) || 5);
   const scheduled = Date.parse(room?.scheduled_at || "");
-  const gracePassed = Number.isFinite(scheduled) && now >= scheduled + graceMinutes * 60000;
+  // 12/19 C-4: 유예 기준은 max(예정 시각, 방이 열린 시각) — 서버(matchTiming)와 같은 식.
+  const opened = Date.parse(room?.opened_at || room?.created_date || "");
+  const anchor = Math.max(Number.isFinite(scheduled) ? scheduled : 0, Number.isFinite(opened) ? opened : 0);
+  const gracePassed = anchor > 0 && now >= anchor + graceMinutes * 60000;
   const sideOf = (player) => {
     const email = String(player?.email || "").toLowerCase();
     if ((room?.red_emails || []).some((value) => String(value).toLowerCase() === email)) return "red";
     if ((room?.blue_emails || []).some((value) => String(value).toLowerCase() === email)) return "blue";
     return player?.team === "red" || player?.team === "blue" ? player.team : "";
   };
-  const ready = (players || []).filter((player) => player?.ready);
-  const red = ready.filter((player) => sideOf(player) === "red").length;
-  const blue = ready.filter((player) => sideOf(player) === "blue").length;
-  const allowed = Boolean(gracePassed && red > 0 && red === blue && red + blue >= 2 && red + blue < required);
-  return { allowed, gracePassed, red, blue, required: red + blue };
+  const joined = (players || []).filter((player) => player && sideOf(player));
+  const ready = joined.filter((player) => player?.ready);
+  const readyRed = ready.filter((player) => sideOf(player) === "red").length;
+  const readyBlue = ready.filter((player) => sideOf(player) === "blue").length;
+  const presentRed = joined.filter((player) => sideOf(player) === "red").length;
+  const presentBlue = joined.filter((player) => sideOf(player) === "blue").length;
+  // 서버 몰수 판정(입장 인원 비교)과 같은 순간에 같은 결론만 낸다:
+  // 입장 인원이 양 팀 같고(2v2·1v1) 그 전원이 준비됐을 때만 시작 허용.
+  // 입장 인원이 다르면(3v2·2v1) 시작하지 않고 서버의 유예 후 몰수 판정을 기다린다.
+  const allowed = Boolean(
+    gracePassed &&
+      presentRed > 0 &&
+      presentRed === presentBlue &&
+      readyRed === presentRed &&
+      readyBlue === presentBlue &&
+      presentRed + presentBlue >= 2 &&
+      presentRed + presentBlue < required,
+  );
+  return {
+    allowed,
+    gracePassed,
+    red: readyRed,
+    blue: readyBlue,
+    presentRed,
+    presentBlue,
+    required: readyRed + readyBlue,
+  };
 }
 
 export function readyStatsOf(players = [], room, now = Date.now()) {

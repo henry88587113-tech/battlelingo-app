@@ -21,13 +21,20 @@ function Waveform({ className = "h-10" }) {
 
 export default function BroadcastQuestion({ model }) {
   const [clockNow, setClockNow] = useState(() => Date.now());
+  const en = model.language === "en";
   const listen = model.family === "listen";
   const options = (model.question?.options || (model.demo ? model.question?.choices : []) || []).slice(0, 4);
   const tokens = model.question?.tokens || [];
   const isInput = options.length === 0 && (model.family === "type" || model.gameId === "listening-dictation");
-  const promptText = model.question?.prompt || "문제를 준비 중입니다.";
-  const statusText = listen ? "지금, 문제가 재생되고 있습니다..." : "정답을 입력하고 있어요...";
-  const gameName = gameNameIn(model.gameId, model.tickerLang || "ko") || model.game?.ko || "";
+  const promptText = model.question?.prompt || (en ? "Preparing the question…" : "문제를 준비 중입니다.");
+  const statusText = listen
+    ? en
+      ? "Now playing the question…"
+      : "지금, 문제가 재생되고 있습니다..."
+    : en
+      ? "Typing your answer…"
+      : "정답을 입력하고 있어요...";
+  const gameName = gameNameIn(model.gameId, model.tickerLang || model.language || "ko") || model.gameName || model.game?.ko || "";
 
   // 남은 시간은 방장이 시작한 공유 종료 시각에서 100ms마다 다시 계산한다.
   useEffect(() => {
@@ -54,20 +61,20 @@ export default function BroadcastQuestion({ model }) {
         <div className="relative flex shrink-0 items-center justify-between gap-2">
           <div className="flex min-w-0 items-center gap-2">
             <span className="shrink-0 rounded-md border border-amber-200/45 bg-amber-200/10 px-2.5 py-1 font-display text-[12px] font-bold tracking-[0.04em] text-amber-100">
-              문제 {model.questionNo}
+              {en ? `Question ${model.questionNo}` : `문제 ${model.questionNo}`}
             </span>
             <span data-no-i18n className="min-w-0 truncate font-display text-[12px] tracking-[0.1em] text-slate-300/80">
               {gameName}
             </span>
             {listen && (
               <span className="inline-flex shrink-0 items-center gap-1 rounded-md border border-cyan-400/30 bg-cyan-400/10 px-2 py-0.5 text-[11px] text-cyan-100">
-                <Headphones className="h-3 w-3" /> 듣기
+                <Headphones className="h-3 w-3" /> {en ? "Listening" : "듣기"}
               </span>
             )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <span className="rounded-md border border-white/12 bg-black/40 px-2 py-0.5 font-display text-[10.5px] text-slate-300">
-              제출 <b className="text-white">{model.submittedCount}</b> / {(model.red?.players || []).length + (model.blue?.players || []).length}
+              {en ? "Submitted" : "제출"} <b className="text-white">{model.submittedCount}</b> / {(model.red?.players || []).length + (model.blue?.players || []).length}
             </span>
             <span className="rounded-md border border-amber-200/30 bg-amber-200/10 px-2 py-0.5 font-display text-[10.5px] font-bold tracking-[0.1em] text-amber-100/90">
               10 P
@@ -154,16 +161,16 @@ export default function BroadcastQuestion({ model }) {
                 </p>
                 <div className="mt-2 flex h-[56px] items-center justify-between rounded-xl border border-amber-200/35 bg-black/45 px-4">
                   <span className="flex items-center text-[16px] text-slate-500">
-                    정답을 입력하세요
+                    {en ? "Type your answer" : "정답을 입력하세요"}
                     <span className="ml-1 inline-block h-5 w-px animate-pulse bg-amber-200" />
                   </span>
                   <span className="rounded-full border border-amber-200/30 bg-amber-200/10 px-2.5 py-0.5 font-display text-[10px] text-amber-100">
-                    입력 중
+                    {en ? "Typing" : "입력 중"}
                   </span>
                 </div>
                 {hint && (
                   <p data-no-i18n className="mt-1.5 line-clamp-1 text-[11.5px] text-amber-100/60">
-                    힌트 · {hint}
+                    {en ? "Hint" : "힌트"} · {hint}
                   </p>
                 )}
               </div>
@@ -193,7 +200,7 @@ export default function BroadcastQuestion({ model }) {
         </div>
       </div>
 
-      <BroadcastTimer clock={clock} ratio={seconds / Math.max(1, duration)} progress={progress} round={model.questionNo} total={model.questionTotal} />
+      <BroadcastTimer clock={clock} ratio={seconds / Math.max(1, duration)} progress={progress} round={model.questionNo} total={model.questionTotal} en={en} />
     </div>
   );
 }

@@ -21,19 +21,27 @@ const MAX_EVENTS = 8;
 // 방탈출 미션 종류 아이콘 — 티커/보드가 같은 아이콘을 쓴다.
 const ESCAPE_KIND_ICON = { choice: "🔒", typing: "⌨️", order: "🧩", boss: "👑" };
 
-export function useTickerLang() {
-  const [lang, setLangState] = useState("ko");
+export function useTickerLang(defaultLang = "ko") {
+  const [lang, setLangState] = useState(() => normalizeTickerLang(defaultLang));
+  const pickedRef = useRef(false);
 
   useEffect(() => {
     try {
       const stored = window.localStorage.getItem(TICKER_LANG_KEY);
-      if (stored) setLangState(normalizeTickerLang(stored));
+      if (stored && !pickedRef.current) setLangState(normalizeTickerLang(stored));
     } catch {
       /* 저장소를 못 읽어도 기본 한국어로 동작한다 */
     }
   }, []);
 
+  // H-1: 사용자가 직접 고른 적이 없으면 대회·방 언어를 자동으로 따른다(영어 대회 → English).
+  useEffect(() => {
+    if (pickedRef.current) return;
+    if (defaultLang) setLangState(normalizeTickerLang(defaultLang));
+  }, [defaultLang]);
+
   const setLang = (code) => {
+    pickedRef.current = true;
     const next = normalizeTickerLang(code);
     setLangState(next);
     try {

@@ -25,6 +25,8 @@ import {
   startBracketFor,
   submitQualifierScoreFor,
   verifyEntryFor,
+  checkRosterAccountsFor,
+  fixRosterEmailFor,
 } from "@/lib/tournament.server";
 import {
   ensureMatchRoomFor,
@@ -118,6 +120,7 @@ export const createPipelineTournament = createServerFn({ method: "POST" })
       teams: z.array(z.string().max(40)).max(64).optional(),
       teamCapacity: z.number().int().min(2).max(64).optional(),
       thirdPlace: z.boolean().optional(),
+      skipQualifier: z.boolean().optional(),
       waveSize: z.number().int().min(1).max(32).optional(),
       starts_at: z.string().max(40).optional(),
       ends_at: z.string().max(40).optional(),
@@ -224,13 +227,40 @@ export const adminSetTournamentOptions = createServerFn({ method: "POST" })
     z.object({
       tournamentId: z.string().min(1),
       thirdPlace: z.boolean().optional(),
+      skipQualifier: z.boolean().optional(),
       waveSize: z.number().int().min(1).max(32).optional(),
       qualifyTeams: z.number().int().min(2).max(64).optional(),
+      walkoverGraceMinutes: z.number().int().min(1).max(30).optional(),
     }),
   )
   .handler(async ({ data, context }) => {
     requireAdmin(context.user);
     return setTournamentOptionsFor(context.getBase44(), context.user, data);
+  });
+
+// H-3b: 명단 이메일 ↔ 실제 가입 계정 대조
+export const adminCheckRosterAccounts = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(z.object({ tournamentId: z.string().min(1) }))
+  .handler(async ({ data, context }) => {
+    requireAdmin(context.user);
+    return checkRosterAccountsFor(context.getBase44(), context.user, data);
+  });
+
+// H-3b: 명단 이메일 원클릭 수정(계정·신청·방 좌석까지 함께 갱신)
+export const adminFixRosterEmail = createServerFn({ method: "POST" })
+  .middleware([requireUser])
+  .validator(
+    z.object({
+      tournamentId: z.string().min(1),
+      teamLabel: z.string().max(80),
+      oldEmail: z.string().max(120),
+      newEmail: z.string().min(3).max(120),
+    }),
+  )
+  .handler(async ({ data, context }) => {
+    requireAdmin(context.user);
+    return fixRosterEmailFor(context.getBase44(), context.user, data);
   });
 
 export const adminReportMatch = createServerFn({ method: "POST" })

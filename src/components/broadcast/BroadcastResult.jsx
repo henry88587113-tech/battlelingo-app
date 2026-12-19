@@ -4,6 +4,7 @@ import { CountryFlag } from "@/components/profile/CountryFlag";
 
 export default function BroadcastResult({ model, onShowCeremony }) {
   const { red, blue } = model;
+  const en = model.language === "en";
   const draw = model.winnerSide === "draw";
   const winnerTone =
     model.winnerSide === "red"
@@ -17,7 +18,7 @@ export default function BroadcastResult({ model, onShowCeremony }) {
       <div className="pointer-events-none absolute inset-0 bt-stage" />
       <div className="flex shrink-0 items-center justify-between">
         <div className="flex items-center gap-3">          <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/45 bg-amber-400/12 px-4 py-1.5 font-display text-[17px] font-bold tracking-[0.12em] text-amber-200">
-            <Flag className="h-4 w-4" /> 경기 종료 · FINISHED
+            <Flag className="h-4 w-4" /> {en ? "FINISHED" : "경기 종료 · FINISHED"}
           </span>
           <span className="font-display text-[15px] text-slate-400">
             {model.mode.replace("v", ":")} · {model.stage}
@@ -30,10 +31,10 @@ export default function BroadcastResult({ model, onShowCeremony }) {
               onClick={onShowCeremony}
               className="rounded-lg border border-amber-300/50 bg-amber-400/12 px-3 py-1.5 font-display text-[13px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
             >
-              🏆 우승 세리머니 다시 보기
+              🏆 {en ? "Replay the victory ceremony" : "우승 세리머니 다시 보기"}
             </button>
           )}
-          <span className="font-display text-[15px] tracking-[0.18em] text-slate-400">최종 스코어</span>
+          <span className="font-display text-[15px] tracking-[0.18em] text-slate-400">{en ? "FINAL SCORE" : "최종 스코어"}</span>
         </div>
       </div>
 
@@ -100,21 +101,31 @@ export default function BroadcastResult({ model, onShowCeremony }) {
           className={`inline-flex items-center gap-3 rounded-2xl border px-8 py-3 font-display text-[30px] font-bold ${winnerTone}`}
         >
           <Trophy className="h-7 w-7" />
-          {draw ? "무승부" : `승자 · ${model.winnerLabel}`}
+          {draw ? (en ? "Draw" : "무승부") : `${en ? "Winner" : "승자"} · ${model.winnerLabel}`}
         </span>
         {model.winnerReason !== "manual" && (
           <span className="inline-flex items-center gap-2 rounded-xl border border-amber-200/35 bg-amber-200/10 px-4 py-1.5 font-display text-[15px] text-amber-100">
             <Timer className="h-4 w-4" />
-            {model.winnerReason === "time"
-              ? `${model.decision.detail} · 동점 시간 우위`
-              : model.winnerReason === "score"
-                ? "점수 우위 승 · 동점 시 소요 시간이 짧은 팀 승"
-                : "점수·소요 시간 동일 · 무승부"}
+            {en
+              ? model.winnerReason === "forfeit"
+                ? model.decision.detail || "Win by forfeit"
+                : model.winnerReason === "time"
+                  ? `${model.redMs && model.blueMs ? `${(model.redMs / 1000).toFixed(1)}s vs ${(model.blueMs / 1000).toFixed(1)}s · ` : ""}Faster finish on a tie`
+                  : model.winnerReason === "score"
+                    ? "Higher score · faster team wins a tie"
+                    : model.winnerReason === "lottery"
+                      ? "Public draw (tied on score and time)"
+                      : "Tied on score and time"
+              : model.winnerReason === "time"
+                ? `${model.decision.detail} · 동점 시간 우위`
+                : model.winnerReason === "score"
+                  ? "점수 우위 승 · 동점 시 소요 시간이 짧은 팀 승"
+                  : "점수·소요 시간 동일 · 무승부"}
           </span>
         )}
         {model.winnerReason === "manual" && (
           <span className="rounded-xl border border-white/15 bg-white/[0.06] px-4 py-1.5 font-display text-[13px] text-slate-300">
-            관리자 확정 · 참고 판정 {model.decision.detail}
+            {en ? `Admin decision · ${model.decision.detail}` : `관리자 확정 · 참고 판정 ${model.decision.detail}`}
           </span>
         )}
       </div>

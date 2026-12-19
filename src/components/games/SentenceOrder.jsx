@@ -68,6 +68,8 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
       prompt: current?.prompt || current?.answer || "",
       liveView: liveViewOf({
         gameId: "sentence-order",
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: current?.prompt || current?.answer || "",

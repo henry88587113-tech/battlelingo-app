@@ -3,7 +3,7 @@ const RADIUS = 64;
 const CIRC = 2 * Math.PI * RADIUS;
 
 // 골드 카운트다운 링 타이머 — 원형 금테 + 남은 시간 + 전체 진행률.
-export default function BroadcastTimer({ clock, ratio, progress, round, total }) {
+export default function BroadcastTimer({ clock, ratio, progress, round, total, en = false }) {
   const safeRatio = Math.max(0, Math.min(1, Number(ratio) || 0));
   return (
     <div className="bt-gold relative flex w-[214px] shrink-0 flex-col items-center justify-center gap-2 overflow-hidden px-3 py-3">
@@ -59,7 +59,7 @@ export default function BroadcastTimer({ clock, ratio, progress, round, total })
 
       <div className="relative w-full">
         <div className="flex items-center justify-between text-[11px] text-slate-400">
-          <span>문제 진행</span>
+          <span>{en ? "Progress" : "문제 진행"}</span>
           <span className="font-display text-[13px] font-bold tabular-nums text-amber-100">
             {round} / {total}
           </span>

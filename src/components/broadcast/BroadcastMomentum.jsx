@@ -18,7 +18,7 @@ export default function BroadcastMomentum({ model }) {
           <span className="text-[16px] font-black tabular-nums text-rose-200">{momentum.red}%</span>
         </span>
         <span className="shrink-0 font-display text-[10px] font-semibold uppercase tracking-[0.3em] text-amber-200/70">
-          실시간 승률 · MOMENTUM
+          {model.language === "en" ? "LIVE WIN PROBABILITY · MOMENTUM" : "실시간 승률 · MOMENTUM"}
         </span>
         <span className="min-w-0 truncate text-right font-display font-bold tracking-[0.06em] text-sky-300">
           <span className="text-[16px] font-black tabular-nums text-sky-200">{momentum.blue}%</span>{" "}

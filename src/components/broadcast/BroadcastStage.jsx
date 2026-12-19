@@ -35,7 +35,8 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
 
   // 중계 화면도 사이트 언어 선택기를 따른다(스폰서 배너 문구가 언어별로 바뀐다).
   const [lang] = useLang();
-  const [tickerLang, setTickerLang] = useTickerLang();
+  // H-1: 영어 대회면 티커 기본 언어도 English (사용자가 직접 바꿀 때만 그 선택을 유지)
+  const [tickerLang, setTickerLang] = useTickerLang(room?.language === "en" ? "en" : "ko");
 
   const baseModel = useMemo(
     () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang }),
@@ -108,7 +109,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
 
       <BroadcastTicker lines={feed} lang={tickerLang} onLang={setTickerLang} program={program} next={nextLabel} />
 
-      <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} />
+      <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} en={model.language === "en"} />
 
       {ceremonyOpen && model.finished && !model.demo && !hideCeremony && (
         <BroadcastVictoryOverlay

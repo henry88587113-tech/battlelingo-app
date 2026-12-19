@@ -3,7 +3,8 @@ import { gameNameIn } from "@/lib/broadcastGold";
 
 // 상단 방송국 헤더 — BattleLingo 로고 / 경기 정보 / LIVE · 시청자.
 export default function BroadcastHeader({ model }) {
-  const gameName = gameNameIn(model.gameId, model.tickerLang || "ko");
+  const en = model.language === "en";
+  const gameName = gameNameIn(model.gameId, model.tickerLang || model.language || "ko");
 
   return (
     <header className="bt-gold relative flex h-[72px] shrink-0 items-center gap-4 overflow-hidden px-5">
@@ -49,7 +50,7 @@ export default function BroadcastHeader({ model }) {
       <div className={`${model.tournament?.name ? "" : "ml-auto"} flex items-center justify-end gap-3`}>
         {model.finished ? (
           <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/15 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-amber-200">
-            <span className="h-2 w-2 rounded-full bg-amber-300" /> 종료 · FINISHED
+            <span className="h-2 w-2 rounded-full bg-amber-300" /> {en ? "FINISHED" : "종료 · FINISHED"}
           </span>
         ) : model.demo ? (
           // 시연 보드는 실제 중계가 아니므로 LIVE 대신 DEMO 로 밝힌다(빈 방에서 "LIVE"가 뜨면 오해를 산다).
@@ -57,7 +58,7 @@ export default function BroadcastHeader({ model }) {
             data-testid="broadcast-demo-pill"
             className="inline-flex items-center gap-2 rounded-full border border-amber-300/50 bg-amber-400/15 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-amber-200"
           >
-            <Radio className="h-3.5 w-3.5" /> DEMO · 시연
+            <Radio className="h-3.5 w-3.5" /> {en ? "DEMO" : "DEMO · 시연"}
           </span>
         ) : (
           <span className="inline-flex items-center gap-2 rounded-full bg-gradient-to-r from-rose-600 to-rose-500 px-3.5 py-1.5 font-display text-[13px] font-bold tracking-[0.14em] text-white shadow-[0_0_26px_-8px_rgba(244,63,94,0.95)]">

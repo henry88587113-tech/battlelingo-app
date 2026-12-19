@@ -4,6 +4,7 @@ import { botIdentity, isBotEmail, isBotRoom } from "@/lib/bots";
 import { relayGamesOf, roomDifficultyOf, normalizeQuestionsPerGame, TOURNAMENT_QUESTIONS_PER_GAME, DEFAULT_QUESTIONS_PER_GAME, RELAY_FINISH_GRACE_MS } from "@/lib/relay";
 import { answerStatsFromScores, decideWinner } from "@/lib/winner";
 import { recordMatchResultFor } from "@/lib/tournament.server";
+import { pushRoomFinished } from "@/lib/rtdbArena";
 
 const createClientError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -599,11 +600,22 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   // 동점 ㉢·㉣ 판정에 쓸 제출 시각은 점수 기록에서 읽는다.
   const rowsPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 }).catch(() => ({ items: [] }));
   const scoreRows = rowsPage.items || [];
+  // H-6: 최종 점수는 GameScore 합계가 단일 기준이다(브래킷·방·중계 모두 같은 숫자).
+  const rowRed = Math.round(scoreRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
+  const rowBlue = Math.round(scoreRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
+  const finalRed = scoreRows.length ? rowRed : Math.max(0, Math.round(Number(redScore) || 0));
+  const finalBlue = scoreRows.length ? rowBlue : Math.max(0, Math.round(Number(blueScore) || 0));
+  const redSubmitted = scoreRows.some((row) => row.team === "red");
+  const blueSubmitted = scoreRows.some((row) => row.team === "blue");
+  // C-3: 0:0·한쪽만 제출인데 동점이면 공개 추첨 금지 — 운영진 몰수 경로로만.
+  if (finalRed === finalBlue && !(redSubmitted && blueSubmitted)) {
+    throw createClientError(400, "양 팀 제출이 없거나 한쪽만 제출된 경기는 추첨으로 확정할 수 없습니다. 운영진 몰수 처리로 진행해 주세요.");
+  }
   const redAnswer = answerStatsFromScores(scoreRows, room.red_emails);
   const blueAnswer = answerStatsFromScores(scoreRows, room.blue_emails);
   const decision = decideWinner({
-    redScore,
-    blueScore,
+    redScore: finalRed,
+    blueScore: finalBlue,
     redMs: redElapsedMs,
     blueMs: blueElapsedMs,
     redAnswerSum: redAnswer.sum,
@@ -615,8 +627,8 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   const winner = manualWinner || decision.side;
   const winner_reason = manualWinner ? "manual" : decision.reason;
   const updated = await admin.entities.MatchRoom.update(room.id, {
-    red_score: Math.max(0, Math.round(Number(redScore) || 0)),
-    blue_score: Math.max(0, Math.round(Number(blueScore) || 0)),
+    red_score: finalRed,
+    blue_score: finalBlue,
     status: "finished",
     winner,
     winner_reason,
@@ -625,6 +637,8 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
     tiebreak: ["time", "answered", "sudden", "lottery"].includes(winner_reason),
     finish_deadline_at: 0,
   });
+  // M-4: 확정 즉시 RTDB 방을 finished 로 밀어 준다(클라이언트가 더 풀지 못하게).
+  if (room.code) await pushRoomFinished(room.code, { winner, winner_reason }).catch(() => null);
   let tournament = null;
   if (room.tournament_id && room.bracket_match_id) {
     // 경기 결과를 BracketMatch 에 기록하고 다음 라운드를 자동으로 채운다.
@@ -647,8 +661,8 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
         winner: winner === "red" ? "a" : "b",
         scoresA: scoresFor(room.red_emails),
         scoresB: scoresFor(room.blue_emails),
-        teamScoreA: updated.red_score,
-        teamScoreB: updated.blue_score,
+        teamScoreA: finalRed,
+        teamScoreB: finalBlue,
         note: winner_reason === "manual" ? "경기방 수동 확정" : winner_reason === "lottery" ? `공개 추첨으로 결정됨 · ${decision.detail}` : winner_reason === "answered" || winner_reason === "sudden" ? `동점 ${winner_reason === "answered" ? "제출 시각" : "서든데스"} 판정 · ${decision.detail}` : "경기방 자동 확정",
       },
     ).catch((error) => {
@@ -679,27 +693,53 @@ export async function finishRoomFor(base44, user, data) {
       }),
     };
   }
-  // 마감 60초가 지난 뒤에는 방의 로스터 선수 누구나 확정할 수 있다.
+  // C-3: 경기를 시작한 뒤(live)에만 확정할 수 있다. 대기(waiting)·카운트다운 중 호출은 거부.
+  if (String(room.status || "") !== "live") {
+    throw Object.assign(new Error("경기를 시작한 뒤에만 확정할 수 있습니다."), { status: 400 });
+  }
   const email = String(user?.email || "").toLowerCase();
+  const isAdmin = user?.role === "admin";
+  const hostEmail = String(room.host_email || "").toLowerCase();
+  const isHost = Boolean(hostEmail) && hostEmail === email;
   const onRoster = [...(room.red_emails || []), ...(room.blue_emails || [])]
     .filter(Boolean)
     .some((value) => String(value).toLowerCase() === email);
-  if (!onRoster && user?.role !== "admin") {
-    // 🏫 대여 대회는 개최자(기관 담당자)가 현장에서 결과를 확정할 수 있다.
+  // 비권한자 거부: 관리자 · 방장 · 대여 대회 개최자만 직접 확정할 수 있다.
+  // 대회 방의 60초 선완주 마감(auto close)은 마감 시각이 지난 뒤 로스터 선수가 호출할 수 있다.
+  let isOrganizer = false;
+  if (!isAdmin && !isHost) {
     const rental = room.rental_id
       ? await admin.entities.Tournament.get(room.rental_id).catch(() => null)
       : null;
-    const isOrganizer = rental && String(rental.organizer_email || "").toLowerCase() === email;
-    if (!isOrganizer) {
-      throw Object.assign(new Error("이 방의 참가자만 경기를 확정할 수 있습니다."), { status: 403 });
-    }
+    isOrganizer = Boolean(rental && String(rental.organizer_email || "").toLowerCase() === email);
   }
-  // The score the host sees live (RTDB room, then broadcast, then the record) is
-  // the final score: a live 760:760 must never be saved as 0:0.
-  const pickScore = (live, stored) =>
-    Number.isFinite(Number(live)) ? Math.max(0, Math.round(Number(live))) : Number(stored) || 0;
-  const redScore = pickScore(data.redScore, room.red_score);
-  const blueScore = pickScore(data.blueScore, room.blue_score);
+  const deadlineAt = Number(room.finish_deadline_at) || 0;
+  const deadlinePassed = deadlineAt > 0 && Date.now() >= deadlineAt - 1500;
+  const autoCloseAllowed = onRoster && deadlinePassed && !data.winner;
+  if (!isAdmin && !isHost && !isOrganizer && !autoCloseAllowed) {
+    if (onRoster) {
+      throw Object.assign(new Error("60초 마감 시각이 지난 뒤에만 경기를 확정할 수 있습니다."), { status: 403 });
+    }
+    throw Object.assign(new Error("방장 또는 운영진만 경기를 확정할 수 있습니다."), { status: 403 });
+  }
+  // H-6: 최종 점수는 GameScore 합계 단일 기준(클라이언트가 넘긴 라이브 점수는 쓰지 않는다).
+  const scoreRows = (
+    await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 }).catch(() => ({ items: [] }))
+  ).items || [];
+  if (!scoreRows.length) {
+    throw Object.assign(new Error("아직 제출된 점수가 없습니다. 경기를 시작하고 점수가 기록된 뒤에만 확정할 수 있습니다."), { status: 400 });
+  }
+  const redScore = Math.round(scoreRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
+  const blueScore = Math.round(scoreRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
+  const redSubmitted = scoreRows.some((row) => row.team === "red");
+  const blueSubmitted = scoreRows.some((row) => row.team === "blue");
+  // C-3: 추첨(lottery)은 양 팀 모두 제출했을 때만. 0:0·한쪽만 제출은 거부.
+  if (redScore === blueScore && !data.winner && !(redSubmitted && blueSubmitted)) {
+    throw Object.assign(
+      new Error("양 팀 제출이 없거나 한쪽만 제출된 경기는 추첨으로 확정할 수 없습니다. 운영진 몰수 처리로 진행해 주세요."),
+      { status: 400 },
+    );
+  }
   const redElapsedMs = Number(data.redElapsedMs ?? room.red_elapsed_ms) || 0;
   const blueElapsedMs = Number(data.blueElapsedMs ?? room.blue_elapsed_ms) || 0;
   return finalizeRoom(base44, room, {

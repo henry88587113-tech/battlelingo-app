@@ -75,7 +75,7 @@ function TeamPlate({ side, model }) {
           <p className="mt-1.5 flex items-center gap-1.5 text-[12px] leading-none text-slate-300/80" style={{ justifyContent: red ? "flex-start" : "flex-start" }}>
             {first.submitted && (
               <span className="inline-flex items-center gap-1 text-emerald-300">
-                <Check className="h-3 w-3" /> 제출
+                <Check className="h-3 w-3" /> {model.language === "en" ? "Submitted" : "제출"}
               </span>
             )}
           </p>
@@ -86,14 +86,15 @@ function TeamPlate({ side, model }) {
 }
 
 export default function BroadcastScoreboard({ model }) {
+  const en = model?.language === "en";
   const redScore = Number(model?.red?.score) || 0;
   const blueScore = Number(model?.blue?.score) || 0;
   const total = Number(model?.total) || 1;
   const rule = model?.relay
-    ? `${total}판 릴레이`
+    ? en ? `${total}-game relay` : `${total}판 릴레이`
     : total > 1
-      ? `${total}게임 합산`
-      : "단판 승부";
+      ? en ? `${total}-game total` : `${total}게임 합산`
+      : en ? "Single match" : "단판 승부";
 
   return (
     <div className="grid h-[150px] shrink-0 gap-3" style={{ gridTemplateColumns: "minmax(0,1fr) 286px minmax(0,1fr)" }}>
@@ -101,7 +102,7 @@ export default function BroadcastScoreboard({ model }) {
 
       <div className="bt-gold relative flex flex-col items-center justify-center gap-1 overflow-hidden">
         <div className="pointer-events-none absolute inset-x-6 top-0 h-px bg-gradient-to-r from-transparent via-amber-200/70 to-transparent" />
-        <p className="font-display text-[10px] font-semibold uppercase tracking-[0.32em] text-amber-200/70">현재 스코어</p>
+        <p className="font-display text-[10px] font-semibold uppercase tracking-[0.32em] text-amber-200/70">{en ? "CURRENT SCORE" : "현재 스코어"}</p>
         <div
           className="flex items-baseline gap-3"
           data-testid="broadcast-score"

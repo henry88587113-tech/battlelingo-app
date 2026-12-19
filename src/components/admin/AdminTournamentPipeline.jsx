@@ -3,11 +3,14 @@ import { CalendarClock, Loader2, Play, Send, ShieldCheck, Trophy, Users, Zap } f
 import AdminAuditLog from "@/components/admin/AdminAuditLog";
 import AdminLiveBoard from "@/components/admin/AdminLiveBoard";
 import AdminMatchControl from "@/components/admin/AdminMatchControl";
+import { AdminLightGuide } from "@/components/tournaments/LightGuide";
 import { AGE_LABELS, ENTRY_STATUS, STAGE_META, STAGE_STATUS, formatKst } from "@/lib/tournament";
 import { fromLocalInput, toLocalInput } from "@/lib/matchSchedule";
 import {
   adminAutoAssign,
+  adminCheckRosterAccounts,
   adminDecideEntry,
+  adminFixRosterEmail,
   adminImportTeams,
   adminResendNotice,
   adminSetStageStatus,
@@ -30,6 +33,8 @@ export default function AdminTournamentPipeline({ tournaments = [], onChanged })
   const [autoSummary, setAutoSummary] = useState("");
   const [rosterText, setRosterText] = useState("");
   const [rosterResult, setRosterResult] = useState("");
+  const [rosterCheck, setRosterCheck] = useState(null);
+  const [checkBusy, setCheckBusy] = useState("");
 
   useEffect(() => {
     if (!selectedId && tournaments.length) setSelectedId(tournaments[0].id);
@@ -64,6 +69,61 @@ export default function AdminTournamentPipeline({ tournaments = [], onChanged })
       setError(err?.message || "처리하지 못했습니다.");
     } finally {
       setBusy("");
+    }
+  };
+
+  // 🔦 불빛 순서 가이드의 한 단계 버튼 → 기존 동작과 같은 경로로 연결
+  const runGuideAction = (key) => {
+    const id = data?.tournament?.id;
+    if (!id) return;
+    if (key === "bracket") {
+      return run("bracket", () => adminStartBracket({ data: { tournamentId: id } }));
+    }
+    if (key === "round-now") {
+      return run("round-now", async () => {
+        const res = await adminStartRoundNow({ data: { tournamentId: id } });
+        setAutoSummary(res.message || `방 열기 · ${res.started}경기 방 개설`);
+      });
+    }
+    if (key === "auto") {
+      return run("auto", async () => {
+        const summary = await runTournamentScheduler({ data: { tournamentId: id } });
+        setAutoSummary(`점검 ${summary.checked}경기 · 개설 ${summary.opened} · 부전승 ${summary.noShow} · 무효 ${summary.void || 0}`);
+      });
+    }
+  };
+
+  const checkRoster = async () => {
+    const id = data?.tournament?.id;
+    if (!id) return;
+    setCheckBusy("check");
+    setError("");
+    try {
+      const res = await adminCheckRosterAccounts({ data: { tournamentId: id } });
+      setRosterCheck(res);
+    } catch (err) {
+      setError(err?.message || "명단 점검에 실패했습니다.");
+    } finally {
+      setCheckBusy("");
+    }
+  };
+
+  const fixEmail = async (item, newEmail) => {
+    const id = data?.tournament?.id;
+    if (!id || !newEmail) return;
+    setCheckBusy(item.email);
+    setError("");
+    try {
+      await adminFixRosterEmail({
+        data: { tournamentId: id, teamLabel: item.teamLabel, oldEmail: item.email, newEmail },
+      });
+      const res = await adminCheckRosterAccounts({ data: { tournamentId: id } });
+      setRosterCheck(res);
+      await load();
+    } catch (err) {
+      setError(err?.message || "이메일을 고치지 못했습니다.");
+    } finally {
+      setCheckBusy("");
     }
   };
 
@@ -106,6 +166,15 @@ export default function AdminTournamentPipeline({ tournaments = [], onChanged })
         </p>
       ) : (
         <div className="mt-3 space-y-3">
+          {/* 🔦 운영자 불빛 순서 가이드: ① 참가팀 → ② 대진표 → ③ 방 열기 → ④ 우승자 */}
+          <AdminLightGuide
+            tournament={data.tournament}
+            matches={data.matches || []}
+            stages={data.stages || []}
+            busy={busy}
+            onAction={runGuideAction}
+          />
+
           <div className="grid gap-2 md:grid-cols-2">
             {data.stages.map((stage) => {
               const meta = STAGE_META[stage.key];
@@ -229,7 +298,51 @@ export default function AdminTournamentPipeline({ tournaments = [], onChanged })
                 >
                   {busy === "roster" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Users className="h-3 w-3" />} 명단 등록
                 </button>
+                <button
+                  type="button"
+                  disabled={checkBusy === "check"}
+                  onClick={checkRoster}
+                  className="inline-flex items-center gap-1 rounded-lg border border-emerald-400/50 bg-emerald-400/10 px-2.5 py-1 font-display text-[10px] font-semibold text-emerald-200 transition hover:bg-emerald-400/20 disabled:opacity-50"
+                >
+                  {checkBusy === "check" ? <Loader2 className="h-3 w-3 animate-spin" /> : null} 이메일 점검
+                </button>
               </div>
+              {rosterCheck && (
+                <div className="mt-2 rounded-lg border border-white/10 bg-black/20 px-2.5 py-2 text-[10.5px]" data-testid="roster-check">
+                  <p className="text-slate-300">
+                    명단 {rosterCheck.total}명 중 {rosterCheck.ok}명 계정 확인 ·{" "}
+                    <span className={rosterCheck.missing?.length ? "font-semibold text-rose-300" : "text-emerald-300"}>
+                      불일치/미가입 {rosterCheck.missing?.length || 0}명
+                    </span>
+                  </p>
+                  {(rosterCheck.missing || []).map((item) => (
+                    <div key={`${item.teamLabel}-${item.email}`} className="mt-1.5 rounded-md border border-rose-400/25 bg-rose-500/5 px-2 py-1.5">
+                      <p className="text-rose-100">
+                        <b>{item.teamLabel}</b> · {item.name || "-"} · <span className="font-mono">{item.email}</span>
+                      </p>
+                      {item.suggestions?.length ? (
+                        <div className="mt-1 flex flex-wrap items-center gap-1">
+                          <span className="text-slate-400">비슷한 가입 계정:</span>
+                          {item.suggestions.map((sug) => (
+                            <button
+                              key={sug.email}
+                              type="button"
+                              disabled={Boolean(checkBusy)}
+                              onClick={() => fixEmail(item, sug.email)}
+                              className="rounded border border-emerald-400/50 bg-emerald-400/10 px-1.5 py-0.5 text-[10px] text-emerald-100 transition hover:bg-emerald-400/25 disabled:opacity-50"
+                              title={`${sug.full_name || ""} · ${sug.email}`}
+                            >
+                              이 이메일로 승인/수정: <span className="font-mono">{sug.email}</span>
+                            </button>
+                          ))}
+                        </div>
+                      ) : (
+                        <p className="mt-0.5 text-slate-500">가입한 계정이 없습니다 — 참가자에게 먼저 가입하게 안내해 주세요.</p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -399,7 +512,7 @@ export default function AdminTournamentPipeline({ tournaments = [], onChanged })
                 }
                 className="inline-flex items-center gap-1 rounded-lg bg-amber-400 px-2.5 py-1 font-display text-[10px] font-semibold text-[#1a1204] transition hover:bg-amber-300 disabled:opacity-60"
               >
-                {busy === "round-now" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Zap className="h-3 w-3" />} 라운드 동시 시작
+                {busy === "round-now" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Zap className="h-3 w-3" />} 방 모두 열기
               </button>
               <button
                 type="button"
@@ -423,6 +536,24 @@ export default function AdminTournamentPipeline({ tournaments = [], onChanged })
               )}
             </div>
             <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[10px] text-slate-400">
+              {data.tournament.pipeline !== "open" && (
+                <label className="inline-flex items-center gap-1.5">
+                  <input
+                    type="checkbox"
+                    checked={data.tournament.skip_qualifier === true}
+                    disabled={busy === "options" || matches.length > 0}
+                    onChange={(event) =>
+                      run("options", () =>
+                        adminSetTournamentOptions({
+                          data: { tournamentId: data.tournament.id, skipQualifier: event.target.checked },
+                        }),
+                      )
+                    }
+                    className="h-3.5 w-3.5 accent-cyan-400"
+                  />
+                  예선 건너뛰기 (시작 시각에 바로 16강)
+                </label>
+              )}
               {data.tournament.pipeline !== "open" && (
                 <label className="inline-flex items-center gap-1.5">
                   <input

@@ -41,6 +41,41 @@
         <div class="boot-sub">불러오는 중…</div>
       </div>
     </div>
+    <!-- M-9: 전역 로딩 타임아웃(12초) + 큰 [다시 시도] 버튼. 새 조각(chunk)을 못 받아
+         멈춘 휴대폰에서 흰 화면·"Loading..."만 남지 않게 한다. -->
+    <script>
+      (function () {
+        var FAILED = false;
+        function showRetry(reason) {
+          if (FAILED) return;
+          FAILED = true;
+          var root = document.getElementById('root');
+          if (!root) return;
+          root.innerHTML =
+            '<div id="boot-splash" role="alert" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 30%, #12214a 0%, #070c1c 72%);font-family:\'Noto Sans KR\',system-ui,sans-serif;padding:24px;text-align:center">' +
+            '<div style="font-size:46px">📡</div>' +
+            '<div style="font-size:20px;font-weight:800;color:#fde68a">화면을 불러오지 못했어요</div>' +
+            '<div style="font-size:14px;color:#cbd5e1;max-width:30ch;line-height:1.5">인터넷이 잠깐 끊겼거나 휴대폰이 바빴어요.<br/>아래 큰 버튼을 눌러 다시 시도해 주세요.</div>' +
+            '<button type="button" id="boot-retry" style="margin-top:6px;padding:18px 42px;border-radius:18px;border:0;background:#fbbf24;color:#1a1204;font-size:22px;font-weight:900;box-shadow:0 0 40px rgba(251,191,36,.6);cursor:pointer">👉 다시 시도</button>' +
+            (reason ? '<div style="font-size:11px;color:#64748b;margin-top:4px">' + String(reason).slice(0, 120) + '</div>' : '');
+          var btn = document.getElementById('boot-retry');
+          if (btn) btn.onclick = function () { location.reload(); };
+        }
+        window.__blShowRetry = showRetry;
+        setTimeout(function () {
+          var splash = document.getElementById('boot-splash');
+          if (splash) showRetry('12초 동안 화면이 준비되지 않았습니다');
+        }, 12000);
+        window.addEventListener('unhandledrejection', function (event) {
+          var msg = String((event && event.reason && (event.reason.message || event.reason)) || '');
+          if (/dynamically imported module|Importing a module script failed|Failed to fetch/i.test(msg)) showRetry(msg);
+        });
+        window.addEventListener('error', function (event) {
+          var msg = String((event && event.message) || '');
+          if (/ChunkLoadError|Loading chunk|dynamically imported module|Importing a module script failed/i.test(msg)) showRetry(msg);
+        }, true);
+      })();
+    </script>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

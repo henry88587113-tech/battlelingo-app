@@ -49,6 +49,8 @@ export default function ListeningDictation({ questions, count, language, session
       prompt: current?.prompt || current?.answer || "",
       liveView: liveViewOf({
         gameId: "listening-dictation",
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: current?.prompt || current?.answer || "",

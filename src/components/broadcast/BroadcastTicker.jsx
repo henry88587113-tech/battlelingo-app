@@ -20,9 +20,9 @@ const SAFE_SEPARATOR = "   •   ";
 const UNSAFE_DECOR = /[\u2726\u2727\u2605\u2606\u2b50]/g;
 const VARIATION_SELECTORS = /[\ufe0e\ufe0f]/g;
 
-function safeTickerText(lines) {
+function safeTickerText(lines, lang = "ko") {
   const list = (lines || []).filter((line) => typeof line === "string" && line.trim());
-  const base = list.length ? list : ["실시간 중계를 준비하고 있습니다."];
+  const base = list.length ? list : [lang === "ko" ? "실시간 중계를 준비하고 있습니다." : "Preparing live commentary…"];
   return base
     .join(SAFE_SEPARATOR)
     .replace(UNSAFE_DECOR, "•")
@@ -147,7 +147,8 @@ function LangPicker({ lang, onLang }) {
 }
 
 export default function BroadcastTicker({ lines = [], lang = "ko", onLang, program = "", next = "" }) {
-  const text = safeTickerText(lines);
+  const ko = normalizeTickerLang(lang) === "ko";
+  const text = safeTickerText(lines, lang);
 
   return (
     <div className="bt-gold-dark relative flex h-[62px] shrink-0 items-center gap-3 px-2.5">
@@ -161,7 +162,7 @@ export default function BroadcastTicker({ lines = [], lang = "ko", onLang, progr
             {program}
           </p>
           <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-slate-400">
-            <Mic className="h-3 w-3 text-amber-200/80" /> 실시간 해설
+            <Mic className="h-3 w-3 text-amber-200/80" /> {ko ? "실시간 해설" : "LIVE COMMENTARY"}
           </p>
         </div>
       )}

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 
 // 방장이 게임 시작을 누르면 중계 화면에도 같은 카운트다운이 흐른다.
-export default function BroadcastCountdown({ status, endsAt }) {
+export default function BroadcastCountdown({ status, endsAt, en = false }) {
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
@@ -26,7 +26,7 @@ export default function BroadcastCountdown({ status, endsAt }) {
         >
           {label}
         </p>
-        <p className="font-display text-[18px] tracking-[0.2em] text-slate-300">잠시 후 경기가 시작됩니다</p>
+        <p className="font-display text-[18px] tracking-[0.2em] text-slate-300">{en ? "The match is about to start" : "잠시 후 경기가 시작됩니다"}</p>
       </div>
     </div>
   );

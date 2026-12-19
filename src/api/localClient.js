@@ -492,6 +492,46 @@ function createEntityApi(name) {
       return patchOne(name, id, data);
     },
 
+    // 조건부 원자 갱신(CAS) — guard(current) 가 참일 때만 patch 를 적용한다.
+    // Firestore 트랜잭션으로 읽기→검사→쓰기를 한 번에 처리하므로 두 탭·두 호출이
+    // 동시에 같은 문서를 잠가도(예: 관리자 2연타 + 스케줄러) 정확히 한쪽만 성공한다.
+    //   guard: (current|null) => boolean,  patch: object | (current) => object
+    // 반환: { applied: boolean, current }
+    async updateIf(id, guard, patch) {
+      await initStore();
+      const pickPatch = (current) =>
+        stripUndefined(typeof patch === "function" ? patch(current) : patch || {});
+      if (mode === "firestore") {
+        const { doc, runTransaction } = fbFns;
+        const ref = doc(fbDb, name, id);
+        const result = await runTransaction(fbDb, async (tx) => {
+          const snap = await tx.get(ref);
+          const current = snap.exists()
+            ? normalizeRecord({ ...snap.data(), id: snap.id })
+            : null;
+          if (!guard(current)) return { applied: false, current };
+          const write = pickPatch(current);
+          tx.set(ref, write, { merge: true });
+          return { applied: true, current: { ...(current || { id }), ...write } };
+        });
+        if (result.applied) {
+          cache.delete(name);
+          notifyLocal(name, "update", result.current);
+        }
+        return result;
+      }
+      const db = readLocalDb();
+      db[name] = db[name] || {};
+      const current = db[name][id] ? normalizeRecord({ ...db[name][id], id }) : null;
+      if (!guard(current)) return { applied: false, current };
+      const write = pickPatch(current);
+      db[name][id] = { ...(current || { id }), ...write, id, updated_date: nowIso() };
+      writeLocalDb(db);
+      cache.delete(name);
+      notifyLocal(name, "update", db[name][id]);
+      return { applied: true, current: db[name][id] };
+    },
+
     // Base44 SDK 와 같은 이름. 관리자 화면·커뮤니티가 엔티티를 하나씩 지을 때 쓴다.
     async delete(id) {
       return deleteOne(name, id);
@@ -519,8 +559,9 @@ function createEntityApi(name) {
       return { deleted: items.length };
     },
 
-    async count(query) {
-      const items = await loadCollection(name);
+    async count(query, options = {}) {
+      // critical check(브래킷 중복 방지 등)는 { force: true } 로 짧은 캐시를 건너뛴다.
+      const items = await loadCollection(name, { force: Boolean(options?.force) });
       if (!query) return items.length;
       return items.filter((record) => matchesQuery(record, query)).length;
     },

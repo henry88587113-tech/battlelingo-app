@@ -20,6 +20,7 @@ import { AGE_LABELS, ENTRY_STATUS, STAGE_META, formatBoth } from "@/lib/tourname
 import { RELAY_LABELS, relayGamesOf, roomDifficultyLabel, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
 import { getPublicTournament, getTournament } from "@/lib/tournament-fns";
 import { useTournamentScheduler } from "@/hooks/useTournamentScheduler";
+import { publishPresence } from "@/lib/rtdbArena";
 import { useAuth } from "@/lib/AuthContext";
 
 export const Route = createFileRoute("/_authed/tournaments/$tournamentId")({
@@ -54,6 +55,29 @@ function TournamentDetail() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // H-4: 참가자 화면이 "Qualifier 예선 / 00:00:00" 에 고정되지 않도록 15초마다 다시 읽는다.
+  // (관리자 확정·브래킷 생성·방 공개·단계 변경이 즉시 반영)
+  useEffect(() => {
+    const timer = setInterval(() => load().catch(() => {}), 15000);
+    const onFocus = () => load().catch(() => {});
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+    };
+  }, [load]);
+
+  // M-1: 대회 화면에 있는 동안 30초마다 접속 하트비트(컨트롤 타워 초록불)
+  useEffect(() => {
+    if (!user?.id) return undefined;
+    const beat = () => publishPresence(user, { tournamentId }).catch(() => {});
+    beat();
+    const timer = setInterval(beat, 30000);
+    return () => clearInterval(timer);
+  }, [user?.id, user?.email, user?.full_name, tournamentId]);
 
   // Rooms open 10 minutes before their slot and no-shows are ruled automatically
   // while this screen is open.
@@ -180,7 +204,7 @@ function TournamentDetail() {
       <section className="panel p-3">
         <div className="mb-2 flex items-center justify-between">
           <p className="font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">Stage Pipeline</p>
-          <p className="text-[10px] text-slate-500">확정은 관리자만 가능합니다 · 이전 단계 확정 전 다음 단계 잠금</p>
+          <p className="text-[10px] text-slate-500">확정은 관리자만 가능합니다 · 이전 단계가 끝나면 다음 단계가 열려요</p>
         </div>
         <PipelineTimeline stages={stages} thirdPlace={matches.some((match) => String(match.match_key || "").startsWith("SF3"))} />
       </section>
@@ -342,7 +366,7 @@ function TournamentDetail() {
                 </h2>
               </div>
               <span className="text-[10px] text-slate-500">
-                예정 10분 전 자동 개설 · 미입장 시 유예 2분 후 자동 부전승/무효
+                예정 10분 전 자동 개설 · 정원 미달 시 유예 후 자동 몰수/무효
               </span>
             </div>
             <MatchBoard matches={matches} myNames={myNames} onChanged={load} tournament={tournament} />
@@ -430,7 +454,7 @@ function TournamentDetail() {
               <li>⑦ 이의제기는 결과 공개 후 24시간 이내</li>
               <li>⑧ 예약 변경은 1회만 가능</li>
               <li>⑨ 모든 일정은 KST와 사용자 현지시간을 함께 표기</li>
-              <li>⑩ 이전 단계 확정 전 다음 단계는 잠금 (Stage Lock)</li>
+              <li>⑩ 이전 단계가 끝나야 다음 단계가 열려요 (쉬운 말: 단계 잠금)</li>
             </ol>
           </section>
         </aside>

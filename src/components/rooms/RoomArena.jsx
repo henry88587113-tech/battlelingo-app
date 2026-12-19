@@ -13,6 +13,8 @@ import RoomClosedNotice from "@/components/rooms/RoomClosedNotice";
 import RoomLobbyControls from "@/components/rooms/RoomLobbyControls";
 import RoomResultPanel from "@/components/rooms/RoomResultPanel";
 import RoomTeamPanel from "@/components/rooms/RoomTeamPanel";
+import RoomWalkoverNotice from "@/components/rooms/RoomWalkoverNotice";
+import { ParticipantLightGuide } from "@/components/tournaments/LightGuide";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { syncRoomPlayerName } from "@/lib/profile";
@@ -35,6 +37,7 @@ import {
   gameDurationMs,
   isRoomHost,
   readyStatsOf,
+  requiredPlayersOf,
   resolveRoomStatus,
 } from "@/lib/roomFlow";
 import { rtdbSubscribe } from "@/lib/firebase";
@@ -47,11 +50,13 @@ import {
   publishLobbyCount,
   publishLobbyHeartbeat,
   publishPlayer,
+  publishPresence,
   publishState,
   removePlayer,
   removeRoomNodes,
   roomPath,
 } from "@/lib/rtdbArena";
+import { serverNow } from "@/lib/serverClock";
 import { broadcastSnapshot, publishBroadcast } from "@/lib/rtdbBroadcast";
 import { liveViewOf } from "@/lib/liveView";
 import { sendRoomSystemMessage } from "@/lib/rtdbRoomChat";
@@ -92,7 +97,8 @@ const BOT_ROUND_QUESTIONS = {
 };
 
 export default function RoomArena({ room, scores, questions, user, onChanged, exitTo = "/rooms" }) {
-  const [clockNow, setClockNow] = useState(() => Date.now());
+  // M-5: 기기 시계가 틀린 폰도 유예·카운트다운을 서버 시각 기준으로 계산한다.
+  const [clockNow, setClockNow] = useState(() => serverNow());
   const [selectedGame, setSelectedGame] = useState(room.game_type || "typing");
   const [round, setRound] = useState(room.round_index || 1);
   // 대회 릴레이 "무대기 직진": 내 게임 진행은 방 라운드가 아니라 내 진도(myRaceRound).
@@ -219,7 +225,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   };
 
   useEffect(() => {
-    const timer = setInterval(() => setClockNow(Date.now()), 300);
+    const timer = setInterval(() => setClockNow(serverNow()), 300);
     return () => clearInterval(timer);
   }, []);
 
@@ -239,7 +245,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     if (status !== "live" || !activeGameId) return;
     if (autoJoinedRef.current === activeGameId) return;
     autoJoinedRef.current = activeGameId;
-    runStartRef.current = Number(room.started_at) || Date.now();
+    runStartRef.current = Number(room.started_at) || serverNow();
     runBaseScoreRef.current = Number(me?.score) || totals[user?.email]?.score || 0;
     setLiveProgress(null);
     setHiddenGame("");
@@ -254,7 +260,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     const elected = isHost || players[0]?.uid === user?.id;
     if (!elected) return;
     flippedRef.current = key;
-    const startedAt = countdownEndsAt || Date.now();
+    const startedAt = countdownEndsAt || serverNow();
     publishState(
       room,
       {
@@ -478,7 +484,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     status: "waiting",
     ready: false,
     elapsedMs: 0,
-    joinedAt: Number(me?.joinedAt) || Date.now(),
+    joinedAt: Number(me?.joinedAt) || serverNow(),
   });
 
   const toggleReady = async () => {
@@ -592,7 +598,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     setStarting(true);
     setError("");
     try {
-      const now = Date.now();
+      const now = serverNow();
       await publishState(
         room,
         {
@@ -891,6 +897,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         questionIndex: state.qIndex,
         totalQuestions: roundTotal,
         prompt: state.question?.prompt || state.question?.answer || "",
+        hint: state.question?.hint || "",
+        answer: state.question?.answer || "",
         options: optionsOf(state.question),
         currentInput: state.input,
         selectedOption: state.selected,
@@ -1094,7 +1102,10 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     const playedRound = isRace ? myRaceRound : round;
     const playedGame = isRace ? playGameId : activeGameId;
     try {
-      const elapsedMs = runStartRef.current ? Math.max(1, Date.now() - runStartRef.current) : 0;
+      // H-5: 라운드 전환·재접속 때 runStartRef 가 남아 elapsed 가 137초·318초처럼 누적되던 문제.
+      // 그 라운드의 제한 시간을 넘지 않도록 상한을 둔다(동점 소요 시간 판정이 왜곡되지 않게).
+      const rawElapsed = runStartRef.current ? Math.max(1, Date.now() - runStartRef.current) : 0;
+      const elapsedMs = Math.min(rawElapsed, roundMsOf(playedGame) + 2000);
       const saved = await submitScore({
         data: {
           roomId: room.id,
@@ -1259,7 +1270,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     if (!isRace || !deadlineAt || status === "finished") return undefined;
     const key = `${room.id}:${deadlineAt}`;
     if (autoCloseRef.current === key) return undefined;
-    const delay = Math.max(0, deadlineAt - Date.now()) + 1200;
+    const delay = Math.max(0, deadlineAt - serverNow()) + 1200;
     const timer = setTimeout(async () => {
       autoCloseRef.current = key;
       try {
@@ -1323,8 +1334,13 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     publishBroadcast(
       room.code,
       broadcastSnapshot({
-        // 진행 중 점수는 RTDB 선수 합계를 그대로 중계로 보낸다(저장 점수는 종료 후 반영).
-        room: { ...room, status, red_score: liveTotals.red, blue_score: liveTotals.blue },
+        // H-6: 점수 단일 기준 — GameScore 합계(기록이 있으면 그것, 없으면 라이브 합계)
+        room: {
+          ...room,
+          status,
+          red_score: scores?.length ? scoreTotals.red : liveTotals.red,
+          blue_score: scores?.length ? scoreTotals.blue : liveTotals.blue,
+        },
         players,
         round,
         total: isRelay ? relay.length : 1,
@@ -1353,7 +1369,48 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [room?.code, isHost, status, liveTotals.red, liveTotals.blue]);
 
-  const finishBar = isHost && playable && (
+  const raceStartRef = useRef("");
+
+  // H-5: 대회 릴레이에서 내 게임 시작 시각을 라운드마다 새로 잡는다.
+  useEffect(() => {
+    if (!isRace || status !== "live" || raceDone) return;
+    if (raceStartRef.current === `${room.id}:${myRaceRound}`) return;
+    raceStartRef.current = `${room.id}:${myRaceRound}`;
+    const shared = Number(room.started_at) || Date.now();
+    const cap = roundMsOf(raceGameId || gameForStart);
+    runStartRef.current = Math.max(shared, serverNow() - cap);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isRace, status, raceDone, room.id, myRaceRound, raceGameId]);
+
+  // H-6: 점수 단일 기준 — GameScore 합계(저장된 시험지 점수).
+  const scoreTotals = useMemo(() => {
+    const sum = (side) =>
+      (scores || []).filter((row) => row.team === side).reduce((total, row) => total + (Number(row.score) || 0), 0);
+    return { red: sum("red"), blue: sum("blue") };
+  }, [scores]);
+
+  // H-5: 상대 팀이 먼저 5게임을 마쳐 60초 마감이 걸린 순간 — 큰 배너로 알린다.
+  const opponentDoneBanner = isRace && status === "live" && deadlineAt > 0 && deadlineLeft > 0 && (
+    <div
+      className={`rounded-2xl border-2 px-4 py-3 text-center ${
+        raceDone ? "border-emerald-400/60 bg-emerald-400/15" : "animate-pulse border-rose-400/70 bg-rose-500/20"
+      }`}
+      data-testid="race-deadline-banner"
+    >
+      <p className={`font-display text-[20px] font-black tracking-[0.04em] ${raceDone ? "text-emerald-100" : "text-rose-100"}`}>
+        {raceDone
+          ? `상대 팀 완주! ${deadlineLeft}초 뒤 마감됩니다`
+          : `상대 완주! ${deadlineLeft}초 남음 — 최대한 빨리 제출하세요!`}
+      </p>
+      <p className="mt-1 text-[12px] text-slate-200">
+        {raceDone
+          ? "그 시점 점수로 경기가 종료됩니다."
+          : "60초가 지나면 그 시점 점수로 경기가 끝나요. 지금 점수도 계속 반영됩니다."}
+      </p>
+    </div>
+  );
+
+  const finishBar = isHost && playable && status === "live" && !room.tournament_id && (
     <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
       <span className="text-[11px] text-slate-500">호스트 전용 · 양 팀 점수를 확정하고 경기를 종료합니다.</span>
       <div className="flex gap-1.5">
@@ -1385,6 +1442,11 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       </div>
     </div>
   );
+
+  const presentCount = players.filter((player) => player && (player.team === "red" || player.team === "blue")).length;
+  const requiredCount = requiredPlayersOf(room);
+  // 참가자 3단계 불빛: 1 준비 버튼 → 2 기다리기(입장 N/M명) → 3 게임 시작
+  const lightStep = status === "live" || status === "finished" ? 3 : ready ? (stats.allReady ? 3 : 2) : 1;
 
   const chat = (
     <RoomChat
@@ -1436,14 +1498,28 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   );
 
   // 방에 머무는 동안 로비에 생존 신호를 남긴다(중계화면은 최근 3분 신호가 있는 방만 오픈으로 본다).
+  // M-2: playersCount 는 실제 입장자 수(players.length) — 로스터 수(6)를 넣지 않는다.
   useEffect(() => {
     if (!room?.code) return undefined;
-    const beat = () =>
-      publishLobbyHeartbeat(room, (room.red_emails || []).length + (room.blue_emails || []).length);
+    const beat = () => publishLobbyHeartbeat(room, players.length);
     beat();
     const timer = setInterval(beat, 25000);
     return () => clearInterval(timer);
-  }, [room?.code, room?.red_emails, room?.blue_emails]);
+  }, [room?.code, room?.red_emails, room?.blue_emails, players.length]);
+
+  // M-1: 30초 하트비트 — arenaV5/presence/<uid> lastSeen + 방 플레이어 노드 lastSeen
+  // 컨트롤 타워가 이 초록불(90초 이내)로 온라인/미접속을 보여 준다.
+  useEffect(() => {
+    if (!room?.code || !user?.id) return undefined;
+    const beat = () => {
+      publishPresence(user, { roomCode: room.code, tournamentId: room.tournament_id || "" }).catch(() => {});
+      if (me) publishPlayer(room.code, user.id, { lastSeen: serverNow() }).catch(() => {});
+    };
+    beat();
+    const timer = setInterval(beat, 30000);
+    return () => clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room?.code, room?.tournament_id, user?.id, Boolean(me)]);
 
   useEffect(() => {
     if (!room?.code || !isHost) return undefined;
@@ -1581,6 +1657,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         </div>
       </div>
 
+      <RoomWalkoverNotice room={room} present={presentCount} status={status} />
+
       {status === "finished" && (
         <RoomResultPanel
           room={room}
@@ -1636,6 +1714,15 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       {status === "waiting" ? (
         <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_360px] lg:items-start">
           <div className="space-y-3">
+            {mySide && (
+              <ParticipantLightGuide
+                language={room.language}
+                step={lightStep}
+                present={presentCount}
+                required={requiredCount}
+                readyCount={stats.readyCount}
+              />
+            )}
             {teams}
             {isHost && user?.role === "admin" && (
               <div className="panel space-y-2 px-4 py-3">
@@ -1755,6 +1842,13 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
                   <Timer className="h-3 w-3" /> 상대 마감까지 {deadlineLeft}초
                 </span>
               )}
+            </div>
+          )}
+
+          {isRace && status === "live" && deadlineAt > 0 && deadlineLeft > 0 && opponentDoneBanner}
+          {isRace && status === "live" && deadlineAt > 0 && deadlineLeft <= 0 && (
+            <div className="rounded-2xl border border-amber-400/50 bg-amber-400/10 px-4 py-2.5 text-center text-[12px] text-amber-100">
+              마감 시각이 지났습니다 — 경기를 확정하는 중입니다…
             </div>
           )}
 

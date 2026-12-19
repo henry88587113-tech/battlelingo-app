@@ -57,6 +57,8 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
       prompt: current?.prompt || current?.answer || "",
       liveView: liveViewOf({
         gameId: "tikkitaka",
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: current?.prompt || current?.answer || "",

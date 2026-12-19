@@ -13,6 +13,8 @@ export function liveViewOf({
   questionIndex,
   totalQuestions,
   prompt,
+  hint,
+  answer,
   options,
   currentInput,
   selectedOption,
@@ -27,6 +29,9 @@ export function liveViewOf({
     questionIndex: number(questionIndex),
     totalQuestions: number(totalQuestions),
     prompt: text(prompt, 300),
+    // H-2: 중계의 힌트·정답·보기는 반드시 선수가 실제로 푸는 문제와 같은 세트여야 한다.
+    hint: text(hint, 200),
+    answer: text(answer, 200),
     options: (Array.isArray(options) ? options : []).slice(0, 8).map((option) => text(option, 120)),
     currentInput: text(currentInput, 300),
     selectedOption: text(selectedOption, 120),

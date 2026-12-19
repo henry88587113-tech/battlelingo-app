@@ -16,7 +16,8 @@ export function useTournamentScheduler(tournamentId, onRun) {
       busy.current = true;
       try {
         const summary = await runTournamentScheduler({ data: tournamentId ? { tournamentId } : {} });
-        if (alive && summary && (summary.opened || summary.noShow || summary.void)) {
+        // H-4: 확정·방 공개·단계 변경(자동 확정/브래킷 생성) 때도 화면을 바로 다시 읽는다.
+        if (alive && summary && (summary.opened || summary.noShow || summary.void || summary.stages || summary.bracket)) {
           callback.current?.(summary);
         }
       } catch {

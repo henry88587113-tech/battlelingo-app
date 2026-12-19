@@ -19,19 +19,45 @@ export function broadcastSnapshot({ room, players: allPlayers = [], round = 1, t
   const players = allPlayers.filter((player) => player && (player.team === "red" || player.team === "blue"));
   const redMs = room?.red_elapsed_ms || teamElapsedMs(players, "red", maxMs);
   const blueMs = room?.blue_elapsed_ms || teamElapsedMs(players, "blue", maxMs);
-  const decision = decideWinner({
-    redScore: room?.red_score || 0,
-    blueScore: room?.blue_score || 0,
-    redMs,
-    blueMs,
-    maxMs,
-  });
+  const status = room?.status || "waiting";
+  const redScore = Number(room?.red_score) || 0;
+  const blueScore = Number(room?.blue_score) || 0;
+  // M-3: 대기·미시작·몰수 방에 가짜 "시간 우위 승" 판정을 띄우지 않는다.
+  //   · waiting/countdown → "대기 중"
+  //   · 몰수/무효 종료 → "기권 승"
+  //   · 진행 중인데 양 팀 모두 0점 → 판정 없음
+  let decision;
+  if (status === "waiting" || status === "countdown") {
+    decision = { side: "", reason: "waiting", redMs: 0, blueMs: 0, detail: status === "countdown" ? "카운트다운" : "대기 중" };
+  } else if (status === "finished" && (room?.winner_reason === "forfeit" || room?.result === "FORFEIT" || room?.result === "DOUBLE_FORFEIT")) {
+    const side = room?.winner === "red" || room?.winner === "blue" ? room.winner : "";
+    decision = {
+      side,
+      reason: "forfeit",
+      redMs: 0,
+      blueMs: 0,
+      detail: room?.result === "DOUBLE_FORFEIT" ? "양 팀 미입장 · 무효" : "기권 승 · 인원 미달",
+    };
+  } else if (redScore === 0 && blueScore === 0 && !room?.winner_reason) {
+    decision = { side: "", reason: "none", redMs: 0, blueMs: 0, detail: status === "finished" ? "무득점 종료" : "" };
+  } else if (status === "finished" && (room?.winner === "red" || room?.winner === "blue") && room?.winner_reason === "manual") {
+    decision = { side: room.winner, reason: "manual", redMs: Number(redMs) || 0, blueMs: Number(blueMs) || 0, detail: "운영진 확정" };
+  } else {
+    const picked = decideWinner({
+      redScore,
+      blueScore,
+      redMs,
+      blueMs,
+      maxMs,
+    });
+    decision = { side: picked.side, reason: picked.reason, redMs: picked.redMs, blueMs: picked.blueMs, detail: picked.detail };
+  }
 
   return {
     roomCode: String(room?.code || "").toUpperCase(),
-    status: room?.status || "waiting",
-    redScore: room?.red_score || 0,
-    blueScore: room?.blue_score || 0,
+    status,
+    redScore,
+    blueScore,
     redTeamName: room?.red_label || "RED TEAM",
     blueTeamName: room?.blue_label || "BLUE TEAM",
     timerEndsAt: room?.timer_ends_at || 0,
@@ -62,7 +88,7 @@ export function broadcastSnapshot({ room, players: allPlayers = [], round = 1, t
     submittedCount,
     totalPlayers: players.length,
     accuracy: { red: average(players, "red", "accuracy"), blue: average(players, "blue", "accuracy") },
-    decision: { side: decision.side, reason: decision.reason, redMs: decision.redMs, blueMs: decision.blueMs, detail: decision.detail },
+    decision,
     ticker: ticker.slice(0, 8),
     updatedAt: Date.now(),
   };

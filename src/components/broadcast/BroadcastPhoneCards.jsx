@@ -14,6 +14,15 @@ const LABEL = {
   finished: "경기 종료",
 };
 
+const LABEL_EN = {
+  waiting: "Waiting",
+  ready: "Ready",
+  select: "Choosing answer",
+  listen: "Listening",
+  done: "Submitted",
+  finished: "Finished",
+};
+
 // 시연용 데모 보드에서만 쓰는 콤보·선택 연출(실제 경기에서는 선수 데이터를 그대로 쓴다).
 // 선택·채점은 실제로 제출한 선수(레드 1번·블루 1번 = index 0·3)에만 표시한다.
 // DEMO_SCORES 의 4라운드 제출 기록과 데모 카드가 "제출 2 / 6" 으로 똑같이 맞도록.
@@ -36,7 +45,7 @@ function demoLiveView(model, player, index) {
     totalQuestions: Number(model.questionTotal) || 1,
     prompt: model.question?.prompt || "",
     options: useOptions ? options : [],
-    currentInput: useOptions ? "" : player.submitted ? "도서관에 갈" : "",
+    currentInput: useOptions ? "" : player.submitted ? (model.language === "en" ? "I am going" : "도서관에 갈") : "",
     selectedOption: selected,
     lastResult: selected ? (selected === answer ? "correct" : "wrong") : null,
     score: Number(player.score) || 0,
@@ -47,7 +56,7 @@ function demoLiveView(model, player, index) {
 }
 
 // 선수가 실제로 풀고 있는 화면을 그대로 축소해 보여 준다.
-function MiniScreen({ view, red }) {
+function MiniScreen({ view, red, en = false }) {
   const total = Number(view.totalQuestions) || 0;
   const index = Math.max(0, Number(view.questionIndex) || 0);
   const result = view.lastResult;
@@ -65,7 +74,7 @@ function MiniScreen({ view, red }) {
           Q{index + 1}
           {total ? `/${total}` : ""}
         </span>
-        <span className="text-amber-200/70">{Number(view.combo) || 0} 콤보</span>
+        <span className="text-amber-200/70">{Number(view.combo) || 0} {en ? "combo" : "콤보"}</span>
       </div>
 
       <div className="h-1 shrink-0 overflow-hidden rounded-full bg-white/10">
@@ -76,7 +85,7 @@ function MiniScreen({ view, red }) {
       </div>
 
       <p data-no-i18n className="line-clamp-2 shrink-0 text-[11.5px] leading-snug text-slate-100">
-        {view.prompt || "문제를 준비 중입니다."}
+        {view.prompt || (en ? "Preparing the question…" : "문제를 준비 중입니다.")}
       </p>
 
       {options.length > 0 && (
@@ -107,18 +116,18 @@ function MiniScreen({ view, red }) {
 
       {(typed || options.length === 0) && (
         <div className="mt-auto flex items-center gap-1 rounded-md border border-white/10 bg-black/40 px-1.5 py-1 text-[10.5px] text-white">
-          <span className={`min-w-0 flex-1 truncate ${typed ? "" : "text-slate-500"}`}>{typed || "입력 중…"}</span>
+          <span className={`min-w-0 flex-1 truncate ${typed ? "" : "text-slate-500"}`}>{typed || (en ? "Typing…" : "입력 중…")}</span>
           <span className={`inline-block h-3 w-px shrink-0 animate-pulse ${red ? "bg-rose-300" : "bg-sky-300"}`} />
         </div>
       )}
 
       <div className="flex shrink-0 items-center justify-between text-[10.5px]">
         {result === "correct" ? (
-          <span className="font-semibold text-emerald-300">✓ 정답</span>
+          <span className="font-semibold text-emerald-300">✓ {en ? "Correct" : "정답"}</span>
         ) : result === "wrong" ? (
-          <span className="font-semibold text-rose-300">✗ 오답</span>
+          <span className="font-semibold text-rose-300">✗ {en ? "Wrong" : "오답"}</span>
         ) : (
-          <span className="text-slate-500">플레이 중</span>
+          <span className="text-slate-500">{en ? "Playing" : "플레이 중"}</span>
         )}
         <span className="font-display font-bold tabular-nums text-white">{(Number(view.score) || 0).toLocaleString("en-US")}</span>
       </div>
@@ -136,13 +145,15 @@ function PhoneCard({ player, model, status, index }) {
   const result = view?.lastResult || null;
   const glowing = !finished && result === "correct";
   const warning = !finished && result === "wrong";
+  const en = model.language === "en";
+  const labelOf = (key) => (en ? LABEL_EN[key] : LABEL[key]) || (en ? "Choosing…" : "선택 중...");
   const answerText = view?.selectedOption
-    ? `답: ${view.selectedOption}`
+    ? `${en ? "Answer" : "답"}: ${view.selectedOption}`
     : player.submitted
-      ? "답: 제출 완료"
+      ? `${en ? "Answer" : "답"}: ${en ? "Submitted" : "제출 완료"}`
       : view?.currentInput
-        ? `답: ${view.currentInput}`
-        : LABEL[status] || "답: 선택 중";
+        ? `${en ? "Answer" : "답"}: ${view.currentInput}`
+        : labelOf(status);
 
   return (
     <div
@@ -172,7 +183,7 @@ function PhoneCard({ player, model, status, index }) {
         ) : null}
         {!player.empty && <CountryFlag code={player.country} className="h-3 w-4 rounded-[1px]" />}
         <p data-no-i18n className={`min-w-0 flex-1 truncate text-[13.5px] font-bold ${player.empty ? "text-slate-500" : "text-white"}`}>
-          {player.empty ? "빈 슬롯" : player.name || "PLAYER"}
+          {player.empty ? (en ? "Open slot" : "빈 슬롯") : player.name || "PLAYER"}
         </p>
         <span className="shrink-0 font-display text-[15px] font-black tabular-nums text-white">
           {(player.score || 0).toLocaleString("en-US")}
@@ -182,7 +193,7 @@ function PhoneCard({ player, model, status, index }) {
       <div className="relative mt-1 flex shrink-0 items-center gap-1.5 px-2.5">
         {finished ? (
           <span className="inline-flex items-center gap-1 font-display text-[10px] text-amber-300">
-            <span className="h-1.5 w-1.5 rounded-full bg-amber-300" /> 종료
+            <span className="h-1.5 w-1.5 rounded-full bg-amber-300" /> {en ? "END" : "종료"}
           </span>
         ) : (
           <span className="inline-flex items-center gap-1 font-display text-[10px] font-bold tracking-[0.12em] text-emerald-300">
@@ -191,7 +202,7 @@ function PhoneCard({ player, model, status, index }) {
         )}
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-slate-400">
           <Icon className="mr-1 inline h-3 w-3 align-[-2px]" />
-          {model.game.ko}
+          {en ? model.gameName || model.game.enTitle || model.game.ko : model.game.ko}
         </span>
       </div>
 
@@ -202,7 +213,7 @@ function PhoneCard({ player, model, status, index }) {
               player.ready ? "border-emerald-400/40 bg-emerald-400/10 text-emerald-300" : "border-white/10 bg-white/[0.04] text-slate-400"
             }`}
           >
-            {player.ready ? "✓ 준비 완료" : "대기 중"}
+            {player.ready ? (en ? "✓ Ready" : "✓ 준비 완료") : en ? "Waiting" : "대기 중"}
           </span>
         </div>
       )}
@@ -213,11 +224,11 @@ function PhoneCard({ player, model, status, index }) {
         } ${red ? "bg-gradient-to-b from-rose-500/[0.08] to-black/45" : "bg-gradient-to-b from-sky-500/[0.08] to-black/45"}`}
       >
         {view ? (
-          <MiniScreen view={{ ...view, combo }} red={red} />
+          <MiniScreen view={{ ...view, combo }} red={red} en={en} />
         ) : (
           <div className="flex flex-1 items-center justify-center px-2">
             <p className={`text-center text-[11.5px] ${finished ? "font-semibold text-amber-200" : "text-slate-400"}`}>
-              {LABEL[status] || "선택 중..."}
+              {labelOf(status)}
             </p>
           </div>
         )}
@@ -238,7 +249,7 @@ function PhoneCard({ player, model, status, index }) {
           }`}
         >
           <span data-no-i18n className="truncate">
-            {finished ? "경기 종료" : answerText}
+            {finished ? (en ? "Match finished" : "경기 종료") : answerText}
           </span>
         </div>
 
@@ -285,7 +296,7 @@ export default function BroadcastPhoneCards({ model }) {
   if (!red.length && !blue.length) {
     return (
       <div className="bt-gold flex h-[336px] shrink-0 items-center justify-center">
-        <p className="text-[15px] text-slate-500">선수 입장 대기 중</p>
+        <p className="text-[15px] text-slate-500">{model.language === "en" ? "Waiting for players to join" : "선수 입장 대기 중"}</p>
       </div>
     );
   }

@@ -1,4 +1,5 @@
 import {
+  rtdbGet,
   rtdbOnDisconnectCancel,
   rtdbOnDisconnectRemove,
   rtdbRemove,
@@ -8,12 +9,14 @@ import {
 } from "@/lib/firebase";
 import { broadcastPath } from "@/lib/rtdbBroadcast";
 import { normalizeCountry } from "@/lib/countries";
+import { serverNow } from "@/lib/serverClock";
 
 // Mirrors the Base44 MatchRoom fields into arenaV5/rooms + arenaV5/lobby.
 
 export const LOBBY_ROOT = "arenaV5/lobby";
 export const ROOMS_ROOT = "arenaV5/rooms";
 export const CHAT_ROOT = "arenaV5/roomChat";
+export const PRESENCE_ROOT = "arenaV5/presence";
 
 const upper = (code) => String(code || "").trim().toUpperCase();
 export const roomPath = (code) => `${ROOMS_ROOT}/${upper(code)}`;
@@ -25,17 +28,31 @@ export function removePlayer(code, uid) {
 
 export function publishLobbyCount(code, count, room) {
   if (!code) return Promise.resolve(null);
-  const playersCount = Math.max(0, Math.round(count) || 0);
+  const playersCount = Math.max(0, Math.round(Number(count) || 0));
   const patch = { playersCount, updatedAt: Date.now() };
   if (room) Object.assign(patch, lobbyEntry(room), { playersCount, updatedAt: Date.now() });
   return rtdbUpdate(lobbyPath(code), patch);
+}
+
+// M-2: lobby.playersCount 는 '실제로 방에 입장해 있는 선수(players 노드)' 수다.
+// 로스터 인원(red_names+blue_names = 3+3)을 넣으면 "6명 입장"처럼 보여 사고를 만든다.
+export async function syncLobbyPlayersCount(code) {
+  if (!code) return null;
+  try {
+    const players = await rtdbGet(`${roomPath(code)}/players`);
+    const count = players && typeof players === "object" ? Object.keys(players).length : 0;
+    return await rtdbUpdate(lobbyPath(code), { playersCount: count, updatedAt: Date.now() });
+  } catch {
+    return null;
+  }
 }
 
 export function publishLobbyHeartbeat(room, count) {
   if (!room?.code) return Promise.resolve(null);
   return rtdbSet(lobbyPath(room.code), {
     ...lobbyEntry(room),
-    playersCount: Math.max(0, Math.round(count ?? playerCountOf(room)) || 0),
+    // 호출자가 실제 입장자 수를 넘기면 그것을, 없으면 0(로스터 수를 쓰지 않는다).
+    playersCount: Math.max(0, Math.round(Number(count) || 0)),
     updatedAt: Date.now(),
   });
 }
@@ -144,7 +161,10 @@ export function playerRecord(user, team) {
     status: "waiting",
     ready: false,
     elapsedMs: 0,
-    joinedAt: Date.now(),
+    // M-5: 기기 시계(Date.now)가 2분 넘게 틀린 폰(나이지리아 Sulli)이 방 생성 전에
+    // 입장한 것처럼 보이던 문제 — 보정된 서버 시각으로 기록한다.
+    joinedAt: serverNow(),
+    lastSeen: serverNow(),
   };
 }
 
@@ -166,25 +186,22 @@ export async function publishRoom(room) {
 export async function publishJoin(room, user, teamOverride = "") {
   const team = teamOverride || sideOf(room, user?.email);
   if (!room?.code || !user?.id || !team) return;
-  await Promise.all([
-    // Never reset an existing player's live score on re-entry.
-    // 부분 기록(ready 만 남은 노드)이 있어도 이름·이메일·팀은 항상 채워 넣는다 —
-    // 이 값이 없으면 서버가 그 선수를 "미입장"으로 읽는다.
-    rtdbTransaction(`${roomPath(room.code)}/players/${user.id}`, (current) => {
-      const base = playerRecord(user, team);
-      if (!current) return base;
-      return {
-        ...base,
-        ...current,
-        name: current.name || base.name,
-        email: current.email || base.email,
-        team: current.team || base.team,
-        joinedAt: current.joinedAt || base.joinedAt,
-      };
-    }),
-    // Joining never touches the room status: a countdown or live round stays put.
-    rtdbUpdate(lobbyPath(room.code), { playersCount: playerCountOf(room) }),
-  ]);
+  await rtdbTransaction(`${roomPath(room.code)}/players/${user.id}`, (current) => {
+    const base = playerRecord(user, team);
+    if (!current) return base;
+    return {
+      ...base,
+      ...current,
+      name: current.name || base.name,
+      email: current.email || base.email,
+      team: current.team || base.team,
+      joinedAt: current.joinedAt || base.joinedAt,
+      lastSeen: serverNow(),
+    };
+  });
+  // Joining never touches the room status: a countdown or live round stays put.
+  // 입장자 수는 실제 players 노드 수로 맞춘다(M-2).
+  await syncLobbyPlayersCount(room.code);
 }
 
 // The status written is the caller's explicit patch status first, so a join or a
@@ -203,10 +220,11 @@ export async function publishState(room, patch = {}, lobbyPatch = {}) {
     }),
     rtdbUpdate(lobbyPath(room.code), {
       status,
-      playersCount: playerCountOf(room),
       ...lobbyPatch,
     }),
   ]);
+  // playersCount 는 실제 입장자 수로 별도 동기화(로스터 수로 덮어쓰지 않는다).
+  syncLobbyPlayersCount(room.code).catch(() => {});
 }
 
 export async function publishPlayer(code, uid, patch, base = null) {
@@ -237,8 +255,48 @@ export async function publishLeave(code, room, uid) {
   if (!code) return;
   await Promise.all([
     uid ? rtdbRemove(`${roomPath(code)}/players/${uid}`) : Promise.resolve(null),
-    room ? rtdbUpdate(lobbyPath(code), { playersCount: playerCountOf(room) }) : Promise.resolve(null),
+    room ? Promise.resolve(null) : Promise.resolve(null),
   ]);
+  await syncLobbyPlayersCount(code);
+}
+
+// M-1: 실시간 접속 표시 — 30초마다 arenaV5/presence/<uid> 에 lastSeen 을 남긴다.
+// 컨트롤 타워가 이 값(90초 이내)으로 초록불(온라인)/미접속 인원을 보여 준다.
+export function publishPresence(user, context = {}) {
+  if (!user?.id) return Promise.resolve(null);
+  const path = `${PRESENCE_ROOT}/${user.id}`;
+  return rtdbUpdate(path, {
+    email: String(user.email || "").toLowerCase(),
+    name: user.nickname || user.display_name || user.full_name || user.email || "",
+    lastSeen: serverNow(),
+    roomCode: context.roomCode ? String(context.roomCode).toUpperCase() : "",
+    tournamentId: context.tournamentId || "",
+  });
+}
+
+export function removePresence(userId) {
+  if (!userId) return Promise.resolve(null);
+  return rtdbRemove(`${PRESENCE_ROOT}/${userId}`);
+}
+
+// M-4: 경기가 확정(몰수·무효·자동 종료)된 순간 RTDB 방을 'finished' 로 밀어 준다.
+// 클라이언트가 계속 게임을 풀거나 점수를 제출하는 일을 막는다.
+export async function pushRoomFinished(code, extra = {}) {
+  if (!code) return;
+  const now = Date.now();
+  await Promise.all([
+    rtdbUpdate(roomPath(code), {
+      status: "finished",
+      phase: "finished",
+      timerEndsAt: 0,
+      countdownEndsAt: 0,
+      finishDeadlineAt: 0,
+      updatedAt: now,
+      ...extra,
+    }),
+    rtdbUpdate(lobbyPath(code), { status: "finished", updatedAt: now }),
+    rtdbUpdate(broadcastPath(code), { status: "finished", updatedAt: now }).catch(() => null),
+  ]).catch(() => null);
 }
 
 // A deleted room leaves nothing behind: room state, lobby entry and chat.

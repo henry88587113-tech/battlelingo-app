@@ -48,6 +48,8 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
       prompt: current?.prompt || current?.answer || "",
       liveView: liveViewOf({
         gameId: "image-click",
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: current?.prompt || current?.answer || "",

@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, Clock, ListOrdered, Trophy, Users } from "lucide-react";
 import { STAGE_META, formatBoth, stageDayLabels } from "@/lib/tournament";
 import { RELAY_LABELS, relayGamesOf, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
+import { ParticipantLightGuide } from "@/components/tournaments/LightGuide";
 
 function validMs(value) {
   const ms = Date.parse(value || "");
@@ -44,7 +45,13 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
   }, []);
 
   const dayLabelOf = useMemo(() => stageDayLabels(stages), [stages]);
-  const qualifier = stages.find((stage) => stage.key === "QUALIFIER");
+  // C-1: 예선 건너뛰기(skip_qualifier) 대회는 '16강 카운트다운'으로 보여 준다.
+  const skipQualifier = tournament?.skip_qualifier === true;
+  const firstBracketStage = stages.find((stage) => ["R64", "R32", "R16", "QF", "SF", "FINAL"].includes(stage.key)) || null;
+  const qualifier = skipQualifier ? firstBracketStage || stages.find((stage) => stage.key === "QUALIFIER") : stages.find((stage) => stage.key === "QUALIFIER");
+  const focusStageKey = skipQualifier ? qualifier?.key || "R16" : "QUALIFIER";
+  const focusLabel = STAGE_META[focusStageKey]?.ko || "예선";
+  const en = tournament?.language === "en";
   const myLabel = String(myTeam?.team_name || myEntry?.team_label || "").trim();
   const members = myTeam?.members || [];
   const myMatches = matches
@@ -58,31 +65,67 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
   const games = relayGamesOf(tournament);
   const perGame = questionsPerGameOf(tournament) || TOURNAMENT_QUESTIONS_PER_GAME;
 
-  // 큰 카운트다운: 예선 시작 전이면 시작 시각까지, 진행 중이면 마감 시각까지.
+  // 큰 카운트다운: 예선(또는 16강 직행 대회는 본선 1라운드) 시작 전이면 시작 시각까지, 진행 중이면 마감 시각까지.
   let countdownTitle = "";
   let countdownTarget = null;
   let countdownNote = "";
   if (qualifier?.status === "IN_PROGRESS") {
-    countdownTitle = "예선 진행 중";
+    countdownTitle = skipQualifier ? `${focusLabel} 진행 중` : "예선 진행 중";
     countdownTarget = qualifier.close_at || "";
-    countdownNote = qualifier.close_at ? "예선 마감까지" : "운영진이 예선 마감 시각을 입력하면 남은 시간이 표시됩니다.";
+    countdownNote = qualifier.close_at
+      ? skipQualifier ? `${focusLabel} 마감까지` : "예선 마감까지"
+      : "운영진이 마감 시각을 입력하면 남은 시간이 표시됩니다.";
   } else if (qualifier?.status === "CONFIRMED" || qualifier?.status === "PROVISIONAL") {
-    countdownTitle = "예선 종료";
-    countdownNote = qualifyTeams ? `상위 ${qualifyTeams}팀이 본선에 진출합니다.` : "본선 진출 팀이 정해졌습니다.";
+    countdownTitle = skipQualifier ? `${focusLabel} 시작!` : "예선 종료";
+    countdownNote = skipQualifier
+      ? "대진표에서 내 경기를 확인하고 경기 방으로 들어가 주세요."
+      : qualifyTeams
+        ? `상위 ${qualifyTeams}팀이 본선에 진출합니다.`
+        : "본선 진출 팀이 정해졌습니다.";
   } else {
     const startMs = validMs(qualifier?.open_at);
-    countdownTitle = startMs && startMs > now ? "예선 시작까지" : "예선 시작 대기";
-    countdownTarget = qualifier?.open_at || "";
+    countdownTitle = startMs && startMs > now ? `${focusLabel} 시작까지` : `${focusLabel} 시작 대기`;
+    countdownTarget = qualifier?.open_at || (skipQualifier ? tournament?.starts_at || "" : "");
     countdownNote = startMs
       ? formatBoth(qualifier.open_at)
       : tournament?.starts_at
-        ? `대회 시작 ${formatBoth(tournament.starts_at)} · 세부 예선 시각은 운영진이 공지합니다.`
-        : "예선 시각은 운영진이 공지합니다.";
+        ? `대회 시작 ${formatBoth(tournament.starts_at)} · 세부 시각은 운영진이 공지합니다.`
+        : `${focusLabel} 시각은 운영진이 공지합니다.`;
   }
   const countdown = countdownParts(countdownTarget, now);
 
+  // 참가자 3단계 불빛 가이드 상태 (내 경기 일정 기준)
+  const myNext = myMatches.find((match) => !["finished", "void"].includes(match.status));
+  let guideStep = 2;
+  let guideNote = "";
+  if (myNext) {
+    if (myNext.status === "live") guideStep = 3;
+    else if (myNext.room_code) {
+      guideStep = 1;
+      guideNote = en
+        ? `Open room ${myNext.room_code} and press Ready.`
+        : `경기 방 ${myNext.room_code}에 들어가 [준비] 버튼을 누르세요.`;
+    } else {
+      guideStep = 2;
+      guideNote = myNext.scheduled_at
+        ? `${formatBoth(myNext.scheduled_at)} 경기 · 시간이 되면 방이 열려요.`
+        : "경기 시간이 정해지면 방이 열려요.";
+    }
+  } else {
+    guideNote = skipQualifier
+      ? "본선 대진이 만들어지면 내 경기가 여기에 표시돼요."
+      : "예선이 끝나고 본선 대진이 만들어지면 내 경기가 여기에 표시돼요.";
+  }
+
   return (
     <div className="space-y-3">
+      <ParticipantLightGuide
+        language={tournament?.language}
+        step={guideStep}
+        present={0}
+        required={0}
+        note={guideNote}
+      />
       <section className="panel overflow-hidden p-0">
         <div className="flex flex-wrap items-center justify-between gap-3 bg-gradient-to-r from-cyan-500/15 via-violet-500/10 to-transparent px-4 py-3">
           <div className="flex items-center gap-2">
@@ -101,7 +144,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
               </span>
             )}
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-display text-[10px] text-slate-300">
-              {STAGE_META[qualifier?.key || "QUALIFIER"]?.ko || "예선"} · {qualifier?.status === "CONFIRMED" ? "확정" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기"}
+              {STAGE_META[qualifier?.key || focusStageKey]?.ko || focusLabel} · {qualifier?.status === "CONFIRMED" ? "확정" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기"}
             </span>
           </div>
         </div>
@@ -115,7 +158,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
               {countdown.over && <span className="ml-1 text-[11px] font-semibold text-rose-200">시간이 지났습니다</span>}
             </div>
           ) : (
-            <p className="text-[12px] text-slate-300">예선 시각 미정</p>
+            <p className="text-[12px] text-slate-300">{focusLabel} 시각 미정</p>
           )}
           <p className="max-w-[46ch] text-[10px] leading-relaxed text-slate-400">{countdownNote}</p>
         </div>

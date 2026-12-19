@@ -59,6 +59,34 @@ export const PHASES = {
   choice: ["보기", "선택", "제출"],
 };
 
+// H-1: 영어(en) 대회 중계는 라벨까지 전부 영어로 나간다(한국어 혼입 0건).
+export const PHASES_EN = {
+  listen: ["Listen", "Choose", "Submit"],
+  type: ["Read", "Type", "Submit"],
+  order: ["Read", "Arrange", "Submit"],
+  choice: ["Read", "Choose", "Submit"],
+};
+
+const STAGE_EN_LABELS = {
+  "참가 신청": "Entry",
+  "예선": "Qualifier",
+  "TOP100": "Top 100",
+  "TOP32": "Top 32",
+  "32강 조별리그": "Group Stage",
+  "32강": "Round of 32",
+  "16강": "Round of 16",
+  "8강": "Quarterfinals",
+  "4강": "Semifinals",
+  "결승": "Final",
+};
+
+function stageLabelFor(tournament, lang) {
+  if (!tournament) return lang === "en" ? "Friendly Match" : "친선 매치";
+  const ko = tournamentStage(tournament);
+  if (lang !== "en") return `본선 ${ko}`;
+  return `Main Bracket · ${STAGE_EN_LABELS[ko] || ko}`;
+}
+
 export function viewersFor(code) {
   const seed = String(code || "BATTLE");
   let hash = 7;
@@ -417,18 +445,49 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
 
   const pool = demo ? [] : (questions || []).filter((question) => question.game_type === gameId);
   const poolQuestion = pool.length ? pool[(round - 1) % pool.length] : DEMO_QUESTION;
-  // The live snapshot's question wins, so the broadcast never shows a different
-  // question than the players are actually answering.
-  const liveAny = (live?.players || []).map((p) => p?.liveView).find((v) => v && ((v.options || []).length > 0 || v.prompt)) || null;
-  const liveOptions = (liveAny?.options || []).length ? liveAny.options : (live?.currentQuestion?.options || []);
+  // H-1: 방 언어를 따른다 — 영어 대회면 모든 중계 라벨·종목명·티커가 영어.
+  const roomLang = source.language === "en" ? "en" : "ko";
+  const en = roomLang === "en";
+  // H-2: 선수 카드의 liveView(지금 푸는 문제)와 힌트·정답·보기·문항 번호를 한 세트로 묶는다.
+  // 예전에는 힌트·정답만 다른 풀 문제(poolQuestion)에서 가져와 프롬프트와 어긋났다.
+  const liveAny =
+    (live?.players || [])
+      .map((p) => p?.liveView)
+      .find((v) => v && ((v.options || []).length > 0 || v.prompt)) || null;
+  const liveOptions = (liveAny?.options || []).length ? liveAny.options : live?.currentQuestion?.options || [];
   const liveQuestionPrompt = String(liveAny?.prompt || live?.currentQuestion?.prompt || "").trim();
-  const question = { ...poolQuestion, ...(liveQuestionPrompt ? { prompt: liveQuestionPrompt } : {}), ...(liveOptions.length ? { options: liveOptions, choices: liveOptions } : {}), ...(familyOf(gameId) === "order" ? { tokens: liveOptions.length ? liveOptions : liveQuestionPrompt.split(/\s+/).filter(Boolean) } : {}) };
+  const liveHint =
+    String(liveAny?.hint || live?.currentQuestion?.hint || "").trim() ||
+    (liveQuestionPrompt && String(poolQuestion?.prompt || "").trim() === liveQuestionPrompt ? String(poolQuestion?.hint || "").trim() : "");
+  const liveAnswer =
+    String(liveAny?.answer || live?.currentQuestion?.answer || "").trim() ||
+    (liveQuestionPrompt && String(poolQuestion?.prompt || "").trim() === liveQuestionPrompt ? String(poolQuestion?.answer || "").trim() : "");
+  const liveQuestionNo = Number(liveAny?.questionIndex ?? live?.currentQuestion?.index);
+  const question = liveQuestionPrompt || liveOptions.length
+    ? {
+        ...poolQuestion,
+        prompt: liveQuestionPrompt || poolQuestion.prompt,
+        options: liveOptions.length ? liveOptions : [],
+        choices: liveOptions.length ? liveOptions : [],
+        hint: liveHint,
+        answer: liveAnswer,
+        ...(familyOf(gameId) === "order"
+          ? { tokens: liveOptions.length ? liveOptions : liveQuestionPrompt.split(/\s+/).filter(Boolean) }
+          : {}),
+      }
+    : poolQuestion;
 
   const tournament =
     (tournaments || []).find((item) => item.id === source.tournament_id) ||
     (tournaments || []).find((item) => item.status === "live") ||
     null;
-  const stage = tournament ? `본선 ${tournamentStage(tournament)}` : "친선 매치";
+  const stage = stageLabelFor(tournament, roomLang);
+  const gameTitle = gameTitleOf(gameId, roomLang);
+  const gameTagline = en ? game.enTagline || game.enSub || game.en || gameTitle : game.tagline || "";
+  const gameDesc = en
+    ? game.enDesc || `${game.enTagline || game.enSub || game.en || gameTitle}.`
+    : game.desc || "";
+  const phases = en ? PHASES_EN[family] : PHASES[family];
 
   const redScore = demo ? demoTeamScore("red") : live?.redScore ?? source.red_score ?? 0;
   const blueScore = demo ? demoTeamScore("blue") : live?.blueScore ?? source.blue_score ?? 0;
@@ -436,12 +495,28 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const firstSubmitted = [...redPlayers, ...bluePlayers].find((player) => player.submitted);
 
   // Same rule everywhere: score first, then the faster finish on a tie.
-  const decision = decideWinner({
-    redScore,
-    blueScore,
-    redMs: source.red_elapsed_ms,
-    blueMs: source.blue_elapsed_ms,
-  });
+  // M-3: 대기·미시작·몰수 방에는 가짜 "시간 우위 승"을 만들지 않는다.
+  const roomStatus = live?.status || source.status || "waiting";
+  const decision = (() => {
+    if (!finished && (roomStatus === "waiting" || roomStatus === "countdown")) {
+      return { side: "draw", reason: "waiting", detail: roomStatus === "countdown" ? "카운트다운" : "대기 중" };
+    }
+    if (finished && (source.winner_reason === "forfeit" || source.result === "FORFEIT")) {
+      return { side: source.winner || "", reason: "forfeit", detail: en ? "Win by forfeit" : "기권 승" };
+    }
+    if (finished && source.winner_reason === "double_forfeit") {
+      return { side: "draw", reason: "forfeit", detail: en ? "Double forfeit" : "양 팀 미입장 · 무효" };
+    }
+    if (Number(redScore) === 0 && Number(blueScore) === 0 && !source.winner_reason) {
+      return { side: "draw", reason: "none", detail: finished ? (en ? "No score" : "무득점 종료") : "" };
+    }
+    return decideWinner({
+      redScore,
+      blueScore,
+      redMs: source.red_elapsed_ms,
+      blueMs: source.blue_elapsed_ms,
+    });
+  })();
 
   const winnerSide = !finished
     ? null
@@ -461,7 +536,9 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
       ? labelOf("red", redPlayers)
       : winnerSide === "blue"
         ? labelOf("blue", bluePlayers)
-        : "무승부";
+        : en
+          ? "Draw"
+          : "무승부";
 
   // 세리머니 팝업용 승자 정보: 1:1은 선수 닉네임, 팀전은 팀명 + 팀원.
   const winnerSquad = winnerSide === "red" ? redPlayers : winnerSide === "blue" ? bluePlayers : [];
@@ -474,22 +551,40 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const ticker = liveTicker.length
     ? liveTicker
     : finished
-    ? [
-        `경기가 종료되었습니다. 최종 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
-          winnerSide === "draw" ? "무승부로 경기가 마무리되었습니다." : `승자: ${winnerLabel}`
-        } · ${decision.detail}`,
-      ]
-    : [
-        `지금은 ${game.ko} 라운드입니다! ${source.mode.replace("v", ":")} ${stage}, 현재 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE.`,
-        firstSubmitted
-          ? `${firstSubmitted.side === "red" ? "레드" : "블루"}팀 ${firstSubmitted.slot + 1}번 ${firstSubmitted.name} 선수가 가장 먼저 답을 제출했습니다!`
-          : "아직 제출한 선수가 없습니다. 양 팀 모두 집중해서 문제를 풀고 있습니다!",
-        submittedCount
-          ? `현재 ${submittedCount}명이 제출을 마쳤고, 남은 선수들은 마지막 선택을 준비하고 있습니다.`
-          : "첫 제출을 기다리는 긴장감이 흐르고 있습니다.",
-        `${game.ko}는 ${game.tagline}. ${PHASES[family].join(" → ")} 순서로 진행됩니다.`,
-        `GAME ${round} / ${total} · ${relay ? "5판 릴레이" : "단판 승부"} · 관중도 QR로 함께 풀어보세요!`,
-      ];
+    ? en
+      ? [
+          `Match finished. Final score RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
+            winnerSide === "draw" ? "The match ended in a draw." : `Winner: ${winnerLabel}`
+          } · ${decision.detail}`,
+        ]
+      : [
+          `경기가 종료되었습니다. 최종 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
+            winnerSide === "draw" ? "무승부로 경기가 마무리되었습니다." : `승자: ${winnerLabel}`
+          } · ${decision.detail}`,
+        ]
+    : en
+      ? [
+          `Now playing: ${gameTitle}! ${source.mode.replace("v", ":")} · ${stage} · Score RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE.`,
+          firstSubmitted
+            ? `${firstSubmitted.side === "red" ? "RED" : "BLUE"} team player #${firstSubmitted.slot + 1} ${firstSubmitted.name} was the first to submit!`
+            : "No submissions yet. Both teams are focused on the questions!",
+          submittedCount
+            ? `${submittedCount} players have submitted; the rest are making their final choice.`
+            : "Waiting for the first submission.",
+          `${gameTitle}: ${gameTagline}. Flow: ${phases.join(" → ")}.`,
+          `GAME ${round} / ${total} · ${relay ? "5-game relay" : "Single match"} · Join the audience quiz with the QR code!`,
+        ]
+      : [
+          `지금은 ${game.ko} 라운드입니다! ${source.mode.replace("v", ":")} ${stage}, 현재 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE.`,
+          firstSubmitted
+            ? `${firstSubmitted.side === "red" ? "레드" : "블루"}팀 ${firstSubmitted.slot + 1}번 ${firstSubmitted.name} 선수가 가장 먼저 답을 제출했습니다!`
+            : "아직 제출한 선수가 없습니다. 양 팀 모두 집중해서 문제를 풀고 있습니다!",
+          submittedCount
+            ? `현재 ${submittedCount}명이 제출을 마쳤고, 남은 선수들은 마지막 선택을 준비하고 있습니다.`
+            : "첫 제출을 기다리는 긴장감이 흐르고 있습니다.",
+          `${game.ko}는 ${game.tagline}. ${phases.join(" → ")} 순서로 진행됩니다.`,
+          `GAME ${round} / ${total} · ${relay ? "5판 릴레이" : "단판 승부"} · 관중도 QR로 함께 풀어보세요!`,
+        ];
 
   const viewers = viewersFor(source.code);
   // 시연 보드의 관중 참여 — "LIVE 0 · 참가자 0"처럼 빈 값이 보이지 않도록
@@ -516,11 +611,21 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     total,
     game,
     gameId,
+    gameName: gameTitle,
+    gameTagline,
+    gameDesc,
+    language: roomLang,
+    lang: roomLang,
     family,
-    phases: PHASES[family],
+    phases,
     phase,
     question,
-    questionNo: live?.currentQuestion?.index || round,
+    questionNo:
+      Number.isFinite(liveQuestionNo) && (liveQuestionPrompt || liveOptions.length)
+        ? liveQuestionNo + 1
+        : Number(live?.currentQuestion?.index) > 0
+          ? Number(live.currentQuestion.index)
+          : round,
     questionTotal: live?.currentQuestion?.total || total,
     timerEndsAt: live?.timerEndsAt || 0,
     countdownEndsAt: Number(live?.countdownEndsAt) || Number(source.countdown_ends_at) || 0,

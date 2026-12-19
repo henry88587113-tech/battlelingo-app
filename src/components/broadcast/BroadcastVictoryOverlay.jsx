@@ -25,16 +25,29 @@ function PlayerChip({ player, red }) {
 }
 
 export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
+  const en = model.language === "en";
   const draw = model.winnerSide === "draw";
-  const reason = draw
-    ? "무승부입니다 · 점수와 소요 시간이 모두 같습니다"
-    : model.winnerReason === "time"
-      ? `동점 · 소요 시간 우위 승 (${String(model.decision?.detail || "").split(" · ")[0]})`
-      : model.winnerReason === "score"
-        ? `점수 우위 승 · ${num(model.red.score).toLocaleString("en-US")} : ${num(model.blue.score).toLocaleString("en-US")}`
-        : model.winnerReason === "manual"
-          ? "관리자 확정 승"
-          : "완전 동률";
+  const reason = en
+    ? draw
+      ? "Draw · tied on score and time"
+      : model.winnerReason === "time"
+        ? `Tied · faster finish wins (${String(model.decision?.detail || "").split(" · ")[0]})`
+        : model.winnerReason === "score"
+          ? `Higher score · ${num(model.red.score).toLocaleString("en-US")} : ${num(model.blue.score).toLocaleString("en-US")}`
+          : model.winnerReason === "manual"
+            ? "Admin decision"
+            : model.winnerReason === "forfeit"
+              ? "Win by forfeit"
+              : "Exact tie"
+    : draw
+      ? "무승부입니다 · 점수와 소요 시간이 모두 같습니다"
+      : model.winnerReason === "time"
+        ? `동점 · 소요 시간 우위 승 (${String(model.decision?.detail || "").split(" · ")[0]})`
+        : model.winnerReason === "score"
+          ? `점수 우위 승 · ${num(model.red.score).toLocaleString("en-US")} : ${num(model.blue.score).toLocaleString("en-US")}`
+          : model.winnerReason === "manual"
+            ? "관리자 확정 승"
+            : "완전 동률";
 
   const sheet = model.sheet || { relay: false, rounds: [], totals: { red: {}, blue: {} }, solo: [] };
   const relay = Boolean(sheet.relay);
@@ -65,7 +78,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
         <div className="shrink-0 text-center">
           <div className="text-[62px] leading-none">🏆</div>
           <p className="mt-1 font-display text-[40px] font-bold leading-tight gold-text">
-            {draw ? "무승부입니다" : `${model.winnerName} 승리하셨습니다!`}
+            {draw ? (en ? "It's a draw" : "무승부입니다") : en ? `${model.winnerName} wins!` : `${model.winnerName} 승리하셨습니다!`}
           </p>
           <p className="mt-1.5 font-display text-[15px] text-amber-200">{reason}</p>
         </div>
@@ -102,10 +115,10 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
         <div className="mt-4 min-h-0 flex-1 overflow-hidden rounded-2xl border border-white/15">
           <div className="flex items-center justify-between bg-white/[0.06] px-5 py-2">
             <span className="font-display text-[13px] font-bold uppercase tracking-[0.2em] text-slate-200">
-              {relay ? "5게임 릴레이 공식 기록지" : "단판 공식 기록지"}
+              {en ? (relay ? "5-GAME RELAY · OFFICIAL SCORECARD" : "SINGLE MATCH · OFFICIAL SCORECARD") : relay ? "5게임 릴레이 공식 기록지" : "단판 공식 기록지"}
             </span>
             <span className="font-display text-[11px] text-slate-500">
-              {relay ? `${rounds.filter((item) => (item.red?.count || 0) + (item.blue?.count || 0) > 0).length} / ${rounds.length} 라운드` : `${(sheet.solo || []).length}명 참가`}
+              {relay ? en ? `${rounds.filter((item) => (item.red?.count || 0) + (item.blue?.count || 0) > 0).length} / ${rounds.length} rounds` : `${rounds.filter((item) => (item.red?.count || 0) + (item.blue?.count || 0) > 0).length} / ${rounds.length} 라운드` : en ? `${(sheet.solo || []).length} players` : `${(sheet.solo || []).length}명 참가`}
             </span>
           </div>
 
@@ -113,12 +126,12 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
             <table className="w-full table-fixed text-[14px]">
               <thead>
                 <tr className="border-t border-white/10 bg-black/25 font-display text-[11px] uppercase tracking-[0.16em] text-slate-400">
-                  <th className="w-[80px] px-4 py-2 text-left">라운드</th>
-                  <th className="px-3 py-2 text-left">종목</th>
-                  <th className="w-[150px] px-3 py-2 text-right text-rose-300">RED 점수</th>
-                  <th className="w-[130px] px-3 py-2 text-right">RED 시간</th>
-                  <th className="w-[150px] px-3 py-2 text-right text-cyan-300">BLUE 점수</th>
-                  <th className="w-[130px] px-4 py-2 text-right">BLUE 시간</th>
+                  <th className="w-[80px] px-4 py-2 text-left">{en ? "Round" : "라운드"}</th>
+                  <th className="px-3 py-2 text-left">{en ? "Game" : "종목"}</th>
+                  <th className="w-[150px] px-3 py-2 text-right text-rose-300">{en ? "RED Score" : "RED 점수"}</th>
+                  <th className="w-[130px] px-3 py-2 text-right">{en ? "RED Time" : "RED 시간"}</th>
+                  <th className="w-[150px] px-3 py-2 text-right text-cyan-300">{en ? "BLUE Score" : "BLUE 점수"}</th>
+                  <th className="w-[130px] px-4 py-2 text-right">{en ? "BLUE Time" : "BLUE 시간"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -142,7 +155,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                 ))}
                 <tr className="border-t-2 border-amber-300/40 bg-amber-400/[0.07] font-bold">
                   <td className="px-4 py-3 font-display text-[12px] text-amber-200" colSpan={2}>
-                    최종 합계
+                    {en ? "TOTAL" : "최종 합계"}
                   </td>
                   <td className="px-3 py-3 text-right font-display text-[20px] tabular-nums text-rose-200">
                     {num(model.red.score).toLocaleString("en-US")}
@@ -163,11 +176,11 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
             <table className="w-full table-fixed text-[14px]">
               <thead>
                 <tr className="border-t border-white/10 bg-black/25 font-display text-[11px] uppercase tracking-[0.16em] text-slate-400">
-                  <th className="w-[120px] px-4 py-2 text-left">팀</th>
-                  <th className="px-3 py-2 text-left">선수</th>
-                  <th className="w-[160px] px-3 py-2 text-right">점수</th>
-                  <th className="w-[160px] px-3 py-2 text-right">소요 시간</th>
-                  <th className="w-[150px] px-4 py-2 text-right">정확도</th>
+                  <th className="w-[120px] px-4 py-2 text-left">{en ? "Team" : "팀"}</th>
+                  <th className="px-3 py-2 text-left">{en ? "Player" : "선수"}</th>
+                  <th className="w-[160px] px-3 py-2 text-right">{en ? "Score" : "점수"}</th>
+                  <th className="w-[160px] px-3 py-2 text-right">{en ? "Time" : "소요 시간"}</th>
+                  <th className="w-[150px] px-4 py-2 text-right">{en ? "Accuracy" : "정확도"}</th>
                 </tr>
               </thead>
               <tbody>
@@ -205,7 +218,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                 })}
                 <tr className="border-t-2 border-amber-300/40 bg-amber-400/[0.07] font-bold">
                   <td className="px-4 py-3 font-display text-[12px] text-amber-200" colSpan={2}>
-                    팀 합계
+                    {en ? "Team total" : "팀 합계"}
                   </td>
                   <td className="px-3 py-3 text-right font-display text-[18px] tabular-nums">
                     <span className="text-rose-200">{num(model.red.score).toLocaleString("en-US")}</span>
@@ -230,14 +243,14 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
             onClick={onReplay}
             className="rounded-xl border border-amber-300/60 bg-amber-400/15 px-6 py-2.5 font-display text-[16px] font-semibold text-amber-200 transition hover:bg-amber-400/25"
           >
-            팡파레 다시 듣기
+            {en ? "Replay fanfare" : "팡파레 다시 듣기"}
           </button>
           <button
             type="button"
             onClick={onClose}
             className="rounded-xl border border-white/15 bg-white/[0.05] px-6 py-2.5 font-display text-[16px] text-slate-200 transition hover:border-white/30"
           >
-            닫기
+            {en ? "Close" : "닫기"}
           </button>
         </div>
       </div>

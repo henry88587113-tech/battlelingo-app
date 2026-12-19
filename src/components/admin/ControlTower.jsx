@@ -21,11 +21,20 @@ import {
 import { base44 } from "@/api/base44Client";
 import AdminPushSender from "@/components/admin/AdminPushSender";
 import WorldCupControlTower from "@/components/admin/WorldCupControlTower";
+import { AdminLightGuide } from "@/components/tournaments/LightGuide";
 import { getControlBoard, getControlMatchDetail, listControlTournaments } from "@/lib/control-fns";
 import { playAlertSound, playAlertTest, unlockAlertSound } from "@/lib/controlAlertSound";
-import { adminForfeit, adminOpenMatchRoom, adminReopenMatch, adminReportMatch } from "@/lib/tournament-fns";
+import {
+  adminForfeit,
+  adminOpenMatchRoom,
+  adminReopenMatch,
+  adminReportMatch,
+  adminStartBracket,
+  adminStartRoundNow,
+  runTournamentScheduler,
+} from "@/lib/tournament-fns";
 import { rtdbSubscribe } from "@/lib/firebase";
-import { roomPath } from "@/lib/rtdbArena";
+import { PRESENCE_ROOT, roomPath } from "@/lib/rtdbArena";
 
 const SOUND_KEY = "battlelingo.control.sound";
 const TICK_MS = 5000;
@@ -215,6 +224,8 @@ export default function ControlTower({ tournamentId, onSelect }) {
   const [collapsed, setCollapsed] = useState({});
   const [detailId, setDetailId] = useState("");
   const [presence, setPresence] = useState({});
+  const [onlineMap, setOnlineMap] = useState({});
+  const [guideBusy, setGuideBusy] = useState("");
   const [soundOn, setSoundOn] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [lastSync, setLastSync] = useState(0);
@@ -377,6 +388,16 @@ export default function ControlTower({ tournamentId, onSelect }) {
     return () => stops.forEach((stop) => stop());
   }, [codeKey, showLive]);
 
+  // ── M-1: 실시간 접속(하트비트) 구독 — arenaV5/presence ──────────
+  useEffect(() => {
+    if (!tournamentId) return undefined;
+    return rtdbSubscribe(
+      PRESENCE_ROOT,
+      (value) => setOnlineMap(value && typeof value === "object" ? value : {}),
+      () => setOnlineMap({}),
+    );
+  }, [tournamentId]);
+
   // ── 파생값 ────────────────────────────────────────────────
   const teamByLabel = useMemo(() => {
     const map = new Map();
@@ -440,6 +461,45 @@ export default function ControlTower({ tournamentId, onSelect }) {
   }, [board?.matches, roomByCode, presence, teamByLabel, now, graceDefault]);
 
   const byeCount = useMemo(() => (board?.matches || []).filter((match) => match.result === "BYE").length, [board?.matches]);
+
+  // M-1: 지금 접속 중(90초 안에 하트비트)인 인원과 미접속 인원(명단 기준)
+  const onlineStats = useMemo(() => {
+    const nowMs = Date.now();
+    const codes = new Set(roomCodes.map((code) => String(code).toUpperCase()));
+    const live = Object.values(onlineMap || {}).filter((row) => row && nowMs - Number(row.lastSeen || 0) <= 90000);
+    const seenEmails = new Set(live.map((row) => String(row.email || "").toLowerCase()).filter(Boolean));
+    const mine = live.filter(
+      (row) =>
+        (row.tournamentId && row.tournamentId === tournamentId) ||
+        (row.roomCode && codes.has(String(row.roomCode).toUpperCase())),
+    );
+    const expected = new Set();
+    (board?.teams || []).forEach((team) => (team.members || []).forEach((member) => member.email && expected.add(String(member.email).toLowerCase())));
+    const expectedOnline = [...expected].filter((email) => seenEmails.has(email)).length;
+    return {
+      online: mine.length,
+      onlineEmails: seenEmails,
+      expected: expected.size,
+      offline: Math.max(0, expected.size - expectedOnline),
+    };
+  }, [onlineMap, roomCodes, board?.teams, tournamentId]);
+
+  // 🔦 불빛 순서 가이드 버튼 → 같은 동작 경로
+  const runGuide = async (key) => {
+    if (!tournamentId) return;
+    setGuideBusy(key);
+    setActionNote("");
+    try {
+      if (key === "bracket") await adminStartBracket({ data: { tournamentId } });
+      else if (key === "round-now") await adminStartRoundNow({ data: { tournamentId } });
+      else if (key === "auto") await runTournamentScheduler({ data: { tournamentId } });
+      await loadBoard();
+    } catch (error) {
+      setActionNote(error?.message || "처리하지 못했습니다.");
+    } finally {
+      setGuideBusy("");
+    }
+  };
 
   const summary = useMemo(() => {
     const total = cards.length;
@@ -721,6 +781,17 @@ export default function ControlTower({ tournamentId, onSelect }) {
         <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-xs text-rose-200">{boardError}</p>
       )}
 
+      {/* 🔦 운영자 불빛 순서 가이드 (① 참가팀 → ② 대진표 → ③ 방 열기 → ④ 우승자) */}
+      {board && (
+        <AdminLightGuide
+          tournament={board.tournament}
+          matches={board.matches || []}
+          stages={board.stages || []}
+          busy={guideBusy}
+          onAction={runGuide}
+        />
+      )}
+
       {/* 요약 · 경고 띠 (모바일에서 위에 고정) */}
       {board && (
         <div className="sticky top-0 z-20 -mx-1 space-y-1.5 bg-[#070b14]/95 px-1 py-1.5 backdrop-blur">
@@ -733,6 +804,16 @@ export default function ControlTower({ tournamentId, onSelect }) {
               <span className="text-slate-400">종료 {summary.done}</span>
               <span className="text-slate-500">·</span>
               <span className={summary.problem ? "font-semibold text-rose-300" : "text-slate-500"}>⚠ 문제 {summary.problem}</span>
+              <span className="text-slate-500">·</span>
+              {/* M-1: 실시간 온라인 초록불 / 미접속 인원 */}
+              <span className="inline-flex items-center gap-1 text-emerald-300" title="30초 하트비트를 보낸 접속 인원">
+                <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.95)]" />
+                온라인 {onlineStats.online}
+              </span>
+              <span className="text-slate-500">·</span>
+              <span className={onlineStats.offline > 0 ? "text-slate-400" : "text-slate-500"} title="명단 중 아직 접속하지 않은 인원">
+                ⚪ 미접속 {onlineStats.offline}
+              </span>
             </div>
             <span className="shrink-0 font-display text-[9px] uppercase tracking-[0.16em] text-slate-600">
               {summary.total}경기{byeCount ? ` · 부전승 ${byeCount}` : ""}

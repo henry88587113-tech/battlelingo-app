@@ -11,6 +11,10 @@ import { BugErrorBoundary, installBugButton, installErrorCollector } from "./lib
 import { installAiHelp } from "./lib/aiHelpWidget";
 import { AI_HELP_SITE } from "./lib/aiHelpSite";
 import { installAppInstallCounter } from "./lib/appInstallCounter";
+import { ensureServerClock } from "./lib/serverClock";
+
+// M-5: 서버 시각 오프셋 측정(기기 시계가 틀린 폰도 유예·입장 시각을 서버 기준으로)
+ensureServerClock();
 
 // 영업사원 링크(?ref=사원코드)로 들어온 방문자는 90일간 기억한다.
 captureSalesRef();

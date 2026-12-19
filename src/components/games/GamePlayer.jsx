@@ -126,6 +126,8 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
       prompt: `[${current.type}] ${current.prompt}`,
       liveView: liveViewOf({
         gameId: "topik",
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: `[${current.type}] ${current.prompt}`,

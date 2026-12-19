@@ -59,6 +59,8 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       prompt: current?.prompt || target || "",
       liveView: liveViewOf({
         gameId: "typing",
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: current?.prompt || target || "",

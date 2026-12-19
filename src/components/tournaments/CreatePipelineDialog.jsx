@@ -24,6 +24,7 @@ export default function CreatePipelineDialog({ compact = false }) {
     size: 10,
     teamCapacity: 16,
     thirdPlace: false,
+    skipQualifier: false,
     waveSize: 8,
     mode: "3v3",
     difficulty: "beginner",
@@ -86,6 +87,7 @@ export default function CreatePipelineDialog({ compact = false }) {
           rules: form.rules,
           teamCapacity: Math.max(2, Math.min(64, Number(form.teamCapacity) || 64)),
           thirdPlace: form.thirdPlace === true,
+          skipQualifier: form.skipQualifier === true,
           waveSize: Math.max(1, Math.min(32, Number(form.waveSize) || 8)),
       target_players: Number(form.target_players) || 0,
           max_concurrent: Number(form.max_concurrent) || 0,
@@ -194,6 +196,15 @@ export default function CreatePipelineDialog({ compact = false }) {
                     className="h-3.5 w-3.5 accent-cyan-400"
                   />
                   3·4위전 (17팀 이상은 기본 OFF)
+                </label>
+                <label className="flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2 py-1.5 text-[11px] text-amber-100">
+                  <input
+                    type="checkbox"
+                    checked={form.skipQualifier === true}
+                    onChange={(event) => patch("skipQualifier", event.target.checked)}
+                    className="h-3.5 w-3.5 accent-amber-400"
+                  />
+                  예선 건너뛰기 (시작 시각에 바로 16강)
                 </label>
                 <label className="flex items-center gap-1 text-[10px] text-slate-400">
                   웨이브당

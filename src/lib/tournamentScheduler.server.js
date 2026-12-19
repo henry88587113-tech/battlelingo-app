@@ -1,4 +1,4 @@
-import { rtdbGet } from "@/lib/firebase";
+import { rtdbGet, rtdbUpdate } from "@/lib/firebase";
 import { BRACKET_ROUNDS } from "@/lib/bracket";
 import { firebaseWebConfig } from "@/lib/firebase.server";
 import {
@@ -12,13 +12,20 @@ import {
   ensureBracketFor,
   ensureStages,
   fail,
+  isMatchSettled,
   logAudit,
   openBracketRoom,
+  openRoomAtomically,
   reportMatchScoreFor,
+  roomOpenGateFor,
   settleRound,
+  skipsQualifier,
   stagePlanFor,
+  syncTournamentProgressFor,
 } from "@/lib/tournament.server";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
+import { pushRoomFinished, roomPath } from "@/lib/rtdbArena";
+import { serverNow } from "@/lib/serverClock";
 
 // Automatic tournament progression: rooms open 10 minutes before their slot and
 // an absent side is ruled a no-show / walkover once the grace period has passed.
@@ -61,17 +68,41 @@ function teamPresent(players, match, side) {
 
 // Live roster of a room. `known: false` means "cannot tell" (network error, or the
 // room node has not been published yet), and nothing is judged on it.
-async function rtdbPlayers(code) {
+// C-4: 유예 시각이 지난 뒤에는 방 노드가 비어 있어도(모두 미입장 = 0v0) 판정한다.
+// 예전에는 null 을 영원히 "확인 불가"로 보아 0v0 방이 영구 미판정으로 남았다.
+async function rtdbPlayers(code, afterGrace = false) {
   const key = String(code || "").trim().toUpperCase();
   if (!key) return { known: false, players: [] };
   try {
     const data = await rtdbGet(`arenaV5/rooms/${key}/players`);
-    // null = the room has not published anything yet, not "everyone is absent".
-    if (data === null) return { known: false, players: [] };
+    if (data === null) {
+      if (afterGrace) return { known: true, players: [] };
+      return { known: false, players: [] };
+    }
     if (typeof data !== "object") return { known: false, players: [] };
     return { known: true, players: Object.entries(data).map(([uid, player]) => ({ uid, ...(player || {}) })) };
   } catch {
     return { known: false, players: [] };
+  }
+}
+
+// C-5: RTDB 방 노드의 실제 상태 — DB status 만 보고 "live" 로 오판하지 않기 위해.
+async function rtdbRoomState(code) {
+  const key = String(code || "").trim().toUpperCase();
+  if (!key) return { known: false };
+  try {
+    const data = await rtdbGet(`arenaV5/rooms/${key}`);
+    if (!data || typeof data !== "object") return { known: false };
+    return {
+      known: true,
+      status: String(data.status || ""),
+      phase: String(data.phase || ""),
+      startedAt: Number(data.startedAt) || 0,
+      timerEndsAt: Number(data.timerEndsAt) || 0,
+      countdownEndsAt: Number(data.countdownEndsAt) || 0,
+    };
+  } catch {
+    return { known: false };
   }
 }
 
@@ -106,19 +137,26 @@ function scoredEmailsOf(scores, side) {
 
 async function openRoomForMatch(base44, match) {
   const admin = base44.asServiceRole;
-  const fresh = await admin.entities.BracketMatch.get(match.id);
-  if (fresh.room_id && fresh.room_code) return { room_id: fresh.room_id, room_code: fresh.room_code };
+  const fresh = await admin.entities.BracketMatch.get(match.id).catch(() => null);
+  if (!fresh) throw fail("경기를 찾을 수 없습니다.", 404);
+  if (fresh.room_id && fresh.room_code) return { room_id: fresh.room_id, room_code: fresh.room_code, reused: true };
   if (["finished", "void"].includes(fresh.status)) throw fail("이미 종료된 경기입니다.");
   if (!fresh.team_a || !fresh.team_b) throw fail("양 팀이 확정되지 않았습니다.");
   const tournament = await admin.entities.Tournament.get(fresh.tournament_id);
-  const room = await openBracketRoom(base44, tournament, fresh);
-  await admin.entities.BracketMatch.update(fresh.id, { ...room, status: "ready" });
-  await logAudit(base44, SYSTEM_ACTOR, {
-    action: "match.room_open",
-    target: `${tournament.name} · ${fresh.match_key}`,
-    after: { room_code: room.room_code },
-    tournamentId: fresh.tournament_id,
-  });
+  // C-6: 단계 잠금 해제 + 피더(이전 경기) 확정 확인
+  const gate = await roomOpenGateFor(base44, tournament, fresh);
+  if (!gate.ok) throw fail(gate.message || "지금은 방을 열 수 없어요.", 403);
+  // C-2: 원자적 방 개설(동시 호출에도 방 하나)
+  const room = await openRoomAtomically(base44, tournament, fresh);
+  if (!room) throw fail("방을 열지 못했습니다. 잠시 후 다시 시도해 주세요.");
+  if (!room.reused) {
+    await logAudit(base44, SYSTEM_ACTOR, {
+      action: "match.room_open",
+      target: `${tournament.name} · ${fresh.match_key}`,
+      after: { room_code: room.room_code },
+      tournamentId: fresh.tournament_id,
+    });
+  }
   return room;
 }
 
@@ -131,9 +169,16 @@ export async function ensureMatchRoomFor(base44, matchId) {
   if (["finished", "void"].includes(match.status)) throw fail("이미 종료된 경기입니다.");
   if (!match.team_a || !match.team_b) throw fail("양 팀이 확정되지 않았습니다.");
   if (match.room_id && match.room_code) return { room_id: match.room_id, room_code: match.room_code };
-  const timing = matchTiming(match, Date.now());
+  // C-6: 직전 라운드가 끝나지 않았거나 단계가 잠겨 있으면 열지 않는다.
+  const tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
+  if (tournament) {
+    const gate = await roomOpenGateFor(base44, tournament, match);
+    if (!gate.ok) throw fail(gate.message || "아직 입장할 수 없어요.", 403);
+  }
+  const now = serverNow();
+  const timing = matchTiming(match, now);
   if (!timing.valid) throw fail("경기 일정이 아직 배정되지 않았습니다.");
-  if (!timing.open) throw fail(`아직 입장할 수 없습니다 · ${countdownLabel(timing.openAt, Date.now())}`);
+  if (!timing.open) throw fail(`아직 입장할 수 없습니다 · ${countdownLabel(timing.openAt, now)}`);
   return openRoomForMatch(base44, match);
 }
 
@@ -205,6 +250,24 @@ async function autoAdvanceStages(base44, tournamentId, now) {
   // ① 경기 결과 반영: 라운드가 끝났으면 확정, 다음 라운드 잠금 해제.
   let stages = ownedStages(await ensureStages(base44, tournament), plan);
 
+  // C-1: 예선 건너뛰기(skip_qualifier) — 시작 시각이 되면 예선(0건)을 자동 확정하고
+  // 본선 대진을 바로 만든다(관리자 수동 [확정] 불필요).
+  if (skipsQualifier(tournament)) {
+    const startMs = Date.parse(tournament.starts_at || "");
+    if (Number.isFinite(startMs) && now >= startMs) {
+      for (const key of ["ENTRY", "QUALIFIER"]) {
+        const stage = stages.find((row) => row.key === key);
+        if (!stage || stage.status === "CONFIRMED") continue;
+        // 참가 팀이 2팀 이상일 때만 확정(빈 대진표 방지)
+        const teams = await registeredTeamCount(base44, tournament);
+        if (teams < 2) break;
+        const res = await confirmStageFor(base44, SYSTEM_ACTOR, tournament, key, "auto").catch(() => null);
+        if (res && !res.already) changed += 1;
+        stages = ownedStages(await ensureStages(base44, tournament), plan);
+      }
+    }
+  }
+
   // ② 마감 시각으로 끝난 단계 확정(참가 신청 → 예선 …). 본선 라운드(R64~FINAL)는
   //    경기 결과로만 확정되므로 여기서 다루지 않는다. 참가 팀이 2팀 이상일 때만.
   for (let index = 0; index < stages.length; index += 1) {
@@ -268,7 +331,7 @@ function ownedStages(list, plan) {
 
 async function checkBracket(base44, tournament) {
   const admin = base44.asServiceRole;
-  const existing = await admin.entities.BracketMatch.count({ tournament_id: tournament.id }).catch(() => 0);
+  const existing = await admin.entities.BracketMatch.count({ tournament_id: tournament.id }, { force: true }).catch(() => 0);
   if (existing) return { created: false };
   const teams = await registeredTeamCount(base44, tournament);
   if (teams < 2) return { created: false };
@@ -277,7 +340,8 @@ async function checkBracket(base44, tournament) {
 
 export async function runTournamentSchedulerFor(base44, actor, tournamentId = "") {
   const admin = base44.asServiceRole;
-  const now = Date.now();
+  const now = serverNow();
+  const autoInfo = { stages: 0, bracket: false };
   // 시간 기반 단계·대진 자동 진행 (대회별)
   try {
     const ids = tournamentId
@@ -287,7 +351,13 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
         )
           .filter((row) => row.pipeline !== "sim" && row.status !== "finished")
           .map((row) => row.id);
-    for (const id of ids) await autoAdvanceStages(base44, id, now);
+    for (const id of ids) {
+      const auto = await autoAdvanceStages(base44, id, now).catch(() => null);
+      if (auto) {
+        autoInfo.stages += Number(auto.stages) || 0;
+        if (auto.bracket) autoInfo.bracket = true;
+      }
+    }
   } catch {
     // 자동 진행 실패는 경기 처리에 영향을 주지 않는다.
   }
@@ -298,7 +368,15 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
   const candidates = (page.items || []).filter(
     (row) => row.team_a && row.team_b && !["finished", "void"].includes(row.status),
   );
-  const summary = { checked: candidates.length, opened: 0, noShow: 0, alert: 0, bye: 0 };
+  const summary = {
+    checked: candidates.length,
+    opened: 0,
+    noShow: 0,
+    alert: 0,
+    bye: 0,
+    stages: Number(autoInfo.stages) || 0,
+    bracket: Boolean(autoInfo.bracket),
+  };
 
   // 정원 미달 유예는 대회 설정(walkover_grace_minutes, 기본 5분)을 따른다.
   const tournamentIds = [...new Set(candidates.map((row) => row.tournament_id).filter(Boolean))];
@@ -351,6 +429,31 @@ async function propagateByes(base44, matches) {
     const slot = hasA ? "b" : "a";
     const feed = feeders.find((item) => String(item.next_slot || "a") === slot);
     if (!feed || !["finished", "void"].includes(feed.status)) continue;
+
+    // 안전장치(12/19): 이전 경기에 '승자'가 있는데 아직 빈 슬롯이 남아 있으면
+    // 부전승이 아니라 그 승자를 그대로 올린다 — 두 경기가 거의 동시에 끝나는 순간
+    // 스케줄러가 끼어들어 4강이 '상대 진출팀 없음' 부전승으로 닫히던 사고 방지.
+    const feedWinner = String(feed.winner || "").trim();
+    if (feedWinner) {
+      try {
+        const admin = base44.asServiceRole;
+        const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
+        if (fresh && !["finished", "void"].includes(fresh.status) && !(slot === "a" ? fresh.team_a : fresh.team_b)) {
+          const feedPlayers = feedWinner === feed.team_a ? feed.players_a || [] : feed.players_b || [];
+          const otherFilled = Boolean(slot === "a" ? fresh.team_b : fresh.team_a);
+          const patch =
+            slot === "a"
+              ? { team_a: feedWinner, players_a: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) }
+              : { team_b: feedWinner, players_b: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) };
+          await admin.entities.BracketMatch.update(fresh.id, patch);
+        }
+      } catch {
+        // 다음 틱의 정상 진출(advance)로 채워진다.
+      }
+      continue;
+    }
+
+    // 이전 경기가 무효(양 팀 미입장 · 승자 없음)일 때만 남은 팀의 부전승으로 올린다.
     const winner = hasA ? row.team_a : row.team_b;
     try {
       await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
@@ -393,176 +496,218 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   // Re-read right before acting so two callers can never decide twice.
   const match = await admin.entities.BracketMatch.get(row.id).catch(() => null);
   if (!match || !match.team_a || !match.team_b) return null;
-  if (["finished", "void"].includes(match.status)) return null;
+  if (isMatchSettled(match)) return null;
 
   // ⓪ 기존 경기 일정 백필 (방이 있으면 지금+5분, 없으면 지금+10분)
   if (!match.scheduled_at) {
-      const at = new Date(now + (match.room_id ? 5 : 10) * 60000).toISOString();
-      await admin.entities.BracketMatch.update(match.id, {
-        scheduled_at: at,
-        auto_open_minutes: autoOpenMinutesOf(match),
-        grace_minutes: graceMinutesOf(match),
-      });
-      match.scheduled_at = at;
-      await logAudit(base44, SYSTEM_ACTOR, {
-        action: "match.schedule",
-        target: match.match_key,
-        after: { scheduled_at: at, backfilled: true },
-        tournamentId: match.tournament_id,
-      });
-    }
-
-    const timing = matchTiming(match, now);
-    if (!timing.valid) return null;
-
-    const room = match.room_id ? await admin.entities.MatchRoom.get(match.room_id).catch(() => null) : null;
-
-    // ① 예정 10분 전 자동 개설
-    if (!room) {
-      if (now >= timing.openAt) {
-        await openRoomForMatch(base44, match);
-        return { opened: true };
-      }
-      return null;
-    }
-
-    // ② No-show 판정 (유예 시간 경과 후, 경기 전 상태에서만)
-    if (now < timing.graceAt) return null;
-    if (["live", "finished"].includes(room.status)) return null;
-
-    // 입장 근거를 두 곳에서 모은다: RTDB 좌석 + 이 방에 남긴 점수 기록.
-    const presence = await rtdbPlayers(room.code);
-    if (presence.known) presence.players = await resolveSeatEmails(admin, presence.players);
-    const scores = (
-      await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200 }).catch(() => ({ items: [] }))
-    ).items || [];
-    const required = teamSizeOf(match);
-    const seatA = presence.known ? teamPresentCount(presence.players, match, "a", room.red_emails || []) : 0;
-    const seatB = presence.known ? teamPresentCount(presence.players, match, "b", room.blue_emails || []) : 0;
-    const scoreA = scoredEmailsOf(scores, "red").size;
-    const scoreB = scoredEmailsOf(scores, "blue").size;
-    const countA = Math.max(seatA, scoreA);
-    const countB = Math.max(seatB, scoreB);
-
-    // 안전 원칙: 확실하지 않으면 아무것도 결정하지 않는다.
-    // 좌석을 읽지 못했고 점수 근거도 없으면 "입장 확인 불가" 알림만 남긴다.
-    if (!presence.known && countA === 0 && countB === 0) {
-      const alerted = await alertPresence(
-        base44,
-        match,
-        "입장 확인 불가 · RTDB 좌석을 읽지 못했습니다(자동 판정 보류)",
-        { seat_known: false, room_code: room.code },
-      );
-      return alerted ? { alert: true } : null;
-    }
-
-    const fullA = countA >= required;
-    const fullB = countB >= required;
-    if (fullA && fullB) {
-      await clearWalkoverState(admin, match);
-      return null;
-    }
-
-    // ── 12/19 확정: 정원 미달 처리표 ────────────────────────────────
-    //  · 3 vs 3            정상
-    //  · 3 vs 2            유예 후 미달 팀 몰수, 정원 팀 승
-    //  · 2 vs 2            그대로 2:2 로 진행(양쪽이 같은 수만큼 비어 대칭)
-    //  · 2 vs 1            유예 후 인원 많은 팀 승
-    //  · 0 vs 0            둘 다 탈락(무효) — 기다리는 상대는 부전승
-    // 유예는 '한쪽이 정원을 채운 시점'부터 센다(아무도 못 채웠으면 경기 유예 시각부터).
-    // 좌석을 실제로 읽었을 때(presence.known)만 발동하고, 연속 2회 틱에서 같은
-    // 판정이 나와야 확정한다(오판 방지).
-    const graceMinutes = Math.max(1, Number(tournament?.walkover_grace_minutes) || 5);
-    const graceMs = graceMinutes * 60000;
-    let fullSince = Date.parse(match.walkover_full_since || "");
-    if (!Number.isFinite(fullSince) && (fullA || fullB)) {
-      fullSince = now;
-      await admin.entities.BracketMatch.update(match.id, {
-        walkover_full_since: new Date(now).toISOString(),
-      }).catch(() => null);
-      match.walkover_full_since = new Date(now).toISOString();
-    }
-    const anchor = Number.isFinite(fullSince) ? fullSince : timing.graceAt;
-
-    const verdict = walkoverVerdictOf(countA, countB, required);
-    if (!verdict || verdict === "EVEN") {
-      await clearWalkoverState(admin, match);
-      return null;
-    }
-    // 유예 전에는 아무것도 결정하지 않는다(그 사이 채우면 정상 진행).
-    // 주의: 이때 full_since 는 지우지 않는다(지우면 유예가 계속 리셋되어 영원히 안 온다).
-    if (now < anchor + graceMs) {
-      return null;
-    }
-    // 연속 2회 틱에서 같은 판정일 때만 확정한다.
-    if (String(match.walkover_verdict || "") !== verdict) {
-      await admin.entities.BracketMatch.update(match.id, {
-        walkover_verdict: verdict,
-        walkover_seen: 1,
-      }).catch(() => null);
-      return null;
-    }
-    const seen = Number(match.walkover_seen || 0) + 1;
-    if (seen < 2) {
-      await admin.entities.BracketMatch.update(match.id, { walkover_seen: seen }).catch(() => null);
-      return null;
-    }
-
-    if (verdict === "BOTH_OUT") {
-      // 0 vs 0 — 둘 다 탈락. 승자를 만들지 않고 경기를 무효로 닫는다.
-      const note = "DOUBLE_FORFEIT · 양 팀 미입장(둘 다 탈락)";
-      await admin.entities.BracketMatch.update(match.id, {
-        status: "void",
-        result: "DOUBLE_FORFEIT",
-        winner: "",
-        decided_by: "auto",
-        note,
-        walkover_verdict: "",
-        walkover_seen: 0,
-      }).catch(() => null);
-      if (match.room_id) {
-        await admin.entities.MatchRoom.update(match.room_id, { status: "finished", winner: "" }).catch(() => null);
-      }
-      await logAudit(base44, SYSTEM_ACTOR, {
-        action: "match.double_forfeit",
-        target: match.match_key,
-        reason: note,
-        after: { present_a: countA, present_b: countB },
-        tournamentId: match.tournament_id,
-      });
-      if (tournament) await settleRound(base44, tournament, match.stage_key).catch(() => null);
-      return { noShow: true };
-    }
-
-    const absentSide = verdict === "A_WIN" ? "b" : "a";
-    const winnerSide = verdict === "A_WIN" ? "a" : "b";
-    const absentCount = absentSide === "a" ? countA : countB;
-    const presentWinner = verdict === "A_WIN" ? countA : countB;
-    const note = `FORFEIT · ${absentSide.toUpperCase()} 인원 미달 (${absentCount}/${required}명 · 유예 ${graceMinutes}분 경과, ${presentWinner}명 팀 승)`;
-    try {
-      await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
-        matchId: match.id,
-        scoresA: [0],
-        scoresB: [0],
-        winner: winnerSide,
-        reason: note,
-        result: "FORFEIT",
-        absent_side: absentSide,
-        decided_by: "auto",
-      });
-    } catch {
-      // A parallel tick already decided this match.
-      return null;
-    }
-    await admin.entities.BracketMatch.update(match.id, { walkover_verdict: "", walkover_seen: 0 }).catch(() => null);
+    const at = new Date(now + (match.room_id ? 5 : 10) * 60000).toISOString();
+    await admin.entities.BracketMatch.update(match.id, {
+      scheduled_at: at,
+      auto_open_minutes: autoOpenMinutesOf(match),
+      grace_minutes: graceMinutesOf(match),
+    });
+    match.scheduled_at = at;
     await logAudit(base44, SYSTEM_ACTOR, {
-      action: "match.auto_forfeit",
-      target: `${match.match_key} · ${absentSide.toUpperCase()} 인원 미달`,
-      reason: note,
-      after: { winner: winnerSide === "a" ? match.team_a : match.team_b, present_a: countA, present_b: countB },
+      action: "match.schedule",
+      target: match.match_key,
+      after: { scheduled_at: at, backfilled: true },
       tournamentId: match.tournament_id,
     });
+  }
+
+  const room = match.room_id ? await admin.entities.MatchRoom.get(match.room_id).catch(() => null) : null;
+  // C-4: 지각 유예 기준 = max(예정 시각, 방이 열린 시각) + 유예 (열린 시각 보정 포함)
+  const timing = matchTiming(match, now, room);
+  if (!timing.valid) return null;
+
+  // ① 예정 10분 전 자동 개설 — C-6 공통 검사(단계 잠금 해제 + 피더 확정) 통과 시에만
+  if (!room) {
+    if (now >= timing.openAt) {
+      if (!tournament) tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
+      if (tournament) {
+        const gate = await roomOpenGateFor(base44, tournament, match).catch(() => ({ ok: false }));
+        if (!gate?.ok) return null;
+      }
+      try {
+        await openRoomForMatch(base44, match);
+        return { opened: true };
+      } catch {
+        return null;
+      }
+    }
+    return null;
+  }
+
+  // 방이 이미 종료된 것으로 기록됐으면 판정할 것이 없다.
+  if (room.status === "finished") return null;
+
+  // 유예 기준: 방에 복사된 유예 → 대회 설정 → 경기 기본값 순으로 읽는다.
+  // (이전의 이중 유예 walkover_full_since 는 제거 — timing.graceAnchor + 유예 하나만 센다.)
+  const graceMinutes = Math.max(
+    1,
+    Number(room?.walkover_grace_minutes) || Number(tournament?.walkover_grace_minutes) || Number(match.grace_minutes) || 5,
+  );
+  const graceDeadline = (timing.graceAnchor || timing.scheduled) + graceMinutes * 60000;
+  if (now < graceDeadline) return null;
+
+  // 입장 근거를 두 곳에서 모은다: RTDB 좌석 + 이 방에 남긴 점수 기록.
+  // C-4: 유예가 지난 뒤에는 RTDB players 가 비어(null)여도 0명 입장(0v0)으로 판정한다.
+  const presence = await rtdbPlayers(room.code, true);
+  if (presence.known) presence.players = await resolveSeatEmails(admin, presence.players);
+  const scores =
+    (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200 }).catch(() => ({ items: [] })))
+      .items || [];
+
+  // C-5: DB room.status 가 live/countdown 이어도 RTDB 실제 phase·시작 기록·점수가 없으면
+  // 잘못 붙은 live(8MXEXW 사고)다 → waiting 으로 복구하고 판정을 계속한다.
+  if (room.status === "live" || room.status === "countdown") {
+    const rtState = await rtdbRoomState(room.code);
+    const rtdbStarted =
+      rtState.known &&
+      (["live", "playing", "countdown"].includes(rtState.status) ||
+        ["playing", "countdown"].includes(rtState.phase) ||
+        rtState.startedAt > 0 ||
+        rtState.timerEndsAt > 0 ||
+        rtState.countdownEndsAt > 0);
+    const genuinelyStarted = (presence.known && rtdbStarted) || scores.length > 0;
+    const limitAt = rtState.timerEndsAt
+      ? rtState.timerEndsAt + 10 * 60000
+      : rtState.startedAt
+        ? rtState.startedAt + 30 * 60000
+        : 0;
+    const stalled = genuinelyStarted && scores.length === 0 && limitAt > 0 && now > limitAt;
+    if (genuinelyStarted && !stalled) return null;
+    await admin.entities.MatchRoom.update(room.id, { status: "waiting", winner: "", winner_reason: "" }).catch(() => null);
+    await rtdbUpdate(roomPath(room.code), {
+      status: "waiting",
+      phase: "waiting",
+      timerEndsAt: 0,
+      countdownEndsAt: 0,
+    }).catch(() => null);
+    room.status = "waiting";
+    await logAudit(base44, SYSTEM_ACTOR, {
+      action: "match.room_recover",
+      target: match.match_key,
+      reason: "DB만 live · RTDB 시작 기록 없음 → 대기 상태로 복구 후 유예 판정",
+      after: {
+        room_code: room.code,
+        rtdb_status: rtState.status || "",
+        rtdb_phase: rtState.phase || "",
+        scores: scores.length,
+        stalled,
+      },
+      tournamentId: match.tournament_id,
+    }).catch(() => null);
+  }
+
+  const required = teamSizeOf(match);
+  const seatA = presence.known ? teamPresentCount(presence.players, match, "a", room.red_emails || []) : 0;
+  const seatB = presence.known ? teamPresentCount(presence.players, match, "b", room.blue_emails || []) : 0;
+  const scoreA = scoredEmailsOf(scores, "red").size;
+  const scoreB = scoredEmailsOf(scores, "blue").size;
+  const countA = Math.max(seatA, scoreA);
+  const countB = Math.max(seatB, scoreB);
+
+  // 안전 원칙: 확실하지 않으면 아무것도 결정하지 않는다.
+  if (!presence.known && countA === 0 && countB === 0) {
+    const alerted = await alertPresence(
+      base44,
+      match,
+      "입장 확인 불가 · RTDB 좌석을 읽지 못했습니다(자동 판정 보류)",
+      { seat_known: false, room_code: room.code },
+    );
+    return alerted ? { alert: true } : null;
+  }
+
+  const fullA = countA >= required;
+  const fullB = countB >= required;
+  if (fullA && fullB) {
+    await clearWalkoverState(admin, match);
+    return null;
+  }
+
+  // ── 12/19 확정: 정원 미달 처리표 ────────────────────────────────
+  //  · 3 vs 3 정상 / 3 vs 2 유예 후 미달 팀 몰수 / 2 vs 2 진행 / 2 vs 1 인원 많은 팀 승 / 0 vs 0 무효
+  // 유예는 timing.graceAnchor(예정 또는 개설 중 늦은 시각) + 유예 하나만 센다.
+  // 좌석을 실제로 읽었을 때(presence.known)만 발동하고, 연속 2회 틱에서 같은 판정이 나와야 확정한다.
+  const verdict = walkoverVerdictOf(countA, countB, required);
+  if (!verdict || verdict === "EVEN") {
+    await clearWalkoverState(admin, match);
+    return null;
+  }
+  // 연속 2회 틱에서 같은 판정일 때만 확정한다.
+  if (String(match.walkover_verdict || "") !== verdict) {
+    await admin.entities.BracketMatch.update(match.id, {
+      walkover_verdict: verdict,
+      walkover_seen: 1,
+    }).catch(() => null);
+    return null;
+  }
+  const seen = Number(match.walkover_seen || 0) + 1;
+  if (seen < 2) {
+    await admin.entities.BracketMatch.update(match.id, { walkover_seen: seen }).catch(() => null);
+    return null;
+  }
+
+  if (verdict === "BOTH_OUT") {
+    // 0 vs 0 — 둘 다 탈락. 승자를 만들지 않고 경기를 무효로 닫는다.
+    const note = "DOUBLE_FORFEIT · 양 팀 미입장(둘 다 탈락)";
+    await admin.entities.BracketMatch.update(match.id, {
+      status: "void",
+      result: "DOUBLE_FORFEIT",
+      winner: "",
+      decided_by: "auto",
+      note,
+      walkover_verdict: "",
+      walkover_seen: 0,
+      walkover_full_since: "",
+    }).catch(() => null);
+    if (match.room_id) {
+      await admin.entities.MatchRoom.update(match.room_id, { status: "finished", winner: "", winner_reason: "double_forfeit" }).catch(() => null);
+    }
+    // M-4: 무효 확정 즉시 RTDB 방 finished
+    await pushRoomFinished(room.code, { winner: "" }).catch(() => null);
+    await logAudit(base44, SYSTEM_ACTOR, {
+      action: "match.double_forfeit",
+      target: match.match_key,
+      reason: note,
+      after: { present_a: countA, present_b: countB },
+      tournamentId: match.tournament_id,
+    });
+    if (!tournament) tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
+    if (tournament) await settleRound(base44, tournament, match.stage_key).catch(() => null);
     return { noShow: true };
+  }
+
+  const absentSide = verdict === "A_WIN" ? "b" : "a";
+  const winnerSide = verdict === "A_WIN" ? "a" : "b";
+  const absentCount = absentSide === "a" ? countA : countB;
+  const presentWinner = verdict === "A_WIN" ? countA : countB;
+  const note = `FORFEIT · ${absentSide.toUpperCase()} 인원 미달 (${absentCount}/${required}명 · 유예 ${graceMinutes}분 경과, ${presentWinner}명 팀 승)`;
+  try {
+    await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
+      matchId: match.id,
+      scoresA: [0],
+      scoresB: [0],
+      winner: winnerSide,
+      reason: note,
+      result: "FORFEIT",
+      absent_side: absentSide,
+      decided_by: "auto",
+    });
+  } catch {
+    // A parallel tick already decided this match.
+    return null;
+  }
+  await admin.entities.BracketMatch.update(match.id, { walkover_verdict: "", walkover_seen: 0, walkover_full_since: "" }).catch(() => null);
+  await logAudit(base44, SYSTEM_ACTOR, {
+    action: "match.auto_forfeit",
+    target: `${match.match_key} · ${absentSide.toUpperCase()} 인원 미달`,
+    reason: note,
+    after: { winner: winnerSide === "a" ? match.team_a : match.team_b, present_a: countA, present_b: countB },
+    tournamentId: match.tournament_id,
+  });
+  return { noShow: true };
 }
 
 // 정원 미달 판정(유예 후 적용). EVEN = 그대로 진행, "" = 판정 없음.

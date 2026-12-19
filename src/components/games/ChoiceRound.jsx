@@ -61,6 +61,8 @@ export default function ChoiceRound({
       prompt: current?.prompt || current?.answer || "",
       liveView: liveViewOf({
         gameId: gameType,
+        hint: current?.hint || "",
+        answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
         prompt: current?.prompt || current?.answer || "",
