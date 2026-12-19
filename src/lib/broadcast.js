@@ -130,6 +130,16 @@ export function localizedBanner(item, lang) {
 
 // 관리자 모드에서 등록한 스폰서 배너: 활성(active)만, order 순서대로 방송에 노출한다.
 // 등록된 배너가 하나도 없을 때만 기본 배너로 폴백한다.
+// 기본(폴백) 스폰서 카드의 영어 문구 — 영어 중계에서 한국어 기본 문구가 새지 않게.
+// (재검수 지적: 영어 결승 중계 보드 스폰서 카드에 "한국어 월드컵 / 언어로 세계를 정복하라"가 그대로 노출)
+const DEFAULT_SPONSORS_EN = [
+  { brand: "BATTLE LINGO", headline: "BATTLELINGO Korean World Cup", subcopy: "Conquer the world with language" },
+  { brand: "Malmoonclick", headline: "10 minutes a day, practical Korean practice", subcopy: "malmoonclick.com" },
+  { brand: "Younggo", headline: "English learning games built on school textbooks", subcopy: "younggo.kr" },
+  { brand: "PlayOn", headline: "Academy management · AI avatar tutor platform", subcopy: "playon-academy" },
+  { brand: "KoreanClick Institute", headline: "Korean language education partner for global learners", subcopy: "KoreanClick" },
+];
+
 export function sponsorsOf(config, lang = "ko") {
   const list = (config?.sponsors || [])
     .filter((item) => item && (item.image || item.headline || item.brand || item.translations))
@@ -151,7 +161,9 @@ export function sponsorsOf(config, lang = "ko") {
     }))
     .filter((item) => item.active)
     .sort((a, b) => a.order - b.order || a.index - b.index);
-  return list.length ? list : DEFAULT_SPONSORS;
+  if (list.length) return list;
+  if (normalizeAdLang(lang) === "en") return DEFAULT_SPONSORS.map((item, index) => ({ ...item, ...(DEFAULT_SPONSORS_EN[index] || {}) }));
+  return DEFAULT_SPONSORS;
 }
 
 // ---------------------------------------------------------------- 사이트 광고 배너
