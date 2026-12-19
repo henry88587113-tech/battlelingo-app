@@ -114,6 +114,8 @@ export const createPipelineTournament = createServerFn({ method: "POST" })
       mode: z.enum(["1v1", "2v2", "3v3"]),
       pipeline: z.enum(["team_bracket", "open"]),
       format: z.enum(["single", "relay5"]).optional(),
+      // 영어 대회(language: "en")가 zod 에서 잘려 ko 로 저장되던 문제 수정 — 대회 언어를 그대로 통과시킨다.
+      language: z.enum(["ko", "en"]).optional(),
       difficulty: z.enum(["all", "beginner", "intermediate", "advanced"]).optional(),
       relayGames: z.array(z.string().max(40)).max(8).optional(),
       questionsPerGame: z.number().int().min(1).max(30).optional(),
@@ -122,6 +124,7 @@ export const createPipelineTournament = createServerFn({ method: "POST" })
       thirdPlace: z.boolean().optional(),
       skipQualifier: z.boolean().optional(),
       waveSize: z.number().int().min(1).max(32).optional(),
+      walkoverGraceMinutes: z.number().int().min(1).max(30).optional(),
       starts_at: z.string().max(40).optional(),
       ends_at: z.string().max(40).optional(),
       registration_close_at: z.string().max(40).optional(),
