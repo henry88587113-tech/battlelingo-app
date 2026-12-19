@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AdBannerSlot } from "@/components/layout/AppShell";
 import HeroBanner from "@/components/home/HeroBanner";
+import ThreeDSpotlightSection from "@/components/home/ThreeDSpotlightSection";
 import ShareInvite from "@/components/home/ShareInvite";
 import InstallBanner from "@/components/home/InstallBanner";
 import QuickActions from "@/components/home/QuickActions";
@@ -26,6 +27,8 @@ function LobbyPage() {
   return (
     <div className="space-y-12 pb-16 sm:space-y-16">
       <HeroBanner />
+      {/* 🏝️ PLAY ON 3D · 독도 글로벌 체험관 — 3D 독도 체험관으로 새 탭 이동 */}
+      <ThreeDSpotlightSection />
       <ShareInvite />
       <InstallBanner />
       <AdBannerSlot placement="home" />
