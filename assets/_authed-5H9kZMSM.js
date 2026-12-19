@@ -1,0 +1,1 @@
+import{L as e}from"./index-CtxomF22.js";var t=e;export{t as errorComponent};
