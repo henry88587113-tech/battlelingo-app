@@ -15,7 +15,7 @@ async function titleFor(url, { admin = false, testId = "admin-usage-guide" } = {
       try {
         localStorage.setItem(
           "bl.session.v1",
-          JSON.stringify({ token: "bl.tok.qa", userId: "u_qa_admin", email: "admin@battlelingo.app", role: "admin", full_name: "QA" }),
+          JSON.stringify({ token: "bl.tok.qa", userId: "u_qa_admin", email: (process.env.BATTLELINGO_ADMIN_EMAIL || ""), role: "admin", full_name: "QA" }),
         );
       } catch {}
     });

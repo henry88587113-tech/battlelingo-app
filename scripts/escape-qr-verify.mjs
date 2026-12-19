@@ -47,8 +47,8 @@ try {
   await player.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
   await player.locator("#login-email").waitFor({ state: "visible", timeout: 25000 }).catch(() => {});
   if (await player.locator("#login-email").count()) {
-    await player.locator("#login-email").fill("admin@battlelingo.app");
-    await player.locator("#login-password").fill("BattleLingo!2026");
+    await player.locator("#login-email").fill((process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+    await player.locator("#login-password").fill((process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
     await player.click('button[type="submit"]');
     await player.waitForTimeout(4500);
   }

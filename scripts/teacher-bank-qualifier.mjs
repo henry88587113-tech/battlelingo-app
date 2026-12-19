@@ -60,8 +60,8 @@ check("교사 세트 생성", /^[A-Z0-9]{6}$/.test(code), code);
 await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2500);
 if (await page.locator("#login-email").count()) {
-  await page.locator("#login-email").fill(process.env.QA_EMAIL || "admin@battlelingo.app");
-  await page.locator("#login-password").fill(process.env.QA_PASSWORD || "BattleLingo!2026");
+  await page.locator("#login-email").fill(process.env.QA_EMAIL || (process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+  await page.locator("#login-password").fill(process.env.QA_PASSWORD || (process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
   await page.getByRole("button", { name: /로그인|Log in/ }).first().click();
   await page.waitForTimeout(4000);
 }

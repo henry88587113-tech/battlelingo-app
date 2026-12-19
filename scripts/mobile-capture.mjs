@@ -27,8 +27,8 @@ const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, l
 const page = await ctx.newPage();
 await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(3000);
-await page.fill("#login-email", "admin@battlelingo.app");
-await page.fill("#login-password", "BattleLingo!2026");
+await page.fill("#login-email", (process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+await page.fill("#login-password", (process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
 await page.click('button[type="submit"]');
 await page.waitForTimeout(4500);
 await page.goto(`${BASE}/`, { waitUntil: "domcontentloaded" });

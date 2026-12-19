@@ -8,8 +8,8 @@ page.on("pageerror", (e) => console.log("PAGEERROR", e.message.slice(0, 200)));
 
 await page.goto(`${BASE}/battlelingo-app/login`, { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(2500);
-await page.fill("#login-email", "admin@battlelingo.app");
-await page.fill("#login-password", "BattleLingo!2026");
+await page.fill("#login-email", (process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+await page.fill("#login-password", (process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
 await page.click('button[type="submit"]');
 await page.waitForTimeout(4500);
 console.log("after login", page.url());

@@ -86,5 +86,5 @@ bash scripts/deploy-gh-pages.sh                   # gh-pages 배포
 
 ## 운영진 체험 계정
 
-- `admin@battlelingo.app` / `BattleLingo!2026` (첫 가동 시 자동 생성, 관리자 권한)
+- `<운영진 이메일>` / `<운영진 비밀번호>` (첫 가동 시 자동 생성, 관리자 권한 — 값은 `VITE_DEMO_ADMIN_EMAIL`·`VITE_DEMO_ADMIN_PASSWORD` 환경변수로 설정)
 - 소유자 이메일(`henry88587113@gmail.com`)로 가입하면 자동으로 관리자 권한을 받습니다.

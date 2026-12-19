@@ -291,8 +291,8 @@ if (toggleVisible) {
 
 /* ── 5) 마이페이지 오답노트 (로그인 필요 — 라이브에서 관리자 계정으로 확인) ── */
 if (process.env.LOGIN_TEST === '1' || LIVE) {
-  const account = process.env.LOGIN_EMAIL || 'admin@battlelingo.app';
-  const pw = process.env.LOGIN_PW || 'BattleLingo!2026';
+  const account = process.env.LOGIN_EMAIL || (process.env.BATTLELINGO_ADMIN_EMAIL || '');
+  const pw = process.env.LOGIN_PW || (process.env.BATTLELINGO_ADMIN_PASSWORD || '');
   await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await page.locator('#login-email').waitFor({ state: 'visible', timeout: 30000 }).catch(() => {});
   if (await page.locator('#login-email').count()) {

@@ -20,8 +20,8 @@ const host = await newPage({ width: 1440, height: 960 }, "host");
 await host.goto(`${BASE}/battlelingo-app/login`, { waitUntil: "domcontentloaded" });
 await host.locator("#login-email").waitFor({ state: "visible", timeout: 25000 }).catch(() => {});
 if (await host.locator("#login-email").count()) {
-  await host.locator("#login-email").fill("admin@battlelingo.app");
-  await host.locator("#login-password").fill("BattleLingo!2026");
+  await host.locator("#login-email").fill((process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+  await host.locator("#login-password").fill((process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
   await host.click('button[type="submit"]');
   await host.waitForTimeout(4500);
 }

@@ -27,8 +27,8 @@ async function login(page) {
   } catch {
     return page.url();
   }
-  await page.locator("#login-email").fill("admin@battlelingo.app");
-  await page.locator("#login-password").fill("BattleLingo!2026");
+  await page.locator("#login-email").fill((process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+  await page.locator("#login-password").fill((process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
   await page.click('button[type="submit"]');
   await page.waitForTimeout(4500);
   return page.url();

@@ -12,8 +12,8 @@ page.on("console", (m) => { if (m.type() === "error") errors.push(m.text().slice
 page.on("pageerror", (e) => errors.push("pageerror " + e.message.slice(0, 160)));
 await page.goto(BASE + "/login", { waitUntil: "domcontentloaded" });
 await page.waitForTimeout(1400);
-await page.fill("#login-email", "admin@battlelingo.app");
-await page.fill("#login-password", "BattleLingo!2026");
+await page.fill("#login-email", (process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+await page.fill("#login-password", (process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
 await page.click('button[type="submit"]');
 await page.waitForTimeout(2800);
 

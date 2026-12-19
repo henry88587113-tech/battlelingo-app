@@ -30,8 +30,8 @@ const step = async (name, fn) => {
 await step("login", async () => {
   await page.goto(`${BASE}/login`, { waitUntil: "domcontentloaded" });
   await page.waitForTimeout(3500);
-  await page.fill("#login-email", "admin@battlelingo.app");
-  await page.fill("#login-password", "BattleLingo!2026");
+  await page.fill("#login-email", (process.env.BATTLELINGO_ADMIN_EMAIL || ""));
+  await page.fill("#login-password", (process.env.BATTLELINGO_ADMIN_PASSWORD || ""));
   await page.click('button[type="submit"]');
   await page.waitForTimeout(5000);
   return page.url();

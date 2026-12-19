@@ -5,7 +5,7 @@ const browser = await chromium.launch();
 const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, locale: "ko-KR" });
 await ctx.addInitScript(() => {
   try {
-    localStorage.setItem("bl.session.v1", JSON.stringify({ token: "bl.tok.debug", userId: "seed", email: "admin@battlelingo.app", role: "admin" }));
+    localStorage.setItem("bl.session.v1", JSON.stringify({ token: "bl.tok.debug", userId: "seed", email: (process.env.BATTLELINGO_ADMIN_EMAIL || ""), role: "admin" }));
   } catch {}
 });
 const page = await ctx.newPage();

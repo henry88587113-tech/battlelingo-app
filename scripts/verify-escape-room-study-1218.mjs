@@ -249,8 +249,8 @@ try {
   watch(admin, 'qualifier-admin');
   await admin.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 90000 });
   await admin.locator('#login-email').waitFor({ state: 'visible', timeout: 30000 });
-  await admin.locator('#login-email').fill(process.env.LOGIN_EMAIL || 'admin@battlelingo.app');
-  await admin.locator('#login-password').fill(process.env.LOGIN_PW || 'BattleLingo!2026');
+  await admin.locator('#login-email').fill(process.env.LOGIN_EMAIL || (process.env.BATTLELINGO_ADMIN_EMAIL || ''));
+  await admin.locator('#login-password').fill(process.env.LOGIN_PW || (process.env.BATTLELINGO_ADMIN_PASSWORD || ''));
   await admin.click('button[type="submit"]');
   await admin.waitForTimeout(3500);
   await admin.goto(`${BASE}/escape/manage`, { waitUntil: 'domcontentloaded', timeout: 90000 });

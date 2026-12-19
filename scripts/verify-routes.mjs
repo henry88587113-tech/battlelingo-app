@@ -10,8 +10,8 @@ import fs from "node:fs";
 
 const BASE = process.env.BASE || "http://127.0.0.1:8099";
 const OUT = process.env.OUT || "/workspace/battlelingo-app/captures-local";
-const ADMIN_EMAIL = "admin@battlelingo.app";
-const ADMIN_PASSWORD = "BattleLingo!2026";
+const ADMIN_EMAIL = (process.env.BATTLELINGO_ADMIN_EMAIL || "");
+const ADMIN_PASSWORD = (process.env.BATTLELINGO_ADMIN_PASSWORD || "");
 const USER_ID = "ad0000000000000000000001";
 
 fs.mkdirSync(OUT, { recursive: true });

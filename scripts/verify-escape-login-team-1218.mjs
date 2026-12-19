@@ -23,7 +23,7 @@ const { chromium } = requireFromTools('playwright');
 const OUT = process.env.OUT || '/workspace/work/battlelingo-app/captures-escape-login-team-1218';
 fs.mkdirSync(OUT, { recursive: true });
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:8155/battlelingo-app').replace(/\/$/, '');
-const PW = process.env.QA_PASSWORD || 'BattleLingo!2026';
+const PW = process.env.QA_PASSWORD || (process.env.BATTLELINGO_ADMIN_PASSWORD || '');
 const REG_EMAIL = process.env.QA_REG_EMAIL || 'qa-bl-reg-1@test.battlelingo.app';
 const HOST_EMAIL = process.env.QA_HOST_EMAIL || 'qa-bl-2v2-1@test.battlelingo.app';
 const JOIN_EMAIL_1 = process.env.QA_J1_EMAIL || 'qa-bl-2v2-2@test.battlelingo.app';

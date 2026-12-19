@@ -17,6 +17,11 @@
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
 import { appPath, appUrl } from "@/lib/basePath";
 
+// 운영진 체험 계정 시드용 — 값은 빌드 환경변수로만 받는다(소스에 값이 남지 않게).
+const ENV = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
+const DEMO_ADMIN_EMAIL = ENV.VITE_DEMO_ADMIN_EMAIL || "";
+const DEMO_ADMIN_PASSWORD = ENV.VITE_DEMO_ADMIN_PASSWORD || "";
+
 const GEN_ID = () =>
   Array.from(crypto.getRandomValues(new Uint8Array(12)))
     .map((b) => b.toString(16).padStart(2, "0"))
@@ -84,11 +89,12 @@ async function seedIfEmpty() {
   const { collection, getDocs, doc, setDoc } = fbFns;
   const snap = await getDocs(collection(fbDb, "User"));
   if (!snap.empty) return;
+  if (!DEMO_ADMIN_EMAIL || !DEMO_ADMIN_PASSWORD) return; // 데모 계정은 환경변수가 있을 때만 시드
   const now = nowIso();
   const id = GEN_ID();
   await setDoc(doc(collection(fbDb, "User"), id), {
     id,
-    email: "admin@battlelingo.app",
+    email: DEMO_ADMIN_EMAIL,
     full_name: "운영진",
     role: "admin",
     language: "ko",
@@ -96,10 +102,10 @@ async function seedIfEmpty() {
     updated_date: now,
     demo: true,
   });
-  await setDoc(doc(collection(fbDb, "_Auth"), "admin@battlelingo.app"), {
-    id: "admin@battlelingo.app",
-    email: "admin@battlelingo.app",
-    password: "BattleLingo!2026",
+  await setDoc(doc(collection(fbDb, "_Auth"), DEMO_ADMIN_EMAIL), {
+    id: DEMO_ADMIN_EMAIL,
+    email: DEMO_ADMIN_EMAIL,
+    password: DEMO_ADMIN_PASSWORD,
   });
 }
 
