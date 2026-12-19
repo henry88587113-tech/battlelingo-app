@@ -49,7 +49,8 @@ export default function ListeningDictation({ questions, count, language, session
       prompt: current?.prompt || current?.answer || "",
       liveView: liveViewOf({
         gameId: "listening-dictation",
-        hint: current?.hint || "",
+        // H-2: 중계 힌트는 선수 화면에 보이는 힌트와 같은 것(영어 대회면 영어 힌트)을 내보낸다.
+        hint: hintFor(current, en) || "",
         answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,

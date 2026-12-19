@@ -170,7 +170,7 @@ export default function BroadcastQuestion({ model }) {
                 </div>
                 {hint && (
                   <p data-no-i18n className="mt-1.5 line-clamp-1 text-[11.5px] text-amber-100/60">
-                    {en ? "Hint" : "힌트"} · {hint}
+                    {en ? (hint.startsWith("Hint") ? hint : `Hint · ${hint}`) : `힌트 · ${hint}`}
                   </p>
                 )}
               </div>

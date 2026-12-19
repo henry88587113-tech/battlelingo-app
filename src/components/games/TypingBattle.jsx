@@ -59,7 +59,8 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       prompt: current?.prompt || target || "",
       liveView: liveViewOf({
         gameId: "typing",
-        hint: current?.hint || "",
+        // H-2: 중계 힌트는 선수 화면에 보이는 힌트와 같은 것(영어 대회면 영어 힌트)을 내보낸다.
+        hint: hintFor(current, en) || "",
         answer: current?.answer || "",
         questionIndex: index,
         totalQuestions: pool.length,
