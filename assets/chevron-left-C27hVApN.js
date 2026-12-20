@@ -1,0 +1,1 @@
+import{Co as e}from"./index-Clh_K6GM.js";var t=e(`ChevronLeft`,[[`path`,{d:`m15 18-6-6 6-6`,key:`1wnfg3`}]]);export{t};

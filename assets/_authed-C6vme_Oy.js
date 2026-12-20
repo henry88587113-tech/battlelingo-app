@@ -1,0 +1,1 @@
+import{L as e}from"./index-Clh_K6GM.js";var t=e;export{t as errorComponent};
