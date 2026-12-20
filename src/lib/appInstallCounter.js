@@ -78,18 +78,8 @@ function isLocal() {
  * 다음부터는 링크 없이 열어도 세지 않는다. (해제: localStorage.removeItem('bmn_exclude_visit'))
  */
 export function isAutomatedOrExcluded() {
-  if (typeof location !== 'undefined') {
-    const h = location.hostname || '';
-    if (h === 'localhost' || h === '127.0.0.1') return true;
-  }
-  if (typeof navigator !== 'undefined') {
-    try {
-      if (navigator.webdriver === true) return true;
-      if (EXCLUDE_UA_RE.test(navigator.userAgent || '')) return true;
-    } catch (e) {
-      /* 무시 */
-    }
-  }
+  // 주소 플래그(특히 ?me=1/?exclude=1 옵트아웃 저장)는 다른 조건보다 먼저 확인한다 —
+  // 자동화 브라우저 등으로 열어도 옵트아웃 저장은 그대로 남게 한다.
   if (typeof location !== 'undefined') {
     try {
       const url = `${location.search || ''}&${location.hash || ''}`;
@@ -103,6 +93,18 @@ export function isAutomatedOrExcluded() {
         }
         return true;
       }
+    } catch (e) {
+      /* 무시 */
+    }
+  }
+  if (typeof location !== 'undefined') {
+    const h = location.hostname || '';
+    if (h === 'localhost' || h === '127.0.0.1') return true;
+  }
+  if (typeof navigator !== 'undefined') {
+    try {
+      if (navigator.webdriver === true) return true;
+      if (EXCLUDE_UA_RE.test(navigator.userAgent || '')) return true;
     } catch (e) {
       /* 무시 */
     }
