@@ -93,6 +93,7 @@ function EnglishGameRoute() {
           combo: result.combo,
           language: "en",
           difficulty,
+          elapsedMs: Math.max(0, Math.round(Number(result.elapsedMs) || 0)),
         },
       });
     } finally {

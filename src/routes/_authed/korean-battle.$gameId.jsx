@@ -136,6 +136,7 @@ function KoreanGameRoute() {
           combo: result.combo,
           language: "ko",
           difficulty,
+          elapsedMs: Math.max(0, Math.round(Number(result.elapsedMs) || 0)),
         },
       });
     } finally {

@@ -5,6 +5,7 @@ import { relayGamesOf, roomDifficultyOf, normalizeQuestionsPerGame, TOURNAMENT_Q
 import { answerStatsFromScores, decideWinner } from "@/lib/winner";
 import { recordMatchResultFor } from "@/lib/tournament.server";
 import { pushRoomFinished } from "@/lib/rtdbArena";
+import { recordUnifiedSession } from "@/lib/unifiedHistory";
 
 const createClientError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -415,6 +416,20 @@ export async function submitRoomScore(base44, user, data) {
     });
   }
 
+  // 📊 통합 학습 관리 — 이번 라운드 기록도 4개 사이트 공용 기록에 남긴다(best-effort)
+  try {
+    recordUnifiedSession({
+      site: "battlelingo",
+      game: data.gameType,
+      minutes: Math.max(1, Math.round(elapsedMs / 60000)),
+      score: Math.round(Number(data.score) || 0),
+      accuracy: Math.round(Number(data.accuracy) || 0),
+      total: Number(data.total) || 0,
+      email,
+      id: `battlelingo:${room.id}:${email}:${roundIndex}`,
+    }).catch(() => {});
+  } catch (e) { /* 무시 */ }
+
   // Team totals stay a room-wide sum: every round, every team member.
   const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
   const allRows = allPage.items || [];
@@ -514,7 +529,7 @@ export async function submitRoomScore(base44, user, data) {
 }
 
 export async function saveSoloScore(base44, user, data) {
-  return base44.asServiceRole.entities.GameScore.create({
+  const created = await base44.asServiceRole.entities.GameScore.create({
     player_email: user.email,
     player_name: user.full_name || user.email,
     team: "solo",
@@ -527,6 +542,19 @@ export async function saveSoloScore(base44, user, data) {
     difficulty: data.difficulty || "beginner",
     mode: "solo",
   });
+  // 📊 통합 학습 관리 — 4개 사이트 공용 기록(best-effort, 게임 흐름을 막지 않는다)
+  try {
+    recordUnifiedSession({
+      site: "battlelingo",
+      game: data.gameType,
+      minutes: data.elapsedMs ? Math.max(1, Math.round(data.elapsedMs / 60000)) : 1,
+      score: Math.round(Number(data.score) || 0),
+      accuracy: Math.round(Number(data.accuracy) || 0),
+      total: Number(data.total) || 0,
+      email: user.email,
+    }).catch(() => {});
+  } catch (e) { /* 무시 */ }
+  return created;
 }
 
 async function advanceBracket(base44, tournamentId, matchId, winnerSide, room) {

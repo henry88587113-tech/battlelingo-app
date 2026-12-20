@@ -16,6 +16,7 @@ import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
 import ShareButton, { MYPAGE_SHARE_TEXT } from "@/components/share/ShareButton";
 import EscapeWrongNotebook from "@/components/escape/EscapeWrongNotebook";
+import UnifiedHistoryTab from "@/components/profile/UnifiedHistoryTab";
 import { localeOf } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/mypage")({
@@ -40,6 +41,7 @@ function MyPage() {
   const [rooms, setRooms] = useState([]);
   const [simNext, setSimNext] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState("records");
   const seeded = useRef(false);
   const isBotEmail = (email) => String(email || "").toLowerCase().endsWith("@bot.battlelingo.local");
 
@@ -137,6 +139,21 @@ function MyPage() {
     });
   }, [scores, rooms, stats]);
 
+  // 기존 사이트 기록(내 경기 점수)을 통합 기록으로 한 번 가져오기 — 통합 탭에서 중복 없이 합쳐진다.
+  const unifiedSeed = useMemo(
+    () =>
+      (scores || []).map((s) => ({
+        id: `battlelingo:${s.id}`,
+        site: "battlelingo",
+        game: s.game_type || "game",
+        at: s.created_date,
+        minutes: s.elapsed_ms ? Math.max(1, Math.round(s.elapsed_ms / 60000)) : 1,
+        score: s.score || 0,
+        accuracy: s.accuracy || 0,
+      })),
+    [scores],
+  );
+
   const preferred = profile?.preferred_language === "en" ? "en" : "ko";
   const nickname = displayNameOf(profile, user);
 
@@ -175,6 +192,36 @@ function MyPage() {
         </div>
       </header>
 
+      {/* 마이페이지 탭 — 기존 내 기록 / 4개 사이트 공용 📊 통합 학습 관리 */}
+      <div className="flex flex-wrap gap-2" role="tablist" aria-label="마이페이지 탭">
+        {[
+          { key: "records", label: "📋 내 기록" },
+          { key: "unified", label: "📊 통합 학습 관리" },
+        ].map((item) => {
+          const on = tab === item.key;
+          return (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={on}
+              onClick={() => setTab(item.key)}
+              className={`rounded-full border px-4 py-2 text-[12.5px] font-bold transition ${
+                on
+                  ? "border-cyan-300/60 bg-cyan-400/15 text-cyan-100"
+                  : "border-white/10 bg-white/[0.03] text-slate-400 hover:border-white/25 hover:text-slate-200"
+              }`}
+            >
+              {item.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {tab === "unified" ? (
+        <UnifiedHistoryTab email={user?.email} seed={unifiedSeed} seedKey={`${unifiedSeed.length}:${scores[0]?.id || ""}`} />
+      ) : (
+        <>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
           { label: "경기", value: stats.matches },
@@ -297,6 +344,8 @@ function MyPage() {
             onSaved={load}
           />
         </div>
+      )}
+        </>
       )}
     </div>
   );

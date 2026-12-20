@@ -370,6 +370,8 @@ export const saveSolo = createServerFn({ method: "POST" })
     SCORE.extend({
       language: z.enum(["ko", "en"]).optional(),
       difficulty: DIFFICULTY.optional(),
+      // 📊 통합 학습 관리 — 플레이 시간(분) 계산용(선택)
+      elapsedMs: z.number().min(0).max(3600000).optional(),
     }),
   )
   .handler(async ({ data, context }) => saveSoloScore(context.getBase44(), context.user, data));
