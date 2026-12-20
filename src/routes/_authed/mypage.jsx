@@ -147,7 +147,10 @@ function MyPage() {
         site: "battlelingo",
         game: s.game_type || "game",
         at: s.created_date,
-        minutes: s.elapsed_ms ? Math.max(1, Math.round(s.elapsed_ms / 60000)) : 1,
+        minutes: (() => {
+          const ms = Number(s.elapsed_ms) || 0;
+          return ms > 0 && ms <= 10800000 ? Math.max(1, Math.round(ms / 60000)) : 1;
+        })(),
         score: s.score || 0,
         accuracy: s.accuracy || 0,
       })),

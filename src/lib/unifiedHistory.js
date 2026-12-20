@@ -400,7 +400,8 @@ export function normalizeSession(p) {
   const id = String(p.id || `${site}:${ms}:${Math.random().toString(36).slice(2, 7)}`);
   const sess = {
     id, site, game, at: iso, d: kstDay(ms),
-    min: Math.max(0, Math.round(num(p.minutes))),
+    // 한 판 시간은 최대 4시간으로 제한 (옛 기록의 이상값으로 그래프가 망가지지 않게)
+    min: Math.min(240, Math.max(0, Math.round(num(p.minutes)))),
     score, total, acc: Math.max(0, Math.min(100, Math.round(acc))),
   };
   const wrong = [];
@@ -409,9 +410,15 @@ export function normalizeSession(p) {
   return { sess, wrong };
 }
 
+/** 기록의 플레이 분 — 옛 데이터의 터무니없는 값(12시간 초과)은 0으로 보고 그래프를 지킨다 */
+function minsOf(sess) {
+  const m = num(sess && sess.min);
+  return m > 720 ? 0 : Math.max(0, m);
+}
+
 /** 랭킹 포인트 — 판당 '학습 분 + 정답률/10' (단순·투명) */
 function pointsOf(sess) {
-  return Math.max(1, Math.round(num(sess && sess.min) + num(sess && sess.acc) / 10));
+  return Math.max(1, Math.round(minsOf(sess) + num(sess && sess.acc) / 10));
 }
 
 // ───────────────────────── 기록 쓰기 (best-effort) ─────────────────────────
@@ -827,7 +834,7 @@ function svgWeek(sessions, T, nowMs) {
   for (let i = 0; i < 7; i += 1) {
     const dayStr = kstDay(weekStart + i * 86400000 + 12 * 3600000);
     dates.push(dayStr);
-    for (const s of sessions) { if (s.d === dayStr) totals[i] += num(s.min); }
+    for (const s of sessions) { if (s.d === dayStr) totals[i] += minsOf(s); }
   }
   const max = Math.max(4, ...totals);
   const W = 340; const H = 160; const left = 10; const right = 10; const top = 22; const base = 120;
@@ -936,7 +943,7 @@ function buildGameGroups(sessions, T, lang) {
   for (const s of sessions) {
     const k = `${s.site}|${s.game}`;
     const g = map.get(k) || { site: s.site, game: s.game, plays: 0, min: 0, best: 0, accSum: 0, last: '' };
-    g.plays += 1; g.min += num(s.min); g.best = Math.max(g.best, num(s.score));
+    g.plays += 1; g.min += minsOf(s); g.best = Math.max(g.best, num(s.score));
     g.accSum += num(s.acc);
     if (String(s.at) > String(g.last)) g.last = s.at;
     map.set(k, g);
@@ -1086,7 +1093,7 @@ export function mountUnifiedHistory(container, options = {}) {
       </div></div>`;
     } else {
       const nowMs = Date.now();
-      const weekTotal = sessions.filter((s) => s.d >= kstDay(kstWeekStartMs(nowMs) + 12 * 3600000)).reduce((a, s) => a + num(s.min), 0);
+      const weekTotal = sessions.filter((s) => s.d >= kstDay(kstWeekStartMs(nowMs) + 12 * 3600000)).reduce((a, s) => a + minsOf(s), 0);
       const wrongDone = wrong.filter((w) => w.done).length;
       body = `
       <div class="uh-grid">
