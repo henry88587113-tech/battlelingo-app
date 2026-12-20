@@ -20,6 +20,8 @@
  *
  * 안전장치
  *  · localhost·127.0.0.1 에서는 보내지 않는다(개발 중 소음 방지).
+ *  · QA 로봇·헤드리스 브라우저·자동화(Playwright 등, navigator.webdriver)는 세지 않는다.
+ *  · 주소에 qa=1·e2e=1·robot=1·exclude=1 이 있으면 세지 않는다. me=1·exclude=1 이면 이 기기를 계속 제외(localStorage bmn_exclude_visit=1).
  *  · 첫 화면을 그리는 것을 막지 않는다 — 화면이 다 뜬 뒤 잠깐 뒤에 조용히 보낸다.
  *  · 실패해도 앱 동작에는 아무 영향이 없다.
  *  · 12/19 대회 문서 및 개인정보는 읽지도 쓰지도 않는다.
@@ -36,6 +38,10 @@ const FB = {
 const COLLECTION = 'site_visits';
 const TOKEN_KEY = 'bmn_install_token_v1'; // appInstallCounter 와 같은 익명 세션을 재사용한다
 const VISIT_KEY = 'bmn_site_visit_day_v1_';
+const EXCLUDE_KEY = 'bmn_exclude_visit';
+const EXCLUDE_UA_RE = /HeadlessChrome|Playwright|Puppeteer|bot|crawler|spider/i;
+const EXCLUDE_URL_RE = /(?:^|[?&#])(?:qa|e2e|robot|exclude|me)=1(?:&|$)/i;
+const OPT_OUT_URL_RE = /(?:^|[?&#])(?:exclude|me)=1(?:&|$)/i;
 
 let tokenCache = null;
 let tokenExpiry = 0;
@@ -44,6 +50,54 @@ let inFlight = null;
 function isLocal() {
   const h = typeof location !== 'undefined' ? location.hostname : '';
   return h === 'localhost' || h === '127.0.0.1' || h === '' || h.endsWith('.local');
+}
+
+/**
+ * QA 로봇·헤드리스 브라우저·자동화 실행이면 true — 방문 카운터에서 제외한다.
+ *  · navigator.webdriver === true (Playwright·Puppeteer 등)
+ *  · UA 에 HeadlessChrome·Playwright·Puppeteer·bot·crawler·spider
+ *  · 주소(query/hash)에 qa=1·e2e=1·robot=1·exclude=1 (me=1 은 이 기기 옵트아웃 겸용)
+ *  · localStorage bmn_exclude_visit === '1'
+ *  · localhost · 127.0.0.1
+ * 주소에 me=1 또는 exclude=1 이 있으면 이 기기 localStorage 에 bmn_exclude_visit=1 을 저장해
+ * 다음부터는 링크 없이 열어도 세지 않는다. (해제: localStorage.removeItem('bmn_exclude_visit'))
+ */
+export function isAutomatedOrExcluded() {
+  if (typeof location !== 'undefined') {
+    const h = location.hostname || '';
+    if (h === 'localhost' || h === '127.0.0.1') return true;
+  }
+  if (typeof navigator !== 'undefined') {
+    try {
+      if (navigator.webdriver === true) return true;
+      if (EXCLUDE_UA_RE.test(navigator.userAgent || '')) return true;
+    } catch (e) {
+      /* 무시 */
+    }
+  }
+  if (typeof location !== 'undefined') {
+    try {
+      const url = `${location.search || ''}&${location.hash || ''}`;
+      if (EXCLUDE_URL_RE.test(url)) {
+        if (OPT_OUT_URL_RE.test(url)) {
+          try {
+            localStorage.setItem(EXCLUDE_KEY, '1');
+          } catch (e) {
+            /* 무시 */
+          }
+        }
+        return true;
+      }
+    } catch (e) {
+      /* 무시 */
+    }
+  }
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem(EXCLUDE_KEY) === '1') return true;
+  } catch (e) {
+    /* 저장소가 막힌 브라우저는 무시 — 기존처럼 센다 */
+  }
+  return false;
 }
 
 /** 한국 날짜 YYYY-MM-DD (KST) */
@@ -185,6 +239,7 @@ async function send(site, day) {
 
 export async function countSiteVisit({ site, day, force = false } = {}) {
   if (typeof window === 'undefined' || !site || isLocal()) return { ok: false, skipped: 'local' };
+  if (isAutomatedOrExcluded()) return { ok: false, skipped: 'automated' };
   const today = day || kstDay();
   if (!force && alreadyCountedToday(site, today)) return { ok: false, skipped: 'already' };
   if (inFlight) return inFlight;
@@ -205,19 +260,23 @@ export async function countSiteVisit({ site, day, force = false } = {}) {
 
 export function installSiteVisitCounter({ site, delayMs = 1600 } = {}) {
   if (typeof window === 'undefined' || !site || window.__bmnVisitCounter) return;
-  window.__bmnVisitCounter = { site };
+  const excluded = isAutomatedOrExcluded(); // QA 로봇·헤드리스·자동화(+ ?me=1/?exclude=1 옵트아웃)
+  window.__bmnVisitCounter = { site, excluded };
 
   const record = () => {
     countSiteVisit({ site }).catch(() => ({ ok: false }));
   };
 
-  if (document.readyState === 'complete') window.setTimeout(record, delayMs);
-  else window.addEventListener('load', () => window.setTimeout(record, delayMs), { once: true });
+  if (!excluded) {
+    if (document.readyState === 'complete') window.setTimeout(record, delayMs);
+    else window.addEventListener('load', () => window.setTimeout(record, delayMs), { once: true });
+  }
 
-  // 검수용: 콘솔에서 window.bmnSiteVisit.probe() 로 1건 보낼 수 있게 한다.
+  // 검수용: 콘솔에서 window.bmnSiteVisit.probe() 로 1건 보낼 수 있게 한다. (자동화 브라우저에서는 제외)
   window.bmnSiteVisit = {
     site,
     day: kstDay(),
+    excluded,
     probe: (dayArg) => countSiteVisit({ site, day: dayArg, force: true }),
   };
 }
