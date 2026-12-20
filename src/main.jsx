@@ -11,6 +11,7 @@ import { BugErrorBoundary, installBugButton, installErrorCollector } from "./lib
 import { installAiHelp } from "./lib/aiHelpWidget";
 import { AI_HELP_SITE } from "./lib/aiHelpSite";
 import { installAppInstallCounter } from "./lib/appInstallCounter";
+import { installSiteVisitCounter } from "./lib/siteVisitCounter";
 import { ensureServerClock } from "./lib/serverClock";
 
 // M-5: 서버 시각 오프셋 측정(기기 시계가 틀린 폰도 유예·입장 시각을 서버 기준으로)
@@ -34,6 +35,9 @@ if (typeof document !== "undefined") {
 
 // 📲 앱 설치(다운로드) 카운터 — 홈 화면 앱으로 열렸거나 방금 설치했을 때 1기기 1회 기록(관제탑 숫자)
 installAppInstallCounter({ site: "battlelingo" });
+
+// 📊 방문자 카운터 — 1기기 1일 1회 (관제탑 「5대 사이트 방문자 · 가입자 현황」)
+installSiteVisitCounter({ site: "battlelingo" });
 
 // 첫 화면은 바로 그린다 — 저장소(Firestore/로컬) 초기화는 각 데이터 읽기가 initStore() 로 기다린다.
 // (예전에는 초기화가 끝날 때까지 #root 가 비어 있어 첫 로딩이 수 초간 빈 화면이었다 — 2026-12-17)
