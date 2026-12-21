@@ -50,7 +50,7 @@ export function PreparedTeamCards({ teams = [], tournamentId = "", onJoin = null
           <Link
             key={team.code}
             to="/team-register"
-            search={{ tournament: tournamentId, join: "1", code: team.code }}
+            search={{ tournament: tournamentId, join: 1, code: team.code }}
             className="block rounded-xl border border-amber-400/50 bg-amber-400/[0.08] px-3 py-2.5 transition hover:border-amber-300 hover:bg-amber-400/15"
           >
             {inner}

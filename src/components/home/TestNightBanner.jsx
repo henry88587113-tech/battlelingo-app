@@ -71,7 +71,7 @@ export default function TestNightBanner() {
         </div>
         <Link
           to="/team-register"
-          search={{ tournament: TEST_NIGHT_TOURNAMENT_ID, join: "1" }}
+          search={{ tournament: TEST_NIGHT_TOURNAMENT_ID, join: 1 }}
           className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 font-display text-xs font-extrabold text-[#1a1204] shadow-[0_8px_24px_-8px_rgba(251,191,36,0.9)] transition hover:bg-amber-300"
         >
           {translateUi("🚀 테스트 팀 합류하기", lang)}

@@ -218,7 +218,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
                 </span>
                 <Link
                   to="/team-register"
-                  search={{ tournament: tournament?.id || "", join: "1" }}
+                  search={{ tournament: tournament?.id || "", join: 1 }}
                   className="ml-auto text-[10px] text-cyan-300 hover:text-cyan-200"
                 >
                   내 팀 관리 →
@@ -233,7 +233,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
               <div className="mt-2 flex flex-wrap gap-2">
                 <Link
                   to="/team-register"
-                  search={{ tournament: tournament?.id || "", join: "1" }}
+                  search={{ tournament: tournament?.id || "", join: 1 }}
                   className="inline-flex rounded-lg bg-cyan-400 px-3 py-1.5 font-display text-[11px] font-semibold text-[#04101a] hover:bg-cyan-300"
                 >
                   팀원 합류 · 팀 코드 입력

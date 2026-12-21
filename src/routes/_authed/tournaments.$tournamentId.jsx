@@ -157,7 +157,7 @@ function TournamentDetail() {
               {!myTeam && (
                 <Link
                   to="/team-register"
-                  search={{ tournament: tournament.id, join: "1" }}
+                  search={{ tournament: tournament.id, join: 1 }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/15 px-3 py-1.5 font-display text-[11px] font-semibold text-amber-100 transition hover:bg-amber-400/25"
                 >
                   <CheckCircle2 className="h-3.5 w-3.5" /> 팀 코드로 합류
@@ -275,7 +275,7 @@ function TournamentDetail() {
             {tournament.pipeline !== "open" && !myTeam && (
               <Link
                 to="/team-register"
-                search={{ tournament: tournament.id, join: "1" }}
+                search={{ tournament: tournament.id, join: 1 }}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 font-display text-[11px] font-semibold text-[#04101a] transition hover:bg-cyan-300"
               >
                 <CheckCircle2 className="h-3.5 w-3.5" /> 팀 코드로 합류
