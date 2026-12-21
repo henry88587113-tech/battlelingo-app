@@ -331,16 +331,29 @@ export async function rtdbTransaction(path, updater) {
     if (getStoreMode() === "firestore") {
       const h = await handles();
       const { runTransaction } = h.fns;
-      return await runTransaction(h.db, async (tx) => {
-        const ref = await rtDoc(path);
-        const snap = await tx.get(ref);
-        const current = snap.exists() ? snap.data().v ?? null : null;
-        const next = await updater(current);
-        // updater 가 undefined 를 돌려주면 "변경 없음(중단)" — 노드를 지우거나 덮어쓰지 않는다.
-        if (next === undefined) return current;
-        tx.set(ref, { p: enc(path), path: norm(path), v: next ?? null, updated: new Date().toISOString() });
-        return next;
-      });
+      try {
+        return await runTransaction(h.db, async (tx) => {
+          const ref = await rtDoc(path);
+          const snap = await tx.get(ref);
+          const current = snap.exists() ? snap.data().v ?? null : null;
+          const next = await updater(current);
+          // 2026-12-21 KHUN92: updater 가 undefined 를 돌려줘 "변경 없음(중단)"일 때,
+          // 쓰기 없이 return 하면 Firestore 가 읽기 전용 verify 커밋을 보내고, 문서가 계속
+          // 바뀌면 failed-precondition 재시도를 무한 반복한다(로그 폭주·다른 쓰기 지연).
+          // 커스텀 에러를 던져 트랜잭션을 즉시 깔끔히 abort 시킨다.
+          if (next === undefined) {
+            const abort = new Error("rtdb-transaction-abort");
+            abort.__rtdbAbort = true;
+            abort.__rtdbCurrent = current;
+            throw abort;
+          }
+          tx.set(ref, { p: enc(path), path: norm(path), v: next ?? null, updated: new Date().toISOString() });
+          return next;
+        });
+      } catch (error) {
+        if (error?.__rtdbAbort) return error.__rtdbCurrent ?? null;
+        throw error;
+      }
     }
     const tree = readLocalTree();
     const current = getAt(tree, path);

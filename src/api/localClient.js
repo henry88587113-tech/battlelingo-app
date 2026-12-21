@@ -232,10 +232,10 @@ function whereClauseOf(field, cond) {
  * (예: GameScore {room_id}, MatchRoom {code}) 복합 인덱스가 없어 실패하면
  * 전체 조회로 안전하게 내려가 같은 결과를 돌려준다.
  */
-async function fetchFiltered(name, query) {
+async function fetchFiltered(name, query, { force = false } = {}) {
   await initStore();
   if (mode !== "firestore" || !query || typeof query !== "object") {
-    const items = await loadCollection(name);
+    const items = await loadCollection(name, { force });
     return items.filter((record) => matchesQuery(record, query));
   }
   const { collection, getDocs, query: buildQuery } = fbFns;
@@ -255,14 +255,18 @@ async function fetchFiltered(name, query) {
     constraints.push(clause);
   }
   if (!supported) {
-    const items = await loadCollection(name);
+    const items = await loadCollection(name, { force });
     return items.filter((record) => matchesQuery(record, query));
   }
   const cacheKey = `${name}::${JSON.stringify(query)}`;
-  const cached = cacheGet(cacheKey);
-  if (cached) return cached;
-  const pending = inflight.get(cacheKey);
-  if (pending) return pending;
+  // 2026-12-21 KHUN92: 서버 함수(=각 클라이언트 브라우저에서 실행)의 필독 판정은
+  // 다른 기기가 쓴 점수 행을 봐야 한다. { force: true } 질의는 캐시를 건너뛴다.
+  if (!force) {
+    const cached = cacheGet(cacheKey);
+    if (cached) return cached;
+    const pending = inflight.get(cacheKey);
+    if (pending) return pending;
+  }
   const run = (async () => {
     try {
       const snap = await withTimeout(
@@ -281,10 +285,13 @@ async function fetchFiltered(name, query) {
         `[localClient] ${name} 필터 질의 실패, 전체 조회로 대체:`,
         error?.code || error?.message || error,
       );
-      const items = await loadCollection(name);
+      const items = await loadCollection(name, { force });
       return items.filter((record) => matchesQuery(record, query));
     }
-  })().finally(() => inflight.delete(cacheKey));
+  })().finally(() => {
+    if (!force) inflight.delete(cacheKey);
+  });
+  if (force) return run;
   inflight.set(cacheKey, run);
   return run;
 }
@@ -562,7 +569,8 @@ function createEntityApi(name) {
     async filter(query, ...args) {
       const [sort, limit, skip] = args;
       // 2026-12-21 KHUN92: 전체 컬렉션 getDocs 대신 where(...) 서버 질의를 쓴다.
-      const items = await fetchFiltered(name, query);
+      const options = sort && typeof sort === "object" && !Array.isArray(sort) ? sort : null;
+      const items = await fetchFiltered(name, query, { force: Boolean(options?.force) });
       if (sort && typeof sort === "object") return pageOf(items, sort);
       return pageOf(items, { sort, limit, skip }).items;
     },
@@ -609,16 +617,30 @@ function createEntityApi(name) {
         const { doc, runTransaction } = fbFns;
         const ref = doc(fbDb, name, id);
         const result = await withTimeout(
-          runTransaction(fbDb, async (tx) => {
-            const snap = await tx.get(ref);
-            const current = snap.exists()
-              ? normalizeRecord({ ...snap.data(), id: snap.id })
-              : null;
-            if (!guard(current)) return { applied: false, current };
-            const write = pickPatch(current);
-            tx.set(ref, write, { merge: true });
-            return { applied: true, current: { ...(current || { id }), ...write } };
-          }),
+          (async () => {
+            try {
+              return await runTransaction(fbDb, async (tx) => {
+                const snap = await tx.get(ref);
+                const current = snap.exists()
+                  ? normalizeRecord({ ...snap.data(), id: snap.id })
+                  : null;
+                // 2026-12-21 KHUN92: guard 실패 시 쓰기 없이 return 하면 읽기 전용 verify 커밋이
+                // 문서 변경 때마다 failed-precondition 으로 재시도돼 폭주한다 → 즉시 abort.
+                if (!guard(current)) {
+                  const abort = new Error("cas-guard-failed");
+                  abort.__casAbort = true;
+                  abort.__casCurrent = current;
+                  throw abort;
+                }
+                const write = pickPatch(current);
+                tx.set(ref, write, { merge: true });
+                return { applied: true, current: { ...(current || { id }), ...write } };
+              });
+            } catch (error) {
+              if (error?.__casAbort) return { applied: false, current: error.__casCurrent };
+              throw error;
+            }
+          })(),
           NET_TIMEOUT_MS,
           `Firestore ${name} 원자 갱신`,
         );

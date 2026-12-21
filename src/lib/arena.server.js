@@ -117,7 +117,7 @@ async function uniqueCode(admin) {
 
 // The arena name a player joined with: profile nickname first, then full name.
 async function nicknameOf(admin, user) {
-  const page = await admin.entities.PlayerProfile.filter({ email: user.email }, { limit: 1 }).catch(() => null);
+  const page = await admin.entities.PlayerProfile.filter({ email: user.email }, { limit: 1, force: true }).catch(() => null);
   return page?.items?.[0]?.nickname || user.full_name || user.email;
 }
 
@@ -405,7 +405,7 @@ export async function submitRoomScore(base44, user, data) {
   // the round's score is never counted twice.
   const existingPage = await admin.entities.GameScore.filter(
     { room_id: room.id, player_email: email, round_index: roundIndex },
-    { limit: 1 },
+    { limit: 1, force: true },
   );
   const existing = existingPage.items?.[0] || null;
   if (existing) {
@@ -414,7 +414,11 @@ export async function submitRoomScore(base44, user, data) {
       score: Math.max(Number(existing.score) || 0, Math.round(data.score)),
     });
   } else {
+    // 2026-12-21 KHUN92: 같은 (방, 선수, 라운드) 행은 결정적 문서 ID 로 만든다 —
+    // 두 호출이 동시에 "없음"을 보고 create 해도 한 행으로 수렴(중복 행 방지).
+    const scoreId = `gs_${room.id}_${String(email).toLowerCase().replace(/[^a-z0-9]/g, "_")}_${roundIndex}`;
     await admin.entities.GameScore.create({
+      id: scoreId,
       ...patch,
       room_id: room.id,
       player_email: email,
@@ -438,7 +442,7 @@ export async function submitRoomScore(base44, user, data) {
   } catch (e) { /* 무시 */ }
 
   // Team totals stay a room-wide sum: every round, every team member.
-  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
+  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true });
   const allRows = allPage.items || [];
   const red = Math.round(
     allRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
@@ -451,7 +455,7 @@ export async function submitRoomScore(base44, user, data) {
   const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
   const submittedPage = await admin.entities.GameScore.filter(
     { room_id: room.id, round_index: roundIndex },
-    { limit: 200 },
+    { limit: 200, force: true },
   );
   const submittedPlayers = new Set((submittedPage.items || []).map((row) => row.player_email)).size;
   const expectedPlayers = roster.length;
@@ -650,7 +654,7 @@ function elapsedByTeam(rows, room) {
 async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 0, blueElapsedMs = 0, manualWinner = "" }) {
   const admin = base44.asServiceRole;
   // 동점 ㉢·㉣ 판정에 쓸 제출 시각은 점수 기록에서 읽는다.
-  const rowsPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 }).catch(() => ({ items: [] }));
+  const rowsPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }));
   const scoreRows = rowsPage.items || [];
   // H-6: 최종 점수는 GameScore 합계가 단일 기준이다(브래킷·방·중계 모두 같은 숫자).
   const rowRed = Math.round(scoreRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
@@ -777,7 +781,7 @@ export async function finishRoomFor(base44, user, data) {
   }
   // H-6: 최종 점수는 GameScore 합계 단일 기준(클라이언트가 넘긴 라이브 점수는 쓰지 않는다).
   const scoreRows = (
-    await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 }).catch(() => ({ items: [] }))
+    await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }))
   ).items || [];
   if (!scoreRows.length) {
     throw Object.assign(new Error("아직 제출된 점수가 없습니다. 경기를 시작하고 점수가 기록된 뒤에만 확정할 수 있습니다."), { status: 400 });
@@ -953,7 +957,7 @@ export async function seedDemoTournament(base44) {
 
 async function seedBroadcastConfig(base44) {
   const admin = base44.asServiceRole;
-  const page = await admin.entities.BroadcastConfig.list({ limit: 1 });
+  const page = await admin.entities.BroadcastConfig.list({ limit: 1, force: true });
   if ((page.items || []).length) return page.items[0];
   const quiz = QUESTION_BANK.find((item) => item.game_type === "fill-blank");
   return admin.entities.BroadcastConfig.create({
@@ -1100,7 +1104,7 @@ export async function submitBotScoreFor(base44, user, data) {
   // 같은 (방, 봇, 라운드) 행이 있으면 점수만 최댓값으로 올린다.
   const existingPage = await admin.entities.GameScore.filter(
     { room_id: room.id, player_email: email, round_index: roundIndex },
-    { limit: 1 },
+    { limit: 1, force: true },
   );
   const existing = existingPage.items?.[0] || null;
   if (existing) {
@@ -1118,7 +1122,7 @@ export async function submitBotScoreFor(base44, user, data) {
     });
   }
 
-  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
+  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true });
   const allRows = allPage.items || [];
   const red = Math.round(
     allRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
@@ -1127,7 +1131,7 @@ export async function submitBotScoreFor(base44, user, data) {
     allRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
   );
   const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
-  const submittedPage = await admin.entities.GameScore.filter({ room_id: room.id, round_index: roundIndex }, { limit: 200 });
+  const submittedPage = await admin.entities.GameScore.filter({ room_id: room.id, round_index: roundIndex }, { limit: 200, force: true });
   const submittedPlayers = new Set((submittedPage.items || []).map((row) => row.player_email)).size;
   const expectedPlayers = roster.length;
   const roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
@@ -1221,10 +1225,10 @@ export async function clearBotSeatsFor(base44, user, data) {
     red_emails: red.emails, red_names: red.names,
     blue_emails: blue.emails, blue_names: blue.names,
   });
-  const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200 });
+  const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200, force: true });
   const botRows = (scorePage.items || []).filter((row) => isBotEmail(row.player_email));
   for (const row of botRows) await admin.entities.GameScore.delete(row.id).catch(() => null);
-  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500 });
+  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true });
   const allRows = allPage.items || [];
   const redTotal = Math.round(
     allRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
@@ -1253,7 +1257,7 @@ export async function reapStaleRoomFor(base44, user, data) {
   if (!Number.isFinite(created) || serverNow() - created < STALE_ROOM_MS) return { deleted: false };
   const isHost = String(room.host_email || "").toLowerCase() === String(user?.email || "").toLowerCase();
   if (!isHost && user?.role !== "admin") return { deleted: false };
-  const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 1 });
+  const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 1, force: true });
   if ((scorePage.items || []).length > 0) return { deleted: false };
   await admin.entities.MatchRoom.delete(room.id);
   return { deleted: true, code: room.code };
