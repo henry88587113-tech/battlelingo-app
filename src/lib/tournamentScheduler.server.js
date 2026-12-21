@@ -31,6 +31,7 @@ import { serverNow } from "@/lib/serverClock";
 // an absent side is ruled a no-show / walkover once the grace period has passed.
 
 const SYSTEM_ACTOR = { email: "system" };
+const THIRD_PLACE_KEY = "SF3-1";
 
 function sideNamesOf(match, side) {
   const label = side === "a" ? match.team_a : match.team_b;
@@ -374,6 +375,7 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
     noShow: 0,
     alert: 0,
     bye: 0,
+    void: 0,
     stages: Number(autoInfo.stages) || 0,
     bracket: Boolean(autoInfo.bracket),
   };
@@ -407,7 +409,9 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
   // 0 vs 0(양 팀 미입장)로 한 칸이 비면, 그 자리를 기다리는 상대는 부전승으로
   // 올린다(더 이상 경기가 서지 않게).
   try {
-    summary.bye += await propagateByes(base44, page.items || []);
+    const propagated = await propagateByes(base44, page.items || []);
+    summary.bye += Number(propagated?.bye) || 0;
+    summary.void += Number(propagated?.void) || 0;
   } catch {
     // 부전승 처리 실패가 다른 경기 진행을 막지 않는다.
   }
@@ -417,60 +421,182 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
 
 // 한쪽 슬롯이 비어 있고, 그 슬롯을 채울 이전 경기가 모두 끝났는데도 아무도
 // 올라오지 않았으면(양 팀 미입장 무효) 남은 팀의 부전승으로 그 경기를 끝낸다.
+// 2026-12-21 수정(4강 SF-1 정지 사고):
+//  · 두 피더가 모두 무효(진출팀 0)면 그 경기도 무효로 닫아 위 라운드로 전파한다
+//    (예: 봇끼리 R16-2·R16-7 → QF-2 → SF-2 → FINAL). 예전에는 두 슬롯 다 빈
+//    경기를 건너뛰어 QF 가 pending 으로 남고 SF-1 이 영원히 멈췄다.
+//  · 앞 라운드의 무효·부전승이 같은 틱에서 위 라운드로 이어지도록 고정점까지 반복한다.
+//  · 무효로 닫은 라운드는 단계 확정·우승/종료 동기화까지 맞춘다(결승 부전승 → champion).
 async function propagateByes(base44, matches) {
-  let done = 0;
-  for (const row of matches) {
-    if (["finished", "void"].includes(row.status)) continue;
-    const hasA = Boolean(String(row.team_a || "").trim());
-    const hasB = Boolean(String(row.team_b || "").trim());
-    if (hasA === hasB) continue;
-    const feeders = matches.filter((item) => String(item.next_match_key || "") === row.match_key);
-    if (!feeders.length) continue;
-    const slot = hasA ? "b" : "a";
-    const feed = feeders.find((item) => String(item.next_slot || "a") === slot);
-    if (!feed || !["finished", "void"].includes(feed.status)) continue;
+  const admin = base44.asServiceRole;
+  const rows = (matches || []).map((row) => ({ ...row }));
+  const touched = new Map(); // tournament_id -> Set(stage_key)
+  let byeDone = 0;
+  let voidDone = 0;
 
-    // 안전장치(12/19): 이전 경기에 '승자'가 있는데 아직 빈 슬롯이 남아 있으면
-    // 부전승이 아니라 그 승자를 그대로 올린다 — 두 경기가 거의 동시에 끝나는 순간
-    // 스케줄러가 끼어들어 4강이 '상대 진출팀 없음' 부전승으로 닫히던 사고 방지.
-    const feedWinner = String(feed.winner || "").trim();
-    if (feedWinner) {
-      try {
-        const admin = base44.asServiceRole;
-        const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
-        if (fresh && !["finished", "void"].includes(fresh.status) && !(slot === "a" ? fresh.team_a : fresh.team_b)) {
-          const feedPlayers = feedWinner === feed.team_a ? feed.players_a || [] : feed.players_b || [];
-          const otherFilled = Boolean(slot === "a" ? fresh.team_b : fresh.team_a);
-          const patch =
-            slot === "a"
-              ? { team_a: feedWinner, players_a: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) }
-              : { team_b: feedWinner, players_b: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) };
-          await admin.entities.BracketMatch.update(fresh.id, patch);
+  const markTouched = (row) => {
+    const tid = String(row.tournament_id || "");
+    if (!tid) return;
+    const key = String(row.stage_key || "");
+    if (!touched.has(tid)) touched.set(tid, new Set());
+    touched.get(tid).add(key);
+  };
+
+  const markVoid = async (row, note) => {
+    await admin.entities.BracketMatch.update(row.id, {
+      status: "void",
+      result: "VOID",
+      winner: "",
+      decided_by: "auto",
+      note,
+      walkover_verdict: "",
+      walkover_seen: 0,
+      walkover_full_since: "",
+    });
+    Object.assign(row, { status: "void", result: "VOID", winner: "", decided_by: "auto", note });
+    voidDone += 1;
+    markTouched(row);
+  };
+
+  for (let pass = 0; pass < 8; pass += 1) {
+    let passChanged = 0;
+    for (const row of rows) {
+      if (isMatchSettled(row)) continue;
+      const matchKey = String(row.match_key || "");
+      const isThirdPlace = matchKey === THIRD_PLACE_KEY;
+      const feeders = isThirdPlace
+        ? rows.filter((item) => item.id !== row.id && item.stage_key === "SF" && /^SF-\d+$/.test(String(item.match_key || "")))
+        : rows.filter((item) => item.id !== row.id && String(item.next_match_key || "") === matchKey);
+      if (!feeders.length) continue;
+      const hasA = Boolean(String(row.team_a || "").trim());
+      const hasB = Boolean(String(row.team_b || "").trim());
+
+      // 3·4위전: 4강 두 경기가 모두 끝났는데 패자가 덜 들어왔으면(부전승·무효)
+      // 남은 팀의 부전승 또는 무효로 정리한다 — 영원히 pending 으로 남지 않게.
+      if (isThirdPlace) {
+        if (feeders.some((item) => !isMatchSettled(item))) continue;
+        if (hasA && hasB) continue;
+        const winner = hasA ? row.team_a : hasB ? row.team_b : "";
+        try {
+          if (winner) {
+            await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
+              matchId: row.id,
+              scoresA: [0],
+              scoresB: [0],
+              winner: hasA ? "a" : "b",
+              reason: `BYE · 3·4위전 상대 진출팀 없음 (${winner})`,
+              result: "BYE",
+              decided_by: "auto",
+            });
+            Object.assign(row, { status: "finished", result: "BYE", winner, decided_by: "auto" });
+            byeDone += 1;
+          } else if (!row.room_id && !row.room_code) {
+            await markVoid(row, "VOID · 4강 패자 없음(3·4위전 성립 안 함)");
+          } else {
+            continue;
+          }
+          markTouched(row);
+          passChanged += 1;
+        } catch {
+          // 이미 다른 틱이 처리했다.
         }
-      } catch {
-        // 다음 틱의 정상 진출(advance)로 채워진다.
+        continue;
       }
-      continue;
-    }
 
-    // 이전 경기가 무효(양 팀 미입장 · 승자 없음)일 때만 남은 팀의 부전승으로 올린다.
-    const winner = hasA ? row.team_a : row.team_b;
-    try {
-      await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
-        matchId: row.id,
-        scoresA: [0],
-        scoresB: [0],
-        winner: hasA ? "a" : "b",
-        reason: `BYE · 상대 진출팀 없음 (${winner})`,
-        result: "BYE",
-        decided_by: "auto",
-      });
-      done += 1;
-    } catch {
-      // 이미 다른 틱이 처리했다.
+      // ① 빈 슬롯의 피더에 '승자'가 있는데 아직 안 올라왔으면 그 승자를 올린다.
+      //    안전장치(12/19): 두 경기가 거의 동시에 끝나는 순간 스케줄러가 끼어들어
+      //    4강이 '상대 진출팀 없음' 부전승으로 닫히던 사고 방지.
+      let filledWinner = false;
+      for (const slot of ["a", "b"]) {
+        const occupied = slot === "a" ? hasA : hasB;
+        if (occupied) continue;
+        const feed = feeders.find((item) => String(item.next_slot || "a") === slot);
+        const feedWinner = String(feed?.winner || "").trim();
+        if (!feed || !isMatchSettled(feed) || !feedWinner) continue;
+        const feedPlayers = feedWinner === feed.team_a ? feed.players_a || [] : feed.players_b || [];
+        try {
+          const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
+          const freshSlot = slot === "a" ? fresh?.team_a : fresh?.team_b;
+          if (fresh && !isMatchSettled(fresh) && !String(freshSlot || "").trim()) {
+            const otherFilled = slot === "a" ? Boolean(fresh.team_b || "") : Boolean(fresh.team_a || "");
+            const patch =
+              slot === "a"
+                ? { team_a: feedWinner, players_a: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) }
+                : { team_b: feedWinner, players_b: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) };
+            await admin.entities.BracketMatch.update(fresh.id, patch);
+          }
+          if (slot === "a") {
+            row.team_a = feedWinner;
+            row.players_a = feedPlayers;
+          } else {
+            row.team_b = feedWinner;
+            row.players_b = feedPlayers;
+          }
+          filledWinner = true;
+          passChanged += 1;
+        } catch {
+          // 다음 틱의 정상 진출(advance)로 채워진다.
+        }
+      }
+      if (filledWinner) continue; // 채운 슬롯은 다음 반복에서 판정한다.
+
+      const aNow = Boolean(String(row.team_a || "").trim());
+      const bNow = Boolean(String(row.team_b || "").trim());
+
+      // ② 양쪽 슬롯이 모두 비어 있고 두 피더가 모두 무효(승자 0)면 이 경기도 무효.
+      if (!aNow && !bNow) {
+        const feedA = feeders.find((item) => String(item.next_slot || "a") === "a");
+        const feedB = feeders.find((item) => String(item.next_slot || "a") === "b");
+        const bothSettled = Boolean(feedA && feedB && isMatchSettled(feedA) && isMatchSettled(feedB));
+        const noWinner = !String(feedA?.winner || "").trim() && !String(feedB?.winner || "").trim();
+        if (!bothSettled || !noWinner || row.room_id || row.room_code) continue;
+        try {
+          await markVoid(row, "VOID · 이전 경기 모두 무효(진출팀 없음)");
+          passChanged += 1;
+        } catch {
+          // 다음 틱에 다시 시도한다.
+        }
+        continue;
+      }
+
+      // ③ 한쪽 슬롯만 차 있고 그 상대 피더가 무효(승자 없음)면 남은 팀의 부전승.
+      if (aNow === bNow) continue;
+      const slot = aNow ? "b" : "a";
+      const feed = feeders.find((item) => String(item.next_slot || "a") === slot);
+      if (!feed || !isMatchSettled(feed) || String(feed.winner || "").trim()) continue;
+      const winner = aNow ? row.team_a : row.team_b;
+      try {
+        await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
+          matchId: row.id,
+          scoresA: [0],
+          scoresB: [0],
+          winner: aNow ? "a" : "b",
+          reason: `BYE · 상대 진출팀 없음 (${winner})`,
+          result: "BYE",
+          decided_by: "auto",
+        });
+        Object.assign(row, { status: "finished", result: "BYE", winner, decided_by: "auto" });
+        byeDone += 1;
+        markTouched(row);
+        passChanged += 1;
+      } catch {
+        // 이미 다른 틱이 처리했다.
+      }
     }
+    if (!passChanged) break;
   }
-  return done;
+
+  // 무효로 닫은 라운드는 단계 확정·다음 라운드 개설·우승/종료 동기화까지 맞춘다.
+  for (const [tournamentId, stageKeys] of touched) {
+    const tournament = await admin.entities.Tournament.get(tournamentId).catch(() => null);
+    if (!tournament) continue;
+    for (const stageKey of stageKeys) {
+      if (stageKey) await settleRound(base44, tournament, stageKey).catch(() => null);
+    }
+    await syncTournamentProgressFor(base44, tournament).catch(() => null);
+  }
+
+  return { bye: byeDone, void: voidDone };
 }
 
 // 자동으로 결론을 낼 수 없는 상태(양 팀 0명·인원 부족·입장 확인 불가)는
