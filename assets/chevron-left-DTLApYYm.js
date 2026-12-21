@@ -1,0 +1,1 @@
+import{Eo as e}from"./index-ivfWl0fq.js";var t=e(`ChevronLeft`,[[`path`,{d:`m15 18-6-6 6-6`,key:`1wnfg3`}]]);export{t};
