@@ -416,13 +416,13 @@ export async function disableNotifications() {
 }
 
 /** 지금 이 기기에서 테스트 알림을 띄운다(대회 알림 미리보기). */
-export async function showTestNotification(kind = "tournament") {
+export async function showTestNotification(kind = "tournament", tournament = null) {
   if (permissionState() !== "granted") throw new Error("먼저 알림을 켜 주세요.");
   const lead = getNotifyPrefs().leads?.[0] ?? 10;
   const sample =
     kind === "notice"
       ? announcementNotification({ id: "test", title: "테스트 공지", body: "새 공지가 올라오면 이렇게 알려 드립니다." })
-      : tournamentNotification({ id: "test", name: "배틀링고 12/19 리허설" }, lead);
+      : tournamentNotification(tournament || { id: "test", name: "배틀링고 대회" }, lead);
   const shown = await showOsNotification({ ...sample, tag: `bl-test-${kind}` });
   if (!shown) throw new Error("알림을 표시하지 못했습니다. 브라우저 알림 권한을 확인해 주세요.");
   return sample;

@@ -291,7 +291,7 @@ export default function AppShell({ children }) {
       <div className="lg:pl-[258px]">
         <header
           translate="no"
-          className="notranslate sticky top-0 z-30 flex h-16 items-center gap-3 border-b border-white/10 bg-[#060b1e]/80 px-4 backdrop-blur-xl lg:px-8"
+          className="notranslate sticky top-0 z-30 flex h-16 items-center gap-2 border-b border-white/10 bg-[#060b1e]/80 px-3 backdrop-blur-xl sm:gap-3 sm:px-4 lg:px-8"
         >
           <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
             <SheetTrigger asChild>
@@ -318,7 +318,7 @@ export default function AppShell({ children }) {
             <span className="font-display tracking-[0.18em]">ARENA ONLINE</span>
           </div>
 
-          <div className="ml-auto flex items-center gap-3">
+          <div className="ml-auto flex items-center gap-2 sm:gap-3">
             {/* ❓ 사용법: 지금 화면에 맞는 3~5단계 안내 + 카톡 문구 복사.
                 화면 안에 이미 자기 [❓ 사용법] 버튼이 있는 곳(관리자·방탈출·대여·교사)에서는 겹치지 않게 숨긴다. */}
             {hasPageGuide(usagePathname) ? null : (

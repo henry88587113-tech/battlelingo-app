@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock, Copy, Loader2, Swords, Users } from "lucide-react";
 import { getTeamBoard } from "@/lib/team-fns";
 import { teamSizeOfBoard } from "@/lib/teamMode";
+import { translateUi, useLang } from "@/lib/utils";
 
 function countdownText(target, now) {
   const ms = Date.parse(target || "");
@@ -19,6 +20,8 @@ function countdownText(target, now) {
 // 마이페이지 상단: 내 팀과 "다음에 할 일" 체크리스트.
 // 신청한 사람이 "그래서 이제 뭐 하지?"를 바로 알 수 있게 한다.
 export default function MyTeamCard() {
+  const [lang] = useLang();
+  const t = (text) => translateUi(text, lang);
   const [board, setBoard] = useState(null);
   const [copied, setCopied] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -108,21 +111,21 @@ export default function MyTeamCard() {
             <p className="mt-0.5 flex items-center gap-1 text-[10px] text-amber-100/80">
               <Clock className="h-3 w-3" />
               {board.nextMatch.scheduled_at
-                ? `${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(board.nextMatch.scheduled_at))} KST · ${countdownText(board.nextMatch.scheduled_at, now)}`
-                : "예정 시각 미정"}
-              {board.nextMatch.room_code ? ` · 방 ${board.nextMatch.room_code}` : ""}
+                ? `${new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(board.nextMatch.scheduled_at))} KST · ${t(countdownText(board.nextMatch.scheduled_at, now))}`
+                : t("예정 시각 미정")}
+              {board.nextMatch.room_code ? ` · ${t("방")} ${board.nextMatch.room_code}` : ""}
             </p>
           </li>
         )}
         <li className={joined >= members.length ? "text-emerald-200" : "text-amber-200"}>
           {joined >= members.length ? (
-            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> 팀원 {teamSize}명 모두 합류 완료</span>
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> {t(`팀원 ${teamSize}명 모두 합류 완료`)}</span>
           ) : (
-            `합류 대기: ${missing.map((member) => member.name).join(", ")} (${missing.length}명)`
+            t(`합류 대기: ${missing.map((member) => member.name).join(", ")} (${missing.length}명)`)
           )}
         </li>
-        <li>· 대회 일시 {when} KST · 대회 당일 {openLabel ? `${openLabel}까지` : "시작 10분 전까지"} 접속</li>
-        <li>· 시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다. {teamSize}명 전원 접속해 주세요.</li>
+        <li>{t(`· 대회 일시 ${when} KST · 대회 당일 ${t(openLabel ? `${openLabel}까지` : "시작 10분 전까지")} 접속`)}</li>
+        <li>{t(`· 시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다. ${teamSize}명 전원 접속해 주세요.`)}</li>
         <li>· 경기 중에는 화면을 켜 두세요. 마감 60초가 지나면 그 시점 점수로 확정됩니다.</li>
       </ul>
 

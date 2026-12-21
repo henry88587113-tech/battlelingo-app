@@ -18,10 +18,12 @@ import {
 export const Route = createFileRoute("/_authed/team-register")({
   head: () => ({ meta: [{ title: "팀 참가 신청 · BATTLE LINGO" }] }),
   // ?tournament=<대회 id> 로 특정 대회 신청서를 열고, ?join=1 이면 상단 팀 합류(팀 코드 입력)로 바로 안내한다.
+  // join 은 숫자 1 이면 주소가 ...&join=1 로 깔끔하게 나온다(문자열 "1" 은 JSON 따옴표로 인코딩됨).
+  // 빈 code 는 undefined 로 두어 주소에 &code= 가 붙지 않게 한다.
   validateSearch: (search) => ({
     tournament: String(search?.tournament || ""),
-    join: String(search?.join || ""),
-    code: String(search?.code || "").toUpperCase(),
+    join: Number(search?.join) === 1 || search?.join === true ? 1 : undefined,
+    code: String(search?.code || "").toUpperCase() || undefined,
   }),
   component: TeamRegisterPage,
 });
@@ -113,7 +115,7 @@ function TeamRegisterPage() {
 
   // ?join=1 로 들어오면 상단 '팀원 합류' 섹션으로 바로 보여 준다.
   useEffect(() => {
-    if (joinParam !== "1" || loading) return;
+    if (Number(joinParam) !== 1 || loading) return;
     joinSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
   }, [joinParam, loading]);
 

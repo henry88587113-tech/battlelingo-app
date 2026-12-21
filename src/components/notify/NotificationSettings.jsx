@@ -19,6 +19,7 @@ import {
   updateNotifyPrefs,
 } from "@/lib/push";
 import { cn, localeOf } from "@/lib/utils";
+import { getTeamBoard } from "@/lib/team-fns";
 
 const PERMISSION_TEXT = {
   granted: "이 기기에서 알림 허용됨",
@@ -37,6 +38,22 @@ export default function NotificationSettings({ variant = "panel", className = ""
   const [busy, setBusy] = useState("");
   const [note, setNote] = useState("");
   const [log, setLog] = useState(() => getNotificationLog());
+  // 테스트 알림 미리보기의 대회 이름은 하드코딩하지 않고 지금 열린 대회에서 읽는다(읽기 전용).
+  const [sampleTournament, setSampleTournament] = useState(null);
+
+  useEffect(() => {
+    let alive = true;
+    getTeamBoard({ data: {} })
+      .then((board) => {
+        if (alive && board?.tournament?.name) {
+          setSampleTournament({ id: board.tournament.id, name: board.tournament.name });
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   useEffect(() => subscribeNotifyPrefs(setPrefs), []);
   useEffect(() => subscribeNotificationLog(setLog), []);
@@ -109,7 +126,7 @@ export default function NotificationSettings({ variant = "panel", className = ""
       }
 
       if (permissionState() === "granted") {
-        const sample = await showTestNotification("tournament");
+        const sample = await showTestNotification("tournament", sampleTournament);
         toast.success(sample.title, { description: sample.body });
         if (prefs.notice) {
           const notice = await showTestNotification("notice").catch(() => null);
@@ -120,7 +137,7 @@ export default function NotificationSettings({ variant = "panel", className = ""
       } else {
         // OS 알림이 막힌 환경: 앱 안 알림으로 어떻게 보이는지 미리 보여 준다.
         const preview = tournamentNotification(
-          { id: "test", name: "배틀링고 12/19 리허설" },
+          sampleTournament || { id: "test", name: "배틀링고 대회" },
           (prefs.leads || [10])[0],
         );
         toast(preview.title, { description: `${preview.body} (앱 안 알림 미리보기)` });

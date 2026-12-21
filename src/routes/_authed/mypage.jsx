@@ -11,13 +11,14 @@ import { displayNameOf, profileCountry } from "@/lib/profile";
 import { ensureMyProfile, getMyProfile } from "@/lib/profile-fns";
 import { SIM_CUT_TOP100, SIM_CUT_TOP32, SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
 import MyTeamCard from "@/components/tournaments/MyTeamCard";
+import TestNightStepsCard from "@/components/tournaments/TestNightStepsCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
 import ShareButton, { MYPAGE_SHARE_TEXT } from "@/components/share/ShareButton";
 import EscapeWrongNotebook from "@/components/escape/EscapeWrongNotebook";
 import UnifiedHistoryTab from "@/components/profile/UnifiedHistoryTab";
-import { localeOf } from "@/lib/utils";
+import { localeOf, translateUi, useLang } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/mypage")({
   head: () => ({
@@ -162,6 +163,8 @@ function MyPage() {
 
   return (
     <div className="space-y-6 pb-16">
+      {/* 🏆 오늘 밤 실전 테스트 — ① 팀 합류 → ② 22:50 방 입장 → ③ 경기 시작 3단계 불빛 카드 (가장 먼저) */}
+      <TestNightStepsCard />
       <HonorBadges />
       <MyTeamCard />
       <MyBadges />
@@ -355,6 +358,7 @@ function MyPage() {
 }
 // 1,000명 시뮬레이션 대회 — 내 순위(1차 → 2차 → 32강)와 다음 경기 카운트다운.
 function SimNextMatchCard({ item }) {
+  const [lang] = useLang();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1000);
@@ -395,14 +399,15 @@ function SimNextMatchCard({ item }) {
             {firstRank > 0 && (
               <>
                 <span>·</span>
-                <span>1차 <span className="font-display text-cyan-200">{firstRank}</span>위</span>
+                <span className="font-display text-cyan-200">{translateUi(`1차 ${firstRank}위`, lang)}</span>
               </>
             )}
             {secondRank > 0 && (
               <>
                 <span>·</span>
-                <span>
-                  2차 <span className="font-display text-cyan-200">{secondRank}</span>위{advanced ? " · 32강 🎉" : ""}
+                <span className="font-display text-cyan-200">
+                  {translateUi(`2차 ${secondRank}위`, lang)}
+                  {advanced ? translateUi(" · 32강 🎉", lang) : ""}
                 </span>
               </>
             )}

@@ -1,6 +1,22 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { ArrowLeft, Crown, FlaskConical, Loader2, MonitorPlay, Play, RefreshCw, Sparkles, Trash2, Trophy, Users } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  ArrowLeft,
+  ChevronDown,
+  Clock3,
+  Crown,
+  FlaskConical,
+  History,
+  Loader2,
+  MonitorPlay,
+  Play,
+  RefreshCw,
+  Sparkles,
+  Trash2,
+  Trophy,
+  UserPlus,
+  Users,
+} from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { CountryFlag } from "@/components/profile/CountryFlag";
@@ -26,9 +42,12 @@ import {
   simPlayerCount,
 } from "@/lib/tournament";
 import { listTournaments } from "@/lib/tournament-fns";
+import { startTimeLabel, tournamentPhaseOf } from "@/lib/tournamentTime";
+import { getTeamBoard } from "@/lib/team-fns";
+import { teamSizeOfTournament } from "@/lib/teamMode";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { useTournamentScheduler } from "@/hooks/useTournamentScheduler";
-import { localeOf } from "@/lib/utils";
+import { localeOf, translateUi, useLang } from "@/lib/utils";
 
 export const Route = createFileRoute("/_authed/tournaments/")({
   validateSearch: (search) => ({
@@ -52,22 +71,258 @@ function TournamentsRoute() {
   return <TournamentsPage />;
 }
 
-const STATUS = {
-  draft: { label: "개최 준비", tone: "border-amber-400/30 bg-amber-400/10 text-amber-200" },
-  live: { label: "진행 중", tone: "border-cyan-400/30 bg-cyan-400/10 text-cyan-200" },
-  finished: { label: "종료", tone: "border-slate-500/30 bg-slate-500/10 text-slate-300" },
+const SIM_STAGE_UI = ["QUALIFIER", "TOP100", "GROUP", "R16", "QF", "SF", "FINAL"];
+
+/* ──────────────────────────────────────────────────────────────
+ * 대회 목록 분류 도우미
+ *   · 오늘 23:00 실전 테스트처럼 '지금 봐야 하는 대회'는 목록 맨 위에 크게,
+ *   · 끝났거나 지난 날짜의 테스트·1,000명 시뮬레이션은 접힌 기록 섹션으로 내린다.
+ * 화면 정렬·표시만 다룬다 — 대회 문서는 읽기만 하고 쓰지 않는다.
+ * ────────────────────────────────────────────────────────────── */
+// 팀 현황(완료 팀 수·남은 자리)은 getTeamBoard(읽기 전용)에서 실시간으로 가져온다.
+function teamStatsOf(board, tournament) {
+  const total =
+    Number(board?.tournament?.max_teams) ||
+    Number(board?.capacity) ||
+    Number(tournament?.team_capacity) ||
+    Number(tournament?.size) ||
+    0;
+  const teams = board?.teams || [];
+  const prepared = board?.preparedTeams || [];
+  const completed = teams.filter((team) => {
+    const members = team?.members || [];
+    return members.length > 0 && members.every((member) => member.joined);
+  }).length;
+  return {
+    total,
+    completed,
+    left: Math.max(0, total - completed),
+    openSeats: prepared.reduce((sum, team) => sum + (Number(team.open_seats) || 0), 0),
+  };
+}
+
+function useNow(intervalMs = 30000) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), intervalMs);
+    return () => clearInterval(timer);
+  }, [intervalMs]);
+  return now;
+}
+
+const PHASE_TONE = {
+  upcoming: "border-amber-400/50 bg-amber-400/15 text-amber-100",
+  live: "border-cyan-400/40 bg-cyan-400/15 text-cyan-100",
+  finished: "border-slate-500/30 bg-slate-500/10 text-slate-300",
+  past: "border-slate-500/30 bg-slate-500/10 text-slate-300",
 };
 
-const SIM_STAGE_UI = ["QUALIFIER", "TOP100", "GROUP", "R16", "QF", "SF", "FINAL"];
+const PHASE_LABEL = { upcoming: "진행 예정", live: "진행 중", finished: "종료", past: "종료" };
+
+/* ── 맨 위 강조 카드 (오늘 23:00 실전 테스트 등 '지금 봐야 할 대회') ── */
+function FeaturedTournamentCard({ tournament, phase, board, now }) {
+  const [lang] = useLang();
+  const t = (text) => translateUi(text, lang);
+  const teamSize = teamSizeOfTournament(tournament);
+  const stats = board ? teamStatsOf(board, tournament) : null;
+  const total = stats?.total || Number(tournament.team_capacity) || Number(tournament.size) || 0;
+  const isTeam = tournament.pipeline !== "open";
+  const percent = stats && total ? Math.min(100, Math.round((stats.completed / total) * 100)) : 0;
+
+  return (
+    <section
+      data-testid="tournament-featured"
+      className="relative overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-gradient-to-br from-amber-400/[0.16] via-rose-500/[0.07] to-cyan-400/[0.08] p-3.5 shadow-[0_0_38px_-14px_rgba(251,191,36,0.65)] sm:p-5"
+    >
+      <div className="pointer-events-none absolute -right-16 -top-20 h-44 w-44 rounded-full bg-amber-400/15 blur-3xl" />
+      <div className="relative">
+        <div className="flex items-center justify-between gap-2">
+          <p className="flex items-center gap-1.5 font-display text-[9.5px] font-bold uppercase tracking-[0.2em] text-amber-200">
+            <Trophy className="h-3.5 w-3.5 shrink-0" /> FEATURED TOURNAMENT
+          </p>
+          <span
+            className={`shrink-0 rounded-full border px-2.5 py-0.5 font-display text-[10px] font-bold tracking-[0.04em] ${PHASE_TONE[phase] || PHASE_TONE.upcoming}`}
+          >
+            {t(PHASE_LABEL[phase] || "진행 예정")}
+          </span>
+        </div>
+        <Link to="/tournaments/$tournamentId" params={{ tournamentId: tournament.id }} className="mt-1.5 block">
+          <h2 className="break-keep text-[15px] font-extrabold leading-snug text-white transition hover:text-amber-100 sm:text-xl">
+            {tournament.name}
+          </h2>
+        </Link>
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-display text-[11.5px] font-bold text-amber-100 sm:text-xs">
+            <Clock3 className="h-3.5 w-3.5 shrink-0" /> {t(startTimeLabel(tournament.starts_at, now))}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2 py-1 font-display text-[11.5px] font-semibold text-cyan-100 sm:text-xs">
+            <Users className="h-3.5 w-3.5 shrink-0" /> {t(`${teamSize}:${teamSize} · ${teamSize}명 1팀`)}
+          </span>
+        </div>
+
+        {stats && (
+          <div className="mt-2.5 rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <p data-testid="featured-team-stat" className="text-[11.5px] font-semibold text-white sm:text-xs">
+                {t(`현재 ${stats.completed}/${total}팀 완료 (빈자리 실시간 반영)`)}
+              </p>
+              {stats.left > 0 && (
+                <span className="rounded-full border border-emerald-400/50 bg-emerald-400/15 px-2 py-0.5 font-display text-[10px] font-bold text-emerald-200">
+                  {t(`남은 자리 ${stats.left}팀`)}
+                </span>
+              )}
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all"
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+          </div>
+        )}
+
+        <div className="mt-3 flex items-stretch gap-2">
+          {isTeam ? (
+            <Link
+              to="/team-register"
+              search={{ tournament: tournament.id, join: 1 }}
+              data-testid="featured-join"
+              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 font-display text-[12px] font-extrabold text-[#1a1204] shadow-[0_8px_24px_-10px_rgba(251,191,36,0.95)] transition hover:bg-amber-300 sm:text-[13px]"
+            >
+              <UserPlus className="h-4 w-4 shrink-0" /> {t("참가 신청 · 팀 합류")}
+            </Link>
+          ) : (
+            <Link
+              to="/tournaments/$tournamentId"
+              params={{ tournamentId: tournament.id }}
+              className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 font-display text-[12px] font-extrabold text-[#1a1204] transition hover:bg-amber-300 sm:text-[13px]"
+            >
+              <UserPlus className="h-4 w-4 shrink-0" /> {t("참가 신청")}
+            </Link>
+          )}
+          <Link
+            to="/tournaments/$tournamentId"
+            params={{ tournamentId: tournament.id }}
+            data-testid="featured-bracket"
+            className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2.5 font-display text-[12px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20 sm:text-[13px]"
+          >
+            <MonitorPlay className="h-4 w-4 shrink-0" /> {t("대진표 / 중계")}
+          </Link>
+        </div>
+        <p className="mt-2 text-[10px] leading-relaxed text-slate-300">
+          {t("팀 코드 없이도 카드에서 팀을 고르면 바로 합류돼요.")}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/* ── 일반/기록 대회 카드 ── */
+function TournamentRowCard({ tournament, phase, now, muted = false, onReload }) {
+  const [lang] = useLang();
+  const { user } = useAuth();
+  const t = (text) => translateUi(text, lang);
+  const phaseKey = PHASE_TONE[phase] ? phase : "finished";
+  const stage = STAGE_META[tournament.stageKey] || STAGE_META.ENTRY;
+  const capacity = Number(tournament.team_capacity) || Number(tournament.size) || 0;
+  const joined = Number(tournament.teamCount ?? (tournament.teams || []).length ?? tournament.approved) || 0;
+  const teamSize = teamSizeOfTournament(tournament);
+  const isTeam = tournament.pipeline !== "open";
+  const startValue = tournament.starts_at || tournament.stageRows?.[0]?.open_at;
+
+  return (
+    <div className={`panel p-4 ${muted ? "bg-white/[0.02]" : ""}`}>
+      <div className="flex items-start justify-between gap-2">
+        <Link to="/tournaments/$tournamentId" params={{ tournamentId: tournament.id }} className="min-w-0 flex-1">
+          <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">
+            {t(tournament.pipeline === "open" ? "오픈 챔피언십" : "팀 브래킷")} · {tournament.mode} ·{" "}
+            {t(tournament.format === "relay5" ? "5판 릴레이" : "단판")}
+          </p>
+          <h2 className="mt-1 break-keep text-sm font-semibold leading-snug text-white transition hover:text-cyan-200">
+            {tournament.name}
+          </h2>
+        </Link>
+        <span
+          className={`shrink-0 rounded-full border px-2 py-0.5 font-display text-[9px] tracking-[0.1em] ${PHASE_TONE[phaseKey]}`}
+        >
+          {t(PHASE_LABEL[phaseKey])}
+        </span>
+      </div>
+      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
+        <span>
+          {t("일시")} {t(startTimeLabel(startValue, now))}
+        </span>
+        <span>{t(`정원 ${capacity}팀`)}</span>
+        <span>{t(`참가 ${joined}팀`)}</span>
+        {!muted && capacity > 0 && joined < capacity && <span>{t(`남은 자리 ${capacity - joined}팀`)}</span>}
+        <span className="text-cyan-300">
+          {t("현재")} {t(stage.ko)}
+        </span>
+        {tournament.matchCount > 0 && (
+          <span>
+            {t("매치")} {tournament.matchCount}
+          </span>
+        )}
+      </div>
+      <div className="mt-2.5">
+        <PipelineTimeline stages={tournament.stageRows} dense />
+      </div>
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-2.5">
+        {tournament.champion ? (
+          <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] text-amber-200">
+            <Crown className="h-3 w-3" /> {t("우승")} {tournament.champion}
+          </span>
+        ) : (
+          <span className="font-display text-[10px] text-slate-500">
+            {t(`${teamSize}:${teamSize} · ${teamSize}명 1팀`)}
+          </span>
+        )}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {!muted &&
+            (isTeam ? (
+              <Link
+                to="/team-register"
+                search={{ tournament: tournament.id, join: 1 }}
+                className="rounded-xl border border-amber-400/40 bg-amber-400/15 px-3 py-1.5 font-display text-[11px] font-semibold text-amber-100 transition hover:bg-amber-400/25"
+              >
+                {t("참가 신청 · 팀 합류")}
+              </Link>
+            ) : user ? (
+              <EntryDialog tournamentId={tournament.id} teams={tournament.teams || []} onDone={onReload} label="참가 신청" />
+            ) : (
+              <Link
+                to="/login"
+                className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+              >
+                {t("로그인 후 신청")}
+              </Link>
+            ))}
+          <Link
+            to="/tournaments/$tournamentId"
+            params={{ tournamentId: tournament.id }}
+            className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
+          >
+            {t("대진표 / 중계")}
+          </Link>
+        </div>
+      </div>
+    </div>
+  );
+}
 
 function TournamentsPage() {
   const { user } = useAuth();
   const { name: myName, profile } = useMyProfile();
   const navigate = useNavigate();
+  const [lang] = useLang();
+  const t = (text) => translateUi(text, lang);
   const [rows, setRows] = useState([]);
   const [sims, setSims] = useState([]);
+  const [boards, setBoards] = useState({});
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState("");
+  const now = useNow(30000);
+  const rowsRef = useRef([]);
 
   const load = useCallback(async () => {
     try {
@@ -85,6 +340,37 @@ function TournamentsPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // 팀 대회의 '완료 팀 수 / 빈자리'를 15초마다 다시 읽는다(읽기 전용 · 대회 문서는 쓰지 않음).
+  const loadBoards = useCallback(async (list) => {
+    const targets = (list || []).filter((row) => row.pipeline === "team_bracket").slice(0, 6);
+    if (!targets.length) return;
+    const entries = await Promise.all(
+      targets.map(async (row) => {
+        try {
+          const board = await getTeamBoard({ data: { tournamentId: row.id } });
+          return [row.id, board];
+        } catch {
+          return [row.id, null];
+        }
+      }),
+    );
+    setBoards((prev) => {
+      const next = { ...prev };
+      for (const [id, board] of entries) if (board) next[id] = board;
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    rowsRef.current = rows;
+    if (loading || !rows.length) return undefined;
+    loadBoards(rows);
+    const timer = setInterval(() => {
+      if (document.visibilityState === "visible") loadBoards(rowsRef.current);
+    }, 15000);
+    return () => clearInterval(timer);
+  }, [loading, rows, loadBoards]);
 
   useTournamentScheduler("", load);
 
@@ -124,131 +410,189 @@ function TournamentsPage() {
     }
   };
 
+  // 지금 봐야 할 대회(진행 중·예정)를 최상단으로 — 시작 시각이 가까운 순.
+  // 끝났거나 지난 날짜의 테스트 대회는 '종료·시뮬레이션 기록' 접힘 섹션으로.
+  const { active, records } = useMemo(() => {
+    const live = [];
+    const past = [];
+    for (const tournament of rows) {
+      const phase = tournamentPhaseOf(tournament, now);
+      if (phase === "upcoming" || phase === "live") live.push({ tournament, phase });
+      else past.push({ tournament, phase });
+    }
+    const startMs = (tournament) => {
+      const ms = Date.parse(tournament?.starts_at || "");
+      return Number.isFinite(ms) ? ms : Number.MAX_SAFE_INTEGER;
+    };
+    live.sort((a, b) => {
+      if (a.phase !== b.phase) return a.phase === "live" ? -1 : 1;
+      return startMs(a.tournament) - startMs(b.tournament);
+    });
+    past.sort((a, b) => startMs(b.tournament) - startMs(a.tournament));
+    return { active: live, records: past };
+  }, [rows, now]);
+
+  const recordsCount = records.length + sims.length;
+
   return (
-    <div className="space-y-7 pb-16">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <div className="space-y-4 pb-16">
+      <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Tournament</p>
-          <h1 className="mt-2 text-2xl font-bold text-white sm:text-3xl">대회 파이프라인</h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-400">
-            참가 신청 → 예선 → 16강 → 8강 → 4강 → 결승. 대회 카드를 누르면 아래 항목을 로그인 없이 볼 수 있습니다:{" "}
-            <strong className="text-slate-200">대진표 · 예선 순위 · 일정</strong>
-          </p>
+          <h1 className="mt-1 text-xl font-bold text-white sm:text-3xl">{t("대회 파이프라인")}</h1>
+          <p className="mt-1 text-[11px] text-slate-400 sm:text-sm">{t("참가 신청 → 예선 → 16강 → 8강 → 4강 → 결승")}</p>
         </div>
         {user?.role === "admin" && <CreatePipelineDialog />}
       </header>
 
-      <section className="panel relative overflow-hidden border-violet-400/25 p-4">
-        <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-violet-500/15 blur-3xl" />
-        <div className="relative flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <p className="flex items-center gap-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-violet-300">
-              <FlaskConical className="h-3.5 w-3.5" /> 1,000명 다국적 대회 시뮬레이션
-            </p>
-            <h2 className="mt-1 text-lg font-bold text-white">예선 → 32강 조별 자동 배정 → 결승까지 한 번에</h2>
-            <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-slate-400">
-              1,000명 다국적 참가자(국기·닉네임)가 1차 예선 5종목을 치러 상위 100명이 2차 선발에 오르고, 2차 선발 상위 32명(팀)이 A~H조 8개 조에 자동 배정됩니다. 조별 1·2위가 16강에 올라 교차 배정 후 결승까지, 대진표 초 단위 카운트다운과 중계화면·승패 점수판·팡파레까지 이어집니다. 공식 랭킹·전적은 오염되지 않습니다.
-            </p>
-          </div>
-          {user?.role === "admin" ? (
-            <div className="flex flex-wrap gap-2">
-              <button type="button" onClick={() => createSim("solo")} disabled={Boolean(creating)} className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 font-display text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/25 disabled:opacity-60">
-                {creating === "solo" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} 개인전 1,000명
-              </button>
-              <button type="button" onClick={() => createSim("team3")} disabled={Boolean(creating)} className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 font-display text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/25 disabled:opacity-60">
-                {creating === "team3" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />} 3:3 팀전 1,002명
-              </button>
-            </div>
-          ) : (
-            <span className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[10.5px] text-slate-400">시뮬레이션 대회는 누구나 관전할 수 있습니다.</span>
-          )}
-        </div>
-        {sims.length > 0 && (
-          <div className="relative mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {sims.map((item) => {
-              const finished = item.status === "finished" || item.sim_stage === "DONE";
-              return (
-                <Link key={item.id} to="/tournaments" search={{ sim: item.id }} className="group flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 transition hover:border-violet-400/40 hover:bg-violet-500/10">
-                  <span className="min-w-0">
-                    <span className="block truncate text-[12px] font-semibold text-white">{item.name}</span>
-                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[9.5px] text-slate-500">
-                      <span>{item.mode === "3v3" ? "3:3 팀전" : "개인전 1v1"}</span>
-                      <span>·</span>
-                      <span>{simPlayerCount(item).toLocaleString("en-US")}명</span>
-                      <span>·</span>
-                      <span className={finished ? "text-amber-300" : "text-cyan-300"}>{finished ? `종료${item.champion ? ` · 우승 ${item.champion}` : ""}` : SIM_STAGE_LABEL[item.sim_stage] || "예선"}</span>
-                    </span>
-                  </span>
-                  <span className="shrink-0 rounded-lg border border-white/10 px-2 py-1 font-display text-[9px] text-slate-300 group-hover:border-violet-400/40 group-hover:text-violet-200">대진표</span>
-                </Link>
-              );
-            })}
-          </div>
-        )}
-      </section>
-
       {loading ? (
         <div className="panel flex items-center justify-center gap-2 px-5 py-12 text-sm text-slate-500">
-          <Loader2 className="h-4 w-4 animate-spin" /> 대회를 불러오는 중…
-        </div>
-      ) : rows.length === 0 ? (
-        <div className="panel flex flex-col items-center gap-3 px-5 py-12 text-center">
-          <Trophy className="h-6 w-6 text-slate-600" />
-          <p className="text-sm text-slate-400">아직 개최된 대회가 없습니다.</p>
+          <Loader2 className="h-4 w-4 animate-spin" /> {t("대회를 불러오는 중…")}
         </div>
       ) : (
-        <div className="grid gap-3 lg:grid-cols-2">
-          {rows.map((tournament) => {
-            const status = STATUS[tournament.status] || STATUS.draft;
-            const stage = STAGE_META[tournament.stageKey] || STAGE_META.ENTRY;
-            // 정원은 team_capacity(예: 16팀), 참가 인원은 teamCount(예: 14팀) 기준으로 표기한다.
-            const capacity = Number(tournament.team_capacity) || Number(tournament.size) || 0;
-            const joined = Number(tournament.teamCount ?? (tournament.teams || []).length ?? tournament.approved) || 0;
-            return (
-              <div key={tournament.id} className="panel p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <Link to="/tournaments/$tournamentId" params={{ tournamentId: tournament.id }} className="min-w-0 flex-1">
-                    <p className="font-display text-[9px] uppercase tracking-[0.18em] text-slate-500">
-                      {tournament.pipeline === "open" ? "오픈 챔피언십" : "팀 브래킷"} · {tournament.mode} · {tournament.format === "relay5" ? "5판 릴레이" : "단판"}
-                    </p>
-                    <h2 className="mt-1 truncate text-sm font-semibold text-white transition hover:text-cyan-200">{tournament.name}</h2>
-                  </Link>
-                  <span className={`shrink-0 rounded-full border px-2 py-0.5 font-display text-[9px] tracking-[0.14em] ${status.tone}`}>{status.label}</span>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] text-slate-500">
-                  <span>일시 {formatKst(tournament.starts_at || tournament.stageRows?.[0]?.open_at)}</span>
-                  <span>정원 {capacity}팀</span>
-                  <span>참가 {joined}팀</span>
-                  {capacity > 0 && joined < capacity && <span>남은 자리 {capacity - joined}팀</span>}
-                  <span className="text-cyan-300">현재 {stage.ko}</span>
-                  {tournament.matchCount > 0 && <span>매치 {tournament.matchCount}</span>}
-                </div>
-                <div className="mt-2.5">
-                  <PipelineTimeline stages={tournament.stageRows} dense />
-                </div>
-                <div className="mt-3 flex items-center justify-between gap-2 border-t border-white/10 pt-2.5">
-                  {tournament.champion ? (
-                    <span className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/30 bg-amber-400/10 px-2.5 py-1 text-[11px] text-amber-200">
-                      <Crown className="h-3 w-3" /> 우승 {tournament.champion}
-                    </span>
-                  ) : (
-                    <span className="text-[10px] text-slate-500">{tournament.prize || "상금 미정"} · {tournament.ops_hours || "일정 미정"}</span>
-                  )}
-                  {user ? (
-                    <EntryDialog tournamentId={tournament.id} teams={tournament.teams || []} onDone={load} label="참가 신청" />
-                  ) : (
-                    <Link
-                      to="/login"
-                      className="rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20"
-                    >
-                      로그인 후 신청
-                    </Link>
-                  )}
-                </div>
+        <>
+          <section className="space-y-2.5">
+            {active.length === 0 ? (
+              <div className="panel flex flex-col items-center gap-3 px-5 py-10 text-center">
+                <Trophy className="h-6 w-6 text-slate-600" />
+                <p className="text-sm text-slate-400">{t("예정된 대회가 없습니다.")}</p>
               </div>
-            );
-          })}
-        </div>
+            ) : (
+              <>
+                <h2 className="flex items-center gap-1.5 font-display text-[10px] font-bold uppercase tracking-[0.16em] text-cyan-200">
+                  <span className="h-1.5 w-1.5 rounded-full bg-cyan-300" /> {t("지금 진행·예정 대회")}
+                </h2>
+                {active.map(({ tournament, phase }, index) =>
+                  index === 0 ? (
+                    <FeaturedTournamentCard
+                      key={tournament.id}
+                      tournament={tournament}
+                      phase={phase}
+                      board={boards[tournament.id] || null}
+                      now={now}
+                    />
+                  ) : (
+                    <TournamentRowCard
+                      key={tournament.id}
+                      tournament={tournament}
+                      phase={phase}
+                      now={now}
+                      onReload={load}
+                    />
+                  ),
+                )}
+              </>
+            )}
+          </section>
+
+          {/* 종료된 지난 테스트·1,000명 시뮬레이션은 접힌 기록 섹션으로 내린다 (문서 삭제 없음) */}
+          <details className="group panel overflow-hidden p-0" data-testid="tournament-records">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-4 py-3 transition hover:bg-white/[0.03] [&::-webkit-details-marker]:hidden">
+              <span className="flex min-w-0 items-center gap-2">
+                <History className="h-4 w-4 shrink-0 text-slate-400" />
+                <span className="min-w-0">
+                  <span className="block text-[12.5px] font-semibold text-slate-200">
+                    {t(`종료·시뮬레이션 기록 (${recordsCount})`)}
+                  </span>
+                  <span className="block text-[10px] leading-relaxed text-slate-500">
+                    {t("지난 테스트·종료된 대회와 1,000명 시뮬레이션 기록입니다. 누르면 펼쳐집니다.")}
+                  </span>
+                </span>
+              </span>
+              <ChevronDown className="h-4 w-4 shrink-0 text-slate-400 transition group-open:rotate-180" />
+            </summary>
+            <div className="space-y-3 border-t border-white/10 p-3">
+              {records.length > 0 && (
+                <div className="grid gap-3 lg:grid-cols-2">
+                  {records.map(({ tournament, phase }) => (
+                    <TournamentRowCard
+                      key={tournament.id}
+                      tournament={tournament}
+                      phase={phase}
+                      now={now}
+                      muted
+                      onReload={load}
+                    />
+                  ))}
+                </div>
+              )}
+
+              <section className="relative overflow-hidden rounded-xl border border-violet-400/25 bg-white/[0.02] p-3.5">
+                <div className="pointer-events-none absolute -right-20 -top-24 h-56 w-56 rounded-full bg-violet-500/15 blur-3xl" />
+                <div className="relative flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="flex items-center gap-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-violet-300">
+                      <FlaskConical className="h-3.5 w-3.5" /> 1,000명 다국적 대회 시뮬레이션
+                    </p>
+                    <h2 className="mt-1 text-base font-bold text-white">예선 → 32강 조별 자동 배정 → 결승까지 한 번에</h2>
+                    <p className="mt-1 max-w-2xl text-[11.5px] leading-relaxed text-slate-400">
+                      1,000명 다국적 참가자(국기·닉네임)가 1차 예선 5종목을 치러 상위 100명이 2차 선발에 오르고, 2차 선발 상위
+                      32명(팀)이 A~H조 8개 조에 자동 배정됩니다. 조별 1·2위가 16강에 올라 교차 배정 후 결승까지, 대진표 초 단위
+                      카운트다운과 중계화면·승패 점수판·팡파레까지 이어집니다. 공식 랭킹·전적은 오염되지 않습니다.
+                    </p>
+                  </div>
+                  {user?.role === "admin" ? (
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        type="button"
+                        onClick={() => createSim("solo")}
+                        disabled={Boolean(creating)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 font-display text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/25 disabled:opacity-60"
+                      >
+                        {creating === "solo" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />} 개인전 1,000명
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => createSim("team3")}
+                        disabled={Boolean(creating)}
+                        className="inline-flex items-center gap-1.5 rounded-xl border border-violet-400/40 bg-violet-500/15 px-3 py-2 font-display text-[11px] font-semibold text-violet-100 transition hover:bg-violet-500/25 disabled:opacity-60"
+                      >
+                        {creating === "team3" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Users className="h-3.5 w-3.5" />} 3:3 팀전 1,002명
+                      </button>
+                    </div>
+                  ) : (
+                    <span className="rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-[10.5px] text-slate-400">
+                      시뮬레이션 대회는 누구나 관전할 수 있습니다.
+                    </span>
+                  )}
+                </div>
+                {sims.length > 0 && (
+                  <div className="relative mt-3 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                    {sims.map((item) => {
+                      const finished = item.status === "finished" || item.sim_stage === "DONE";
+                      return (
+                        <Link
+                          key={item.id}
+                          to="/tournaments"
+                          search={{ sim: item.id }}
+                          className="group flex items-center justify-between gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2.5 transition hover:border-violet-400/40 hover:bg-violet-500/10"
+                        >
+                          <span className="min-w-0">
+                            <span className="block truncate text-[12px] font-semibold text-white">{item.name}</span>
+                            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[9.5px] text-slate-500">
+                              <span>{translateUi(item.mode === "3v3" ? "3:3 팀전" : "개인전 1v1", lang)}</span>
+                              <span>·</span>
+                              <span>{simPlayerCount(item).toLocaleString("en-US")}명</span>
+                              <span>·</span>
+                              <span className={finished ? "text-amber-300" : "text-cyan-300"}>
+                                {finished
+                                  ? translateUi(`종료${item.champion ? ` · 우승 ${item.champion}` : ""}`, lang)
+                                  : translateUi(SIM_STAGE_LABEL[item.sim_stage] || "예선", lang)}
+                              </span>
+                            </span>
+                          </span>
+                          <span className="shrink-0 rounded-lg border border-white/10 px-2 py-1 font-display text-[9px] text-slate-300 group-hover:border-violet-400/40 group-hover:text-violet-200">
+                            {translateUi("대진표", lang)}
+                          </span>
+                        </Link>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+          </details>
+        </>
       )}
     </div>
   );

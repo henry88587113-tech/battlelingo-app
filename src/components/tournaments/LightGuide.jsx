@@ -24,7 +24,7 @@ const LIGHT_CSS = `
 .bl-light-locked { opacity: 0.48; filter: saturate(0.5); }
 `;
 
-function LightStyles() {
+export function LightStyles() {
   return <style>{LIGHT_CSS}</style>;
 }
 

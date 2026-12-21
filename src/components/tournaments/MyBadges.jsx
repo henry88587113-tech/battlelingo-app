@@ -100,7 +100,7 @@ export default function MyBadges() {
           const key = `${badge.tournament.id}:${badge.number}`;
           const busy = uploading === key;
           return (
-            <div key={key} className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
+            <div key={key} className="min-w-0 rounded-xl border border-white/10 bg-white/[0.02] p-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-[12px] font-semibold text-white">{badge.tournament.name}</p>
@@ -130,8 +130,10 @@ export default function MyBadges() {
                 </div>
               ) : (
                 <div className="mt-2 grid gap-2 sm:grid-cols-[200px_1fr]">
-                  <ParticipantBadge badge={badge} compact />
-                  <div className="flex flex-col gap-1.5">
+                  <div className="min-w-0">
+                    <ParticipantBadge badge={badge} compact />
+                  </div>
+                  <div className="flex min-w-0 flex-col gap-1.5">
                     <p className="text-[11px] leading-relaxed text-slate-400">
                       이름 <strong className="text-slate-200">{badge.name}</strong> · 소속{" "}
                       <strong className="text-slate-200">{badge.team}</strong>

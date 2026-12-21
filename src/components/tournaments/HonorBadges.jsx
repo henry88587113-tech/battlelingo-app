@@ -182,10 +182,10 @@ export default function HonorBadges() {
       ) : (
         <div className="mt-3 grid gap-3 lg:grid-cols-[280px_1fr]">
           {/* ① 참가자 등록증 */}
-          <div className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.04] p-3">
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-[12px] font-semibold text-white">
-                <IdCard className="h-3.5 w-3.5 text-cyan-300" /> 참가자 등록증
+          <div className="min-w-0 rounded-xl border border-cyan-400/25 bg-cyan-400/[0.04] p-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="flex min-w-0 items-center gap-1.5 text-[12px] font-semibold text-white">
+                <IdCard className="h-3.5 w-3.5 shrink-0 text-cyan-300" /> 참가자 등록증
               </p>
               <span className="rounded-full border border-emerald-400/40 bg-emerald-400/10 px-2 py-0.5 font-display text-[9px] tracking-[0.14em] text-emerald-200">
                 PARTICIPANT
@@ -219,7 +219,7 @@ export default function HonorBadges() {
           </div>
 
           {/* ② 랭킹 메달 */}
-          <div>
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-[12px] font-semibold text-slate-200">
                 랭킹 메달 등록증{" "}
@@ -227,7 +227,7 @@ export default function HonorBadges() {
                   {unlocked}/{medals.length || 3} 발급
                 </span>
               </p>
-              <p className="text-[10.5px] text-slate-500">{rankLine}</p>
+              <p className="min-w-0 max-w-full break-words text-[10.5px] text-slate-500">{rankLine}</p>
             </div>
 
             <div className="mt-2 grid grid-cols-3 gap-2">

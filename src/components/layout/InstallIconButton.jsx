@@ -1,10 +1,11 @@
 import { useInstallPrompt } from "@/hooks/useInstallPrompt";
-import { cn } from "@/lib/utils";
+import { cn, useLang } from "@/lib/utils";
 
 // Compact install trigger for the mobile header: the 📲 mark reads as "install"
 // even when the label is hidden on very narrow phones (≈360px and below).
 export default function InstallIconButton({ className, onInstall }) {
   const { installed } = useInstallPrompt();
+  const [lang] = useLang();
 
   if (installed) return null;
 
@@ -22,7 +23,8 @@ export default function InstallIconButton({ className, onInstall }) {
       <span aria-hidden="true" className="text-[14px] leading-none">
         📲
       </span>
-      <span className="hidden text-[11px] font-semibold min-[380px]:inline">앱 설치</span>
+      {/* 다른 언어의 긴 라벨(Install App·Pasang Aplikasi…)은 390px 헤더에서 넘치므로 sm 이상에서만 보여 준다. */}
+      <span className={cn("hidden text-[11px] font-semibold", lang === "ko" ? "min-[380px]:inline" : "sm:inline")}>앱 설치</span>
     </button>
   );
 }
