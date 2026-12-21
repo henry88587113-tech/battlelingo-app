@@ -159,6 +159,24 @@ test("P0④·⑤ 결과 화면 승패 분기 + 최종 합계 = 라운드 행 합
   });
   assert.equal(champ.won, true);
   assert.equal(champ.champion, true);
+
+  // 회귀(라이브 검증에서 발견): 4강 행에서 champion 과 winner 가 둘 다 ''(빈 문자열)인 순간
+  // '' === '' 가 참이 돼 4강 승자가 "우승!"으로 보이던 경쟁 상태.
+  const sfBlank = { match_key: "SF-1", round_label: "4강", stage_key: "SF", next_match_key: "FINAL-1", winner: "" };
+  const blankChamp = buildResultOutcome({
+    room: { ...room, winner: "blue" },
+    mySide: "blue",
+    scores: rows,
+    relay: true,
+    redPlayers,
+    bluePlayers,
+    lineup,
+    tournament: { id: "T1", status: "live", champion: "" },
+    bracketMatch: sfBlank,
+    nextMatch: { match_key: "FINAL-1", round_label: "결승", room_code: "" },
+  });
+  assert.equal(blankChamp.won, true);
+  assert.equal(blankChamp.champion, false);
 });
 
 test("P1 캐스터 — 경기 중 켜면(off→on) 즉시 현재 스코어 멘트, 첫 리드·점수 변화·라운드·종료 감지", () => {

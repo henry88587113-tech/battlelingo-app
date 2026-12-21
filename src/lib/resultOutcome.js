@@ -36,12 +36,21 @@ export function buildResultOutcome({
   const isFinal = Boolean(
     bracketMatch && (bracketMatch.round_label === "결승" || bracketMatch.stage_key === "FINAL" || !bracketMatch.next_match_key),
   );
+  // 2026-12-21 KHUN92 라이브 검증: tournament.champion 과 bracketMatch.winner 가 둘 다 ''
+  // 인 순간에 '' === '' 가 참이 돼 4강 승자가 "우승!"으로 보이던 경쟁 상태.
+  // 우승 판정은 결승(FINAL) 경기에서만, 챔피언/승자 값이 실제로 있을 때만 true.
+  const isFinalStage = Boolean(
+    bracketMatch && (bracketMatch.stage_key === "FINAL" || String(bracketMatch.match_key || "").startsWith("FINAL")),
+  );
+  const finalWinner = String(bracketMatch?.winner || "");
+  const champName = String(tournament?.champion || "");
   const champion = Boolean(
     won &&
       tournament &&
-      (tournament.champion === bracketMatch?.winner ||
-        (tournament.champion && tournament.status === "finished" && isFinal) ||
-        (!nextMatch && isFinal)),
+      isFinal &&
+      isFinalStage &&
+      !nextMatch &&
+      (champName ? champName === finalWinner : Boolean(finalWinner)),
   );
   return {
     draw,

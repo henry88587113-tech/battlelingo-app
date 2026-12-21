@@ -354,7 +354,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         uid: player.uid,
         event: "join",
         at: Number(player.joinedAt),
-        text: `${directory.forEmail(player.email)?.name || player.name || player.email || "선수"}님이 입장했습니다.`,
+        text: roomText(getLang(), "{name}님이 입장했습니다.", {
+          name: directory.forEmail(player.email)?.name || player.name || player.email || (getLang() === "en" ? "Player" : "선수"),
+        }),
       });
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -1286,13 +1288,13 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         setLiveProgress(null);
         setHiddenGame("");
         setRunKey((key) => key + 1);
-        pushTicker(`GAME ${playedRound}/${relay.length} 완료 · 다음 게임 시작`);
-        setMessage(`GAME ${playedRound}/${relay.length} 완료 · 바로 다음 게임으로 이동합니다.`);
+        pushTicker(tUi("GAME {n}/{total} 완료 · 다음 게임 시작", { n: playedRound, total: relay.length }));
+        setMessage(tUi("GAME {n}/{total} 완료 · 바로 다음 게임으로 이동합니다.", { n: playedRound, total: relay.length }));
       } else {
         setMyRaceRound(relay.length + 1);
         setLiveProgress(null);
-        pushTicker(`${relay.length}게임 완료 · 상대 팀을 기다립니다`);
-        setMessage(`${relay.length}게임을 모두 마쳤습니다. 상대 팀이 끝나면 마감됩니다.`);
+        pushTicker(tUi("{total}게임 완료 · 상대 팀을 기다립니다", { total: relay.length }));
+        setMessage(tUi("{total}게임을 모두 마쳤습니다. 상대 팀이 끝나면 마감됩니다.", { total: relay.length }));
       }
     }
 
@@ -1327,7 +1329,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
             if (player.uid) publishPlayer(room.code, player.uid, { status: "finished" }).catch(() => {});
           });
           onChanged?.();
-          setMessage("경기가 종료되었습니다.");
+          setMessage(tUi("경기가 종료되었습니다."));
           return;
         }
         if (saved?.room) {
@@ -1341,7 +1343,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
             await advanceAfterRound(saved);
           } else if (isRelay) {
             const progress = `${saved?.submittedPlayers ?? roundSubmitted}/${saved?.expectedPlayers ?? rosterEmails.length}`;
-            setMessage(`다른 선수 제출을 기다리는 중입니다 (${progress})`);
+            setMessage(tUi("다른 선수 제출을 기다리는 중입니다 ({progress})", { progress }));
           }
         }
         flushQueue();
@@ -1412,8 +1414,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       onChanged();
       setMessage(
         room.tournament_id
-          ? "경기가 종료되었습니다. 승자가 다음 라운드로 자동 진출합니다."
-          : "경기가 종료되었습니다.",
+          ? tUi("경기가 종료되었습니다. 승자가 다음 라운드로 자동 진출합니다.")
+          : tUi("경기가 종료되었습니다."),
       );
     } catch (err) {
       setError(err?.message || "경기를 종료하지 못했습니다.");
@@ -1475,7 +1477,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         if (saved?.room) {
           await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" });
           onChanged();
-          setMessage("60초 마감 · 그 시점 점수로 경기가 종료되었습니다.");
+          setMessage(tUi("60초 마감 · 그 시점 점수로 경기가 종료되었습니다."));
         }
       } catch {
         // 다른 기기가 이미 확정했다.
@@ -1734,7 +1736,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       <div className="flex items-center justify-center py-1 sm:flex-col">
         <span className="font-display text-lg font-bold tracking-[0.2em] text-slate-600">VS</span>
         <span className="ml-2 font-display text-[9px] uppercase tracking-[0.2em] text-slate-600 sm:ml-0 sm:mt-1">
-          {mySide ? `${mySide.toUpperCase()} 소속` : "관전 중"}
+          {mySide ? tUi("{side} 소속", { side: mySide.toUpperCase() }) : tUi("관전 중")}
         </span>
       </div>
       <RoomTeamPanel
@@ -1855,7 +1857,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
             </span>
             {status === "waiting" && stats.present < stats.required && (
               <span className="font-display text-[9px] tracking-[0.14em] text-slate-600">
-                입장 {stats.present}/{stats.required}
+                {tUi("{present}/{required} 입장", { present: stats.present, required: stats.required })}
               </span>
             )}
           </div>

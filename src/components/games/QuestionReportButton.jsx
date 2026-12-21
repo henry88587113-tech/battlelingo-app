@@ -3,6 +3,7 @@ import { AlertTriangle, Check, Send, X } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { reportUserBug } from "@/lib/errorReporter";
+import { getLang } from "@/lib/utils";
 
 // ── 🐛 1초 문항 신고 ────────────────────────────────────────────────
 // 게임을 하다가 문제가 이상하면(오타·정답 오류·보기 오류) 한 번 눌러 바로 알린다.
@@ -75,12 +76,12 @@ export default function QuestionReportButton({ prompt = "", answer = "", gameId 
         type="button"
         id="bl-qreport-btn"
         onClick={() => setOpen(true)}
-        title="문제가 이상하면 1초 만에 신고"
+        title={getLang() === "en" ? "Report a problem in 1 second" : "문제가 이상하면 1초 만에 신고"}
         style={{ bottom: "calc(var(--bl-float-bars, 0px) + 64px + env(safe-area-inset-bottom))" }}
         className="fixed right-3 z-[60] inline-flex items-center gap-1.5 rounded-full border border-amber-400/50 bg-[#1a1204]/90 px-3 py-2 font-display text-[11px] font-bold text-amber-100 shadow-[0_8px_30px_-10px_rgba(246,222,148,0.7)] backdrop-blur transition hover:bg-[#241a06]"
       >
         <span aria-hidden="true">🐛</span>
-        <span className="bl-qr-label">1초 문항 신고</span>
+        <span className="bl-qr-label">{getLang() === "en" ? "Report" : "1초 문항 신고"}</span>
       </button>
 
       {open && (

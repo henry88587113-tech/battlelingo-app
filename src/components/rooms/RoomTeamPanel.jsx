@@ -3,6 +3,7 @@ import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
 import { formatSeconds } from "@/lib/winner";
 import { getLang } from "@/lib/utils";
+import { roomText } from "@/lib/roomText";
 
 const LIVE_STATUS = {
   waiting: { text: "대기", tone: "border-white/10 bg-white/[0.04] text-slate-400" },
@@ -123,7 +124,7 @@ export default function RoomTeamPanel({
               <p className="flex min-w-0 items-center gap-1.5">
                 <CountryFlag code={soloSlot?.country} className="h-3.5 w-5" />
                 <span className="truncate font-display text-[17px] font-bold leading-tight text-white">
-                  {soloSlot?.name || "선수 입장 대기"}
+                  {soloSlot?.name || roomText(getLang(), "선수 입장 대기")}
                 </span>
               </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
