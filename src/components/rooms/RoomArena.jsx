@@ -301,7 +301,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // A spectating host has no slot: never publish a team-less player node for
     // them, and clear one left over from a previous seat.
     if (user?.id) {
-      if (mySide) publishPlayer(room.code, user.id, { status: "typing", ready: false, joined: true }, selfIdentity());
+      if (mySide) publishPlayer(room.code, user.id, { status: "typing", ready: false }, selfIdentity());
       else removePlayer(room.code, user.id);
       // 2026-12-21 KHUN92: 라운드 시작 시 ready 를 비우고, 다른 좌석의 상태도
       // 라이브 상태로 맞춘다(중계 카드가 "준비 완료"에 멈춰 보이지 않게).
@@ -524,7 +524,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     await publishPlayer(
       room.code,
       user.id,
-      { ready: !ready, status: ready ? "waiting" : "ready", ...(ready ? {} : { joined: true }) },
+      { ready: !ready, status: ready ? "waiting" : "ready" },
       selfIdentity(),
     );
   };
@@ -1678,7 +1678,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   // 2026-12-21 KHUN92: 명단에 없는 이메일로 들어온 경우 — 작은 "관전 중" 대신 큰 노란 경고 카드.
   const hasRoster = rosterEmails.length > 0 || (room.red_names || []).length > 0 || (room.blue_names || []).length > 0;
   const wrongEmail = Boolean(user?.email) && !mySide && rosterSide === null && hasRoster;
-  const joinedNow = Boolean(me?.joined || me?.ready);
+  const joinedNow = Boolean(me?.joined);
   const playedRoundNow = isRace ? myRaceRound : round;
   const myRoundScoreShown =
     liveProgress?.roundScore != null
