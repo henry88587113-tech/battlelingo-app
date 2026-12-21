@@ -1,0 +1,1 @@
+import{Ss as e,vs as t}from"./index-CPeXBsHP.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
