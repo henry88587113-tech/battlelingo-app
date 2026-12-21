@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
-import { ArrowLeft, Loader2, Radio, ShieldCheck, Users } from "lucide-react";
+import { ArrowLeft, CheckCircle2, Loader2, Radio, ShieldCheck, Users } from "lucide-react";
 import BracketView from "@/components/tournaments/BracketView";
 import ChampionBanner from "@/components/tournaments/ChampionBanner";
 import EscapeEventLink from "@/components/escape/EscapeEventLink";
@@ -11,6 +11,7 @@ import GroupTables from "@/components/tournaments/GroupTables";
 import MatchBoard, { CalendarAlertButton } from "@/components/tournaments/MatchBoard";
 import NextMatchBanner from "@/components/tournaments/NextMatchBanner";
 import ParticipantHub from "@/components/tournaments/ParticipantHub";
+import PreparedTeamsPanel from "@/components/tournaments/PreparedTeamsPanel";
 import PipelineTimeline from "@/components/tournaments/PipelineTimeline";
 import ReservationPanel from "@/components/tournaments/ReservationPanel";
 import RosterPanel from "@/components/tournaments/RosterPanel";
@@ -18,6 +19,7 @@ import TournamentFaq from "@/components/faq/TournamentFaq";
 import { matchCalendarFor, tournamentCalendarFor } from "@/lib/matchSchedule";
 import { AGE_LABELS, ENTRY_STATUS, STAGE_META, formatBoth } from "@/lib/tournament";
 import { RELAY_LABELS, relayGamesOf, roomDifficultyLabel, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
+import { teamSizeOfTournament } from "@/lib/teamMode";
 import { getPublicTournament, getTournament } from "@/lib/tournament-fns";
 import { useTournamentScheduler } from "@/hooks/useTournamentScheduler";
 import { publishPresence } from "@/lib/rtdbArena";
@@ -103,6 +105,8 @@ function TournamentDetail() {
   }
 
   const { tournament, stages, roster, myEntry, myTeam, standings, groups, matches, rooms, guide } = data;
+  // 대회 모드 정원: 2v2 → 2명 · 1v1 → 1명 · 3v3 → 3명
+  const teamSize = teamSizeOfTournament(tournament);
   const myNames = [myEntry?.nickname, user?.full_name, user?.email].filter(Boolean);
   const myKeys = myNames.map((name) => String(name).trim().toLowerCase());
   const nextMatch = matches.find((match) => {
@@ -149,12 +153,24 @@ function TournamentDetail() {
               : `${capacityLabel} · ${bracketState} · ${tournament.mode}`}
           </span>
           {tournament.pipeline !== "open" && (
-            <Link
-              to="/team-register"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
-            >
-              <Users className="h-3.5 w-3.5" /> 팀 참가 신청
-            </Link>
+            <>
+              {!myTeam && (
+                <Link
+                  to="/team-register"
+                  search={{ tournament: tournament.id, join: "1" }}
+                  className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-400/15 px-3 py-1.5 font-display text-[11px] font-semibold text-amber-100 transition hover:bg-amber-400/25"
+                >
+                  <CheckCircle2 className="h-3.5 w-3.5" /> 팀 코드로 합류
+                </Link>
+              )}
+              <Link
+                to="/team-register"
+                search={{ tournament: tournament.id }}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/30 bg-cyan-400/10 px-3 py-1.5 font-display text-[11px] font-semibold text-cyan-200 transition hover:bg-cyan-400/20"
+              >
+                <Users className="h-3.5 w-3.5" /> 팀 참가 신청
+              </Link>
+            </>
           )}
           <Link
             to="/broadcast"
@@ -186,6 +202,8 @@ function TournamentDetail() {
           </div>
         )}
       </header>
+
+      {tournament.pipeline !== "open" && <PreparedTeamsPanel tournamentId={tournament.id} myTeam={myTeam} />}
 
       {tournament.pipeline !== "open" && (
         <ParticipantHub
@@ -232,16 +250,20 @@ function TournamentDetail() {
                     )}
                   </p>
                 ) : (
-                  <p className="mt-0.5 text-sm text-slate-300">아직 참가 신청하지 않았습니다</p>
+                  <p className="mt-0.5 text-sm text-slate-300">
+                    {tournament.pipeline === "open" ? "아직 참가 신청하지 않았습니다" : "아직 팀에 합류하지 않았습니다"}
+                  </p>
                 )}
                 <p className="mt-0.5 text-[10px] text-slate-500">
                   {myEntry
                     ? `${myEntry.country} · ${AGE_LABELS[myEntry.age_band] || "-"}${myEntry.rank ? ` · 종합 ${myEntry.rank}위` : ""}${myEntry.group_label ? ` · ${myEntry.group_label}조` : ""}`
-                    : "닉네임 · 국가 · 연령대 입력 후 이메일 인증"}
+                    : tournament.pipeline === "open"
+                      ? "닉네임 · 국가 · 연령대 입력 후 이메일 인증"
+                      : "팀 코드를 받았다면 '팀 코드로 합류'를 누르세요 · 팀이 없으면 '팀 참가 신청'에서 새 팀 만들기"}
                 </p>
               </div>
             </div>
-            {(!myEntry || myEntry.status === "PENDING") && (
+            {tournament.pipeline === "open" && (!myEntry || myEntry.status === "PENDING") && (
               <EntryDialog
                 tournamentId={tournament.id}
                 entry={myEntry}
@@ -249,6 +271,15 @@ function TournamentDetail() {
                 onDone={load}
                 label={myEntry ? "이메일 인증" : "참가 신청"}
               />
+            )}
+            {tournament.pipeline !== "open" && !myTeam && (
+              <Link
+                to="/team-register"
+                search={{ tournament: tournament.id, join: "1" }}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 font-display text-[11px] font-semibold text-[#04101a] transition hover:bg-cyan-300"
+              >
+                <CheckCircle2 className="h-3.5 w-3.5" /> 팀 코드로 합류
+              </Link>
             )}
           </section>
 
@@ -270,7 +301,7 @@ function TournamentDetail() {
                   </h2>
                 </div>
                 <span className="rounded-full border border-violet-400/40 bg-violet-400/10 px-2.5 py-1 text-[9px] text-violet-200">
-                  3명 합산 점수
+                  {teamSize}명 합산 점수
                 </span>
               </div>
               <div className="mt-2 overflow-x-auto">

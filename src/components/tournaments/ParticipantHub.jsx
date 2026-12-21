@@ -3,6 +3,7 @@ import { Link } from "@tanstack/react-router";
 import { CalendarDays, Clock, ListOrdered, Trophy, Users } from "lucide-react";
 import { STAGE_META, formatBoth, stageDayLabels } from "@/lib/tournament";
 import { RELAY_LABELS, relayGamesOf, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
+import { teamSizeOfTournament } from "@/lib/teamMode";
 import { ParticipantLightGuide } from "@/components/tournaments/LightGuide";
 
 function validMs(value) {
@@ -52,6 +53,13 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
   const focusStageKey = skipQualifier ? qualifier?.key || "R16" : "QUALIFIER";
   const focusLabel = STAGE_META[focusStageKey]?.ko || "예선";
   const en = tournament?.language === "en";
+  // 한 팀 정원: 2v2 → 2명 · 1v1 → 1명 · 3v3 → 3명 (2026-12-21 2:2 테스트에서 "3명" 고정 문구 제거)
+  const teamSize = teamSizeOfTournament(tournament);
+  const startHHMM = tournament?.starts_at
+    ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(
+        new Date(tournament.starts_at),
+      )
+    : "";
   const myLabel = String(myTeam?.team_name || myEntry?.team_label || "").trim();
   const members = myTeam?.members || [];
   const myMatches = matches
@@ -208,17 +216,36 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
                 <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-slate-300">
                   {qualifyTeams ? `본선 진출 ${qualifyTeams}팀` : "본선 진출 팀 미정"}
                 </span>
-                <Link to="/team-register" className="ml-auto text-[10px] text-cyan-300 hover:text-cyan-200">
+                <Link
+                  to="/team-register"
+                  search={{ tournament: tournament?.id || "", join: "1" }}
+                  className="ml-auto text-[10px] text-cyan-300 hover:text-cyan-200"
+                >
                   내 팀 관리 →
                 </Link>
               </div>
             </>
           ) : (
-            <div className="mt-2 rounded-xl border border-white/10 bg-white/[0.02] px-3 py-3">
-              <p className="text-[12px] text-slate-300">아직 팀이 없습니다. 팀장이 팀을 만들고 팀원 3명을 등록하면 여기에 표시됩니다.</p>
-              <Link to="/team-register" className="mt-2 inline-flex rounded-lg bg-cyan-400 px-3 py-1.5 font-display text-[11px] font-semibold text-[#04101a]">
-                팀 참가 신청
-              </Link>
+            <div className="mt-2 rounded-xl border border-amber-400/30 bg-amber-400/[0.06] px-3 py-3">
+              <p className="text-[12px] text-slate-300">
+                아직 팀이 없습니다. 팀 코드가 있으면 '팀원 합류'로 바로 들어오세요. 팀장은 팀을 만들고 팀원을 등록하면 팀 코드가 발급됩니다.
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Link
+                  to="/team-register"
+                  search={{ tournament: tournament?.id || "", join: "1" }}
+                  className="inline-flex rounded-lg bg-cyan-400 px-3 py-1.5 font-display text-[11px] font-semibold text-[#04101a] hover:bg-cyan-300"
+                >
+                  팀원 합류 · 팀 코드 입력
+                </Link>
+                <Link
+                  to="/team-register"
+                  search={{ tournament: tournament?.id || "" }}
+                  className="inline-flex rounded-lg border border-white/15 px-3 py-1.5 font-display text-[11px] text-slate-200 hover:bg-white/5"
+                >
+                  팀 참가 신청
+                </Link>
+              </div>
             </div>
           )}
         </section>
@@ -280,7 +307,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
             <p className="mt-1">
               {games.map((id) => RELAY_LABELS[id] || id).join(" → ")} · 게임당 {perGame}문제
             </p>
-            <p className="mt-1 text-slate-500">5게임 합산 점수로 승부, 3명 점수를 모두 더합니다.</p>
+            <p className="mt-1 text-slate-500">5게임 합산 점수로 승부, {teamSize}명 점수를 모두 더합니다.</p>
           </div>
           <div className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
             <p className="font-display text-[9px] uppercase tracking-[0.16em] text-cyan-300">경기 규칙</p>
@@ -293,7 +320,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
         <div className="mt-2 grid gap-2 rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-[11px] leading-relaxed text-amber-100 sm:grid-cols-2">
           <p className="font-display text-[9px] uppercase tracking-[0.16em] text-amber-200">준비물 · 접속 안내</p>
           <p>
-            대회 당일 <strong>시작 10분 전(19:50)</strong>까지 접속 · <strong>3명 전원</strong> 입장 필수 ·
+            대회 당일 <strong>시작 10분 전{startHHMM ? `(${startHHMM})` : ""}</strong>까지 접속 · <strong>{teamSize}명 전원</strong> 입장 필수 ·
             시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다.
           </p>
           <p className="text-amber-100/80 sm:col-span-2">

@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AdBannerSlot } from "@/components/layout/AppShell";
+import TestNightBanner from "@/components/home/TestNightBanner";
 import HeroBanner from "@/components/home/HeroBanner";
 import ThreeDSpotlightSection from "@/components/home/ThreeDSpotlightSection";
 import ShareInvite from "@/components/home/ShareInvite";
@@ -26,6 +27,7 @@ export const Route = createFileRoute("/_authed/")({
 function LobbyPage() {
   return (
     <div className="space-y-12 pb-16 sm:space-y-16">
+      <TestNightBanner />
       <HeroBanner />
       {/* 🏝️ PLAY ON 3D · 독도 글로벌 체험관 — 3D 독도 체험관으로 새 탭 이동 */}
       <ThreeDSpotlightSection />

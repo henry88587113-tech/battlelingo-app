@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock, Copy, Loader2, Swords, Users } from "lucide-react";
 import { getTeamBoard } from "@/lib/team-fns";
+import { teamSizeOfBoard } from "@/lib/teamMode";
 
 function countdownText(target, now) {
   const ms = Date.parse(target || "");
@@ -41,13 +42,20 @@ export default function MyTeamCard() {
 
   const myTeam = board?.myTeam;
   if (!myTeam) return null;
+  // 대회 모드 정원: 2v2 → 2명 · 1v1 → 1명 · 3v3 → 3명
+  const teamSize = teamSizeOfBoard(board, 3);
   const members = myTeam.members || [];
   const joined = members.filter((member) => member.joined).length;
   const missing = members.filter((member) => !member.joined);
-  const when = board?.tournament?.starts_at
-    ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(board.tournament.starts_at))
-    : "12/19(토) 20:00";
-  const share = `우리 팀 코드 [${myTeam.code}] · battlelingo.com/team-register 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, 19:50까지 접속!`;
+  const startMs = Date.parse(board?.tournament?.starts_at || "");
+  const when = Number.isFinite(startMs)
+    ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(startMs))
+    : "대회 일정 공지";
+  const openLabel = Number.isFinite(startMs)
+    ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(startMs - 10 * 60 * 1000))
+    : "";
+  const joinLink = board?.tournament?.id ? `?tournament=${board.tournament.id}&join=1` : "";
+  const share = `우리 팀 코드 [${myTeam.code}] · battlelingo.com/team-register${joinLink} 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, ${openLabel ? `${openLabel}까지` : "시작 10분 전까지"} 접속!`;
 
   const copy = async (value, key) => {
     try {
@@ -108,13 +116,13 @@ export default function MyTeamCard() {
         )}
         <li className={joined >= members.length ? "text-emerald-200" : "text-amber-200"}>
           {joined >= members.length ? (
-            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> 팀원 3명 모두 합류 완료</span>
+            <span className="inline-flex items-center gap-1"><CheckCircle2 className="h-3 w-3" /> 팀원 {teamSize}명 모두 합류 완료</span>
           ) : (
             `합류 대기: ${missing.map((member) => member.name).join(", ")} (${missing.length}명)`
           )}
         </li>
-        <li>· 대회 일시 {when} KST · 대회 당일 19:50까지 접속</li>
-        <li>· 시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다. 3명 전원 접속해 주세요.</li>
+        <li>· 대회 일시 {when} KST · 대회 당일 {openLabel ? `${openLabel}까지` : "시작 10분 전까지"} 접속</li>
+        <li>· 시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다. {teamSize}명 전원 접속해 주세요.</li>
         <li>· 경기 중에는 화면을 켜 두세요. 마감 60초가 지나면 그 시점 점수로 확정됩니다.</li>
       </ul>
 
@@ -128,7 +136,11 @@ export default function MyTeamCard() {
             대회 페이지 · 내 경기 일정
           </Link>
         )}
-        <Link to="/team-register" className="rounded-lg border border-white/15 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5">
+        <Link
+          to="/team-register"
+          search={{ tournament: board?.tournament?.id || "" }}
+          className="rounded-lg border border-white/15 px-3 py-1.5 text-[11px] text-slate-300 hover:bg-white/5"
+        >
           팀 관리 (팀 코드)
         </Link>
       </div>

@@ -10,6 +10,7 @@ import {
 export { qualifyCountFor };
 import { AUTO_OPEN_MINUTES, GRACE_MINUTES, MATCH_GAP_MS, ROUND_GAP_MS, scheduleBaseFor } from "@/lib/matchSchedule";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
+import { teamSizeOfTournament } from "@/lib/teamMode";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import {
   BRACKET_ROUNDS,
@@ -2253,6 +2254,7 @@ function rosterFor(entries) {
 // 팀 신청 → 팀원 합류 → 예선 → 본선 대진 → 결승 순서로 안내한다.
 function buildTeamGuide({ stages, entry, matches, tournament }) {
   const stageOf = (key) => stages.find((row) => row.key === key);
+  const teamSize = teamSizeOfTournament(tournament);
   const teamLabel = String(entry?.team_label || "").trim();
   const roster = (tournament.team_rosters || []).find((row) => String(row.label || "").trim() === teamLabel);
   const members = (roster?.members || []).filter(Boolean);
@@ -2264,18 +2266,18 @@ function buildTeamGuide({ stages, entry, matches, tournament }) {
   const firstBracket = stages.find((stage) => bracketKeys.includes(stage.key)) || stageOf("FINAL");
   const qualifyTeams = Number(tournament.qualify_teams) || 0;
   const steps = [
-    { key: "team_apply", label: "팀 신청", hint: "팀장이 팀명과 팀원 3명을 등록하면 팀 코드가 발급됩니다", done: Boolean(teamLabel) },
+    { key: "team_apply", label: "팀 신청", hint: `팀장이 팀명과 팀원 ${teamSize}명을 등록하면 팀 코드가 발급됩니다`, done: Boolean(teamLabel) },
     {
       key: "team_join",
       label: "팀원 합류",
-      hint: "팀원 3명이 팀 코드로 자기 자리를 확인합니다",
+      hint: `팀원 ${teamSize}명이 팀 코드로 자기 자리를 확인합니다`,
       done: members.length > 0 && members.every((member) => member.joined !== false),
     },
     { key: "team_confirm", label: "참가 확정", hint: "운영진이 명단을 확정하면 대진에 오릅니다", done: entry?.status === "APPROVED" },
     {
       key: "qualifier",
       label: "팀 예선",
-      hint: `상대 없이 5게임 기록을 재고 3명 점수를 합산합니다${qualifyTeams ? ` (상위 ${qualifyTeams}팀 진출)` : ""}`,
+      hint: `상대 없이 5게임 기록을 재고 ${teamSize}명 점수를 합산합니다${qualifyTeams ? ` (상위 ${qualifyTeams}팀 진출)` : ""}`,
       done: qualifierStarted,
     },
     { key: "qualifier_result", label: "본선 진출", hint: "예선 순위 상위 팀이 본선 대진에 오릅니다", done: qualifierDone },

@@ -404,6 +404,39 @@ export const UI_PATTERNS = [
     "Epic ဆယ်ဂျုံဘုရင် လက်မှတ်ကို PNG အဖြစ် သိမ်းနိုင်သည်။ အဆင့် ၃ ဦးအတွင်း {n} ရက်ထိန်းထားပါက ရွှေ/ငွေ/ကြေး တံဆိပ်များ ပွင့်မည်။",
     "Bạn có thể lưu chứng nhận Vua Sejong Epic dạng PNG. Giữ hạng trong top 3 đủ {n} ngày để mở huy chương vàng, bạc, đồng.",
   ]],
+  // 🎯 2026-12-21 실전 테스트(2:2) 메인 배너·팀 합류 카드 (7개국어)
+  [/^🎯 오늘 밤 (\d{1,2}:\d{2}) 실전 테스트 \((\d:\d)\) · (\d+)\/(\d+)팀 완료 \((\d+)팀 남음!\)$/, [
+    "🎯 Tonight {n} Live Test ({n2}) · {n3}/{n4} Teams Ready ({n5} Spots Left!)",
+    "🎯 Malam ini {n} Uji Langsung ({n2}) · {n3}/{n4} Tim Siap ({n5} Slot Tersisa!)",
+    "🎯 الليلة {n} اختبار مباشر ({n2}) · {n3}/{n4} فرق جاهزة ({n5} مقاعد متبقية!)",
+    "🎯 今夜{n} 実戦テスト（{n2}）· {n3}/{n4}チーム完了（残り{n5}チーム！）",
+    "🎯 今晚 {n} 实战测试（{n2}）· {n3}/{n4} 队完成（剩 {n5} 队！）",
+    "🎯 ဒီည {n} လက်တွေ့စမ်းသပ်မှု ({n2}) · {n3}/{n4} အသင်းပြီးစီး ({n5} အသင်းကျန်!)",
+    "🎯 Tối nay {n} Kiểm thử trực tiếp ({n2}) · {n3}/{n4} đội sẵn sàng (còn {n5} suất!)",
+  ]],
+  [/^([\d,.]+)명 남음$/, ["{n} spots left", "{n} tempat tersisa", "متبقي {n} مقعد", "残り{n}명", "剩 {n} 个名额", "{n} နေရာကျန်", "còn {n} suất"]],
+  [/^팀원 (\d+)명의 이름을 모두 입력해 주세요\. \(이메일은 선택\)$/, [
+    "Please enter the names of all {n} team members. (email optional)",
+    "Silakan masukkan nama {n} anggota tim. (email opsional)",
+    "الرجاء إدخال أسماء جميع أعضاء الفريق البالغ عددهم {n}. (البريد اختياري)",
+    "チームメンバー{n}人の名前をすべて入力してください。（メール任意）",
+    "请输入全部 {n} 名队员的姓名。（邮箱选填）",
+    "အသင်းဝင် {n} ဦးလုံး၏ အမည်များကို ထည့်ပါ။ (အီးမေးလ် ရွေးချယ်နိုင်သည်)",
+    "Vui lòng nhập tên của cả {n} thành viên trong đội. (email không bắt buộc)",
+  ]],
+  [/^5게임 합산 점수로 승부, (\d+)명 점수를 모두 더합니다\.$/, [
+    "The winner is decided by the combined score of 5 games — all {n} players' scores are added.",
+    "Pemenang ditentukan oleh skor gabungan 5 pertandingan — skor {n} pemain dijumlahkan.",
+    "يُحدد الفائز بمجموع نقاط 5 ألعاب — تُجمع نقاط {n} لاعبين.",
+    "5ゲームの合計スコアで勝負、{n}名のスコアをすべて合算します。",
+    "以 5 局总成绩决胜负，{n} 名队员的得分全部相加。",
+    "ဂိမ်း ၅ ခု ပေါင်းရမှတ်ဖြင့် အနိုင်အရှုံးဆုံးဖြတ်ပြီး ကစားသမား {n} ဦး၏ ရမှတ်အားလုံး ပေါင်းထည့်သည်။",
+    "Thắng thua tính theo tổng điểm 5 ván — cộng điểm của cả {n} người chơi.",
+  ]],
+  [/^(\d+)명 합산 점수$/, ["{n}-player combined score", "Skor gabungan {n} pemain", "مجموع نقاط {n} لاعبين", "{n}名合算スコア", "{n} 人总分", "ကစားသမား {n} ဦး ပေါင်းရမှတ်", "Tổng điểm {n} người"]],
+  [/^(\d+)명 전원$/, ["All {n} players", "Semua {n} pemain", "الجميع ({n} لاعبين)", "全員{n}名", "全员 {n} 人", "လူ {n} ဦးလုံး", "Cả {n} người"]],
+  [/^팀원 (\d+)명 모두 합류 완료$/, ["All {n} team members joined", "Semua {n} anggota tim bergabung", "انضم جميع أعضاء الفريق ({n})", "チームメンバー{n}人とも合流完了", "{n} 名队员全部加入", "အသင်းဝင် {n} ဦးလုံး ပူးပေါင်းပြီးပါပြီ", "Cả {n} thành viên đã tham gia"]],
+  [/^(\d+)명 1팀 · (\d+):(\d+)$/, ["{n} per team · {n2}:{n3}", "{n} per tim · {n2}:{n3}", "{n} لكل فريق · {n2}:{n3}", "1チーム{n}人 · {n2}:{n3}", "每队 {n} 人 · {n2}:{n3}", "တစ်သင်း {n} ဦး · {n2}:{n3}", "{n} người/đội · {n2}:{n3}"]],
 ];
 
 // 영어 표현만 다듬고 싶은 문장 (기계번역이 어색한 곳). 다른 6개 언어는 자동 번역을 그대로 쓴다.
@@ -777,4 +810,20 @@ Object.assign(UI_DICT, {
   "🏰 열린 방탈출 공개 방": ["🏰 Open public escape rooms", "🏰 Ruangan escape publik yang terbuka", "🏰 غرف الهروب العامة المفتوحة", "🏰 開いている脱出公開ルーム", "🏰 开放中的密室逃脱公开房间", "🏰 ဖွင့်ထားသော အများသုံး ထွက်ပေါ်အခန်းများ", "🏰 Các phòng escape công khai đang mở"],
   "방탈출 방 입장": ["Enter escape room", "Masuk ruang escape", "دخول غرفة الهروب", "脱出ルームに入る", "进入密室逃脱房间", "ထွက်ပေါ်အခန်းထဲ ဝင်ရန်", "Vào phòng escape"],
   "방탈출 입구로": ["To the escape lobby", "Ke lobi escape", "إلى صالة الهروب", "脱出エントランスへ", "前往密室逃脱入口", "ထွက်ပေါ်ဝင်ပေါက်သို့", "Về lối vào escape"],
+});
+// 🎯 2026-12-21 실전 테스트(2:2) 메인 배너 · 팀 합류 카드 (7개국어)
+Object.assign(UI_DICT, {
+  "🚀 테스트 팀 합류하기": ["🚀 Join a Test Team", "🚀 Gabung Tim Uji", "🚀 انضم إلى فريق الاختبار", "🚀 テストチームに合流する", "🚀 加入测试队伍", "🚀 စမ်းသပ်အသင်းနှင့် ပူးပေါင်းရန်", "🚀 Tham gia đội kiểm thử"],
+  "팀 코드 없이도 카드에서 팀을 고르면 바로 합류돼요.": ["No team code needed — pick a team card to join right away.", "Tanpa kode tim — pilih kartu tim untuk langsung bergabung.", "لا حاجة إلى رمز الفريق — اختر بطاقة الفريق للانضمام فورًا.", "チームコード不要 — カードからチームを選ぶとすぐ合流できます。", "无需队码 — 选一张队伍卡片即可直接加入。", "အသင်းကုဒ်မလိုဘဲ ကတ်မှ အသင်းရွေးလိုက်ရုံဖြင့် ချက်ချင်းပါဝင်နိုင်သည်။", "Không cần mã đội — chọn thẻ đội là vào ngay."],
+  "이미 팀이 있나요? 팀 코드를 받았다면 새 팀을 만들지 말고 여기에 코드를 입력해 바로 합류하세요.": ["Already have a team? If you got a team code, don't create a new team — enter the code here to join right away.", "Sudah punya tim? Jika Anda menerima kode tim, tidak perlu membuat tim baru — masukkan kode di sini untuk langsung bergabung.", "لديك فريق بالفعل؟ إذا استلمت رمز الفريق فلا تنشئ فريقًا جديدًا — أدخل الرمز هنا للانضمام فورًا.", "すでにチームがありますか？チームコードを受け取ったら新しいチームを作らず、ここにコードを入力してすぐ合流してください。", "已经有队伍了？收到队码后不必新建队伍——在这里输入队码即可直接加入。", "အသင်းရှိပြီးလား? အသင်းကုဒ်ရရှိထားလျှင် အသင်းအသစ်မလုပ်ဘဲ ဤနေရာတွင် ကုဒ်ထည့်၍ ချက်ချင်းပါဝင်ပါ။", "Đã có đội rồi? Nếu bạn nhận được mã đội, đừng tạo đội mới — nhập mã ở đây để vào ngay."],
+  "준비된 테스트 팀 · 카드를 누르면 바로 합류": ["Ready test teams · press a card to join", "Tim uji yang disiapkan · tekan kartu untuk bergabung", "فرق اختبار جاهزة · اضغط على البطاقة للانضمام", "準備済みテストチーム · カードを押すと合流", "已准备好的测试队伍 · 点击卡片即可加入", "ပြင်ဆင်ပြီး စမ်းသပ်အသင်းများ · ကတ်နှိပ်ပြီး ပူးပေါင်းပါ", "Đội kiểm thử đã sẵn sàng · nhấn thẻ để vào ngay"],
+  "이미 만들어 둔 팀이에요. 카드를 누르면 합류 화면으로 이동합니다.": ["These teams are already set up. Press a card to go to the join screen.", "Tim ini sudah disiapkan. Tekan kartu untuk menuju layar gabung.", "هذه الفرق جاهزة مسبقًا. اضغط على بطاقة للانتقال إلى شاشة الانضمام.", "すでに用意されたチームです。カードを押すと合流画面へ移動します。", "这些队伍已预先建好，点击卡片即可进入加入页面。", "ဤအသင်းများကို ကြိုတင်ပြင်ဆင်ထားပြီးဖြစ်သည်။ ကတ်နှိပ်ပါက ပါဝင်ရန်စာမျက်နှာသို့ ရောက်မည်။", "Đây là các đội đã được chuẩn bị sẵn. Nhấn thẻ để đến màn hình tham gia."],
+  "이 팀으로 합류": ["Join this team", "Gabung tim ini", "انضم إلى هذا الفريق", "このチームに合流", "加入这支队伍", "ဤအသင်းနှင့် ပူးပေါင်းရန်", "Tham gia đội này"],
+  "빈자리": ["Open seats", "Kursi kosong", "مقاعد شاغرة", "空き", "空位", "နေရာလွတ်", "Chỗ trống"],
+  "팀 코드로 합류": ["Join with team code", "Gabung dengan kode tim", "الانضمام برمز الفريق", "チームコードで合流", "用队码加入", "အသင်းကုဒ်ဖြင့် ပူးပေါင်းရန်", "Tham gia bằng mã đội"],
+  "로그인 후 합류": ["Log in to join", "Masuk untuk bergabung", "سجّل الدخول للانضمام", "ログインして合流", "登录后加入", "လော့ဂ်အင်ဝင်ပြီး ပူးပေါင်းရန်", "Đăng nhập để tham gia"],
+  "아직 팀에 합류하지 않았습니다": ["You haven't joined a team yet", "Anda belum bergabung dengan tim", "لم تنضم إلى فريق بعد", "まだチームに合流していません", "尚未加入队伍", "အသင်းနှင့် မပူးပေါင်းရသေးပါ", "Bạn chưa tham gia đội nào"],
+  "팀 코드를 받았다면 '팀 코드로 합류'를 누르세요 · 팀이 없으면 '팀 참가 신청'에서 새 팀 만들기": ["Got a team code? Press 'Join with team code' · No team yet? Create one in 'Team Entry'", "Punya kode tim? Tekan 'Gabung dengan kode tim' · Belum punya tim? Buat tim di 'Pendaftaran Tim'", "لديك رمز فريق؟ اضغط «الانضمام برمز الفريق» · لا فريق لديك؟ أنشئ فريقًا من «التسجيل في الفريق»", "チームコードがある方は「チームコードで合流」 · チームがない方は「チーム参加申請」で新しいチームを作成", "有队码请点“用队码加入” · 没有队伍请在“团队参赛申请”中新建队伍", "အသင်းကုဒ်ရှိပါက 'အသင်းကုဒ်ဖြင့် ပူးပေါင်းရန်' ကိုနှိပ်ပါ · အသင်းမရှိပါက 'အသင်းပါဝင်ရန်လျှောက်ထားရန်' တွင် အသင်းအသစ်လုပ်ပါ", "Có mã đội? Nhấn 'Tham gia bằng mã đội' · Chưa có đội? Tạo đội mới trong 'Đăng ký tham gia đội'"],
+  "아직 팀이 없습니다. 팀 코드가 있으면 '팀원 합류'로 바로 들어오세요. 팀장은 팀을 만들고 팀원을 등록하면 팀 코드가 발급됩니다.": ["No team yet. If you have a team code, go straight to 'Join the team'. The team leader creates the team and registers members to receive a team code.", "Belum ada tim. Jika Anda punya kode tim, langsung masuk ke 'Gabung Anggota Tim'. Ketua membuat tim dan mendaftarkan anggota untuk mendapatkan kode tim.", "لا يوجد فريق بعد. إن كان لديك رمز فريق فانتقل مباشرة إلى «انضم إلى عضو الفريق». ينشئ قائد الفريق الفريق ويسجّل الأعضاء ليحصل على رمز الفريق.", "まだチームがありません。チームコードがあれば「チームメンバーに参加」へ。チーム長がチームを作りメンバーを登録するとチームコードが発行されます。", "还没有队伍。有队码请直接点“加入团队成员”。队长创建队伍并登记队员后会发放队码。", "အသင်းမရှိသေးပါ။ အသင်းကုဒ်ရှိပါက 'အသင်းနှင့်ပူးပေါင်းပါ' သို့ တိုက်ရိုက်ဝင်ပါ။ အသင်းခေါင်းဆောင်က အသင်းဖန်တီးပြီး အသင်းဝင်များကို မှတ်ပုံတင်ပါက အသင်းကုဒ် ထုတ်ပေးမည်။", "Chưa có đội. Nếu có mã đội, hãy vào ngay 'Tham gia thành viên nhóm'. Trưởng nhóm tạo đội và đăng ký thành viên để nhận mã đội."],
+  "새 팀을 만들 때만 입력하세요. 팀 코드를 받았다면 위 '팀원 합류'에서 바로 합류할 수 있어요.": ["Fill this in only when creating a new team. If you have a team code, join right away in 'Join the team' above.", "Isi ini hanya saat membuat tim baru. Jika Anda punya kode tim, langsung bergabung di 'Gabung Anggota Tim' di atas.", "املأ هذا فقط عند إنشاء فريق جديد. إن كان لديك رمز فريق فانضم مباشرة من «انضم إلى عضو الفريق» أعلاه.", "新しいチームを作るときだけ入力してください。チームコードがある方は上の「チームメンバー参加」からすぐ合流できます。", "仅在新建队伍时填写。有队码请在上方“加入团队成员”中直接加入。", "အသင်းအသစ်ဖန်တီးသည့်အခါသာ ဤနေရာကို ဖြည့်ပါ။ အသင်းကုဒ်ရှိပါက အပေါ်ရှိ 'အသင်းနှင့်ပူးပေါင်းပါ' မှ တိုက်ရိုက်ပါဝင်နိုင်သည်။", "Chỉ điền khi tạo đội mới. Nếu đã có mã đội, hãy vào ngay ở mục 'Tham gia thành viên nhóm' phía trên."],
 });

@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { CheckCircle2, Copy, Loader2, LogIn, ShieldCheck, UserPlus, Users } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { bracketPlanFor } from "@/lib/bracket";
 import { returnToSearch } from "@/lib/authReturnTo";
+import { teamSizeOfBoard } from "@/lib/teamMode";
+import { PreparedTeamCards } from "@/components/tournaments/PreparedTeamsPanel";
 import {
   adminAddTeam,
   adminDecideTeam,
@@ -15,19 +17,21 @@ import {
 
 export const Route = createFileRoute("/_authed/team-register")({
   head: () => ({ meta: [{ title: "팀 참가 신청 · BATTLE LINGO" }] }),
-  // ?tournament=<대회 id> 로 특정 대회 신청서를 연다(단톡방에 뿌리는 링크).
-  validateSearch: (search) => ({ tournament: String(search?.tournament || "") }),
+  // ?tournament=<대회 id> 로 특정 대회 신청서를 열고, ?join=1 이면 상단 팀 합류(팀 코드 입력)로 바로 안내한다.
+  validateSearch: (search) => ({
+    tournament: String(search?.tournament || ""),
+    join: String(search?.join || ""),
+    code: String(search?.code || "").toUpperCase(),
+  }),
   component: TeamRegisterPage,
 });
 
 const inputClass =
   "w-full rounded-lg border border-white/12 bg-white/[0.04] px-3 py-2 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-400/50";
 
-const emptyMembers = () => [
-  { name: "", email: "" },
-  { name: "", email: "" },
-  { name: "", email: "" },
-];
+// 대회 모드 정원만큼만 팀원 칸을 만든다 (1:1=1명 · 2:2=2명 · 3:3=3명).
+const memberSlots = (count) =>
+  Array.from({ length: Math.max(1, Math.min(3, Math.round(Number(count) || 3))) }, () => ({ name: "", email: "" }));
 
 function formatKst(value) {
   const date = new Date(value);
@@ -44,19 +48,24 @@ function formatKst(value) {
 
 function TeamRegisterPage() {
   const { user } = useAuth();
-  const { tournament: tournamentParam } = Route.useSearch();
+  const { tournament: tournamentParam, join: joinParam, code: codeParam } = Route.useSearch();
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [form, setForm] = useState({ teamName: "", teamNameKo: "", members: emptyMembers() });
+  const [form, setForm] = useState({ teamName: "", teamNameKo: "", members: memberSlots(3) });
   const [editingId, setEditingId] = useState("");
   const [joinCode, setJoinCode] = useState("");
   const [joinName, setJoinName] = useState("");
   const [codeResult, setCodeResult] = useState("");
   const [joinResult, setJoinResult] = useState(null);
   const [doneTeam, setDoneTeam] = useState(null);
+  const joinSectionRef = useRef(null);
+  const joinCodeRef = useRef(null);
+
+  // 대회 모드(2v2→2명 · 1v1→1명 · 3v3→3명)에 맞춘 한 팀 정원.
+  const teamSize = teamSizeOfBoard(board, 3);
 
   const load = useCallback(async () => {
     try {
@@ -86,19 +95,32 @@ function TeamRegisterPage() {
     }));
 
   const resetForm = () => {
-    setForm({ teamName: "", teamNameKo: "", members: emptyMembers() });
+    setForm({ teamName: "", teamNameKo: "", members: memberSlots(teamSize) });
     setEditingId("");
   };
 
+  // 팀원 칸 수를 대회 정원에 맞춘다(2:2에서는 팀원 2칸만 — 팀원 3 없음).
+  // 글자를 치는 중에 재조정돼도 앞쪽 칸의 입력값은 그대로 남는다.
   useEffect(() => {
-    if (!user) return;
     setForm((prev) => {
-      const mine = { name: user.full_name || "", email: user.email || "" };
-      const already = prev.members.some((member) => member.email);
-      if (already) return prev;
-      return { ...prev, members: [mine, ...emptyMembers().slice(1)] };
+      const next = Array.from({ length: teamSize }, (_, index) => prev.members[index] || { name: "", email: "" });
+      if (user && !next.some((member) => member.name || member.email)) {
+        next[0] = { name: user.full_name || "", email: user.email || "" };
+      }
+      return { ...prev, members: next };
     });
-  }, [user]);
+  }, [user, teamSize, editingId]);
+
+  // ?join=1 로 들어오면 상단 '팀원 합류' 섹션으로 바로 보여 준다.
+  useEffect(() => {
+    if (joinParam !== "1" || loading) return;
+    joinSectionRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+  }, [joinParam, loading]);
+
+  // 대회 페이지의 팀 카드에서 ?code=XXXX 로 넘어오면 그 팀 코드를 미리 채워 둔다.
+  useEffect(() => {
+    if (codeParam) setJoinCode(String(codeParam).toUpperCase());
+  }, [codeParam]);
 
   const submit = async () => {
     setError("");
@@ -107,14 +129,16 @@ function TeamRegisterPage() {
       setError("신청하려면 로그인 또는 가입이 필요합니다.");
       return;
     }
-    const members = form.members.map((member) => ({ name: member.name.trim(), email: member.email.trim() }));
+    const members = form.members.slice(0, teamSize).map((member) => ({ name: member.name.trim(), email: member.email.trim() }));
     if (!form.teamName.trim()) return setError("팀명을 입력해 주세요.");
     const teamNameKo = String(form.teamNameKo || "").trim();
     if (teamNameKo.length > 30) return setError("한글 팀명은 30자 이내로 입력해 주세요.");
-    if (members.some((member) => !member.name)) return setError("팀원 3명의 이름을 모두 입력해 주세요. (이메일은 선택)");
+    if (members.length !== teamSize || members.some((member) => !member.name)) {
+      return setError(`팀원 ${teamSize}명의 이름을 모두 입력해 주세요. (이메일은 선택)`);
+    }
     const emails = members.map((member) => member.email.toLowerCase()).filter(Boolean);
     if (new Set(emails).size !== emails.length) return setError("같은 이메일을 두 번 넣을 수 없습니다.");
-    if (new Set(members.map((member) => member.name)).size !== 3) return setError("같은 이름을 두 번 넣을 수 없습니다.");
+    if (new Set(members.map((member) => member.name)).size !== teamSize) return setError("같은 이름을 두 번 넣을 수 없습니다.");
     setBusy("submit");
     try {
       if (editingId) {
@@ -122,7 +146,7 @@ function TeamRegisterPage() {
         setNotice("팀 정보를 수정했습니다.");
       } else {
         const fn = board?.isAdmin ? adminAddTeam : registerTeam;
-        // 3명(주전 3명)만 신청한다. 후보·예비 선수 입력은 받지 않는다.
+        // 대회 모드의 정원(2:2=2명·3:3=3명·1:1=1명)만 신청한다. 후보·예비 선수 입력은 받지 않는다.
         const res = await fn({ data: { tournamentId, teamName: form.teamName.trim(), teamNameKo, members } });
         setCodeResult(res?.code || "");
         setDoneTeam({ name: form.teamName.trim(), code: res?.code || "", members });
@@ -136,15 +160,22 @@ function TeamRegisterPage() {
     }
   };
 
-  const join = async () => {
+  // 팀 코드 입력칸/팀 카드 버튼 둘 다 이 함수로 합류한다.
+  // 카드 버튼은 "DE6EQR" 같은 문자열을 넘겨 한 번에 바로 합류한다.
+  const join = async (codeOverride) => {
     setError("");
     setNotice("");
+    const raw = typeof codeOverride === "string" ? codeOverride : joinCode;
+    const code = String(raw || "").trim().toUpperCase();
+    if (code) setJoinCode(code);
     if (!user) return setError("로그인 후 팀 코드로 합류할 수 있습니다.");
+    if (!code) return;
     setBusy("join");
     try {
-      const res = await confirmTeamMember({ data: { code: joinCode.trim().toUpperCase(), name: joinName.trim() } });
-      setJoinResult({ teamName: res?.team_name || "", code: joinCode.trim().toUpperCase() });
+      const res = await confirmTeamMember({ data: { code, name: joinName.trim() } });
+      setJoinResult({ teamName: res?.team_name || "", code });
       setJoinCode("");
+      setJoinName("");
       setNotice("팀에 합류했습니다.");
       await load();
     } catch (err) {
@@ -159,7 +190,7 @@ function TeamRegisterPage() {
     setForm({
       teamName: team.team_name,
       teamNameKo: team.team_name_ko || "",
-      members: [0, 1, 2].map((index) => ({
+      members: Array.from({ length: teamSize }, (_, index) => ({
         name: team.members[index]?.name || "",
         email: team.members[index]?.email || "",
       })),
@@ -189,16 +220,23 @@ function TeamRegisterPage() {
   };
 
   const shareText = (code) => {
-    const when = board?.tournament?.starts_at ? formatKst(board.tournament.starts_at) : "12/19(토) 20시";
-    return `우리 팀 코드 [${code}] · battlelingo.com/team-register 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, 19:50까지 접속!`;
+    const when = board?.tournament?.starts_at ? formatKst(board.tournament.starts_at) : "대회 시작 전";
+    const link = tournamentId ? `?tournament=${tournamentId}&join=1` : "";
+    return `우리 팀 코드 [${code}] · battlelingo.com/team-register${link} 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, 시작 10분 전까지 접속!`;
   };
 
   const closeAt = board?.tournament?.registration_close_at;
   const joined = useMemo(() => (myTeam?.members || []).filter((member) => member.joined).length, [myTeam]);
   // 대회 모드(1v1·2v2·3v3)에 맞춰 "N명 1팀"·"2:2" 표기를 바꾼다 — 2:2 테스트 대회에서 "3명 1팀"으로 보이지 않게.
   const modeLabel = String(board?.tournament?.mode || "3v3");
-  const teamSize = /^([123])v\1$/i.test(modeLabel) ? Number(modeLabel[0]) : 3;
   const modeScore = `${teamSize}:${teamSize}`;
+  const startHHMM = board?.tournament?.starts_at
+    ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(
+        new Date(board.tournament.starts_at),
+      )
+    : "";
+  const memberGrid =
+    teamSize === 1 ? "sm:grid-cols-1" : teamSize === 2 ? "sm:grid-cols-2" : "sm:grid-cols-3";
 
   if (loading) {
     return (
@@ -220,6 +258,82 @@ function TeamRegisterPage() {
           {closeAt ? ` · 신청 마감 ${formatKst(closeAt)}` : ""}
         </p>
       </header>
+
+      {!myTeam && (
+        <section
+          id="join"
+          ref={joinSectionRef}
+          className="panel space-y-3 border-2 border-cyan-400/60 bg-cyan-400/[0.07] px-4 py-4"
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="font-display text-[10px] uppercase tracking-[0.18em] text-cyan-200">팀원 합류 · 팀 코드 입력</p>
+            <span className="rounded-full border border-cyan-400/40 bg-cyan-400/10 px-2.5 py-0.5 font-display text-[10px] text-cyan-100">
+              {`${teamSize}명 1팀 · ${modeScore}`}
+            </span>
+          </div>
+          <p className="text-[12px] font-semibold text-white">
+            이미 팀이 있나요? 팀 코드를 받았다면 새 팀을 만들지 말고 여기에 코드를 입력해 바로 합류하세요.
+          </p>
+          {(board?.preparedTeams || []).length > 0 && (
+            <div className="space-y-1.5">
+              <p className="font-display text-[10px] uppercase tracking-[0.16em] text-amber-200">
+                준비된 테스트 팀 · 카드를 누르면 바로 합류
+              </p>
+              <PreparedTeamCards
+                teams={board.preparedTeams}
+                tournamentId={tournamentId}
+                onJoin={(team) => join(team.code)}
+                busy={busy === "join"}
+              />
+            </div>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <input
+              ref={joinCodeRef}
+              className={`${inputClass} max-w-[200px] font-display tracking-[0.24em]`}
+              value={joinCode}
+              onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
+              placeholder="6자리 코드"
+              maxLength={8}
+            />
+            <input
+              className={`${inputClass} max-w-[150px]`}
+              value={joinName}
+              onChange={(event) => setJoinName(event.target.value)}
+              placeholder="내 이름 (선택)"
+            />
+            <button
+              type="button"
+              onClick={join}
+              disabled={busy === "join" || !joinCode.trim()}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 font-display text-[11px] font-semibold text-[#04101a] hover:bg-cyan-300 disabled:opacity-50"
+            >
+              {busy === "join" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} 합류
+            </button>
+          </div>
+          <p className="text-[10px] text-slate-400">
+            아직 가입 전이어도 괜찮습니다. 팀원 이메일로 나중에 가입하면 같은 이메일로 이 팀에 자동 연결됩니다.
+          </p>
+          {!user && (
+            <div className="flex flex-wrap gap-2">
+              <Link
+                to="/login"
+                search={returnToSearch(`/team-register${tournamentId ? `?tournament=${tournamentId}&join=1` : "?join=1"}`)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-white/15 px-3 py-1.5 font-display text-[11px] text-slate-200 hover:bg-white/5"
+              >
+                <LogIn className="h-3 w-3" /> 로그인 후 합류
+              </Link>
+              <Link
+                to="/register"
+                search={returnToSearch(`/team-register${tournamentId ? `?tournament=${tournamentId}&join=1` : "?join=1"}`)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-400/40 bg-amber-400/10 px-3 py-1.5 font-display text-[11px] text-amber-100 hover:bg-amber-400/20"
+              >
+                <UserPlus className="h-3 w-3" /> 3초 가입
+              </Link>
+            </div>
+          )}
+        </section>
+      )}
 
       {doneTeam?.code && (
         <section className="panel border-2 border-amber-400/60 bg-amber-400/[0.08] px-4 py-4">
@@ -249,13 +363,13 @@ function TeamRegisterPage() {
           </p>
           <ol className="mt-2.5 grid gap-1.5 text-[11px] text-slate-200 sm:grid-cols-3">
             <li className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
-              <span className="font-display text-amber-300">1</span> 팀원 {teamSize}명에게 팀 코드 {doneTeam.code} 보내기
+              <span className="font-display text-amber-300">1</span> 팀원에게 팀 코드 {doneTeam.code} 보내기
             </li>
             <li className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
-              <span className="font-display text-amber-300">2</span> 팀원은 가입 후 아래 '팀원 합류'에 코드 입력
+              <span className="font-display text-amber-300">2</span> 팀원은 가입 후 위 '팀원 합류'에 코드 입력
             </li>
             <li className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
-              <span className="font-display text-amber-300">3</span> 마이페이지에서 내 팀·일정 확인, 대회 당일 19:50 접속
+              <span className="font-display text-amber-300">3</span> 마이페이지에서 내 팀·일정 확인, 대회 당일 시작 10분 전{startHHMM ? `(${startHHMM})` : ""} 접속
             </li>
           </ol>
         </section>
@@ -269,7 +383,7 @@ function TeamRegisterPage() {
           </p>
           <ul className="mt-2 space-y-1 text-[11px] text-slate-200">
             <li>· 대회 일시: {board?.tournament?.starts_at ? formatKst(board.tournament.starts_at) : "운영진 공지"} (KST)</li>
-            <li>· 대회 당일 19:50까지 접속해 주세요. 시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다.</li>
+            <li>· 대회 당일 시작 10분 전{startHHMM ? `(${startHHMM})` : ""}까지 접속해 주세요. 시작 후 5분이 지나면 인원 부족 팀은 몰수 처리됩니다. ({teamSize}명 전원)</li>
             <li>· 마이페이지에서 내 팀과 경기 일정을 확인하세요. 경기 중에는 이 화면을 켜 두세요.</li>
           </ul>
           <div className="mt-2 flex gap-2">
@@ -398,7 +512,7 @@ function TeamRegisterPage() {
               <Copy className="h-3 w-3" /> {myTeam.code}
             </button>
           </div>
-          <ul className="grid gap-1 sm:grid-cols-3">
+          <ul className={`grid gap-1 ${memberGrid}`}>
             {myTeam.members.map((member) => (
               <li key={member.email} className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-1.5 text-[11px]">
                 <span className="text-slate-200">{member.name}</span>
@@ -419,12 +533,18 @@ function TeamRegisterPage() {
             <p className="font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">
               {editingId ? "운영진 · 팀 수정" : board?.isAdmin ? "운영진 · 팀 추가" : "팀 신청서"}
             </p>
+            <span className="rounded-full border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10px] text-slate-400">
+              {`${teamSize}명 1팀 · ${modeScore}`}
+            </span>
             {editingId && (
               <button type="button" onClick={resetForm} className="text-[10px] text-slate-400 hover:text-white">
                 수정 취소
               </button>
             )}
           </div>
+          <p className="text-[11px] text-slate-400">
+            새 팀을 만들 때만 입력하세요. 팀 코드를 받았다면 위 '팀원 합류'에서 바로 합류할 수 있어요.
+          </p>
           <label className="block">
             <span className="mb-1 block text-[10px] uppercase tracking-[0.16em] text-slate-500">팀명</span>
             <input
@@ -447,8 +567,8 @@ function TeamRegisterPage() {
               입력하면 현황판·대진표에 한글 이름으로 보입니다. 비워 두면 위 팀명 그대로입니다.
             </span>
           </label>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {form.members.map((member, index) => (
+          <div className={`grid gap-2 ${memberGrid}`}>
+            {form.members.slice(0, teamSize).map((member, index) => (
               <div key={index} className="space-y-1.5 rounded-xl border border-white/10 bg-white/[0.02] p-2.5">
                 <span className="text-[10px] uppercase tracking-[0.14em] text-slate-500">팀원 {index + 1}</span>
                 <input
@@ -482,36 +602,6 @@ function TeamRegisterPage() {
           {codeResult && <p className="text-[11px] text-cyan-200">발급된 팀 코드: <span className="font-display text-sm tracking-[0.2em]">{codeResult}</span></p>}
         </section>
       )}
-
-      <section className="panel space-y-2 px-4 py-4">
-        <p className="font-display text-[10px] uppercase tracking-[0.18em] text-slate-500">팀원 합류 · 팀 코드 입력</p>
-        <div className="flex flex-wrap gap-2">
-          <input
-            className={`${inputClass} max-w-[200px] font-display tracking-[0.24em]`}
-            value={joinCode}
-            onChange={(event) => setJoinCode(event.target.value.toUpperCase())}
-            placeholder="6자리 코드"
-            maxLength={8}
-          />
-          <input
-            className={`${inputClass} max-w-[150px]`}
-            value={joinName}
-            onChange={(event) => setJoinName(event.target.value)}
-            placeholder="내 이름 (선택)"
-          />
-          <button
-            type="button"
-            onClick={join}
-            disabled={busy === "join" || !joinCode.trim()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-cyan-400 px-3.5 py-2 font-display text-[11px] font-semibold text-[#04101a] hover:bg-cyan-300 disabled:opacity-50"
-          >
-            {busy === "join" ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <CheckCircle2 className="h-3.5 w-3.5" />} 합류
-          </button>
-        </div>
-        <p className="text-[10px] text-slate-500">
-          아직 가입 전이어도 괜찮습니다. 팀원 이메일로 나중에 가입하면 같은 이메일로 이 팀에 자동 연결됩니다.
-        </p>
-      </section>
 
       <section className="panel px-4 py-4">
         <div className="flex items-center justify-between">

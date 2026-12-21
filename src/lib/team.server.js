@@ -1,12 +1,14 @@
 import { qualifyCountFor } from "@/lib/relay";
+import { teamSizeOfTournament } from "@/lib/teamMode";
 
 // ── 팀 참가 신청 ──────────────────────────────────────────────────────
-// 팀장이 사이트에서 팀명 + 팀원 3명(이름·이메일)을 등록하면 6자리 팀 코드가
+// 팀장이 사이트에서 팀명 + 팀원 N명(이름·이메일)을 등록하면 6자리 팀 코드가
 // 발급되고, 그 명단이 대회 로스터(team_rosters)와 참가 Entry 로 그대로 들어간다.
+// N은 대회 모드에 따라 1:1=1명 · 2:2=2명 · 3:3=3명 (teamSizeOfTournament).
 // 예선·대진표는 이 로스터를 쓰므로 신청과 대회가 따로 놀지 않는다.
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const TEAM_SIZE = 3;
+const DEFAULT_TEAM_SIZE = 3;
 // 브래킷 상한: 이 이상은 대진표를 만들 수 없으므로 접수 자체를 막는다.
 const MAX_TEAMS = 64;
 
@@ -54,13 +56,14 @@ export function normalizeMembers(members) {
     .filter((member) => member.name || member.email);
 }
 
-function validateMembers(members) {
-  if (members.length !== TEAM_SIZE) {
-    throw fail(`팀은 정확히 ${TEAM_SIZE}명이어야 합니다. (현재 ${members.length}명)`);
+function validateMembers(members, teamSize = DEFAULT_TEAM_SIZE) {
+  const size = Math.max(1, Math.min(3, Math.round(Number(teamSize) || DEFAULT_TEAM_SIZE)));
+  if (members.length !== size) {
+    throw fail(`팀은 정확히 ${size}명이어야 합니다. (현재 ${members.length}명)`);
   }
   members.forEach((member) => {
     // 이름은 필수, 이메일은 선택(비워도 신청 완료). 좌석은 이름으로 매칭한다.
-    if (!member.name) throw fail("팀원 3명의 이름을 모두 입력해 주세요.");
+    if (!member.name) throw fail(`팀원 ${size}명의 이름을 모두 입력해 주세요.`);
     if (member.email && !EMAIL_RE.test(member.email)) {
       throw fail(`이메일 형식이 올바르지 않습니다: ${member.email}`);
     }
@@ -123,7 +126,14 @@ async function syncTournamentFromRegistrations(admin, tournamentId) {
     label: String(row.team_name || "").trim(),
     // 한글 팀명(선택). 대진표·현황판이 한글명을 우선 표시한다(자동 변환 아님).
     ko: String(row.team_name_ko || "").trim(),
-    members: normalizeMembers(row.members).map((member) => ({ name: member.name, email: member.email })),
+    // joined 를 함께 보존해야 참가자 가이드가 '팀원 합류' 완료 여부를 정확히 센다.
+    members: (row.members || [])
+      .map((member) => ({
+        name: String(member?.name || "").trim(),
+        email: emailOf(member?.email),
+        joined: Boolean(member?.joined),
+      }))
+      .filter((member) => member.name || member.email),
   }));
   const labels = rosters.map((row) => row.label).filter(Boolean);
   const size = Math.max(2, labels.length);
@@ -260,7 +270,7 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
   const admin = base44.asServiceRole;
   const tournament = await activeTournamentFor(admin, tournamentId);
   if (!tournament) {
-    return { tournament: null, teams: [], count: 0, open: false, reason: "진행 중인 팀 대회가 없습니다." };
+    return { tournament: null, teams: [], preparedTeams: [], count: 0, open: false, reason: "진행 중인 팀 대회가 없습니다.", teamSize: DEFAULT_TEAM_SIZE };
   }
   const regs =
     (await admin.entities.TeamRegistration.filter({ tournament_id: tournament.id }, { limit: 200 })).items || [];
@@ -278,9 +288,15 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
     .map((row) => {
       const members = normalizeMembers(row.members);
       const mine = Boolean((viewer || viewerKey) && members.some(isMine));
+      // 운영진이 미리 준비한 테스트·관리자 팀(source test/admin)에 아직 주인 없는 빈 좌석이 있으면
+      // 팀 코드를 공개해 카드 버튼으로 바로 합류할 수 있게 한다. (내 팀·운영진은 항상 코드 표시)
+      const openSeats = (row.members || []).filter((item) => item && !item.joined && !emailOf(item.email)).length;
+      const prepared = openSeats > 0 && ["test", "admin"].includes(String(row.source || "").toLowerCase());
       return {
         id: row.id,
-        code: mine || isAdmin ? row.code : "",
+        code: mine || isAdmin || prepared ? row.code : "",
+        joinable: prepared,
+        open_seats: openSeats,
         team_name: row.team_name,
         team_name_ko: row.team_name_ko || "",
         captain_name: row.captain_name,
@@ -298,6 +314,16 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
         created_date: row.created_date,
       };
     });
+  // 카드 버튼으로 바로 합류할 수 있는 준비된 팀(빈 좌석이 있고 코드가 공개된 팀).
+  const preparedTeams = teams
+    .filter((team) => team.joinable)
+    .map((team) => ({
+      code: team.code,
+      team_name: team.team_name,
+      team_name_ko: team.team_name_ko,
+      open_seats: team.open_seats,
+      members: team.members.map((member) => ({ name: member.name, joined: member.joined })),
+    }));
   const myTeam = viewer ? teams.find((team) => team.mine) : null;
   // 마이페이지 "내 다음 경기": 64강이든 16강이든 로스터 팀명으로 찾는다.
   // 부전승 카드(BYE)와 끝난 경기는 빼고, 예정 시각 → 라운드 순으로 가장 이른 경기.
@@ -328,14 +354,20 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
       };
     }
   }
+  // 대회 모드(1:1=1명·2:2=2명·3:3=3명)에 맞춘 한 팀 정원.
+  const teamSize = teamSizeOfTournament(tournament);
   return {
     tournament: {
       id: tournament.id,
       name: tournament.name,
       mode: tournament.mode,
+      team_size: teamSize,
       size: tournament.size,
       language: tournament.language,
+      status: tournament.status,
+      champion: tournament.champion || "",
       starts_at: tournament.starts_at,
+      ends_at: tournament.ends_at || "",
       registration_close_at: tournament.registration_close_at,
       qualify_teams: tournament.qualify_teams,
       questions_per_game: Number(tournament.questions_per_game) || 10,
@@ -345,6 +377,7 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
       capacity: capacityOf(tournament),
     },
     teams,
+    preparedTeams,
     myTeam,
     nextMatch,
     count: teams.length,
@@ -356,7 +389,7 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
         ? `정원 마감 (${capacityOf(tournament)}팀)`
         : state.reason,
     isAdmin,
-    teamSize: TEAM_SIZE,
+    teamSize,
   };
 }
 
@@ -367,8 +400,9 @@ export async function registerTeamFor(base44, user, { tournamentId, teamName, te
   const state = windowState(tournament);
   if (!state.open && !bypassDeadline) throw fail(state.reason || "신청이 마감되었습니다.", 403);
 
+  const teamSize = teamSizeOfTournament(tournament);
   const list = normalizeMembers(members);
-  validateMembers(list);
+  validateMembers(list, teamSize);
   const name = String(teamName || "").trim();
   if (name.length < 1) throw fail("팀명을 입력해 주세요.");
   if (name.length > 30) throw fail("팀명은 30자 이내로 입력해 주세요.");
@@ -381,7 +415,7 @@ export async function registerTeamFor(base44, user, { tournamentId, teamName, te
     list.some((member) => (member.email && member.email === email)) ||
     (myName && list.some((member) => member.name.trim().toLowerCase() === myName));
   if (!bypassDeadline && !isMember) {
-    throw fail("팀장은 팀원 3명 중 한 명으로 본인을 포함해야 합니다. (이메일 또는 본인 이름)", 403);
+    throw fail(`팀장은 팀원 ${teamSize}명 중 한 명으로 본인을 포함해야 합니다. (이메일 또는 본인 이름)`, 403);
   }
 
   const regs =
@@ -409,7 +443,7 @@ export async function registerTeamFor(base44, user, { tournamentId, teamName, te
     }
   });
 
-  // 후보(예비 선수) 슬롯은 두지 않는다. 신청 팀은 정확히 3명(주전 3명)만 등록한다.
+  // 후보(예비 선수) 슬롯은 두지 않는다. 신청 팀은 대회 모드의 정원(2:2=2명·3:3=3명·1:1=1명)만 등록한다.
 
   const code = await uniqueTeamCode(admin);
   const registration = await admin.entities.TeamRegistration.create({
@@ -459,12 +493,21 @@ async function confirmSeatOnce(admin, registrationId, member, index, { email, at
   return Number(result?.updated ?? 0) > 0;
 }
 
+// 아직 주인이 없는 빈 좌석(이메일 없음 · 아직 합류 전) — 미리 만들어 둔 팀의
+// 자리(예: '1팀 선수1')에 코드를 아는 참가자가 들어올 때 이 좌석 하나를 차지한다.
+const isOpenSeat = (item) => Boolean(item) && !item.joined && !emailOf(item.email);
+
 export async function confirmTeamMemberFor(base44, user, { code, name = "" }) {
   const admin = base44.asServiceRole;
   const email = emailOf(user?.email);
   const typedName = String(name || "").trim().toLowerCase();
   const myName = String(user?.full_name || "").trim().toLowerCase();
   const normalizedCode = String(code || "").trim().toUpperCase();
+  const displayName =
+    String(name || "").trim() ||
+    String(user?.full_name || "").trim() ||
+    String(user?.email || "").split("@")[0] ||
+    "팀원";
   const isMine = (item) =>
     (email && emailOf(item.email) === email) ||
     (typedName && String(item.name || "").trim().toLowerCase() === typedName) ||
@@ -477,14 +520,39 @@ export async function confirmTeamMemberFor(base44, user, { code, name = "" }) {
     const page = await admin.entities.TeamRegistration.filter({ code: normalizedCode }, { limit: 1 });
     registration = page.items?.[0];
     if (!registration) throw fail("팀 코드를 찾을 수 없습니다.", 404);
-    const seats = (registration.members || [])
-      .map((member, index) => ({ member, index }))
-      .filter(({ member }) => isMine(member));
-    if (!seats.length) {
-      throw fail("이 팀의 팀원 이메일이나 이름으로 로그인해야 합류할 수 있습니다.", 403);
-    }
+    const rows = (registration.members || []).map((member, index) => ({ member, index }));
+    const mineSeats = rows.filter(({ member }) => isMine(member));
     const at = new Date().toISOString();
-    for (const seat of seats) {
+
+    if (!mineSeats.length) {
+      // 1) 내 이메일/이름으로 된 좌석이 없다 → 주인 없는 빈 좌석 하나를 내 자리로 등록.
+      //    (관리자가 미리 만들어 둔 팀에 참가자가 팀 코드로 처음 합류하는 경로)
+      if (!email) throw fail("로그인 후 팀 코드로 합류할 수 있습니다.", 403);
+      const openSeat = rows.find(({ member }) => isOpenSeat(member));
+      if (!openSeat) {
+        throw fail("이 팀은 이미 정원이 찼습니다. 팀장이 등록한 이름이나 이메일로 로그인해 주세요.", 409);
+      }
+      // compare-and-set: 그 좌석이 그 사이 다른 사람에게 배정되지 않았을 때만 내 이름·이메일로 바꾼다.
+      const claim = await admin.entities.TeamRegistration.updateIf(
+        registration.id,
+        (current) => isOpenSeat((current?.members || [])[openSeat.index]),
+        (current) => ({
+          members: (current.members || []).map((member, index) =>
+            index === openSeat.index
+              ? { ...member, name: displayName, email, joined: true, joined_at: at }
+              : member,
+          ),
+        }),
+      ).catch(() => null);
+      if (claim?.applied) {
+        registration = claim.current || (await admin.entities.TeamRegistration.get(registration.id).catch(() => registration));
+        break;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20 + Math.floor(Math.random() * 60)));
+      continue;
+    }
+
+    for (const seat of mineSeats) {
       await confirmSeatOnce(admin, registration.id, seat.member, seat.index, { email, at }).catch(() => false);
     }
     // 내 좌석이 실제로 joined 로 남았는지 새로 읽어 확인한다.
@@ -503,8 +571,10 @@ export async function confirmTeamMemberFor(base44, user, { code, name = "" }) {
 export async function updateTeamFor(base44, actor, { registrationId, teamName, teamNameKo, members, reserve }) {
   const admin = base44.asServiceRole;
   const registration = await admin.entities.TeamRegistration.get(registrationId);
+  const tournament = await admin.entities.Tournament.get(registration.tournament_id).catch(() => null);
+  const teamSize = teamSizeOfTournament(tournament);
   const list = normalizeMembers(members);
-  validateMembers(list);
+  validateMembers(list, teamSize);
   const name = String(teamName || "").trim();
   if (!name) throw fail("팀명을 입력해 주세요.");
   const regs =
