@@ -24,7 +24,7 @@ export function nextMatchDetection(prevState, match, modeOn) {
   const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
   const gap = Math.abs(red - blue);
   const prev = { red: det.matchRed || 0, blue: det.matchBlue || 0, leader: det.matchLeader || "" };
-  const payload = { team, red, blue, prev, gap };
+  const payload = { team, red, blue, prev, gap, tie: !side };
 
   // ① 캐스터를 켰을 때(off → on) — 이미 경기 중이면 현재 스코어를 바로 말한다.
   if (modeOn && det.matchMode !== true) {
@@ -51,7 +51,7 @@ export function nextMatchDetection(prevState, match, modeOn) {
   const roundNo = Number(m.round) || 0;
   const prevRound = Number(det.matchRound) || 0;
   if (started && roundNo > prevRound && prevRound > 0) {
-    events.push({ kind: "matchRound", data: { team, red, blue, gap } });
+    events.push({ kind: "matchRound", data: { team, red, blue, gap, tie: !side } });
   }
   if (roundNo > prevRound) det.matchRound = roundNo;
 

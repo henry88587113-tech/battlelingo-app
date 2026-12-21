@@ -426,6 +426,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         red,
         blue,
         gap: Math.abs(red - blue),
+        tie: !side,
         prev: {},
         tick: String(Math.floor(Date.now() / 17000)),
       });

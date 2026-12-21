@@ -111,6 +111,10 @@ const KO = {
     "경기 계속됩니다! 지금 스코어 {red} 대 {blue}, {team} 팀 리드입니다!",
     "점수가 움직이고 있습니다! {red} 대 {blue}, {team} 팀이 앞서고 있습니다!",
   ],
+  matchUpdateTie: [
+    "현재 스코어 {red} 대 {blue}, 양 팀이 팽팽한 접전을 벌이고 있습니다!",
+    "지금은 {red} 대 {blue} 동점 상황입니다! 다음 문제가 승부처가 됩니다!",
+  ],
   matchRound: [
     "다음 라운드로 넘어갑니다! 지금 스코어 {red} 대 {blue}!",
     "라운드 완료! 양 팀의 현재 스코어는 {red} 대 {blue}입니다!",
@@ -185,6 +189,10 @@ const EN = {
     "Still going strong — {red} to {blue}, with {team} in front!",
     "The scoreboard keeps moving: {red} to {blue}, {team} ahead!",
   ],
+  matchUpdateTie: [
+    "It's all square at {red} to {blue}! Both teams are neck and neck!",
+    "We're tied at {red} to {blue} — the next question could break it open!",
+  ],
   matchRound: [
     "Moving to the next round! Current score, {red} to {blue}!",
     "Round complete! The teams stand at {red} to {blue}!",
@@ -206,7 +214,8 @@ const TABLES = { ko: KO, en: EN };
  */
 export function buildCasterLine(kind, data = {}, mode = "ko", seed = 0) {
   const table = TABLES[mode === "en" ? "en" : "ko"];
-  const list = table[kind];
+  let list = table[kind];
+  if (kind === "matchUpdate" && data?.tie && table.matchUpdateTie) list = table.matchUpdateTie;
   if (!list) return "";
   const vars = { ...data };
   if (vars.timeMs != null) vars.time = speakTime(vars.timeMs, mode);
