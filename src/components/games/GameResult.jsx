@@ -1,4 +1,6 @@
+import { useEffect } from "react";
 import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react";
+import { trackLiveActivity } from "@/lib/liveActivityTracker";
 import { useSaveStatus } from "@/components/games/SaveStatus";
 import EscapeEventLink from "@/components/escape/EscapeEventLink";
 import { useAuth } from "@/lib/AuthContext";
@@ -25,6 +27,10 @@ export default function GameResult({
 }) {
   const { saving } = useSaveStatus();
   const { user, navigateToLogin } = useAuth();
+  // 👥 관제탑 「실제 사람 실시간 활동」 — 라운드를 끝까지 마치고 결과 화면이 뜨면 완주 1건 (화면당 세션 1번 · QA·로봇 제외)
+  useEffect(() => {
+    try { trackLiveActivity("game_complete"); } catch (e) { /* 무시 */ }
+  }, []);
   const hasElapsed = typeof elapsedMs === "number" && elapsedMs > 0;
   const tileCount = 1 + (showCombo ? 1 : 0) + (hasElapsed ? 1 : 0);
   const tileCols = tileCount >= 3 ? "grid-cols-3" : tileCount === 2 ? "grid-cols-2" : "grid-cols-1";

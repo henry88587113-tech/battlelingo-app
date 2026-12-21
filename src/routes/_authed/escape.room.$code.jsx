@@ -10,6 +10,7 @@ import EscapeQuestionStage from "@/components/broadcast/EscapeQuestionStage";
 import EscapeFirstFinishCelebration from "@/components/escape/EscapeFirstFinishCelebration";
 import { fireWinConfetti } from "@/lib/confetti";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
+import { trackLiveActivity } from "@/lib/liveActivityTracker";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime } from "@/lib/escapeRoom";
 import {
@@ -585,6 +586,8 @@ function EscapeRoomLobby({ code, user }) {
   const onFinish = useCallback(
     (payload) => {
       setResult(payload);
+      // 👥 관제탑 「실제 사람 실시간 활동」 — 방탈출 탈출 성공 = 완주 1건 (화면당 세션 1번 · QA·로봇 제외)
+      try { trackLiveActivity("game_complete"); } catch (e) { /* 무시 */ }
       publishEscapeFinish(code, player.uid, payload).catch(() => {});
       // 🎉 가장 먼저 탈출한 선수라면 방에 "1등 완주"를 한 번만 기록한다 — 방 안·중계 화면의 축하 팡파레가 뜬다.
       claimEscapeFirstFinish(code, {
