@@ -2,7 +2,10 @@
 // 누르면 내 닉네임(과 응원 팀)을 들고 방탈출로 넘어간다 → 대기실 닉네임 자동 입력.
 import { DoorOpen, Sparkles } from "lucide-react";
 import { appPath } from "@/lib/basePath";
+import { getLang } from "@/lib/utils";
 import { ESCAPE_EVENT_LABEL, ESCAPE_EVENT_TEAM_LABEL, escapeEventPath, normalizeEscapeEventTeam, normalizeEscapeEventNick } from "@/lib/escapeEvent";
+
+const EN_LABEL = "👉 [Special Event] Join the new 3:3 Escape team battle now";
 
 export default function EscapeEventLink({
   nick = "",
@@ -17,6 +20,9 @@ export default function EscapeEventLink({
   const href = appPath(escapeEventPath({ nick, team, from }));
   const cleanNick = normalizeEscapeEventNick(nick);
   const cleanTeam = normalizeEscapeEventTeam(team);
+  const en = getLang() === "en";
+  const shownLabel = en && label === ESCAPE_EVENT_LABEL ? EN_LABEL : label;
+  const teamEn = cleanTeam === "blue" ? "Blue" : cleanTeam === "red" ? "Red" : "";
 
   if (variant === "inline") {
     return (
@@ -27,7 +33,7 @@ export default function EscapeEventLink({
         data-team={cleanTeam}
         className={`inline-flex break-keep break-words items-center gap-1.5 rounded-xl border border-amber-300/50 bg-amber-300/10 px-3 py-1.5 font-display text-[11px] font-semibold text-amber-100 transition hover:border-amber-300/80 hover:bg-amber-300/20 ${className}`}
       >
-        <Sparkles className="h-3.5 w-3.5" /> {label}
+        <Sparkles className="h-3.5 w-3.5" /> {shownLabel}
       </a>
     );
   }
@@ -78,11 +84,12 @@ export default function EscapeEventLink({
         className="group flex w-full break-keep break-words items-center justify-center gap-2 rounded-2xl border border-amber-300/60 bg-gradient-to-r from-amber-400/25 via-amber-300/15 to-cyan-400/20 px-4 py-3.5 text-center font-display text-[13px] font-bold text-amber-50 shadow-[0_0_24px_-10px_rgba(251,191,36,0.9)] transition hover:border-amber-200 hover:from-amber-300/35 hover:to-cyan-300/25"
       >
         <Sparkles className="h-4 w-4 shrink-0 text-amber-200 transition group-hover:scale-110" />
-        <span data-no-i18n className="min-w-0 break-keep break-words">{label}</span>
+        <span data-no-i18n className="min-w-0 break-keep break-words">{shownLabel}</span>
       </a>
       <p className="mt-1.5 break-keep break-words text-center text-[10px] text-slate-400">
-        {cleanNick ? `닉네임 ${cleanNick} 그대로 자동 입장` : "닉네임 그대로 자동 입장"} · 🔵 블루 3 vs 🔴 레드 3 · 25문
-        {cleanTeam ? ` · ${ESCAPE_EVENT_TEAM_LABEL[cleanTeam]}팀 우선 배정` : ""}
+        {en
+          ? `${cleanNick ? `Enters automatically as ${cleanNick}` : "Enters automatically with your nickname"} · 🔵 Blue 3 vs 🔴 Red 3 · 25 questions${cleanTeam ? ` · ${teamEn} team first` : ""}`
+          : `${cleanNick ? `닉네임 ${cleanNick} 그대로 자동 입장` : "닉네임 그대로 자동 입장"} · 🔵 블루 3 vs 🔴 레드 3 · 25문${cleanTeam ? ` · ${ESCAPE_EVENT_TEAM_LABEL[cleanTeam]}팀 우선 배정` : ""}`}
       </p>
       {note ? <p className="mt-1 break-keep break-words text-center text-[10px] text-amber-200/80">{note}</p> : null}
     </div>

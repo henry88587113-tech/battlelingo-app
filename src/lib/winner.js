@@ -8,9 +8,9 @@
 // 화면 미리보기(preview)는 final=false 로 불러, 서버 확정 전에 임의의 승자를
 // 보여 주지 않는다(추첨은 서버 확정에서만).
 
-export function formatSeconds(ms) {
+export function formatSeconds(ms, lang = "ko") {
   if (!Number.isFinite(Number(ms)) || Number(ms) <= 0) return "—";
-  return `${(Number(ms) / 1000).toFixed(1)}초`;
+  return lang === "en" ? `${(Number(ms) / 1000).toFixed(1)}s` : `${(Number(ms) / 1000).toFixed(1)}초`;
 }
 
 const msOf = (value) => {

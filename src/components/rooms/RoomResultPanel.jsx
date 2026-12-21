@@ -15,7 +15,7 @@ import { buildScoreSheet } from "@/lib/broadcast";
 import { buildResultOutcome } from "@/lib/resultOutcome";
 import { shareBattleLink } from "@/lib/games";
 import { formatSeconds } from "@/lib/winner";
-import { roomText } from "@/lib/roomText";
+import { roomText, roomRoundLabel } from "@/lib/roomText";
 import { getLang } from "@/lib/utils";
 
 const num = (value) => Number(value) || 0;
@@ -190,7 +190,7 @@ export default function RoomResultPanel({
         )}
 
         <p className="mt-2 text-[11px] text-slate-400">
-          {room?.round_label ? `${room.round_label} · ` : ""}
+          {room?.round_label ? `${roomRoundLabel(lang, room.round_label)} · ` : ""}
           {reasonTable[room?.winner_reason] || (draw ? reasonTable.draw : reasonTable.score)}
         </p>
         <p className={`mt-2 font-display text-sm font-semibold ${draw ? "text-slate-300" : won ? "text-amber-200" : "text-rose-200"}`}>
@@ -255,7 +255,7 @@ export default function RoomResultPanel({
           <p className="truncate font-display text-[11px] tracking-[0.12em] text-rose-300">RED · {redLabel}</p>
           <p data-testid="result-red-score" className="font-display text-2xl font-bold tabular-nums text-white">
             {redScore.toLocaleString("en-US")}
-            <span className="ml-1 text-[11px] font-medium text-rose-200/80">{redMs ? `(${formatSeconds(redMs)})` : ""}</span>
+            <span className="ml-1 text-[11px] font-medium text-rose-200/80">{redMs ? `(${formatSeconds(redMs, lang)})` : ""}</span>
           </p>
         </div>
         <p className="font-display text-lg font-bold text-slate-600">VS</p>
@@ -263,14 +263,14 @@ export default function RoomResultPanel({
           <p className="truncate font-display text-[11px] tracking-[0.12em] text-cyan-300">BLUE · {blueLabel}</p>
           <p data-testid="result-blue-score" className="font-display text-2xl font-bold tabular-nums text-white">
             {blueScore.toLocaleString("en-US")}
-            <span className="ml-1 text-[11px] font-medium text-cyan-200/80">{blueMs ? `(${formatSeconds(blueMs)})` : ""}</span>
+            <span className="ml-1 text-[11px] font-medium text-cyan-200/80">{blueMs ? `(${formatSeconds(blueMs, lang)})` : ""}</span>
           </p>
         </div>
       </div>
       <p className="mt-1.5 text-center text-[10px] text-slate-500">
         {lang === "en" ? "My record" : "내 기록"} · {mine.label} {mine.score.toLocaleString("en-US")}
-        {mine.ms ? ` / ${formatSeconds(mine.ms)}` : ""} · {lang === "en" ? "Opponent" : "상대"} {other.score.toLocaleString("en-US")}
-        {other.ms ? ` / ${formatSeconds(other.ms)}` : ""}
+        {mine.ms ? ` / ${formatSeconds(mine.ms, lang)}` : ""} · {lang === "en" ? "Opponent" : "상대"} {other.score.toLocaleString("en-US")}
+        {other.ms ? ` / ${formatSeconds(other.ms, lang)}` : ""}
       </p>
 
       {/* 상세 기록지 */}
@@ -308,7 +308,7 @@ export default function RoomResultPanel({
                       </span>
                     </td>
                     <td className="px-2 py-2 text-right font-display tabular-nums text-white">{player.score.toLocaleString("en-US")}</td>
-                    <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{player.played ? formatSeconds(player.ms) : "—"}</td>
+                    <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{player.played ? formatSeconds(player.ms, lang) : "—"}</td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-slate-300">{accuracyText(player.accuracy)}</td>
                   </tr>
                 );
@@ -345,11 +345,11 @@ export default function RoomResultPanel({
                   <td data-testid={`round-red-${item.roundIndex}`} className="px-2 py-2 text-right font-display tabular-nums text-white">
                     {item.red.count ? item.red.score.toLocaleString("en-US") : "—"}
                   </td>
-                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.red.ms ? formatSeconds(item.red.ms) : "—"}</td>
+                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.red.ms ? formatSeconds(item.red.ms, lang) : "—"}</td>
                   <td data-testid={`round-blue-${item.roundIndex}`} className="px-2 py-2 text-right font-display tabular-nums text-white">
                     {item.blue.count ? item.blue.score.toLocaleString("en-US") : "—"}
                   </td>
-                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.blue.ms ? formatSeconds(item.blue.ms) : "—"}</td>
+                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.blue.ms ? formatSeconds(item.blue.ms, lang) : "—"}</td>
                 </tr>
               ))}
               <tr className="border-t-2 border-white/25 bg-white/[0.06] font-bold">
@@ -359,11 +359,11 @@ export default function RoomResultPanel({
                 <td data-testid="sheet-total-red" className="px-2 py-2.5 text-right font-display text-[13px] tabular-nums text-rose-200">
                   {redScore.toLocaleString("en-US")}
                 </td>
-                <td className="px-2 py-2.5 text-right font-display tabular-nums text-amber-200">{redMs ? formatSeconds(redMs) : "—"}</td>
+                <td className="px-2 py-2.5 text-right font-display tabular-nums text-amber-200">{redMs ? formatSeconds(redMs, lang) : "—"}</td>
                 <td data-testid="sheet-total-blue" className="px-2 py-2.5 text-right font-display text-[13px] tabular-nums text-cyan-200">
                   {blueScore.toLocaleString("en-US")}
                 </td>
-                <td className="px-2 py-2.5 text-right font-display tabular-nums text-amber-200">{blueMs ? formatSeconds(blueMs) : "—"}</td>
+                <td className="px-2 py-2.5 text-right font-display tabular-nums text-amber-200">{blueMs ? formatSeconds(blueMs, lang) : "—"}</td>
               </tr>
             </tbody>
           </table>
@@ -380,6 +380,7 @@ export default function RoomResultPanel({
 
       {/* 🎮 스페셜 이벤트 — 끝난 경기의 닉네임·팀을 그대로 들고 3:3 방탈출 팀전으로 이어진다. */}
       <EscapeEventLink nick={nickOfUser(user)} team={mySide} from="match" />
+      {/* (EN 은 EscapeEventLink 가 자체적으로 영어 문구를 고른다) */}
     </div>
   );
 }

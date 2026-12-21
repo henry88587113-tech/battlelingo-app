@@ -2,6 +2,7 @@ import { Crown, Users } from "lucide-react";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
 import { formatSeconds } from "@/lib/winner";
+import { getLang } from "@/lib/utils";
 
 const LIVE_STATUS = {
   waiting: { text: "대기", tone: "border-white/10 bg-white/[0.04] text-slate-400" },
@@ -133,7 +134,7 @@ export default function RoomTeamPanel({
                 ) : null}
                 {soloSlot?.live?.elapsedMs > 0 && soloSlot.live.status === "submitted" && (
                   <span className="font-display tabular-nums text-[10px] text-amber-300">
-                    {formatSeconds(soloSlot.live.elapsedMs)}
+                    {formatSeconds(soloSlot.live.elapsedMs, getLang())}
                   </span>
                 )}
                 <span className="text-slate-500">개인 {soloSlot?.score ? soloSlot.score.toLocaleString("en-US") : 0}점</span>
@@ -170,7 +171,7 @@ export default function RoomTeamPanel({
                   <span className="flex shrink-0 items-center gap-1.5">
                     {displayName && <span className="font-display tabular-nums text-slate-400">{info.score.toLocaleString("en-US")}</span>}
                     {info.live?.elapsedMs > 0 && info.live.status === "submitted" && (info.live.ready || room.status !== "waiting") && (
-                      <span className="font-display tabular-nums text-[9px] text-amber-300">{formatSeconds(info.live.elapsedMs)}</span>
+                      <span className="font-display tabular-nums text-[9px] text-amber-300">{formatSeconds(info.live.elapsedMs, getLang())}</span>
                     )}
                     {lobbyPhase && info.live ? (
                       <span

@@ -2309,4 +2309,6 @@ export const AUTO_DICT = {
   "초급 TOPIK I · 1~2급": ["Beginner TOPIK I · Level 1~2", "TOPIK Pemula I · Tingkat 1~2", "المبتدئين TOPIK I · المستوى 1 ~ 2", "初級TOPIK I・1～2級", "初级 TOPIK I · 1~2 级", "Beginner TOPIK I · Level 1~2", "TOPIK Sơ cấp I · Cấp độ 1~2"],
   "중급 TOPIK II · 3~4급": ["Intermediate TOPIK II · Level 3~4", "TOPIK Menengah II · Tingkat 3~4", "المستوى المتوسط ​​TOPIK II · المستوى 3~4", "中級TOPIK II・3～4級", "中级 TOPIK II · 3~4 级", "အလယ်အလတ် TOPIK II · အဆင့် 3 ~ 4", "TOPIK II trung cấp · Cấp 3~4"],
   "고급 TOPIK II · 5~6급": ["Advanced TOPIK II · Level 5~6", "TOPIK II Tingkat Lanjut · Tingkat 5~6", "TOPIK المتقدم II · المستوى 5 ~ 6", "高級TOPIK II・5～6級", "高级 TOPIK II · 5~6 级", "အဆင့်မြင့် TOPIK II · အဆင့် 5~6", "TOPIK II nâng cao · Cấp 5~6"],
+  "방탈출 대회": ["Escape 25", "Escape 25", "Escape 25", "脱出大会", "密室逃脱大赛", "Escape 25", "Đại chiến Escape"],
+  "교사 문제 올리기": ["Teacher", "Guru", "المعلم", "教師問題", "教师出题", "ဆရာ", "Giáo viên"],
 };

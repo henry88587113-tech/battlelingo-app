@@ -1974,7 +1974,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
             {room.winner_reason && room.winner_reason !== "manual" && (
               <p className="mt-0.5 font-display text-[10px] text-slate-300">
                 {room.winner_reason === "time"
-                  ? `${formatSeconds(room.red_elapsed_ms)} vs ${formatSeconds(room.blue_elapsed_ms)} · 시간 우위 승`
+                  ? `${formatSeconds(room.red_elapsed_ms, lang)} vs ${formatSeconds(room.blue_elapsed_ms, lang)} · ${translateUi("시간 우위 승")}`
                   : room.winner_reason === "score"
                     ? "점수 우위 승"
                     : "점수·시간 동일 · 무승부"}

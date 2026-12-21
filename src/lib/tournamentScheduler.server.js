@@ -464,9 +464,13 @@ async function propagateByes(base44, matches) {
       if (isMatchSettled(row)) continue;
       const matchKey = String(row.match_key || "");
       const isThirdPlace = matchKey === THIRD_PLACE_KEY;
+      // 2026-12-21 KHUN92 QA 라이브 검증에서 발견: 전역 스케줄러는 모든 대회의 BracketMatch 를
+      // 한 번에 읽어 오는데, feeders 를 tournament_id 로 묶지 않으면 다른 대회의 같은
+      // match_key(FINAL-1 등)가 서로의 부전승 상대로 섞여 들어간다(남의 팀이 결승에 올라감).
+      const sameTournament = (item) => String(item.tournament_id || "") === String(row.tournament_id || "");
       const feeders = isThirdPlace
-        ? rows.filter((item) => item.id !== row.id && item.stage_key === "SF" && /^SF-\d+$/.test(String(item.match_key || "")))
-        : rows.filter((item) => item.id !== row.id && String(item.next_match_key || "") === matchKey);
+        ? rows.filter((item) => item.id !== row.id && sameTournament(item) && item.stage_key === "SF" && /^SF-\d+$/.test(String(item.match_key || "")))
+        : rows.filter((item) => item.id !== row.id && sameTournament(item) && String(item.next_match_key || "") === matchKey);
       if (!feeders.length) continue;
       const hasA = Boolean(String(row.team_a || "").trim());
       const hasB = Boolean(String(row.team_b || "").trim());

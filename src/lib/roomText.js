@@ -139,3 +139,26 @@ export function roomText(lang, key, vars = null) {
 export function hasRoomText(key) {
   return Boolean(TABLE[key]);
 }
+
+// 라운드 이름(DB 의 round_label: "결승"·"4강"·"16강" …)을 UI 언어로 바꿔 준다.
+const ROUND_EN = {
+  "결승": "Final",
+  "준결승": "Semifinal",
+  "4강": "Semifinal",
+  "8강": "Quarterfinal",
+  "16강": "Round of 16",
+  "32강": "Round of 32",
+  "64강": "Round of 64",
+  "3·4위전": "Third-place match",
+  "예선": "Qualifier",
+  "조별리그": "Group stage",
+  "TOP100": "Top 100",
+  "TOP32": "Top 32",
+};
+
+export function roomRoundLabel(lang, label) {
+  const code = langKey(lang);
+  const text = String(label || "");
+  if (code === "ko") return text;
+  return ROUND_EN[text] || text;
+}
