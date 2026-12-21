@@ -1,0 +1,1 @@
+import{Co as e}from"./index-Bul0n5qh.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};
