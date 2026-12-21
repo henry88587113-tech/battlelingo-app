@@ -1,0 +1,53 @@
+rules_version = '2';
+
+// 배틀링고 (battlelingo-app-gh) Firestore 보안 규칙 — 2026-12-21 적용
+//
+// 앱은 부팅 시 Firebase Auth 익명 로그인(signInAnonymously)을 하고 그 토큰으로
+// Firestore 를 읽고 쓴다. 그래서 "토큰 없는 직접 REST 접근"은 전부 막고,
+// 회원 정보(User)·옛 평문 비밀번호(_Auth)는 익명 게스트도 못 읽게 한층 더 막는다.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // 앱 세션(익명 로그인 포함)이 있는 클라이언트
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // 실제 회원 로그인(Google 등) — 익명 게스트는 제외
+    function member() {
+      return signedIn()
+        && request.auth.token.firebase.sign_in_provider != 'anonymous';
+    }
+
+    // 운영진(대표 Google 계정)
+    function owner() {
+      return member()
+        && request.auth.token.email in [
+          'henry88587113@gmail.com',
+          'henry7113@gmail.com'
+        ];
+    }
+
+    // 1) 예전 평문 비밀번호 보관소 — 어떤 클라이언트도 읽거나 쓸 수 없다.
+    match /_Auth/{docId} {
+      allow read, write: if false;
+    }
+
+    // 2) 회원 계정 문서(이메일·이름 포함) — 실제 로그인한 회원만 조회/생성/수정,
+    //    삭제는 운영진만.
+    match /User/{docId} {
+      allow read: if member();
+      allow create, update: if member();
+      allow delete: if owner();
+    }
+
+    // 3) 나머지 앱 컬렉션 — 게임·랭킹·대회·매치룸·커뮤니티·방탈출·대여·실시간(_rt) 등.
+    //    앱 세션(익명 로그인 포함)이 있으면 읽기/쓰기 허용, 토큰 없는 접근은 전부 차단.
+    //    (_Auth, User 는 위의 전용 규칙만 적용되도록 여기서 제외)
+    match /{collection}/{docId} {
+      allow read, write: if signedIn()
+        && collection != '_Auth'
+        && collection != 'User';
+    }
+  }
+}
