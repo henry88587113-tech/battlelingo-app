@@ -1456,38 +1456,35 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   useEffect(() => {
     if (!isRace || !deadlineAt || status === "finished") return undefined;
     const key = `${room.id}:${deadlineAt}`;
-    if (autoCloseRef.current === key) return undefined;
-    const delay = Math.max(0, deadlineAt - serverNow()) + 1200;
-    const timer = setTimeout(async () => {
+    // 2026-12-21 KHUN92: 긴 setTimeout 한 방 대신 2초 간격 확인으로 바꿈다 —
+    // 60초 타이머가 백그라운드 탭 썰로틀·재스케줄로 날아가거나, 느린 망에서
+    // finishRoom 이 일시 오류를 내도 다음 틱에 반드시 다시 닫힌다.
+    if (autoCloseRef.current && autoCloseRef.current !== key) autoCloseRef.current = "";
+    const tryClose = async () => {
+      if (autoCloseRef.current === key) return;
+      if (serverNow() < deadlineAt - 500) return;
       autoCloseRef.current = key;
       try {
-        const maxMs = roundMsOf(playGameId || gameForStart);
-        const fromRows = teamElapsedFromScores(scores, room, maxMs);
-        const redElapsed = fromRows.red || teamElapsedMs(players, "red", maxMs);
-        const blueElapsed = fromRows.blue || teamElapsedMs(players, "blue", maxMs);
-        const finalRed = Math.max(liveTotals.red, Number(room.red_score) || 0);
-        const finalBlue = Math.max(liveTotals.blue, Number(room.blue_score) || 0);
         const saved = await finishRoom({
-          data: {
-            roomId: room.id,
-            redScore: finalRed,
-            blueScore: finalBlue,
-            redElapsedMs: redElapsed || 0,
-            blueElapsedMs: blueElapsed || 0,
-          },
+          data: { roomId: room.id },
         });
         if (saved?.room) {
-          await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" });
-          onChanged();
+          await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }).catch(() => {});
+          onChanged?.();
           setMessage(tUi("60초 마감 · 그 시점 점수로 경기가 종료되었습니다."));
         }
-      } catch {
-        // 다른 기기가 이미 확정했다.
+      } catch (err) {
+        const st = Number(err?.status || err?.response?.status || 0);
+        // 영구 오류(권한·이미 종료 등)는 반복하지 않고, 일시 오류·타임아웃은 2초 뒤 재시도.
+        if (st === 400 || st === 403 || st === 404 || st === 409) return;
+        autoCloseRef.current = "";
       }
-    }, delay);
-    return () => clearTimeout(timer);
+    };
+    tryClose();
+    const timer = setInterval(tryClose, 2000);
+    return () => clearInterval(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRace, deadlineAt, status, room.id, liveTotals.red, liveTotals.blue]);
+  }, [isRace, deadlineAt, status, room.id]);
 
   const submittedLive = players.filter((player) => player.status === "submitted").length;
   // My own live progress first, then any player whose RTDB node carries a prompt.
