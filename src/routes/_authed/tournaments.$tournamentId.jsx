@@ -210,7 +210,9 @@ function TournamentDetail() {
       </section>
 
       <div className="grid gap-4 lg:grid-cols-3">
-        <div className="space-y-4 lg:col-span-2">
+        {/* min-w-0: 그리드 열의 min-content 가 안쪽 팀 순위 표(overflow-x-auto) 폭까지 늘려
+            모바일 390px에서 페이지가 가로로 넘치던 문제 방지 — 표는 안에서 가로 스크롤된다. */}
+        <div className="min-w-0 space-y-4 lg:col-span-2">
           <section className="panel flex flex-wrap items-center justify-between gap-3 p-4">
             <div className="flex items-center gap-3">
               <span className="grid h-10 w-10 place-items-center rounded-xl border border-white/10 bg-white/[0.04]">
@@ -411,7 +413,7 @@ function TournamentDetail() {
           )}
         </div>
 
-        <aside className="space-y-3">
+        <aside className="min-w-0 space-y-3">
           <section className="panel p-4">
             <p className="eyebrow">Tournament Info</p>
             <dl className="mt-2 space-y-2 text-[11px]">
