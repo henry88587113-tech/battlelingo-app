@@ -123,21 +123,25 @@ async function firestoreSet(path, value) {
 async function firestoreUpdate(path, patch) {
   const h = await handles();
   const { deleteDoc, setDoc } = h.fns;
-  for (const [key, value] of Object.entries(patch || {})) {
-    const childPath = `${norm(path)}/${key}`;
-    if (value === null) {
-      const kids = await descendants(childPath);
-      for (const d of kids) await deleteDoc(d.ref);
-      await deleteDoc(await rtDoc(childPath)).catch(() => {});
-    } else {
-      await setDoc(await rtDoc(childPath), {
-        p: enc(childPath),
-        path: childPath,
-        v: value,
-        updated: new Date().toISOString(),
-      });
-    }
-  }
+  // 2026-12-21 KHUN92: 자식 키를 병렬로 쓴다 — Slow 3G 에서 순차 setDoc 이면
+  // publishPlayer 한 번(8~13키)이 수 초씩 걸려 저장이 타임아웃됐다.
+  await Promise.all(
+    Object.entries(patch || {}).map(async ([key, value]) => {
+      const childPath = `${norm(path)}/${key}`;
+      if (value === null) {
+        const kids = await descendants(childPath);
+        await Promise.all(kids.map((d) => deleteDoc(d.ref).catch(() => {})));
+        await deleteDoc(await rtDoc(childPath)).catch(() => {});
+      } else {
+        await setDoc(await rtDoc(childPath), {
+          p: enc(childPath),
+          path: childPath,
+          v: value,
+          updated: new Date().toISOString(),
+        });
+      }
+    }),
+  );
 }
 
 async function firestoreRemove(path) {
