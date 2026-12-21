@@ -1,5 +1,7 @@
 import { Check, Lock, Play, Loader2 } from "lucide-react";
 import { ACCENTS, GAME_MAP, SINGLE_GAMES, gameShortOf, gameTitleOf } from "@/lib/games";
+import { roomText } from "@/lib/roomText";
+import { getLang } from "@/lib/utils";
 
 // Lobby controls: round/game selection (host only) and the single start entry
 // point. Cards never start a game — only the start button does.
@@ -120,20 +122,24 @@ export default function RoomLobbyControls({
 
       <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-white/10 pt-3">
         {mySide ? (
+          // 2026-12-21 KHUN92 — 4단계 초록불 동선의 2단계:
+          //   아직 안 눌렀을 때만 큰 초록 발광 [준비하기], 누르면 회색 [준비 완료 ✓].
           <button
             type="button"
             onClick={onToggleReady}
-            className={`inline-flex items-center gap-1.5 rounded-xl border px-3.5 py-2 font-display text-[11px] font-semibold transition ${
+            data-testid="btn-ready"
+            data-ready={ready ? "1" : "0"}
+            className={`inline-flex items-center gap-2 rounded-2xl font-display font-black tracking-[0.02em] transition ${
               ready
-                ? "border-emerald-400/40 bg-emerald-400/15 text-emerald-200"
-                : "border-white/15 bg-white/[0.04] text-slate-300 hover:border-emerald-400/40"
+                ? "border border-white/15 bg-slate-500/25 px-5 py-3.5 text-base text-slate-300"
+                : "animate-pulse bg-emerald-400 px-9 py-4 text-xl text-[#04120c] shadow-[0_0_38px_-4px_rgba(52,211,153,0.95)] ring-4 ring-emerald-300/50 hover:bg-emerald-300 active:scale-95"
             }`}
           >
-            <Check className="h-3.5 w-3.5" /> {ready ? "준비 완료" : "준비하기"}
+            <Check className="h-5 w-5" /> {roomText(language || getLang(), ready ? "준비 완료 ✓" : "준비하기")}
           </button>
         ) : (
           <p className="inline-flex items-center gap-1.5 text-[11px] text-cyan-300/80">
-            <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" /> 관전 중 · 채팅 가능
+            <span className="h-1.5 w-1.5 rounded-full bg-cyan-400" /> {roomText(language || getLang(), "관전 중")}
           </p>
         )}
 

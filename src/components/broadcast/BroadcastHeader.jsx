@@ -27,9 +27,36 @@ export default function BroadcastHeader({ model }) {
         <span className="h-4 w-px bg-amber-200/25" />
         <span className="min-w-0 truncate font-display text-[14px] font-semibold text-slate-300">{model.stage}</span>
         <span className="h-4 w-px bg-amber-200/25" />
-        <span data-no-i18n className="shrink-0 font-display text-[14px] font-bold text-white">
-          GAME {model.round} / {model.total}
-        </span>
+        {model.relay && !model.finished && (model.roundDistribution || []).some((item) => item.count > 0) ? (
+          // 2026-12-21 KHUN92: 레이스는 선수마다 라운드가 다르다 — 전역 "GAME 3/5" 대신
+          // 지금 실제로 풀고 있는 라운드 분포를 보여 준다(문제 본문과 라벨 어꺂남 방지).
+          <span
+            data-testid="broadcast-round-dist"
+            data-active-game={model.gameId || ""}
+            className="flex shrink-0 items-center gap-1.5"
+          >
+            {(model.roundDistribution || [])
+              .filter((item) => item.count > 0)
+              .map((item) => (
+                <span
+                  key={item.round}
+                  data-round={item.round}
+                  data-game={item.gameId}
+                  className={`rounded-full border px-2 py-0.5 font-display text-[11px] font-bold ${
+                    item.gameId === model.gameId
+                      ? "border-amber-300/60 bg-amber-300/15 text-amber-100"
+                      : "border-white/15 bg-black/30 text-slate-300"
+                  }`}
+                >
+                  R{item.round} {item.title} ×{item.count}
+                </span>
+              ))}
+          </span>
+        ) : (
+          <span data-no-i18n className="shrink-0 font-display text-[14px] font-bold text-white">
+            GAME {model.round} / {model.total}
+          </span>
+        )}
         {gameName && (
           <>
             <span className="h-4 w-px bg-amber-200/25" />

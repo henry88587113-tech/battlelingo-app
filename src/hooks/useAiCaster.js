@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildCasterLine, normalizeCasterMode } from "@/lib/casterLines";
+import { nextMatchDetection } from "@/lib/casterEvents";
 import { speakCasterLine, stopCasterSpeech, unlockCasterAudio, isCasterAudioUnlocked } from "@/lib/casterVoice";
 import { canUseCasterLlm, casterLlmStats, requestCasterLine } from "@/lib/casterLlm";
 
@@ -32,6 +33,8 @@ const COOLDOWN = {
   escape: 4000,
   matchStart: 15000,
   matchLead: 12000,
+  matchUpdate: 12000,
+  matchRound: 9000,
   victory: 15000,
 };
 
@@ -55,6 +58,8 @@ const freshDetection = (key = "") => ({
   matchRed: 0,
   matchBlue: 0,
   matchLeader: "",
+  matchRound: 0,
+  matchMode: false,
 });
 
 const uidOf = (row) => String(row?.uid || row?.name || "");
@@ -233,7 +238,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     }
     const language = currentMode === "en" ? "en" : "ko";
     // 중복 판정은 문장이 아니라 '사건' 기준 — LLM 문장은 매번 달라서 문장 비교가 안 통한다.
-    const sig = [kind, data?.name || "", data?.doors ?? "", data?.team ?? "", data?.red ?? "", data?.blue ?? ""].join("|");
+    const sig = [kind, data?.name || "", data?.doors ?? "", data?.team ?? "", data?.red ?? "", data?.blue ?? "", data?.tick ?? ""].join("|");
     if (!opts.force && lastSigRef.current.sig === sig && now - lastSigRef.current.at < SAME_TEXT_MS) {
       statsRef.current.skipped += 1;
       return false;
@@ -398,27 +403,35 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     const m = effectiveMatch;
     if (!m) return;
     const det = detRef.current;
-    const status = String(m.status || "");
-    const red = Number(m.red) || 0;
-    const blue = Number(m.blue) || 0;
-    const started = status === "live";
-    if (started && det.matchStatus !== "live") enqueue("matchStart", {});
-    const side = red === blue ? "" : red > blue ? "red" : "blue";
-    const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
-    // 직전 스코어를 함께 넘긴다 — LLM 이 "동점에서 역전"·"점수 차가 줄었다"를 읽을 수 있게.
-    const prev = { red: det.matchRed || 0, blue: det.matchBlue || 0, leader: det.matchLeader || "" };
-    if (started && side && det.matchSide && side !== det.matchSide) enqueue("matchLead", { team, red, blue, prev });
-    if (started && side) det.matchSide = side;
-    if (status === "finished" && det.matchStatus !== "finished") {
-      const winner = m.winner || (red === blue ? "" : red > blue ? m.redTeam || "RED" : m.blueTeam || "BLUE");
-      if (winner) enqueue("victory", { team: winner, red, blue, prev });
-    }
-    det.matchRed = red;
-    det.matchBlue = blue;
-    det.matchLeader = team;
-    det.matchStatus = status || det.matchStatus;
+    // 2026-12-21 KHUN92: mode 를 의존성에 넣는다 — 캐스터를 켤 때(off→on)
+    // 이미 경기 중이면 현재 스코어를 즉시 말한다.
+    const { detection, events } = nextMatchDetection(det, m, modeRef.current !== "off");
+    detRef.current = detection;
+    events.forEach((event) => enqueue(event.kind, event.data, event.opts || {}));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [effectiveMatch?.status, effectiveMatch?.red, effectiveMatch?.blue, effectiveMatch?.winner, enqueue]);
+  }, [effectiveMatch?.status, effectiveMatch?.red, effectiveMatch?.blue, effectiveMatch?.winner, effectiveMatch?.round, mode, enqueue]);
+
+  /* ------------- 경기 중 주기적 진행 멘트 (15~20초 간격) ------------- */
+  useEffect(() => {
+    if (normalizeCasterMode(mode) === "off" || needsTap) return undefined;
+    const timer = setInterval(() => {
+      const m = snapshotRef.current.match;
+      if (!m || String(m.status || "") !== "live") return;
+      const red = Number(m.red) || 0;
+      const blue = Number(m.blue) || 0;
+      const side = red === blue ? "" : red > blue ? "red" : "blue";
+      const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
+      enqueue("matchUpdate", {
+        team,
+        red,
+        blue,
+        gap: Math.abs(red - blue),
+        prev: {},
+        tick: String(Math.floor(Date.now() / 17000)),
+      });
+    }, 17000);
+    return () => clearInterval(timer);
+  }, [mode, needsTap, enqueue]);
 
   /* --------------------------- 자막 자동 지움 --------------------------- */
 

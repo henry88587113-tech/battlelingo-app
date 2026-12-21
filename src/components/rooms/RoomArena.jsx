@@ -1,7 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Check, Copy, Crown, Loader2, LogOut, MessagesSquare, Radio, Timer, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
+import { base44 } from "@/api/base44Client";
+import { useAuth } from "@/lib/AuthContext";
 import GamePlayer from "@/components/games/GamePlayer";
 import { AdBannerSlot } from "@/components/layout/AppShell";
 import { RoomTitle } from "@/components/rooms/RoomCard";
@@ -28,7 +30,12 @@ import {
   RELAY_FINISH_GRACE_MS,
   splitQuestionSet,
 } from "@/lib/relay";
-import { translateUi } from "@/lib/utils";
+import { translateUi, getLang } from "@/lib/utils";
+import { roomText } from "@/lib/roomText";
+import { withTimeout, isPermanentError } from "@/lib/asyncGuard";
+import { enqueuePendingScore, flushPendingScores } from "@/lib/pendingScores";
+import { clampRoundScore, playerCumulativeScore, rowsOfPlayer, teamLiveScore, POINTS_PER_QUESTION } from "@/lib/scoreMath";
+import { appUrl } from "@/lib/basePath";
 import { botLevelProfile, botSeatsOf, isBotEmail, isBotPracticeRoom } from "@/lib/bots";
 import {
   COUNTDOWN_MS,
@@ -84,6 +91,8 @@ const BOT_FAMILY = {
   "image-click": "choice",
   tikkitaka: "choice",
 };
+const SAVE_TIMEOUT_MS = 7000;
+
 const BOT_ROUND_QUESTIONS = {
   typing: 8,
   "verb-typing": 8,
@@ -97,6 +106,9 @@ const BOT_ROUND_QUESTIONS = {
 };
 
 export default function RoomArena({ room, scores, questions, user, onChanged, exitTo = "/rooms" }) {
+  const { logout } = useAuth();
+  const lang = getLang();
+  const tUi = useCallback((key, vars) => roomText(lang, key, vars), [lang]);
   // M-5: 기기 시계가 틀린 폰도 유예·카운트다운을 서버 시각 기준으로 계산한다.
   const [clockNow, setClockNow] = useState(() => serverNow());
   const [selectedGame, setSelectedGame] = useState(room.game_type || "typing");
@@ -119,6 +131,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const [closed, setClosed] = useState("");
   const [liveProgress, setLiveProgress] = useState(null);
   const [botBusy, setBotBusy] = useState(false);
+  const [joiningCue, setJoiningCue] = useState(false);
+  const [bracketInfo, setBracketInfo] = useState({ tournament: null, bracketMatch: null, nextMatch: null });
   const navigate = useNavigate();
   const leavingRef = useRef(false);
   const sysRef = useRef(new Set());
@@ -130,7 +144,6 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const flippedRef = useRef("");
   const autoRoundRef = useRef("");
   const tickerRef = useRef([]);
-  const runBaseScoreRef = useRef(null);
   const progressSentAtRef = useRef(0);
   const progressTimerRef = useRef(0);
   const progressPendingRef = useRef(null);
@@ -241,16 +254,17 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   };
 
   // Join the running round on the shared clock (late join included).
+  // 2026-12-21 KHUN92: runStartRef 는 방 시작 시각(room.started_at)이 아니라
+  // "내가 이 라운드를 실제로 시작한 순간"으로 잡는다(실제 풀이 시간 기록).
   useEffect(() => {
     if (status !== "live" || !activeGameId) return;
     if (autoJoinedRef.current === activeGameId) return;
     autoJoinedRef.current = activeGameId;
-    runStartRef.current = Number(room.started_at) || serverNow();
-    runBaseScoreRef.current = Number(me?.score) || totals[user?.email]?.score || 0;
+    runStartRef.current = serverNow();
     setLiveProgress(null);
     setHiddenGame("");
     setRunKey((key) => key + 1);
-  }, [status, activeGameId, room.started_at]);
+  }, [status, activeGameId]);
 
   // Countdown over: one elected client flips the room to live for everyone.
   useEffect(() => {
@@ -287,8 +301,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // A spectating host has no slot: never publish a team-less player node for
     // them, and clear one left over from a previous seat.
     if (user?.id) {
-      if (mySide) publishPlayer(room.code, user.id, { status: "typing", ready: true, name: displayName }, selfIdentity());
+      if (mySide) publishPlayer(room.code, user.id, { status: "typing", ready: false, joined: true }, selfIdentity());
       else removePlayer(room.code, user.id);
+      // 2026-12-21 KHUN92: 라운드 시작 시 ready 를 비우고, 다른 좌석의 상태도
+      // 라이브 상태로 맞춘다(중계 카드가 "준비 완료"에 멈춰 보이지 않게).
+      players.forEach((player) => {
+        if (!player?.uid || player.uid === user.id) return;
+        if (player.status === "ready" || player.status === "waiting") {
+          publishPlayer(room.code, player.uid, { status: "playing", ready: false }).catch(() => {});
+        }
+      });
     }
     pushTicker(`${gameTitleOf(pendingGameId, room.language)} 라운드가 시작되었습니다!`);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -376,19 +398,29 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     return map;
   }, [scores]);
 
-  // 진행 중 팀 점수: RTDB 선수 점수 합계(누적 절대 점수)와 저장된 팀 점수 중 큰 값.
-  // DB(GameScore)는 라운드가 끝나야 기록되므로, 이 값이 상단 점수를 즉시 올려 준다.
-  const liveTotals = useMemo(() => {
-    const sumOf = (side) =>
-      players
-        .filter((player) => player && player.team === side)
-        .reduce((sum, player) => sum + (Number(player.score) || 0), 0);
-    const has = (side) => players.some((player) => player && player.team === side);
-    return {
-      red: Math.max(Number(room.red_score) || 0, has("red") ? sumOf("red") : 0),
-      blue: Math.max(Number(room.blue_score) || 0, has("blue") ? sumOf("blue") : 0),
-    };
-  }, [players, room.red_score, room.blue_score]);
+  // 2026-12-21 KHUN92: 점수 단일 기준 —
+  //   팀 합계(누적) = 저장된 GameScore 합계 + 아직 저장 안 된 선수의 이번 판 점수(만점 상한).
+  //   RTDB 의 누적 score 를 다시 합산하지 않고, 낡은 room.red_score(최대값)도 쓰지 않는다.
+  const liveTotals = useMemo(
+    () =>
+      status === "finished"
+        ? {
+            // 종료된 방은 GameScore 합계만 — 브래킷·기록지·중계 카드와 정확히 같다.
+            red: (scores || []).filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+            blue: (scores || []).filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
+          }
+        : {
+            red: teamLiveScore(scores, players, "red"),
+            blue: teamLiveScore(scores, players, "blue"),
+          },
+    [scores, players, status],
+  );
+  // 저장된 시험지 점수(GameScore) 합계 — 결과·방송·브래킷의 최종 기준.
+  const scoreTotals = useMemo(() => {
+    const sum = (side) =>
+      (scores || []).filter((row) => row.team === side).reduce((total, row) => total + (Number(row.score) || 0), 0);
+    return { red: sum("red"), blue: sum("blue") };
+  }, [scores]);
 
   // 팀 이름 대신 실제 선수 닉네임을 보여 주기 위한 표시 이름.
   const sideDisplayName = (side) => {
@@ -492,9 +524,24 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     await publishPlayer(
       room.code,
       user.id,
-      { ready: !ready, status: ready ? "waiting" : "ready" },
+      { ready: !ready, status: ready ? "waiting" : "ready", ...(ready ? {} : { joined: true }) },
       selfIdentity(),
     );
+  };
+
+  // 1단계 초록불: 카운트다운 중 [입장하세요!] 를 누르면 joined = true 로 표시한다.
+  const joinFromCue = async () => {
+    if (!user?.id || !mySide || joiningCue) return;
+    setJoiningCue(true);
+    try {
+      await publishJoin(room, { ...user, nickname: displayName }, mySide);
+      await publishPlayer(room.code, user.id, { joined: true }, selfIdentity());
+      onChanged?.();
+    } catch {
+      /* 이미 들어간 경우 무시 */
+    } finally {
+      setJoiningCue(false);
+    }
   };
 
   // AI 봇 연습 방: 봇 자리가 비어 있으면(새로고침·재입장) 봇을 다시 앉혀 둔다.
@@ -642,9 +689,14 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   };
 
   // Tournament rooms start by themselves once every player is ready.
+  // 2026-12-21 KHUN92: 종료(finished)·시작 이력(started_at>0)·기존 GameScore 행이 있는
+  // 대회 방은 어떤 경우에도 자동으로 다시 시작하지 않는다.
+  const scoresCount = (scores || []).length;
+  const tournamentStarted = Number(room.started_at) > 0 || scoresCount > 0 || Number(room.round_index) > 1;
   useEffect(() => {
     if (!room.tournament_id || !isHost || status !== "waiting" || !stats.allReady) return undefined;
-    const key = `${round}:${gameForStart}`;
+    if (room.status === "finished" || tournamentStarted) return undefined;
+    const key = `${room.code}:${room.round_index || 1}:${room.started_at || 0}:${gameForStart}`;
     if (autoRoundRef.current === key) return undefined;
     const timer = setTimeout(() => {
       autoRoundRef.current = key;
@@ -652,7 +704,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     }, 1500);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [room.tournament_id, isHost, status, stats.allReady, round, gameForStart]);
+  }, [room.tournament_id, isHost, status, stats.allReady, round, gameForStart, room.status, tournamentStarted]);
 
   // AI 봇 연습 방: 내가 준비를 누르고 봇도 준비되면 곧바로 카운트다운을 건다.
   useEffect(() => {
@@ -674,11 +726,32 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   );
   const poolFor = (gameId) => pickRoomQuestions(roomQuestions, gameId, roomLevel, perGameCount);
 
+  // 2026-12-21 KHUN92: 대회 릴레이 5게임의 문제 세트를 경기 시작 시점에 한 번에 준비해 둔다 —
+  // R1→R2→R3→R4→R5 전환이 Slow 3G 에서도 추가 로딩 없이 0초에 가깝게 넘어간다.
+  const relayKey = (relay || []).join(",");
+  const relayPools = useMemo(() => {
+    const map = {};
+    (relay || []).forEach((gameId) => {
+      map[gameId] = pickRoomQuestions(roomQuestions, gameId, roomLevel, perGameCount);
+    });
+    return map;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [roomQuestions, room.difficulty, room.questions_per_game, relayKey]);
+
+  // 실제로 그 게임에 출제되는 문항 수(게임 컴포넌트의 limit 과 같은 값) — 만점 = 문항 수 × 10점.
+  const roundCountOf = (gameId) => {
+    if (!gameId) return 0;
+    const pool = isRace ? relayPools[gameId] : poolFor(gameId);
+    const poolLen = Array.isArray(pool) ? pool.length : 0;
+    return perGameCount > 0 ? Math.min(perGameCount, poolLen) : poolLen;
+  };
+
   // One stable array per game/difficulty: a fresh array every render would
   // reshuffle the questions inside the game components.
   const activeQuestions = useMemo(
-    () => poolFor(playGameId),
-    [roomQuestions, room.difficulty, room.questions_per_game, playGameId],
+    () => (isRace ? relayPools[raceGameId] || [] : poolFor(playGameId)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [relayPools, raceGameId, playGameId, roomQuestions, room.difficulty, room.questions_per_game],
   );
 
   // 대회 릴레이: 이미 제출한 게임 수 다음 게임부터 이어서 시작한다(새로고침·재접속).
@@ -702,6 +775,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
 
   // Live progress reaches the broadcast through the RTDB player node, so a
   // running game never leaves the broadcast screen frozen.
+  // 2026-12-21 KHUN92: RTDB 에 보내는 단일 공식 —
+  //   score(누적) = GameScore 합계(이번 라운드 제외) + 이번 판 점수(문항 수×10점 상한).
+  //   내가 방금 쓴 누적을 다시 읽어 더하는 피드백 루프를 절대 만들지 않는다.
   const flushProgress = () => {
     const pending = progressPendingRef.current;
     if (!pending || !user?.id || !room?.code) return;
@@ -709,6 +785,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     progressSentAtRef.current = Date.now();
     publishPlayer(room.code, user.id, {
       score: pending.score,
+      roundScore: pending.roundScore,
+      roundIndex: pending.roundIndex,
+      roundMax: pending.roundMax,
       combo: pending.combo,
       accuracy: pending.accuracy,
       status: "playing",
@@ -721,9 +800,27 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
 
   const handleProgress = (progress) => {
     if (!progress) return;
-    const base = runBaseScoreRef.current ?? (Number(me?.score) || totals[user?.email]?.score || 0);
+    const playedRound = isRace ? myRaceRound : round;
+    const playedGame = isRace ? playGameId : activeGameId;
+    const questionCount = roundCountOf(playedGame || gameForStart);
+    // 한 라운드에 절대 만점을 넘을 수 없다(문제당 10점 × 문항 수).
+    const roundScore = clampRoundScore(progress.score, questionCount);
+    const existingRound = rowsOfPlayer(scores, user?.email).find(
+      (row) => Number(row.round_index || 1) === Number(playedRound),
+    );
+    const cumulative = playerCumulativeScore({
+      rows: scores,
+      email: user?.email || "",
+      roundIndex: playedRound,
+      roundScore,
+      questionCount,
+      existingRoundScore: Number(existingRound?.score) || 0,
+    });
     const next = {
-      score: Math.round(base + Math.round(Number(progress.score) || 0)),
+      score: cumulative,
+      roundScore,
+      roundIndex: playedRound,
+      roundMax: questionCount * POINTS_PER_QUESTION,
       combo: Math.round(Number(progress.combo) || 0),
       accuracy: Math.round(Number(progress.accuracy) || 0),
       prompt: String(progress.prompt || ""),
@@ -911,6 +1008,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     const publishBot = (bot, state, elapsedMs) =>
       publishPlayer(room.code, bot.uid, {
         score: state.base + state.score,
+        roundScore: state.roundScore ?? state.score,
+        roundIndex: isRace ? state.round : round,
+        roundMax: roundTotal * POINTS_PER_QUESTION,
         combo: state.combo,
         accuracy: state.accuracy,
         elapsedMs,
@@ -978,6 +1078,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           const roundScore = state.roundScore ?? state.score;
           publishPlayer(room.code, bot.uid, {
             score: state.base + state.score,
+            roundScore,
+            roundIndex: playedRound,
+            roundMax: roundTotal * POINTS_PER_QUESTION,
             combo: state.combo,
             accuracy: state.accuracy,
             elapsedMs,
@@ -1097,83 +1200,163 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHost, status, stats.allReady, round]);
 
-  const handleComplete = async (result) => {
-    setSaving(true);
+  // 저장 실패(타임아웃·오프라인)로 브라우저 큐에 쌓인 점수를 다시 보낸다.
+  const flushQueue = useCallback(() => {
+    if (!user?.email || !room?.id) return;
+    flushPendingScores(
+      room.id,
+      user.email,
+      async (item) => {
+        const saved = await withTimeout(
+          submitScore({
+            data: {
+              roomId: item.roomId,
+              gameType: item.gameType,
+              score: item.score,
+              accuracy: item.accuracy,
+              combo: item.combo,
+              roundIndex: item.roundIndex,
+              elapsedMs: item.elapsedMs || 0,
+            },
+          }),
+          SAVE_TIMEOUT_MS,
+          "submitScore",
+        );
+        if (saved?.autoFinished || saved?.room?.status === "finished") {
+          await withTimeout(
+            publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }),
+            4000,
+            "publishState",
+          ).catch(() => {});
+        }
+        onChanged?.();
+      },
+      { isPermanent: isPermanentError },
+    ).catch(() => {});
+  }, [room?.id, user?.email, onChanged]);
+
+  // 온라인 복귀·방 입장 시 재시도 큐를 비운다.
+  useEffect(() => {
+    flushQueue();
+    const onOnline = () => flushQueue();
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [flushQueue]);
+
+  const handleComplete = (result) => {
     const playedRound = isRace ? myRaceRound : round;
     const playedGame = isRace ? playGameId : activeGameId;
-    try {
-      // H-5: 라운드 전환·재접속 때 runStartRef 가 남아 elapsed 가 137초·318초처럼 누적되던 문제.
-      // 그 라운드의 제한 시간을 넘지 않도록 상한을 둔다(동점 소요 시간 판정이 왜곡되지 않게).
-      const rawElapsed = runStartRef.current ? Math.max(1, Date.now() - runStartRef.current) : 0;
-      const elapsedMs = Math.min(rawElapsed, roundMsOf(playedGame) + 2000);
-      const saved = await submitScore({
-        data: {
-          roomId: room.id,
-          gameType: playedGame,
-          score: result.score,
-          accuracy: result.accuracy,
-          combo: result.combo,
-          roundIndex: playedRound,
-          elapsedMs,
-        },
-      });
-      if (user?.id) {
-        // Absolute total: the in-progress partial score is already inside it.
-        const base = runBaseScoreRef.current ?? (Number(me?.score) || totals[user.email]?.score || 0);
-        await publishPlayer(room.code, user.id, {
-          score: Math.round(base + Math.round(result.score)),
-          combo: Math.round(result.combo),
-          accuracy: Math.round(result.accuracy),
-          elapsedMs,
-          status: "submitted",
-        });
-        if (me?.status !== "submitted") await bumpSubmitted(room.code);
-      }
-      if (saved?.autoFinished || saved?.room?.status === "finished") {
-        await publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" });
-        players.forEach((player) => {
-          if (player.uid) publishPlayer(room.code, player.uid, { status: "finished" }).catch(() => {});
-        });
-        onChanged();
-        setMessage("경기가 종료되었습니다.");
-        return;
-      }
-      if (saved?.room) await publishState(saved.room, { phase: "playing" });
-      onChanged();
+    const questionCount = roundCountOf(playedGame || gameForStart);
+    // 이번 판 점수는 그 라운드 만점(문항 수 × 10점)으로 자른다.
+    const roundScore = clampRoundScore(result.score, questionCount);
+    // 2026-12-21 KHUN92: runStartRef 는 이 선수가 이 라운드를 실제로 시작한 시각이다.
+    // 상한은 1초 오차 보정용으로만 남긴다.
+    const rawElapsed = runStartRef.current ? Math.max(1, serverNow() - runStartRef.current) : 0;
+    const elapsedMs = Math.min(rawElapsed, roundMsOf(playedGame || gameForStart) + 2000);
+    const existingRound = rowsOfPlayer(scores, user?.email).find(
+      (row) => Number(row.round_index || 1) === Number(playedRound),
+    );
+    const cumulative = playerCumulativeScore({
+      rows: scores,
+      email: user?.email || "",
+      roundIndex: playedRound,
+      roundScore,
+      questionCount,
+      existingRoundScore: Number(existingRound?.score) || 0,
+    });
+    const payload = {
+      roomId: room.id,
+      gameType: playedGame,
+      score: roundScore,
+      accuracy: Math.round(Number(result.accuracy) || 0),
+      combo: Math.round(Number(result.combo) || 0),
+      roundIndex: playedRound,
+      elapsedMs,
+    };
+    setSaving(true);
 
-      // ── 대회 릴레이: 상대를 기다리지 않고 바로 다음 게임으로 ──
-      if (isRace) {
-        const nextRound = playedRound + 1;
-        if (nextRound <= relay.length) {
-          setMyRaceRound(nextRound);
-          autoJoinedRef.current = "";
-          runStartRef.current = Date.now();
-          runBaseScoreRef.current = null;
-          setLiveProgress(null);
-          setHiddenGame("");
-          setRunKey((key) => key + 1);
-          pushTicker(`GAME ${playedRound}/${relay.length} 완료 · 다음 게임 시작`);
-          setMessage(`GAME ${playedRound}/${relay.length} 완료 · 바로 다음 게임으로 이동합니다.`);
-        } else {
-          setMyRaceRound(relay.length + 1);
-          pushTicker(`${relay.length}게임 완료 · 상대 팀을 기다립니다`);
-          setMessage(`${relay.length}게임을 모두 마쳤습니다. 상대 팀이 끝나면 마감됩니다.`);
-        }
-        return;
+    // ── 낙관적 전환: 저장을 기다리지 않고 바로 다음 게임으로 ──
+    // (Slow 3G·저장 지연에서도 "기록 저장 중…" 화면이 영원히 멈추지 않는다)
+    if (isRace) {
+      const nextRound = playedRound + 1;
+      if (nextRound <= relay.length) {
+        setMyRaceRound(nextRound);
+        autoJoinedRef.current = "";
+        runStartRef.current = serverNow();
+        setLiveProgress(null);
+        setHiddenGame("");
+        setRunKey((key) => key + 1);
+        pushTicker(`GAME ${playedRound}/${relay.length} 완료 · 다음 게임 시작`);
+        setMessage(`GAME ${playedRound}/${relay.length} 완료 · 바로 다음 게임으로 이동합니다.`);
+      } else {
+        setMyRaceRound(relay.length + 1);
+        setLiveProgress(null);
+        pushTicker(`${relay.length}게임 완료 · 상대 팀을 기다립니다`);
+        setMessage(`${relay.length}게임을 모두 마쳤습니다. 상대 팀이 끝나면 마감됩니다.`);
       }
-
-      if (saved?.roundComplete) {
-        // Only a fully submitted round moves on: another player's game is never cut off.
-        await advanceAfterRound(saved);
-      } else if (isRelay) {
-        const progress = `${saved?.submittedPlayers ?? roundSubmitted}/${saved?.expectedPlayers ?? rosterEmails.length}`;
-        setMessage(`다른 선수 제출을 기다리는 중입니다 (${progress})`);
-      }
-    } catch (err) {
-      setError(err?.message || "점수를 저장하지 못했습니다.");
-    } finally {
-      setSaving(false);
     }
+
+    // 내 RTDB 노드에 이번 판 점수(상한 걸림)와 누적(단일 공식)을 즉시 남긴다.
+    if (user?.id) {
+      publishPlayer(room.code, user.id, {
+        score: cumulative,
+        roundScore,
+        roundIndex: playedRound,
+        roundMax: questionCount * POINTS_PER_QUESTION,
+        combo: payload.combo,
+        accuracy: payload.accuracy,
+        elapsedMs,
+        status: "submitted",
+        currentPrompt: "",
+        liveView: null,
+      }).catch(() => {});
+    }
+
+    // 저장은 백그라운드에서 — 반드시 타임아웃을 건다.
+    (async () => {
+      try {
+        const saved = await withTimeout(submitScore({ data: payload }), SAVE_TIMEOUT_MS, "submitScore");
+        if (user?.id && me?.status !== "submitted") bumpSubmitted(room.code).catch(() => {});
+        if (saved?.autoFinished || saved?.room?.status === "finished") {
+          await withTimeout(
+            publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }),
+            4000,
+            "publishState",
+          ).catch(() => {});
+          players.forEach((player) => {
+            if (player.uid) publishPlayer(room.code, player.uid, { status: "finished" }).catch(() => {});
+          });
+          onChanged?.();
+          setMessage("경기가 종료되었습니다.");
+          return;
+        }
+        if (saved?.room) {
+          await withTimeout(publishState(saved.room, { phase: "playing" }), 4000, "publishState").catch(() => {});
+        }
+        onChanged?.();
+
+        if (!isRace) {
+          if (saved?.roundComplete) {
+            // Only a fully submitted round moves on: another player's game is never cut off.
+            await advanceAfterRound(saved);
+          } else if (isRelay) {
+            const progress = `${saved?.submittedPlayers ?? roundSubmitted}/${saved?.expectedPlayers ?? rosterEmails.length}`;
+            setMessage(`다른 선수 제출을 기다리는 중입니다 (${progress})`);
+          }
+        }
+        flushQueue();
+      } catch (err) {
+        if (isPermanentError(err)) {
+          setError(err?.message || "점수를 저장하지 못했습니다.");
+        } else {
+          // 타임아웃·오프라인 → 브라우저에 남기고 다음 라운드/재연결 때 자동 재전송.
+          enqueuePendingScore({ ...payload, roomCode: room.code, email: user?.email || "", at: Date.now() });
+          setMessage(tUi("저장이 지연되어 자동으로 다시 전송합니다…"));
+        }
+      } finally {
+        setSaving(false);
+      }
+    })();
   };
 
   const handleFinish = async (winner) => {
@@ -1310,6 +1493,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     status,
     room.red_score,
     room.blue_score,
+    scoreTotals.red,
+    scoreTotals.blue,
     round,
     players.length,
     stats.readyCount,
@@ -1322,24 +1507,26 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     players
       .map(
         (player) =>
-          `${player.uid}:${player.name || ""}:${player.score}:${player.status}:${player.elapsedMs}:${
-            player.currentPrompt || ""
-          }:${player.ready ? 1 : 0}`,
+          `${player.uid}:${player.name || ""}:${player.score}:${player.roundScore ?? ""}:${player.roundIndex ?? ""}:${
+            player.status
+          }:${player.elapsedMs}:${player.currentPrompt || ""}:${player.ready ? 1 : 0}`,
       )
       .join(","),
   ].join("|");
 
   useEffect(() => {
-    if (!room?.code || !room?.id) return;
+    // 2026-12-21 KHUN92: 중계 스냅샷은 단일 작성자(호스트)만 올린다 — 4대의 폰이
+    // 서로 낡은 값으로 덮어쓰던 문제 방지(rev 단조 가드도 publishBroadcast 안에 있음).
+    if (!room?.code || !room?.id || !isHost) return;
     publishBroadcast(
       room.code,
       broadcastSnapshot({
-        // H-6: 점수 단일 기준 — GameScore 합계(기록이 있으면 그것, 없으면 라이브 합계)
+        // H-6 + KHUN92: 점수 단일 기준 — GameScore 합계 + 상한 걸린 이번 판 점수.
         room: {
           ...room,
           status,
-          red_score: scores?.length ? scoreTotals.red : liveTotals.red,
-          blue_score: scores?.length ? scoreTotals.blue : liveTotals.blue,
+          red_score: liveTotals.red,
+          blue_score: liveTotals.blue,
         },
         players,
         round,
@@ -1347,7 +1534,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         question: {
           prompt: livePrompt,
           options: liveProgress?.liveView?.options || [],
-          gameId: activeGameId || gameForStart,
+          gameId: liveProgress?.liveView?.gameId || activeGameId || gameForStart,
           index: liveProgress?.liveView?.questionIndex ?? round,
           total: liveProgress?.liveView?.totalQuestions || (isRelay ? relay.length : 1),
         },
@@ -1357,7 +1544,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       }),
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [broadcastKey]);
+  }, [broadcastKey, isHost]);
 
   // 중계·다른 기기 화면이 곧바로 읽도록 진행 중 팀 점수를 방 노드에도 남긴다.
   useEffect(() => {
@@ -1371,23 +1558,63 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
 
   const raceStartRef = useRef("");
 
-  // H-5: 대회 릴레이에서 내 게임 시작 시각을 라운드마다 새로 잡는다.
+  // 2026-12-21 KHUN92: 대회 릴레이에서 runStartRef 는 "내가 이 라운드를 실제로 시작한
+  // 순간(serverNow)"으로 라운드마다 새로 잡는다 — room.started_at(방 시작 시각)을 쓰지 않는다.
   useEffect(() => {
     if (!isRace || status !== "live" || raceDone) return;
-    if (raceStartRef.current === `${room.id}:${myRaceRound}`) return;
-    raceStartRef.current = `${room.id}:${myRaceRound}`;
-    const shared = Number(room.started_at) || Date.now();
-    const cap = roundMsOf(raceGameId || gameForStart);
-    runStartRef.current = Math.max(shared, serverNow() - cap);
+    const key = `${room.id}:${myRaceRound}`;
+    if (raceStartRef.current === key) return;
+    raceStartRef.current = key;
+    runStartRef.current = serverNow();
+    setLiveProgress(null);
+    setHiddenGame("");
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isRace, status, raceDone, room.id, myRaceRound, raceGameId]);
+  }, [isRace, status, raceDone, room.id, myRaceRound]);
 
-  // H-6: 점수 단일 기준 — GameScore 합계(저장된 시험지 점수).
-  const scoreTotals = useMemo(() => {
-    const sum = (side) =>
-      (scores || []).filter((row) => row.team === side).reduce((total, row) => total + (Number(row.score) || 0), 0);
-    return { red: sum("red"), blue: sum("blue") };
-  }, [scores]);
+  // 2026-12-21 KHUN92: 결과 화면의 다음 라운드 버튼을 위해 대회·대진 정보를 읽는다.
+  useEffect(() => {
+    let alive = true;
+    if (!room?.tournament_id) {
+      setBracketInfo({ tournament: null, bracketMatch: null, nextMatch: null });
+      return undefined;
+    }
+    if (status !== "finished") return undefined;
+    const load = async () => {
+      try {
+        const [tour, page] = await Promise.all([
+          withTimeout(base44.entities.Tournament.get(room.tournament_id), 6000, "Tournament").catch(() => null),
+          withTimeout(
+            base44.entities.BracketMatch.filter({ tournament_id: room.tournament_id }, { limit: 200 }),
+            6000,
+            "BracketMatch",
+          ).catch(() => ({ items: [] })),
+        ]);
+        if (!alive) return;
+        const matches = page?.items || [];
+        const code = String(room.code || "").toUpperCase();
+        const match =
+          matches.find((m) => String(m.room_code || "").toUpperCase() === code) ||
+          matches.find((m) => m.id === room.bracket_match_id) ||
+          (tour?.bracket || []).find((m) => String(m.room_code || "").toUpperCase() === code) ||
+          null;
+        const nextKey = match?.next_match_key || match?.next_match_id || "";
+        const nextMatch = nextKey
+          ? matches.find((m) => m.match_key === nextKey || m.id === nextKey) ||
+            (tour?.bracket || []).find((m) => m.match_key === nextKey) ||
+            null
+          : null;
+        setBracketInfo({ tournament: tour, bracketMatch: match, nextMatch });
+      } catch {
+        /* 결과 화면은 대진 정보 없이도 동작한다 */
+      }
+    };
+    load();
+    const timer = setInterval(load, 8000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [room?.tournament_id, room?.code, room?.bracket_match_id, status]);
 
   // H-5: 상대 팀이 먼저 5게임을 마쳐 60초 마감이 걸린 순간 — 큰 배너로 알린다.
   const opponentDoneBanner = isRace && status === "live" && deadlineAt > 0 && deadlineLeft > 0 && (
@@ -1447,6 +1674,35 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const requiredCount = requiredPlayersOf(room);
   // 참가자 3단계 불빛: 1 준비 버튼 → 2 기다리기(입장 N/M명) → 3 게임 시작
   const lightStep = status === "live" || status === "finished" ? 3 : ready ? (stats.allReady ? 3 : 2) : 1;
+
+  // 2026-12-21 KHUN92: 명단에 없는 이메일로 들어온 경우 — 작은 "관전 중" 대신 큰 노란 경고 카드.
+  const hasRoster = rosterEmails.length > 0 || (room.red_names || []).length > 0 || (room.blue_names || []).length > 0;
+  const wrongEmail = Boolean(user?.email) && !mySide && rosterSide === null && hasRoster;
+  const joinedNow = Boolean(me?.joined || me?.ready);
+  const playedRoundNow = isRace ? myRaceRound : round;
+  const myRoundScoreShown =
+    liveProgress?.roundScore != null
+      ? liveProgress.roundScore
+      : Number(
+          rowsOfPlayer(scores, user?.email).find((row) => Number(row.round_index || 1) === Number(playedRoundNow))?.score,
+        ) || 0;
+  // 대회·릴레이 방에서는 결과 화면의 [다시 하기]/[나가기]를 숨기고 자동 전환 안내만 보여 준다.
+  const matchFlow = isRelay || room.tournament_id
+    ? {
+        message: isRace
+          ? myRaceRound <= relay.length
+            ? tUi("다음 게임 자동 이동 중…", { next: myRaceRound, total: relay.length })
+            : tUi("게임 완료 · 상대 대기 중", { total: relay.length })
+          : tUi("결과 집계 중…"),
+      }
+    : null;
+  const switchAccount = () => {
+    try {
+      base44.auth.logout(appUrl("/login"));
+    } catch {
+      logout?.();
+    }
+  };
 
   const chat = (
     <RoomChat
@@ -1659,6 +1915,28 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
 
       <RoomWalkoverNotice room={room} present={presentCount} status={status} />
 
+      {wrongEmail && (
+        <div
+          data-testid="wrong-email-warning"
+          className="rounded-2xl border-4 border-amber-300 bg-amber-300/15 px-4 py-5 text-center shadow-[0_0_36px_-6px_rgba(251,191,36,0.9)]"
+        >
+          <p className="text-2xl font-black leading-tight text-amber-100 sm:text-3xl">
+            ⚠️ {tUi("이 방 명단에 없는 이메일이에요!")}
+          </p>
+          <p className="mt-2 break-all text-sm font-semibold text-amber-50">
+            {tUi("현재")}: {user?.email}
+          </p>
+          <button
+            type="button"
+            onClick={switchAccount}
+            data-testid="btn-switch-account"
+            className="mt-4 rounded-xl bg-amber-300 px-6 py-3 font-display text-sm font-black text-[#1a1204] shadow-[0_0_24px_-4px_rgba(251,191,36,0.95)] transition hover:bg-amber-200 active:scale-95"
+          >
+            🔄 {tUi("로그아웃 · 계정 바꾸기")}
+          </button>
+        </div>
+      )}
+
       {status === "finished" && (
         <RoomResultPanel
           room={room}
@@ -1667,6 +1945,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           players={players}
           games={isRelay ? relay : []}
           teamSize={teamSize}
+          tournament={bracketInfo.tournament}
+          bracketMatch={bracketInfo.bracketMatch}
+          nextMatch={bracketInfo.nextMatch}
         />
       )}
 
@@ -1816,6 +2097,30 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         <div className="space-y-3">
           {teams}
 
+          {status === "live" && (mySide || me) && (
+            <div
+              className="panel flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 py-2.5"
+              data-testid="live-score-hud"
+            >
+              <span className="font-display text-[12px] font-bold tracking-[0.08em] text-slate-300">
+                {tUi("이번 판 점수")}
+                <b data-testid="hud-round-score" className="ml-1 text-[16px] tabular-nums text-amber-200">
+                  {myRoundScoreShown}
+                </b>
+              </span>
+              <span className="font-display text-[12px] font-bold tracking-[0.08em] text-slate-300">
+                {tUi("팀 합계(누적)")}
+                <b data-testid="hud-team-red" className="ml-1 text-[16px] tabular-nums text-rose-200">
+                  {liveTotals.red.toLocaleString("en-US")}
+                </b>
+                <span className="mx-1 text-slate-500">:</span>
+                <b data-testid="hud-team-blue" className="text-[16px] tabular-nums text-cyan-200">
+                  {liveTotals.blue.toLocaleString("en-US")}
+                </b>
+              </span>
+            </div>
+          )}
+
           {isRace && status === "live" && (
             <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
               <span className="font-display text-[11px] tracking-[0.14em] text-cyan-200">
@@ -1853,7 +2158,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           )}
 
           {status === "live" && (mySide || me) && playGameId && hiddenGame !== playGameId && (
-            <SaveStatusProvider saving={saving}>
+            <SaveStatusProvider saving={saving} matchFlow={matchFlow}>
               <GamePlayer
                 key={`${playGameId}-${runKey}`}
                 gameId={playGameId}
@@ -1883,7 +2188,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
             </div>
           )}
 
-          {status === "live" && !mySide && !me && (
+          {status === "live" && !mySide && !me && !wrongEmail && (
             <div className="panel space-y-2 px-4 py-6 text-center">
               <p className="font-display text-sm font-bold tracking-[0.12em] text-cyan-200">관전 중</p>
               <p className="text-xs text-slate-500">
@@ -1937,10 +2242,18 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       )}
 
       {status === "countdown" && (
-        <CountdownOverlay room={room} now={clockNow} />
+        <CountdownOverlay
+          room={room}
+          now={clockNow}
+          language={lang}
+          isPlayer={Boolean(mySide)}
+          joined={joinedNow}
+          onJoin={joinFromCue}
+          joining={joiningCue}
+        />
       )}
       {status === "live" && countdownEndsAt > 0 && clockNow < countdownEndsAt + START_FLASH_MS && (
-        <CountdownOverlay room={room} now={clockNow} />
+        <CountdownOverlay room={room} now={clockNow} language={lang} isPlayer={Boolean(mySide)} joined />
       )}
 
       <LeaveRoomDialog

@@ -106,6 +106,15 @@ const KO = {
     "흐름이 {team} 팀 쪽으로 넘어갑니다! {red} 대 {blue}!",
     "리드를 {team} 팀이 가져갑니다! {red} 대 {blue}!",
   ],
+  matchUpdate: [
+    "현재 스코어 {red} 대 {blue}! {team} 팀이 {gap}점 앞서갑니다!",
+    "경기 계속됩니다! 지금 스코어 {red} 대 {blue}, {team} 팀 리드입니다!",
+    "점수가 움직이고 있습니다! {red} 대 {blue}, {team} 팀이 앞서고 있습니다!",
+  ],
+  matchRound: [
+    "다음 라운드로 넘어갑니다! 지금 스코어 {red} 대 {blue}!",
+    "라운드 완료! 양 팀의 현재 스코어는 {red} 대 {blue}입니다!",
+  ],
   victory: [
     "경기 종료! {team} 팀의 승리입니다! 최종 스코어 {red} 대 {blue}!",
     "끝났습니다! {team} 팀이 {red} 대 {blue}로 경기를 가져갑니다!",
@@ -170,6 +179,15 @@ const EN = {
     "{team} pulls ahead! It's {red} to {blue}!",
     "The momentum swings to {team}! {red} to {blue}!",
     "{team} takes the lead — {red} to {blue}!",
+  ],
+  matchUpdate: [
+    "Score update: it's {red} to {blue}! {team} leads by {gap}!",
+    "Still going strong — {red} to {blue}, with {team} in front!",
+    "The scoreboard keeps moving: {red} to {blue}, {team} ahead!",
+  ],
+  matchRound: [
+    "Moving to the next round! Current score, {red} to {blue}!",
+    "Round complete! The teams stand at {red} to {blue}!",
   ],
   victory: [
     "That's the match! {team} wins it, {red} to {blue}!",

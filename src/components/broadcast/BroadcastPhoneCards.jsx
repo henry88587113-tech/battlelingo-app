@@ -277,9 +277,15 @@ function groupStatus(player, model) {
   if (model.finished) return "finished";
   if (player.submitted) return "done";
   if (player.status === "submitted") return "done";
+  // 2026-12-21 KHUN92: 방이 이미 LIVE 인데 RTDB 상태가 ready/waiting 로 남아
+  // 카드가 "준비 완료"에 멈춰 보이던 문제 — 라이브 중에는 방 상태에서 파생해
+  // 실제로 풀고 있는 상태(선택/듣기)로 보여 준다.
+  const lobbyPhase = model.room?.status === "waiting" || model.room?.status === "countdown";
+  if (lobbyPhase) {
+    if (player.status === "ready") return "ready";
+    if (player.status === "waiting") return "waiting";
+  }
   if (player.status === "typing") return "select";
-  if (player.status === "ready") return "ready";
-  if (player.status === "waiting") return "waiting";
   if (model.demo) return player.slot === 1 ? "select" : "listen";
   return model.family === "listen" ? "listen" : "select";
 }

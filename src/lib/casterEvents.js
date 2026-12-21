@@ -1,0 +1,70 @@
+/**
+ * casterEvents.js — 경기(스코어) 변화에서 캐스터 멘트 이벤트를 뽑는 순수 함수.
+ * 2026-12-21 KHUN92: 캐스터를 껐다 켰을 때 "안녕하세요" 한 마디 뒤 침묵하던 문제.
+ *  · 켤 때(mode off→on) 이미 경기 중이면 현재 스코어를 즉시 말한다.
+ *  · 동점에서 첫 리드 진입도 matchLead 로 잡는다(det.matchSide "" → side).
+ *  · 같은 리더에서 점수가 바뀌면 matchUpdate(12초 쿨다운은 enqueue 가 지킨다).
+ *  · 라운드가 넘어가면 matchRound.
+ */
+
+export function nextMatchDetection(prevState, match, modeOn) {
+  const det = { ...(prevState || {}) };
+  if (!det.matchSide) det.matchSide = "";
+  if (!det.matchStatus) det.matchStatus = "";
+  if (det.matchMode == null) det.matchMode = false;
+  const events = [];
+  const m = match;
+  if (!m) return { detection: det, events };
+
+  const status = String(m.status || "");
+  const red = Number(m.red) || 0;
+  const blue = Number(m.blue) || 0;
+  const started = status === "live";
+  const side = red === blue ? "" : red > blue ? "red" : "blue";
+  const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
+  const gap = Math.abs(red - blue);
+  const prev = { red: det.matchRed || 0, blue: det.matchBlue || 0, leader: det.matchLeader || "" };
+  const payload = { team, red, blue, prev, gap };
+
+  // ① 캐스터를 켰을 때(off → on) — 이미 경기 중이면 현재 스코어를 바로 말한다.
+  if (modeOn && det.matchMode !== true) {
+    if (started) events.push({ kind: "matchUpdate", data: payload, opts: { force: true } });
+    else if (status === "countdown") events.push({ kind: "matchStart", data: {}, opts: { force: true } });
+  }
+  det.matchMode = Boolean(modeOn);
+
+  // ② 경기 시작
+  if (started && det.matchStatus !== "live") events.push({ kind: "matchStart", data: {} });
+
+  // ③ 첫 리드(동점 → 우세)와 리드 교체 — side !== 직전 리더
+  if (started && side && side !== det.matchSide) {
+    events.push({ kind: "matchLead", data: payload });
+  }
+
+  // ④ 같은 리더 안에서 점수 변화 → 진행 멘트
+  const scoreChanged = started && (red !== det.matchRed || blue !== det.matchBlue);
+  if (started && scoreChanged && side && side === det.matchSide) {
+    events.push({ kind: "matchUpdate", data: payload });
+  }
+
+  // ⑤ 라운드 완료(진행 라운드 번호 상승)
+  const roundNo = Number(m.round) || 0;
+  const prevRound = Number(det.matchRound) || 0;
+  if (started && roundNo > prevRound && prevRound > 0) {
+    events.push({ kind: "matchRound", data: { team, red, blue, gap } });
+  }
+  if (roundNo > prevRound) det.matchRound = roundNo;
+
+  // ⑥ 경기 종료 → 우승 멘트
+  if (status === "finished" && det.matchStatus !== "finished") {
+    const winner = m.winner || (red === blue ? "" : red > blue ? m.redTeam || "RED" : m.blueTeam || "BLUE");
+    if (winner) events.push({ kind: "victory", data: { team: winner, red, blue, prev } });
+  }
+
+  if (started && side) det.matchSide = side;
+  det.matchRed = red;
+  det.matchBlue = blue;
+  det.matchLeader = team;
+  det.matchStatus = status || det.matchStatus;
+  return { detection: det, events };
+}

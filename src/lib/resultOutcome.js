@@ -1,0 +1,60 @@
+// 결과 화면 승패/다음 라운드 상태 계산 — RoomResultPanel 과 단위 테스트가 함께 쓰는 순수 함수.
+import { buildScoreSheet } from "@/lib/broadcast";
+
+/**
+ * @returns {{draw:boolean, won:boolean, champion:boolean, redScore:number, blueScore:number, hasNext:boolean, nextRoomCode:string, isFinal:boolean, roundSums:{red:number, blue:number}}}
+ */
+export function buildResultOutcome({
+  room,
+  mySide,
+  scores = [],
+  relay,
+  redPlayers = [],
+  bluePlayers = [],
+  lineup = [],
+  tournament = null,
+  bracketMatch = null,
+  nextMatch = null,
+} = {}) {
+  const sheet = buildScoreSheet({
+    rows: scores,
+    lineup,
+    redPlayers,
+    bluePlayers,
+    relay: Boolean(relay),
+    language: room?.language === "en" ? "en" : "ko",
+  });
+  // 최종 합계 = 화면에 보이는 라운드 행 합계 (stale room.red_score 를 쓰지 않는다)
+  const redScore = sheet.totals.red.score;
+  const blueScore = sheet.totals.blue.score;
+  let winner = room?.winner || "";
+  if (!["red", "blue", "draw"].includes(winner)) {
+    winner = redScore === blueScore ? "draw" : redScore > blueScore ? "red" : "blue";
+  }
+  const draw = winner === "draw";
+  const won = !draw && winner === mySide;
+  const isFinal = Boolean(
+    bracketMatch && (bracketMatch.round_label === "결승" || bracketMatch.stage_key === "FINAL" || !bracketMatch.next_match_key),
+  );
+  const champion = Boolean(
+    won &&
+      tournament &&
+      (tournament.champion === bracketMatch?.winner ||
+        (tournament.champion && tournament.status === "finished" && isFinal) ||
+        (!nextMatch && isFinal)),
+  );
+  return {
+    draw,
+    won,
+    champion,
+    redScore,
+    blueScore,
+    hasNext: Boolean(nextMatch),
+    nextRoomCode: nextMatch?.room_code || "",
+    isFinal,
+    roundSums: {
+      red: sheet.rounds.reduce((sum, item) => sum + (Number(item.red.score) || 0), 0),
+      blue: sheet.rounds.reduce((sum, item) => sum + (Number(item.blue.score) || 0), 0),
+    },
+  };
+}

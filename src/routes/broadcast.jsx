@@ -51,6 +51,7 @@ import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/
 import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
 import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
 import { appUrl } from "@/lib/basePath";
+import { teamLiveScore } from "@/lib/scoreMath";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
@@ -832,18 +833,27 @@ function BroadcastHub({ user, data, search }) {
     });
     return best || {};
   }, [liveActive]);
-  const casterMatch =
-    selectedItem?.kind === "escape" || !stageRoom
-      ? null
-      : {
-          status: casterStatus,
-          red: Number(stageRoom.red_score) || 0,
-          blue: Number(stageRoom.blue_score) || 0,
-          redTeam: stageRoom.red_label || (stageRoom.red_names || [])[0] || "RED",
-          blueTeam: stageRoom.blue_label || (stageRoom.blue_names || [])[0] || "BLUE",
-          // 지금 가장 뜨거운 콤보 — LLM 해설이 "4연속 정답"을 말할 수 있게 넘긴다.
-          ...casterCombo,
-        };
+  const casterMatch = (() => {
+    if (selectedItem?.kind === "escape" || !stageRoom) return null;
+    const livePlayers = liveActive?.players || [];
+    // 2026-12-21 KHUN92: 캐스터가 읽는 스코어는 실시간 단일 기준(GameScore 합 + 상한 걸린 이번 판 점수).
+    // 경기 종료 뒤에는 진행 점수를 빼고 GameScore 합계만 쓴다.
+    const progressPlayers = casterStatus === "finished" ? [] : livePlayers;
+    const red = teamLiveScore(scores || [], progressPlayers, "red");
+    const blue = teamLiveScore(scores || [], progressPlayers, "blue");
+    const rounds = livePlayers.map((player) => Number(player?.roundIndex) || 0).filter((value) => value > 0);
+    const round = Math.max(Number(stageRoom.round_index) || 1, ...rounds);
+    return {
+      status: casterStatus,
+      red,
+      blue,
+      round,
+      redTeam: stageRoom.red_label || (stageRoom.red_names || [])[0] || "RED",
+      blueTeam: stageRoom.blue_label || (stageRoom.blue_names || [])[0] || "BLUE",
+      // 지금 가장 뜨거운 콤보 — LLM 해설이 "4연속 정답"을 말할 수 있게 넘긴다.
+      ...casterCombo,
+    };
+  })();
   const caster = useAiCaster({
     mode: casterMode,
     roomKey: selectedItem ? `${selectedItem.kind}:${selectedItem.code || ""}` : "",

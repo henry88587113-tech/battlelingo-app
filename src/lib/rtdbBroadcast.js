@@ -1,4 +1,4 @@
-import { rtdbTransaction, rtdbUpdate } from "@/lib/firebase";
+import { rtdbTransaction } from "@/lib/firebase";
 import { decideWinner, teamElapsedMs } from "@/lib/winner";
 import { normalizeCountry } from "@/lib/countries";
 
@@ -79,6 +79,11 @@ export function broadcastSnapshot({ room, players: allPlayers = [], round = 1, t
       country: normalizeCountry(player.country),
       ready: !!player.ready,
       score: Number(player.score) || 0,
+      // 2026-12-21 KHUN92: 이번 판 점수(진행)와 라운드 정보 — 중계 카드 점수를
+      // GameScore 합계 + 상한 걸린 이번 판 점수로 계산할 수 있게 한다.
+      roundScore: player.roundScore == null ? null : Number(player.roundScore) || 0,
+      roundIndex: Number(player.roundIndex) || 0,
+      roundMax: Number(player.roundMax) || 0,
       combo: Number(player.combo) || 0,
       accuracy: Number(player.accuracy) || 0,
       status: player.status || "waiting",
@@ -90,13 +95,27 @@ export function broadcastSnapshot({ room, players: allPlayers = [], round = 1, t
     accuracy: { red: average(players, "red", "accuracy"), blue: average(players, "blue", "accuracy") },
     decision,
     ticker: ticker.slice(0, 8),
+    rev: Date.now(),
     updatedAt: Date.now(),
   };
 }
 
 export function publishBroadcast(code, payload) {
-  if (!code) return Promise.resolve(null);
-  return rtdbUpdate(broadcastPath(code), payload);
+  if (!code || !payload) return Promise.resolve(null);
+  // 2026-12-21 KHUN92: 진행 중인데 선수 목록이 비어 있는 스냅샷은 버린다(빈 화면 덮어쓰기 금지).
+  if (payload.status === "live" && (!Array.isArray(payload.players) || payload.players.length === 0)) {
+    return Promise.resolve(null);
+  }
+  const rev = Number(payload.rev) || Date.now();
+  // rev/updatedAt monotonic guard + 종료 상태 불가역.
+  // 4대의 폰이 각자 스냅샷을 올려도 더 새로운 rev만 반영하고, finished 뒤의 live 덮어쓰기는 막는다.
+  return rtdbTransaction(broadcastPath(code), (current) => {
+    if (current) {
+      if (String(current.status || "") === "finished" && payload.status !== "finished") return undefined;
+      if (Number(current.rev) > rev) return undefined;
+    }
+    return { ...payload, rev, updatedAt: Date.now() };
+  }).catch(() => null);
 }
 
 // Spectator answers are counted once per uid inside a transaction, so a viewer

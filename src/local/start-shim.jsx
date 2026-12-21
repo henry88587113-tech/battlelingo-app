@@ -77,6 +77,26 @@ function normalizeData(schema, data) {
   return data;
 }
 
+// 2026-12-21 KHUN92: 어떤 서버 함수든 Promise 가 영원히 붙잡히지 않게 상한을 둔다.
+// (호출부에서 더 짧은 상한(저장 7초)을 따로 씌울 수도 있다.)
+const SERVER_FN_TIMEOUT_MS = 15000;
+
+function withServerTimeout(promise, ms, label) {
+  let timer = null;
+  const guard = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      const error = new Error(`${label} 응답 시간 초과 (${Math.round(ms / 1000)}초)`);
+      error.code = "timeout";
+      error.status = 504;
+      error.isTimeout = true;
+      reject(error);
+    }, ms);
+  });
+  return Promise.race([Promise.resolve(promise), guard]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
 export function createServerFn(_options = {}) {
   const builder = { middlewares: [], validator: null, handler: null };
 
@@ -100,7 +120,7 @@ export function createServerFn(_options = {}) {
         const base44 = createLocalClient();
         const context = { getBase44: () => base44 };
         const chain = [...startConfig.functionMiddleware, ...builder.middlewares];
-        return runChain(chain, 0, context, data, builder.handler);
+        return withServerTimeout(runChain(chain, 0, context, data, builder.handler), SERVER_FN_TIMEOUT_MS, "서버 함수");
       };
       callable.__isServerFn = true;
       return callable;

@@ -25,7 +25,7 @@ export default function GameResult({
   onExit,
   en = false,
 }) {
-  const { saving } = useSaveStatus();
+  const { saving, matchFlow } = useSaveStatus();
   const { user, navigateToLogin } = useAuth();
   // 👥 관제탑 「실제 사람 실시간 활동」 — 라운드를 끝까지 마치고 결과 화면이 뜨면 완주 1건 (화면당 세션 1번 · QA·로봇 제외)
   useEffect(() => {
@@ -86,24 +86,41 @@ export default function GameResult({
         </button>
       )}
 
-      <div className="mt-6 flex flex-wrap justify-center gap-2">
-        <button
-          type="button"
-          onClick={onRestart}
-          className="inline-flex break-keep break-words items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300"
+      {matchFlow ? (
+        // 2026-12-21 KHUN92: 대회/릴레이 방에서는 [다시 하기]/[나가기] 같은 단독 버튼을 숨기고
+        // "다음 게임(R2/5) 자동 이동 중…" / "5게임 완료 · 상대 대기 중" 만 깔끔하게 보여 준다.
+        <div
+          data-testid="match-flow-note"
+          className="mt-6 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3.5 text-center"
         >
-          <RotateCcw className="h-3.5 w-3.5" />
-          {en ? "Play again" : "다시 하기"}
-        </button>
-        <button
-          type="button"
-          onClick={onExit}
-          className="inline-flex break-keep break-words items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-slate-200 transition hover:border-white/30 hover:bg-white/5"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" />
-          {en ? "Exit" : "나가기"}
-        </button>
-      </div>
+          <p className="break-keep break-words font-display text-sm font-bold text-emerald-200">
+            {matchFlow.message || (en ? "Moving on automatically…" : "자동으로 이동 중…")}
+          </p>
+          <p className="mt-1 inline-flex items-center gap-1.5 text-[11px] text-slate-400">
+            <Loader2 className="h-3 w-3 animate-spin" />
+            {saving ? (en ? "Saving…" : "기록 저장 중…") : en ? "Ready" : "준비됨"}
+          </p>
+        </div>
+      ) : (
+        <div className="mt-6 flex flex-wrap justify-center gap-2">
+          <button
+            type="button"
+            onClick={onRestart}
+            className="inline-flex break-keep break-words items-center gap-2 rounded-xl bg-cyan-400 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-[#04101a] transition hover:bg-cyan-300"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {en ? "Play again" : "다시 하기"}
+          </button>
+          <button
+            type="button"
+            onClick={onExit}
+            className="inline-flex break-keep break-words items-center gap-2 rounded-xl border border-white/15 px-4 py-2.5 font-display text-xs font-semibold tracking-[0.1em] text-slate-200 transition hover:border-white/30 hover:bg-white/5"
+          >
+            <ArrowLeft className="h-3.5 w-3.5" />
+            {en ? "Exit" : "나가기"}
+          </button>
+        </div>
+      )}
 
       {/* 🎮 스페셜 이벤트 — 경기가 끝난 자리에서 닉네임 그대로 3:3 방탈출 팀전으로 이어진다. */}
       <EscapeEventLink nick={nickOfUser(user)} from="match" />

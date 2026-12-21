@@ -332,6 +332,8 @@ export async function rtdbTransaction(path, updater) {
         const snap = await tx.get(ref);
         const current = snap.exists() ? snap.data().v ?? null : null;
         const next = await updater(current);
+        // updater 가 undefined 를 돌려주면 "변경 없음(중단)" — 노드를 지우거나 덮어쓰지 않는다.
+        if (next === undefined) return current;
         tx.set(ref, { p: enc(path), path: norm(path), v: next ?? null, updated: new Date().toISOString() });
         return next;
       });
@@ -339,6 +341,7 @@ export async function rtdbTransaction(path, updater) {
     const tree = readLocalTree();
     const current = getAt(tree, path);
     const next = await updater(current);
+    if (next === undefined) return current;
     writeLocalTree(setAt(tree, path, next));
     return next;
   } catch (error) {

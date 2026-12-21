@@ -84,12 +84,17 @@ export function readyStatsOf(players = [], room, now = Date.now()) {
 }
 
 export function resolveRoomStatus(room, now) {
+  // 2026-12-21 KHUN92: 종료(finished)는 어느 쪽(DB·RTDB)에서 왔든 항상 이긴다.
+  // 종료 뒤 RTDB 에 남은 live/waiting 값이 방을 다시 살려 재시작시키는 일을 막는다.
+  if (room?.db_status === "finished" || room?.status === "finished") return "finished";
   const status = room?.status || "waiting";
-  if (status === "finished") return "finished";
   if (status === "countdown") return now < (Number(room.countdown_ends_at) || 0) ? "countdown" : "live";
   if (status === "live") {
     const endsAt = Number(room.timer_ends_at) || 0;
-    return endsAt > 0 && now - endsAt < ROUND_GRACE_MS ? "live" : "waiting";
+    // 타이머가 아직 없거나(0) 아직 안 지났으면 live 를 유지한다.
+    // live + timerEndsAt 0 을 waiting 으로 내려 자동 시작이 다시 도는 것을 막는다.
+    if (!endsAt) return "live";
+    return now - endsAt < ROUND_GRACE_MS ? "live" : "waiting";
   }
   return "waiting";
 }

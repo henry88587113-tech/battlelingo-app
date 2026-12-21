@@ -173,17 +173,30 @@ export function ParticipantLightGuide({ language = "ko", step = 1, present = 0, 
   return (
     <div className="rounded-2xl border border-white/10 bg-[#070c1c]/85 p-2.5" data-testid="participant-light-guide">
       <LightStyles />
-      <div className="grid gap-1.5 sm:grid-cols-3">
+      <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
+        <span className="rounded-md border border-dashed border-white/20 px-1.5 py-0.5 font-display text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">
+          {t("안내", "Guide")}
+        </span>
+        <span className="text-[10px] text-slate-500">{t("아래 버튼을 누르세요", "Tap the button below")}</span>
+      </div>
+      {/* 2026-12-21 KHUN92: 이 카드들은 누를 수 없는 안내판이다 — 점선 테두리·무발광으로
+          실제 클릭 버튼([준비하기] 등)과 모양을 확실히 구분한다. */}
+      <div className="pointer-events-none select-none grid gap-1.5 sm:grid-cols-3">
         {steps.map((item) => {
           const done = step > item.n;
           const active = step === item.n;
-          const cls = done ? "bl-light-done" : active ? (item.n === 3 ? "bl-light-go" : "bl-light-now") : "bl-light-locked";
+          const cls = done
+            ? "border-emerald-400/40 bg-emerald-400/[0.07]"
+            : active
+              ? "border-dashed border-amber-300/60 bg-amber-300/[0.07]"
+              : "border-dashed border-white/10 bg-white/[0.02] opacity-60";
           return (
             <div
               key={item.n}
               data-step={item.n}
               data-state={done ? "done" : active ? "active" : "locked"}
-              className={`rounded-xl border-2 border-white/10 px-2.5 py-2 transition ${cls}`}
+              data-nonclickable="1"
+              className={`rounded-xl border-2 px-2.5 py-2 ${cls}`}
             >
               <div className="flex items-center gap-2">
                 <span
@@ -194,17 +207,13 @@ export function ParticipantLightGuide({ language = "ko", step = 1, present = 0, 
                   {done ? <Check className="h-3.5 w-3.5" /> : item.n}
                 </span>
                 <p className={`min-w-0 flex-1 text-[12px] font-bold leading-tight ${done ? "text-emerald-200" : active ? "text-amber-100" : "text-slate-400"}`}>
-                  {item.n}{en ? ". " : "단계 · "}
-                  {item.title}
+                  {t("안내", "Guide")} {item.n} · {item.title}
                 </p>
               </div>
               {done ? (
                 <p className="mt-1 text-[10.5px] font-semibold text-emerald-300">{t("✅ 완료", "✅ Done")}</p>
               ) : active ? (
-                <>
-                  <p className="mt-1 text-[11px] font-black text-amber-200">👉 {t("지금 여기!", "You are here!")}</p>
-                  <p className="mt-0.5 text-[10.5px] leading-snug text-amber-100/85">{item.hint}</p>
-                </>
+                <p className="mt-1 text-[10.5px] leading-snug text-amber-100/85">{item.hint}</p>
               ) : (
                 <p className="mt-1 text-[10px] text-slate-500">{t("이전 단계 끝나면 불 켜져요", "Lights up after the previous step")}</p>
               )}

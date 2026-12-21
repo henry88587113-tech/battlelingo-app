@@ -16,6 +16,10 @@
  */
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
 import { appPath, appUrl } from "@/lib/basePath";
+import { withTimeout } from "@/lib/asyncGuard";
+
+// 2026-12-21 KHUN92: Firestore 한 번의 호출이 영원히 붙잡히지 않게 상한(8초)을 둔다.
+const NET_TIMEOUT_MS = 8000;
 
 // 운영진 체험 계정 시드용 — 값은 빌드 환경변수로만 받는다(소스에 값이 남지 않게).
 const ENV = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
@@ -152,7 +156,7 @@ export function getFirestoreHandles() {
 }
 
 /* 컬렉션 캐시 — 짧은 TTL 로 폴링 비용을 줄인다. */
-const cache = new Map(); // name -> { ts, items }
+const cache = new Map(); // key -> { ts, items }  (key = name 또는 name::query)
 const CACHE_TTL = 2500;
 const inflight = new Map();
 
@@ -168,14 +172,20 @@ function cacheSet(name, items) {
 }
 
 export function invalidate(name) {
-  cache.delete(name);
+  // 같은 컬렉션의 전체 캐시(name)와 필터 캐시(name::...)를 모두 버린다.
+  for (const key of [...cache.keys()]) {
+    if (key === name || key.startsWith(`${name}::`)) cache.delete(key);
+  }
+  for (const key of [...inflight.keys()]) {
+    if (key === name || key.startsWith(`${name}::`)) inflight.delete(key);
+  }
 }
 
 async function fetchCollection(name) {
   await initStore();
   if (mode === "firestore") {
     const { collection, getDocs } = fbFns;
-    const snap = await getDocs(collection(fbDb, name));
+    const snap = await withTimeout(getDocs(collection(fbDb, name)), NET_TIMEOUT_MS, `Firestore ${name} 조회`);
     const items = snap.docs.map((d) => normalizeRecord({ ...d.data(), id: d.id }));
     cacheSet(name, items);
     return items;
@@ -184,6 +194,99 @@ async function fetchCollection(name) {
   const items = Object.values(db[name] || {}).map((r) => normalizeRecord(r));
   cacheSet(name, items);
   return items;
+}
+
+// 한 조건을 Firestore where(...) 로 바꾼다. 변환할 수 없는 조건이면 null(전체 조회로 폴백).
+function whereClauseOf(field, cond) {
+  const { where } = fbFns;
+  if (cond === null || cond === undefined) return null;
+  if (typeof cond === "string" || typeof cond === "number" || typeof cond === "boolean") {
+    return where(field, "==", cond);
+  }
+  if (typeof cond === "object" && !Array.isArray(cond)) {
+    if ("$in" in cond) {
+      const list = (cond.$in || []).filter((value) => ["string", "number", "boolean"].includes(typeof value));
+      if (!list.length || list.length > 10 || list.length !== (cond.$in || []).length) return null;
+      return where(field, "in", list);
+    }
+    const ops = [
+      ["$ne", "!="],
+      ["$gt", ">"],
+      ["$gte", ">="],
+      ["$lt", "<"],
+      ["$lte", "<="],
+    ];
+    for (const [key, op] of ops) {
+      if (key in cond) {
+        const value = cond[key];
+        if (typeof value === "string" || typeof value === "number") return where(field, op, value);
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+/**
+ * filter(query) 전용 — Firestore 에서는 서버 측 where(...) 질의로 필요한 문서만 읽는다.
+ * (예: GameScore {room_id}, MatchRoom {code}) 복합 인덱스가 없어 실패하면
+ * 전체 조회로 안전하게 내려가 같은 결과를 돌려준다.
+ */
+async function fetchFiltered(name, query) {
+  await initStore();
+  if (mode !== "firestore" || !query || typeof query !== "object") {
+    const items = await loadCollection(name);
+    return items.filter((record) => matchesQuery(record, query));
+  }
+  const { collection, getDocs, query: buildQuery } = fbFns;
+  const constraints = [];
+  let supported = Object.keys(query).length > 0;
+  for (const [key, cond] of Object.entries(query)) {
+    if (!supported) break;
+    if (key === "$and" || key === "$or" || key.includes(".")) {
+      supported = false;
+      break;
+    }
+    const clause = whereClauseOf(key, cond);
+    if (!clause) {
+      supported = false;
+      break;
+    }
+    constraints.push(clause);
+  }
+  if (!supported) {
+    const items = await loadCollection(name);
+    return items.filter((record) => matchesQuery(record, query));
+  }
+  const cacheKey = `${name}::${JSON.stringify(query)}`;
+  const cached = cacheGet(cacheKey);
+  if (cached) return cached;
+  const pending = inflight.get(cacheKey);
+  if (pending) return pending;
+  const run = (async () => {
+    try {
+      const snap = await withTimeout(
+        getDocs(buildQuery(collection(fbDb, name), ...constraints)),
+        NET_TIMEOUT_MS,
+        `Firestore ${name} 필터 조회`,
+      );
+      const items = snap.docs
+        .map((d) => normalizeRecord({ ...d.data(), id: d.id }))
+        .filter((record) => matchesQuery(record, query));
+      cacheSet(cacheKey, items);
+      return items;
+    } catch (error) {
+      // 복합 인덱스 없음(failed-precondition)·네트워크 오류 → 전체 조회로 안전하게 폴백.
+      console.warn(
+        `[localClient] ${name} 필터 질의 실패, 전체 조회로 대체:`,
+        error?.code || error?.message || error,
+      );
+      const items = await loadCollection(name);
+      return items.filter((record) => matchesQuery(record, query));
+    }
+  })().finally(() => inflight.delete(cacheKey));
+  inflight.set(cacheKey, run);
+  return run;
 }
 
 async function loadCollection(name, { force = false } = {}) {
@@ -350,14 +453,14 @@ async function insertOne(name, data, { asService = false } = {}) {
   if (mode === "firestore") {
     const { doc, setDoc, collection } = fbFns;
     // Base44 와 같이 id 는 문서 ID 로 쓴다.
-    await setDoc(doc(collection(fbDb, name), record.id), stripUndefined(record));
+    await withTimeout(setDoc(doc(collection(fbDb, name), record.id), stripUndefined(record)), NET_TIMEOUT_MS, `Firestore ${name} 저장`);
   } else {
     const db = readLocalDb();
     db[name] = db[name] || {};
     db[name][record.id] = record;
     writeLocalDb(db);
   }
-  cache.delete(name);
+  invalidate(name);
   notifyLocal(name, "create", record);
   return record;
 }
@@ -389,7 +492,7 @@ async function patchOne(name, id, data) {
     const ref = doc(fbDb, name, id);
     const dotted = Object.keys(patch).filter((key) => key.includes("."));
     if (dotted.length) {
-      const current = await getDoc(ref);
+      const current = await withTimeout(getDoc(ref), NET_TIMEOUT_MS, `Firestore ${name} 읽기`);
       const base = current.exists() ? current.data() : {};
       const touched = new Set();
       dotted.forEach((key) => {
@@ -405,11 +508,11 @@ async function patchOne(name, id, data) {
         .forEach((key) => {
           write[key] = patch[key];
         });
-      await setDoc(ref, stripUndefined(write), { merge: true });
+      await withTimeout(setDoc(ref, stripUndefined(write), { merge: true }), NET_TIMEOUT_MS, `Firestore ${name} 수정`);
     } else {
-      await setDoc(ref, patch, { merge: true });
+      await withTimeout(setDoc(ref, patch, { merge: true }), NET_TIMEOUT_MS, `Firestore ${name} 수정`);
     }
-    const snap = await getDoc(ref);
+    const snap = await withTimeout(getDoc(ref), NET_TIMEOUT_MS, `Firestore ${name} 읽기`);
     record = snap.exists() ? normalizeRecord({ ...snap.data(), id: snap.id }) : null;
   } else {
     const db = readLocalDb();
@@ -418,7 +521,7 @@ async function patchOne(name, id, data) {
     writeLocalDb(db);
     record = db[name][id];
   }
-  cache.delete(name);
+  invalidate(name);
   notifyLocal(name, "update", record);
   return record;
 }
@@ -427,13 +530,13 @@ async function deleteOne(name, id) {
   await initStore();
   if (mode === "firestore") {
     const { doc, deleteDoc } = fbFns;
-    await deleteDoc(doc(fbDb, name, id));
+    await withTimeout(deleteDoc(doc(fbDb, name, id)), NET_TIMEOUT_MS, `Firestore ${name} 삭제`);
   } else {
     const db = readLocalDb();
     if (db[name]) delete db[name][id];
     writeLocalDb(db);
   }
-  cache.delete(name);
+  invalidate(name);
   notifyLocal(name, "delete", { id });
   return { id };
 }
@@ -458,7 +561,8 @@ function createEntityApi(name) {
     // filter(query, sort, limit) → 배열 / filter(query, options) → 페이지
     async filter(query, ...args) {
       const [sort, limit, skip] = args;
-      const items = (await loadCollection(name)).filter((record) => matchesQuery(record, query));
+      // 2026-12-21 KHUN92: 전체 컬렉션 getDocs 대신 where(...) 서버 질의를 쓴다.
+      const items = await fetchFiltered(name, query);
       if (sort && typeof sort === "object") return pageOf(items, sort);
       return pageOf(items, { sort, limit, skip }).items;
     },
@@ -467,7 +571,7 @@ function createEntityApi(name) {
       await initStore();
       if (mode === "firestore") {
         const { doc, getDoc } = fbFns;
-        const snap = await getDoc(doc(fbDb, name, id));
+        const snap = await withTimeout(getDoc(doc(fbDb, name, id)), NET_TIMEOUT_MS, `Firestore ${name} 읽기`);
         if (!snap.exists()) {
           throw Object.assign(new Error(`${name} not found`), { status: 404 });
         }
@@ -504,18 +608,22 @@ function createEntityApi(name) {
       if (mode === "firestore") {
         const { doc, runTransaction } = fbFns;
         const ref = doc(fbDb, name, id);
-        const result = await runTransaction(fbDb, async (tx) => {
-          const snap = await tx.get(ref);
-          const current = snap.exists()
-            ? normalizeRecord({ ...snap.data(), id: snap.id })
-            : null;
-          if (!guard(current)) return { applied: false, current };
-          const write = pickPatch(current);
-          tx.set(ref, write, { merge: true });
-          return { applied: true, current: { ...(current || { id }), ...write } };
-        });
+        const result = await withTimeout(
+          runTransaction(fbDb, async (tx) => {
+            const snap = await tx.get(ref);
+            const current = snap.exists()
+              ? normalizeRecord({ ...snap.data(), id: snap.id })
+              : null;
+            if (!guard(current)) return { applied: false, current };
+            const write = pickPatch(current);
+            tx.set(ref, write, { merge: true });
+            return { applied: true, current: { ...(current || { id }), ...write } };
+          }),
+          NET_TIMEOUT_MS,
+          `Firestore ${name} 원자 갱신`,
+        );
         if (result.applied) {
-          cache.delete(name);
+          invalidate(name);
           notifyLocal(name, "update", result.current);
         }
         return result;
@@ -527,7 +635,7 @@ function createEntityApi(name) {
       const write = pickPatch(current);
       db[name][id] = { ...(current || { id }), ...write, id, updated_date: nowIso() };
       writeLocalDb(db);
-      cache.delete(name);
+      invalidate(name);
       notifyLocal(name, "update", db[name][id]);
       return { applied: true, current: db[name][id] };
     },

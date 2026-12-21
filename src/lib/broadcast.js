@@ -4,6 +4,7 @@ import { GAME_MAP, gameTitleOf } from "@/lib/games";
 import { tournamentStage } from "@/lib/categories";
 import { decideWinner } from "@/lib/winner";
 import { normalizeCountry } from "@/lib/countries";
+import { playerCardScore, savedTotalOf } from "@/lib/scoreMath";
 
 // 등록된 스폰서 배너가 하나도 없을 때만 쓰는 BattleLingo 자체 배너.
 // (타사 로고는 절대 넣지 않는다 — 운영진이 관리자에서 등록한 배너만 방송에 나간다)
@@ -380,17 +381,39 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const rows = demo ? DEMO_SCORES : scores || [];
   const relay = source.format === "relay5";
   const lineup = relay ? (source.relay_games || []).slice(0, 5) : [source.game_type || "typing"];
-  // 라이브 피드에서 되살린 경기 기록은 실제 문항 수(total_rounds)를 그대로 보여 준다.
+  // 라이브 피드에서 복원한 경기 기록은 실제 문항 수(total_rounds)를 그대로 보여 준다.
   const total = demo ? Math.max(1, lineup.length) : Math.max(1, Number(source.total_rounds) || (relay ? Math.max(1, lineup.length) : 1));
   const scoreRound = source.round_index || 1;
   const round = demo ? Math.min(4, total) : Math.min(Math.max(scoreRound, 1), total);
-  const gameId = relay ? lineup[round - 1] || source.game_type || "typing" : source.game_type || "typing";
+  const baseGameId = relay ? lineup[round - 1] || source.game_type || "typing" : source.game_type || "typing";
+  // ── 2026-12-21 KHUN92: 중계에 보여 줄 '지금 진행 중인 게임'은 전역 round_index 가 아니라
+  //    실제로 선수가 풀고 있는 liveView.gameId 에서 고른다 — 라벨(게임명)과 문제 본문이
+  //    서로 다른 게임으로 어굿나지 않게.
+  const livePlayersAll = (live?.players || []).filter((player) => player && player.name);
+  const liveViewList = livePlayersAll.map((player) => player?.liveView).filter((view) => view && (view.gameId || view.prompt || (view.options || []).length));
+  const liveAny =
+    liveViewList.find((view) => view.prompt || (view.options || []).length) || liveViewList[0] || null;
+  const liveGameId = !finished && liveAny?.gameId ? String(liveAny.gameId) : "";
+  const gameId = liveGameId || baseGameId;
   const game = GAME_MAP[gameId] || GAME_MAP.typing;
   const family = familyOf(gameId);
+  const liveRoundNo = Math.max(1, lineup.indexOf(gameId) + 1);
+  const displayRound = liveGameId ? liveRoundNo : round;
 
+  // 레이스 중에는 선수마다 진행 중인 라운드가 다르다 — 헤더에 보여 줄 분포.
+  const roundDistribution = lineup.map((itemGameId, index) => {
+    const count = livePlayersAll.filter((player) => {
+      const ownGame = player?.liveView?.gameId || "";
+      if (ownGame) return ownGame === itemGameId;
+      const ownRound = Number(player?.roundIndex) || 0;
+      return ownRound === index + 1;
+    }).length;
+    return { round: index + 1, gameId: itemGameId, title: gameTitleOf(itemGameId, source.language === "en" ? "en" : "ko"), count };
+  });
+  const activeRoundForSubmit = liveGameId ? liveRoundNo : scoreRound;
   const submitted = new Set(
     rows
-      .filter((row) => row.round_index === scoreRound && (!row.game_type || row.game_type === gameId))
+      .filter((row) => row.round_index === activeRoundForSubmit && (!row.game_type || row.game_type === gameId))
       .map((row) => row.player_email),
   );
 
@@ -423,10 +446,9 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const baseRed = roster("red");
   const baseBlue = roster("blue");
 
-  // The live RTDB roster wins over the stored one whenever players are present.
-  const livePlayers = (live?.players || []).filter((player) => player && player.name);
+  // The live RTDB roster overlays the stored roster by email (never shrinks it).
   const fromLive = (side) =>
-    livePlayers
+    livePlayersAll
       .filter((player) => player.team === side)
       .map((player, index) => ({
         name: nameOf(player.email || "", player.name),
@@ -436,7 +458,12 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
           player.country || profiles?.byEmail?.[String(player.email || "").toLowerCase()]?.country,
         ),
         ready: !!player.ready,
-        score: Number(player.score) || 0,
+        // 2026-12-21 KHUN92: 카드 점수 = GameScore 합계 + 상한 걸린 이번 판 점수.
+        // (RTDB의 누적 score를 그대로 쓰면 피드백 루프로 부풀려진 값이 카드에 남았다)
+        // 경기 종료 뒤에는 진행 점수를 빼고 GameScore 합계만 — 브래킷 확정 점수와 정확히 같게.
+        score: finished
+          ? savedTotalOf(rows, player.email || "")
+          : playerCardScore(rows, { ...player, email: player.email || "", totalQuestions: player?.liveView?.totalQuestions }),
         submitted: player.status === "submitted",
         side,
         slot: index,
@@ -448,24 +475,31 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         empty: false,
       }));
 
-  const redPlayers = livePlayers.length ? fromLive("red") : baseRed;
-  const bluePlayers = livePlayers.length ? fromLive("blue") : baseBlue;
+  const mergeRoster = (base, liveSide) => {
+    const byEmail = new Map(liveSide.map((player) => [String(player.email || "").toLowerCase(), player]));
+    const merged = base.map((entry) => {
+      const key = String(entry.email || "").toLowerCase();
+      const live = byEmail.get(key);
+      if (!live) return entry;
+      byEmail.delete(key);
+      return { ...entry, ...live, slot: entry.slot, empty: false };
+    });
+    for (const leftover of byEmail.values()) merged.push({ ...leftover, slot: merged.length });
+    return merged;
+  };
+
+  const redPlayers = livePlayersAll.length ? mergeRoster(baseRed, fromLive("red")) : baseRed;
+  const bluePlayers = livePlayersAll.length ? mergeRoster(baseBlue, fromLive("blue")) : baseBlue;
   // 제출 현황 카운트는 화면의 선수 카드(제출 상태)와 항상 같은 수여야 한다.
-  // (예전에는 RTDB 의 별도 카운터를 우선해, 카드와 서로 다른 순간의 스냅샷으로 "제출 2/6 인데
-  //  카드 4명이 제출" 처럼 어긋났다 — 2026-12-18 재검수)
   const submittedCount = [...redPlayers, ...bluePlayers].filter((player) => player.submitted).length;
 
   const pool = demo ? [] : (questions || []).filter((question) => question.game_type === gameId);
-  const poolQuestion = pool.length ? pool[(round - 1) % pool.length] : DEMO_QUESTION;
+  const poolQuestion = pool.length ? pool[(Math.max(1, displayRound) - 1) % pool.length] : DEMO_QUESTION;
   // H-1: 방 언어를 따른다 — 영어 대회면 모든 중계 라벨·종목명·티커가 영어.
   const roomLang = source.language === "en" ? "en" : "ko";
   const en = roomLang === "en";
   // H-2: 선수 카드의 liveView(지금 푸는 문제)와 힌트·정답·보기·문항 번호를 한 세트로 묶는다.
   // 예전에는 힌트·정답만 다른 풀 문제(poolQuestion)에서 가져와 프롬프트와 어긋났다.
-  const liveAny =
-    (live?.players || [])
-      .map((p) => p?.liveView)
-      .find((v) => v && ((v.options || []).length > 0 || v.prompt)) || null;
   const liveOptions = (liveAny?.options || []).length ? liveAny.options : live?.currentQuestion?.options || [];
   const liveQuestionPrompt = String(liveAny?.prompt || live?.currentQuestion?.prompt || "").trim();
   const liveHint =
@@ -501,8 +535,12 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     : game.desc || "";
   const phases = en ? PHASES_EN[family] : PHASES[family];
 
-  const redScore = demo ? demoTeamScore("red") : live?.redScore ?? source.red_score ?? 0;
-  const blueScore = demo ? demoTeamScore("blue") : live?.blueScore ?? source.blue_score ?? 0;
+  const redScore = demo
+    ? demoTeamScore("red")
+    : Math.round(redPlayers.reduce((sum, player) => sum + (Number(player.score) || 0), 0));
+  const blueScore = demo
+    ? demoTeamScore("blue")
+    : Math.round(bluePlayers.reduce((sum, player) => sum + (Number(player.score) || 0), 0));
   const phase = submittedCount > 0 ? 2 : 1;
   const firstSubmitted = [...redPlayers, ...bluePlayers].find((player) => player.submitted);
 
@@ -584,7 +622,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
             ? `${submittedCount} players have submitted; the rest are making their final choice.`
             : "Waiting for the first submission.",
           `${gameTitle}: ${gameTagline}. Flow: ${phases.join(" → ")}.`,
-          `GAME ${round} / ${total} · ${relay ? "5-game relay" : "Single match"} · Join the audience quiz with the QR code!`,
+          `GAME ${displayRound} / ${total} · ${relay ? "5-game relay" : "Single match"} · Join the audience quiz with the QR code!`,
         ]
       : [
           `지금은 ${game.ko} 라운드입니다! ${source.mode.replace("v", ":")} ${stage}, 현재 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE.`,
@@ -595,7 +633,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
             ? `현재 ${submittedCount}명이 제출을 마쳤고, 남은 선수들은 마지막 선택을 준비하고 있습니다.`
             : "첫 제출을 기다리는 긴장감이 흐르고 있습니다.",
           `${game.ko}는 ${game.tagline}. ${phases.join(" → ")} 순서로 진행됩니다.`,
-          `GAME ${round} / ${total} · ${relay ? "5판 릴레이" : "단판 승부"} · 관중도 QR로 함께 풀어보세요!`,
+          `GAME ${displayRound} / ${total} · ${relay ? "5판 릴레이" : "단판 승부"} · 관중도 QR로 함께 풀어보세요!`,
         ];
 
   const viewers = viewersFor(source.code);
@@ -619,8 +657,9 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     room: source,
     mode: source.mode,
     relay,
-    round,
+    round: displayRound,
     total,
+    roundDistribution,
     game,
     gameId,
     gameName: gameTitle,
@@ -637,7 +676,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         ? liveQuestionNo + 1
         : Number(live?.currentQuestion?.index) > 0
           ? Number(live.currentQuestion.index)
-          : round,
+          : displayRound,
     questionTotal: live?.currentQuestion?.total || total,
     timerEndsAt: live?.timerEndsAt || 0,
     countdownEndsAt: Number(live?.countdownEndsAt) || Number(source.countdown_ends_at) || 0,

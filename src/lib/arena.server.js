@@ -6,6 +6,7 @@ import { answerStatsFromScores, decideWinner } from "@/lib/winner";
 import { recordMatchResultFor } from "@/lib/tournament.server";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import { recordUnifiedSession } from "@/lib/unifiedHistory";
+import { serverNow } from "@/lib/serverClock";
 
 const createClientError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -367,6 +368,12 @@ export async function startRoomRoundFor(base44, data) {
 export async function submitRoomScore(base44, user, data) {
   const admin = base44.asServiceRole;
   const room = await admin.entities.MatchRoom.get(data.roomId);
+  // 2026-12-21 KHUN92: 종료 확정된 경기에는 점수를 더 받지 않는다.
+  // 예전에는 종료 뒤 들어온 늦은 제출이 MatchRoom.red_score 를 50→190 으로 덮어써
+  // 브래킷 확정 점수(50)와 화면이 모순됐다.
+  if (String(room.status || "") === "finished") {
+    throw createClientError(409, "이미 종료된 경기입니다. 점수는 더 기록되지 않습니다.");
+  }
   const email = user.email;
   const onRed = (room.red_emails || []).includes(email);
   const onBlue = (room.blue_emails || []).includes(email);
@@ -483,24 +490,41 @@ export async function submitRoomScore(base44, user, data) {
   const patchRoom = {
     red_score: red,
     blue_score: blue,
-    round_index: advanceRelay ? roundIndex + 1 : Math.max(room.round_index || 1, roundIndex),
+    round_index: Math.max(room.round_index || 1, roundIndex),
     status: room.status === "waiting" ? "live" : room.status,
   };
   if (raceMode && room.status !== "finished") {
     if ((redDone || blueDone) && !room.finish_deadline_at) {
-      patchRoom.finish_deadline_at = Date.now() + RELAY_FINISH_GRACE_MS;
+      patchRoom.finish_deadline_at = serverNow() + RELAY_FINISH_GRACE_MS;
       patchRoom.finish_forced_by = redDone && blueDone ? "both" : redDone ? "red" : "blue";
     }
-    if (redDone && blueDone) patchRoom.finish_deadline_at = Date.now();
+    if (redDone && blueDone) patchRoom.finish_deadline_at = serverNow();
   }
-  const updated = await admin.entities.MatchRoom.update(room.id, patchRoom);
+  // 2026-12-21 KHUN92: 원자적(CAS) 갱신 + 단조 round_index.
+  //  · 이미 finished 가 된 방은 어떤 필드도 덮어쓰지 않는다.
+  //  · round_index 는 절대 뒤로 가지 않는다(Math.max).
+  const cas = await admin.entities.MatchRoom.updateIf(
+    room.id,
+    (current) => Boolean(current) && String(current.status || "") !== "finished",
+    (current) => ({
+      red_score: red,
+      blue_score: blue,
+      round_index: Math.max(Number(current?.round_index) || 1, advanceRelay ? roundIndex + 1 : roundIndex),
+      status: String(current?.status || "") === "waiting" ? "live" : current?.status,
+      finish_deadline_at: room.finish_deadline_at
+        ? current?.finish_deadline_at || room.finish_deadline_at
+        : patchRoom.finish_deadline_at ?? current?.finish_deadline_at ?? 0,
+      ...(patchRoom.finish_forced_by && !current?.finish_forced_by ? { finish_forced_by: patchRoom.finish_forced_by } : {}),
+    }),
+  );
+  const updated = cas?.applied ? cas.current : await admin.entities.MatchRoom.get(room.id);
 
   // 마지막 라운드에서 전원 제출 → 서버가 스스로 경기를 확정한다.
   let autoFinished = false;
   let decision = null;
   let finalRoom = updated;
   const bothDone = raceMode ? redDone && blueDone : roundComplete && isFinalRound(room, roundIndex);
-  if (bothDone && room.status !== "finished") {
+  if (bothDone && room.status !== "finished" && updated.status !== "finished") {
     const elapsed = elapsedByTeam(allRows, room);
     const finalized = await finalizeRoom(base44, room, {
       redScore: red,
@@ -742,7 +766,8 @@ export async function finishRoomFor(base44, user, data) {
     isOrganizer = Boolean(rental && String(rental.organizer_email || "").toLowerCase() === email);
   }
   const deadlineAt = Number(room.finish_deadline_at) || 0;
-  const deadlinePassed = deadlineAt > 0 && Date.now() >= deadlineAt - 1500;
+  // 2026-12-21 KHUN92: 기기 시계(Date.now)와 보정 시계(serverNow)를 섞지 않는다 — 항상 serverNow.
+  const deadlinePassed = deadlineAt > 0 && serverNow() >= deadlineAt - 1500;
   const autoCloseAllowed = onRoster && deadlinePassed && !data.winner;
   if (!isAdmin && !isHost && !isOrganizer && !autoCloseAllowed) {
     if (onRoster) {
@@ -1132,19 +1157,32 @@ export async function submitBotScoreFor(base44, user, data) {
   };
   if (raceMode && room.status !== "finished") {
     if ((redDone || blueDone) && !room.finish_deadline_at) {
-      patchRoom.finish_deadline_at = Date.now() + RELAY_FINISH_GRACE_MS;
+      patchRoom.finish_deadline_at = serverNow() + RELAY_FINISH_GRACE_MS;
       patchRoom.finish_forced_by = redDone && blueDone ? "both" : redDone ? "red" : "blue";
     }
-    if (redDone && blueDone) patchRoom.finish_deadline_at = Date.now();
+    if (redDone && blueDone) patchRoom.finish_deadline_at = serverNow();
   }
-  const updated = await admin.entities.MatchRoom.update(room.id, patchRoom);
+  const botRoomUpdated = await admin.entities.MatchRoom.updateIf(
+    room.id,
+    (current) => Boolean(current) && String(current.status || "") !== "finished",
+    (current) => ({
+      red_score: red,
+      blue_score: blue,
+      round_index: Math.max(Number(current?.round_index) || 1, advanceRelay ? roundIndex + 1 : roundIndex),
+      finish_deadline_at: room.finish_deadline_at
+        ? current?.finish_deadline_at || room.finish_deadline_at
+        : patchRoom.finish_deadline_at ?? current?.finish_deadline_at ?? 0,
+      ...(patchRoom.finish_forced_by && !current?.finish_forced_by ? { finish_forced_by: patchRoom.finish_forced_by } : {}),
+    }),
+  );
+  const updated = botRoomUpdated?.applied ? botRoomUpdated.current : await admin.entities.MatchRoom.get(room.id);
 
   // 봇이 마지막 제출자여도 마지막 라운드 전원 제출이면 자동 종료.
   let autoFinished = false;
   let decision = null;
   let finalRoom = updated;
   const bothDone = raceMode ? redDone && blueDone : roundComplete && isFinalRound(room, roundIndex);
-  if (bothDone && room.status !== "finished") {
+  if (bothDone && room.status !== "finished" && updated.status !== "finished") {
     const elapsed = elapsedByTeam(allRows, room);
     const finalized = await finalizeRoom(base44, room, {
       redScore: red,
@@ -1212,7 +1250,7 @@ export async function reapStaleRoomFor(base44, user, data) {
   if (room.tournament_id) return { deleted: false };
   if (!STALE_OPEN_STATUSES.includes(String(room.status || "").trim().toLowerCase())) return { deleted: false };
   const created = Date.parse(room.created_date || "");
-  if (!Number.isFinite(created) || Date.now() - created < STALE_ROOM_MS) return { deleted: false };
+  if (!Number.isFinite(created) || serverNow() - created < STALE_ROOM_MS) return { deleted: false };
   const isHost = String(room.host_email || "").toLowerCase() === String(user?.email || "").toLowerCase();
   if (!isHost && user?.role !== "admin") return { deleted: false };
   const scorePage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 1 });

@@ -310,53 +310,5 @@ export function removeRoomNodes(code) {
   ]);
 }
 
-// RTDB room over the Base44 record. Base44 players are never dropped: live
-// players are merged in by email, so seeded/demo rooms keep their rosters.
-export function mergeLiveRoom(room, live) {
-  if (!room || !live) return room;
-
-  const livePlayers = Object.entries(live.players || {})
-    .map(([uid, player]) => ({ uid, ...player }))
-    .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
-
-  const side = (emails, names, team) => {
-    const list = (emails || []).map((email, index) => ({
-      email,
-      name: (names || [])[index] || email,
-      team,
-    }));
-    livePlayers
-      .filter((player) => player.team === team)
-      .forEach((player) => {
-        if (!player.email || list.some((entry) => entry.email === player.email)) return;
-        list.push({ email: player.email, name: player.name || player.email, team });
-      });
-    return list;
-  };
-
-  const red = side(room.red_emails, room.red_names, "red");
-  const blue = side(room.blue_emails, room.blue_names, "blue");
-
-  return {
-    ...room,
-    status: live.status || room.status,
-    red_score: live.redScore ?? room.red_score,
-    blue_score: live.blueScore ?? room.blue_score,
-    round_index: live.currentRound ?? room.round_index,
-    red_names: red.map((player) => player.name),
-    red_emails: red.map((player) => player.email),
-    blue_names: blue.map((player) => player.name),
-    blue_emails: blue.map((player) => player.email),
-    live_players: livePlayers,
-    // Shared game clock: every screen computes its remaining time from this.
-    live_game_id: live.gameId || "",
-    live_phase: live.phase || "",
-    timer_ends_at: live.timerEndsAt || 0,
-    countdown_ends_at: Number(live.countdownEndsAt) || 0,
-    pending_game_id: live.pendingGameId || "",
-    started_at: Number(live.startedAt) || 0,
-    started_by: live.startedBy || "",
-    current_question_index: live.currentQuestionIndex || 0,
-    submitted_count: live.submittedCount || 0,
-  };
-}
+// RTDB room over the Base44 record. (순수 함수는 roomMerge.js 로 분리 — 단위 테스트용)
+export { mergeLiveRoom } from "@/lib/roomMerge";

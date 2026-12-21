@@ -23,9 +23,13 @@ export default function RoomWalkoverNotice({ room, present = 0, status = "waitin
   const sched = Date.parse(room.scheduled_at || "");
   const opened = Date.parse(room.opened_at || room.created_date || "");
   const anchor = Math.max(Number.isFinite(sched) ? sched : 0, Number.isFinite(opened) ? opened : 0);
+  if (!anchor) return null;
   const deadline = anchor + grace * 60000;
-  const left = Math.max(0, Math.ceil((deadline - now) / 1000));
-  const clock = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
+  // 2026-12-21 KHUN92: 기기 시계가 크게 틀린 폰에서 유예 표시가 "135:16 남음"처럼 나왔다.
+  //  · 남은 시간은 음수·한 시간 초과를 표시하지 않는다(60분 미만으로 제한, 초과 시 "잠시 후").
+  const rawLeft = Math.max(0, Math.ceil((deadline - now) / 1000));
+  const left = Math.min(rawLeft, 59 * 60 + 59);
+  const clock = rawLeft > 59 * 60 + 59 ? (en ? "soon" : "잠시 후") : `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`;
 
   if (status === "finished") {
     if (room.winner_reason === "forfeit") {
