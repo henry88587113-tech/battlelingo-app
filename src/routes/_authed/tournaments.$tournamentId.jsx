@@ -123,10 +123,14 @@ function TournamentDetail() {
   const showGuide = tournament.pipeline === "open" || Boolean(myEntry);
   const activeStage =
     stages.find((stage) => stage.status === "IN_PROGRESS") || stages.find((stage) => stage.status === "OPEN");
+  // 시작 시각 전에는 대진표가 미리 있어도 "진행 중"이 아니라 "시작 전"으로 보여 준다.
+  const activeStageOpenMs = Date.parse(activeStage?.open_at || "");
+  const activeStageBeforeStart =
+    activeStage?.status === "IN_PROGRESS" && Number.isFinite(activeStageOpenMs) && activeStageOpenMs > Date.now();
   const bracketState = tournament.champion
     ? "종료"
     : activeStage
-      ? `${STAGE_META[activeStage.key]?.ko || activeStage.key} 진행 중`
+      ? `${STAGE_META[activeStage.key]?.ko || activeStage.key} ${activeStageBeforeStart ? "시작 전" : "진행 중"}`
       : "대기";
   const language = tournament.language === "en" ? "en" : "ko";
   const tournamentCalendar = tournamentCalendarFor(tournament);

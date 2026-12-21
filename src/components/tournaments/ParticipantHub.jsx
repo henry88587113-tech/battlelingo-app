@@ -66,10 +66,18 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
   const perGame = questionsPerGameOf(tournament) || TOURNAMENT_QUESTIONS_PER_GAME;
 
   // 큰 카운트다운: 예선(또는 16강 직행 대회는 본선 1라운드) 시작 전이면 시작 시각까지, 진행 중이면 마감 시각까지.
+  // 12/21: 대진표가 미리 만들어지면 단계 행이 바로 IN_PROGRESS 로 파생돼 시작 전에도 "마감까지"를 세는 문제를 고쳤다.
+  //        시작 시각(open_at) 전에는 상태와 관계없이 "시작까지"를 센다.
+  const stageOpenMs = validMs(qualifier?.open_at);
+  const stageBeforeStart = Boolean(qualifier && qualifier.status !== "CONFIRMED" && stageOpenMs !== null && stageOpenMs > now);
   let countdownTitle = "";
   let countdownTarget = null;
   let countdownNote = "";
-  if (qualifier?.status === "IN_PROGRESS") {
+  if (stageBeforeStart) {
+    countdownTitle = `${focusLabel} 시작까지`;
+    countdownTarget = qualifier.open_at;
+    countdownNote = `${formatBoth(qualifier.open_at)} 시작 · 10분 전 방 열림`;
+  } else if (qualifier?.status === "IN_PROGRESS") {
     countdownTitle = skipQualifier ? `${focusLabel} 진행 중` : "예선 진행 중";
     countdownTarget = qualifier.close_at || "";
     countdownNote = qualifier.close_at
@@ -144,7 +152,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
               </span>
             )}
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-display text-[10px] text-slate-300">
-              {STAGE_META[qualifier?.key || focusStageKey]?.ko || focusLabel} · {qualifier?.status === "CONFIRMED" ? "확정" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기"}
+              {STAGE_META[qualifier?.key || focusStageKey]?.ko || focusLabel} · {qualifier?.status === "CONFIRMED" ? "확정" : stageBeforeStart ? "시작 전" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기"}
             </span>
           </div>
         </div>

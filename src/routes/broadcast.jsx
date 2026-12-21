@@ -195,6 +195,8 @@ function BroadcastHub({ user, data, search }) {
 
   const [channel, setChannel] = useState(search?.tournament ? "tournament" : search?.channel || "all");
   const [selection, setSelection] = useState(search?.code ? `room:${upper(search.code)}` : "");
+  // 자동 선택(또는 자동 전환)으로 고른 경기 키 — 운영진·관중이 직접 고른 경기와 구분한다.
+  const autoKeyRef = useRef("");
   const [tournamentFilter, setTournamentFilter] = useState(search?.tournament || "");
   const forceDemo = search?.demo === "1";
   const [roundFilter, setRoundFilter] = useState("");
@@ -713,7 +715,10 @@ function BroadcastHub({ user, data, search }) {
     const pool = channelItems.filter((item) => item.enterable);
     // 화면에 들어오자마자 보여 줄 것은 "지금 진행 중"인 경기뿐이다. 없으면 데모 보드.
     const first = pool.find((item) => item.status === "live") || pool.find((item) => item.status === "countdown");
-    if (first) setSelection(first.key);
+    if (first) {
+      autoKeyRef.current = first.key;
+      setSelection(first.key);
+    }
   }, [channelItems, selection, forceDemo]);
 
   const activeCode = selectedItem && selectedItem.kind !== "escape" ? selectedItem.code : "";
@@ -882,6 +887,7 @@ function BroadcastHub({ user, data, search }) {
 
   const selectItem = (item) => {
     if (!item?.enterable) return;
+    autoKeyRef.current = ""; // 직접 고른 경기는 자동 전환하지 않는다
     setSelection(item.key);
     if (!isDesktop) setMobileOpen(true);
     navigate({
@@ -913,6 +919,39 @@ function BroadcastHub({ user, data, search }) {
     return () => clearInterval(timer);
   }, [autoRotate, channelItems]);
 
+  // 경기 결과 화면을 보고 있는 "자동 선택" 중이고 다른 경기가 LIVE 가 되면 그 경기로 자동 전환한다
+  // (16강 → 8강 → 4강 → 결승을 손대지 않아도 따라간다). 직접 고른 경기는 건드리지 않는다.
+  const autoFollowNext = (() => {
+    if (!selectedItem || selectedItem.kind !== "match") return null;
+    if (autoKeyRef.current !== selectedItem.key) return null;
+    if (["live", "countdown"].includes(selectedItem.status)) return null;
+    return (
+      channelItems.find(
+        (item) =>
+          item.key !== selectedItem.key &&
+          item.enterable &&
+          item.kind === "match" &&
+          ["live", "countdown"].includes(item.status),
+      ) || null
+    );
+  })();
+  const autoFollowKey = autoFollowNext?.key || "";
+  const autoFollowCode = autoFollowNext?.code || "";
+  useEffect(() => {
+    if (!autoFollowKey) return undefined;
+    // 결과 화면을 잠깐 보여 준 뒤 다음 경기로 넘어간다.
+    const timer = setTimeout(() => {
+      autoKeyRef.current = autoFollowKey;
+      setSelection(autoFollowKey);
+      navigate({
+        to: "/broadcast",
+        search: { channel, code: autoFollowCode, tournament: tournamentFilter || "" },
+        replace: true,
+      });
+    }, 8000);
+    return () => clearTimeout(timer);
+  }, [autoFollowKey, autoFollowCode, channel, tournamentFilter, navigate]);
+
   const refresh = () => {
     reloadRooms();
     if (activeCode) reloadRoom();
@@ -932,6 +971,12 @@ function BroadcastHub({ user, data, search }) {
   };
 
   const siteUrl = origin || "";
+
+  // 대회 전용 링크(?channel=tournament&tournament=ID)로 들어왔는데 아직 진행 중인 경기가 없으면
+  // 데모 미리보기 대신 그 대회의 시작 카운트다운 판을 보여 준다(경기가 시작되면 자동으로 라이브 중계로 전환).
+  const waitingTournament =
+    channel === "tournament" && tournamentFilter ? tournamentById.get(tournamentFilter) || null : null;
+  const waitingBoard = !forceDemo && !selectedItem && Boolean(waitingTournament);
 
   // 보드 내용 — 방탈출은 좌우 2분할(게임 화면 + 지금 푸는 문제) 대형 화면, 나머지는 기존 16:9 이스포츠 보드.
   let boardContent = null;
@@ -959,6 +1004,8 @@ function BroadcastHub({ user, data, search }) {
     boardNote = "경기 정보를 불러오는 중…";
   } else if (channel === "escape" && !selectedItem) {
     boardContent = <EscapeWaitingBoard siteUrl={siteUrl} config={data.config} />;
+  } else if (waitingBoard) {
+    boardContent = <TournamentWaitingBoard tournament={waitingTournament} matches={matches} />;
   } else {
     if (!selectedItem) boardNote = "";
     boardContent = (
@@ -975,7 +1022,7 @@ function BroadcastHub({ user, data, search }) {
       </BroadcastBoundary>
     );
   }
-  const isDemo = !selectedItem && channel !== "escape";
+  const isDemo = !selectedItem && !waitingBoard && channel !== "escape";
 
   // 방탈출 — 상태·인원을 보드와 같은 계산처(escapeRoster)에서 가져온다.
   // 상단 방 바·메인 보드·보드 아래 참가 바가 같은 숫자를 적도록.
@@ -994,7 +1041,9 @@ function BroadcastHub({ user, data, search }) {
     ? escapeView
       ? { live: "LIVE", countdown: "카운트다운", waiting: "대기", closed: "종료" }[escapeView.status] || "대기"
       : selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
-    : "미리보기";
+    : waitingBoard
+      ? "시작 전"
+      : "미리보기";
 
   return (
     <div
@@ -1051,6 +1100,11 @@ function BroadcastHub({ user, data, search }) {
               <>
                 <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
                 DEMO <span className="font-bold text-amber-200">시연</span>
+              </>
+            ) : waitingBoard ? (
+              <>
+                <span className="h-1.5 w-1.5 rounded-full bg-amber-300" />
+                대회 <span className="font-bold text-amber-200">시작 전</span>
               </>
             ) : (
               <>
@@ -1151,7 +1205,7 @@ function BroadcastHub({ user, data, search }) {
               {channelDef.label}
             </span>
             <p data-no-i18n className="min-w-0 truncate text-[12px] font-semibold text-white">
-              {selectedItem?.title || "16:9 통합 중계 프리뷰"}
+              {selectedItem?.title || (waitingBoard ? waitingTournament?.name || tournamentName : "16:9 통합 중계 프리뷰")}
             </p>
             {selectedItem?.badge && (
               <span className="hidden shrink-0 rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-display text-[10px] text-slate-400 sm:inline">
@@ -1300,16 +1354,20 @@ function BroadcastHub({ user, data, search }) {
               {sections.every((section) => section.items.length === 0) && (
                 <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-10 text-center">
                   <Radio className="mx-auto h-7 w-7 text-cyan-300/70" />
-                  <p className="mt-3 text-[14px] font-semibold text-white">지금 중계할 경기가 없습니다</p>
+                  <p className="mt-3 text-[14px] font-semibold text-white">
+                    {waitingBoard ? "아직 경기가 시작되지 않았습니다" : "지금 중계할 경기가 없습니다"}
+                  </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
-                    대회·방탈출·연습경기 방이 열리면 실시간으로 여기에 나타납니다.
+                    {waitingBoard
+                      ? "16:9 시작 카운트다운 판을 보세요 · 경기가 시작되면 자동으로 라이브 중계로 바뀝니다."
+                      : "대회·방탈출·연습경기 방이 열리면 실시간으로 여기에 나타납니다."}
                   </p>
                   <button
                     type="button"
                     onClick={() => setMobileOpen(true)}
                     className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/12 px-4 py-2 text-[12px] font-semibold text-cyan-100"
                   >
-                    <MonitorPlay className="h-4 w-4" /> 16:9 데모 중계 미리보기
+                    <MonitorPlay className="h-4 w-4" /> {waitingBoard ? "16:9 시작 카운트다운 보기" : "16:9 데모 중계 미리보기"}
                   </button>
                 </div>
               )}
@@ -1331,7 +1389,7 @@ function BroadcastHub({ user, data, search }) {
               <ArrowLeft className="h-4 w-4" /> 목록
             </button>
             <p data-no-i18n className="min-w-0 flex-1 truncate text-[12px] font-semibold text-white">
-              {selectedItem?.title || "통합 중계"}
+              {selectedItem?.title || (waitingBoard ? waitingTournament?.name || tournamentName : "통합 중계")}
             </p>
             <button
               type="button"
@@ -1358,8 +1416,8 @@ function BroadcastHub({ user, data, search }) {
               <StatusPill status={itemStatus || "waiting"} label={statusText} />
               {selectedItem?.badge && <span className="truncate font-display text-[10px] text-slate-500">{selectedItem.badge}</span>}
             </div>
-            <p data-no-i18n className="mt-2 text-[14px] font-semibold text-white">{selectedItem?.title || "16:9 통합 중계 프리뷰"}</p>
-            <p data-no-i18n className="mt-1 text-[12px] leading-relaxed text-slate-400">{selectedItem?.subtitle || "경기를 고르면 이 화면에서 16:9 중계로 전환됩니다."}</p>
+            <p data-no-i18n className="mt-2 text-[14px] font-semibold text-white">{selectedItem?.title || (waitingBoard ? waitingTournament?.name || tournamentName : "16:9 통합 중계 프리뷰")}</p>
+            <p data-no-i18n className="mt-1 text-[12px] leading-relaxed text-slate-400">{selectedItem?.subtitle || (waitingBoard ? "16:9 시작 카운트다운 · 시작되면 자동으로 라이브 중계로 바뀝니다." : "경기를 고르면 이 화면에서 16:9 중계로 전환됩니다.")}</p>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
               모바일에서는 16:9 보드를 화면 폭에 맞춰 축소해 보여 줍니다. 가로로 돌리면 더 크게 볼 수 있습니다.
             </p>
@@ -1520,6 +1578,149 @@ function EscapeWaitingBoard({ siteUrl = "", config = null }) {
       <BroadcastSponsorBar config={config} sponsorText="BATTLELINGO 방탈출 챔피언십 · ESCAPE 25" />
 
       <BroadcastTicker lines={lines} lang={lang} onLang={setLang} program="BATTLELINGO 방탈출 챔피언십" next="ESCAPE 25" />
+    </div>
+  );
+}
+
+// 2026.12.21 (월) 23:00 KST — 대회 시작 카운트다운 판(16:9)에 쓰는 고정 표기.
+function kstBoardLabel(value) {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts = new Intl.DateTimeFormat("ko-KR", {
+    timeZone: "Asia/Seoul",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    weekday: "short",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  }).formatToParts(date);
+  const get = (type) => parts.find((part) => part.type === type)?.value || "";
+  return `${get("year")}.${get("month")}.${get("day")} (${get("weekday")}) ${get("hour")}:${get("minute")} KST`;
+}
+
+function WaitingDigit({ value, label }) {
+  return (
+    <div className="min-w-[150px] rounded-2xl border border-amber-200/30 bg-black/45 px-5 py-4 text-center shadow-[inset_0_1px_0_rgba(255,241,196,0.12)]">
+      <p className="font-display text-[104px] font-black leading-none tabular-nums text-white">{value}</p>
+      <p className="mt-2 font-display text-[15px] uppercase tracking-[0.3em] text-amber-200/70">{label}</p>
+    </div>
+  );
+}
+
+// 대회 전용 중계 링크(?channel=tournament&tournament=ID)로 들어왔는데 아직 진행 중인 경기가 없을 때 보여 주는
+// 시작 전 카운트다운 판. 경기가 LIVE 가 되면 BroadcastHub 가 자동으로 라이브 중계 보드로 바꾼다.
+function TournamentWaitingBoard({ tournament, matches = [] }) {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+  const startsMs = Date.parse(tournament?.starts_at || "");
+  const startValid = Number.isFinite(startsMs);
+  const openMs = startValid ? startsMs - 10 * 60000 : 0;
+  const started = startValid && now >= startsMs;
+  const doorsOpen = startValid && now >= openMs;
+  const diff = startValid ? Math.max(0, startsMs - now) : 0;
+  const total = Math.floor(diff / 1000);
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const pad = (n) => String(n).padStart(2, "0");
+  const r16 = matches
+    .filter((m) => m.tournament_id === tournament?.id && m.stage_key === "R16")
+    .sort((a, b) => String(a.match_key || "").localeCompare(String(b.match_key || "")));
+  const relayCount = (tournament?.relay_games || []).length || 5;
+  const teamCount = Number(tournament?.size) || Number(tournament?.team_capacity) || 0;
+  const perGame = Number(tournament?.questions_per_game) || 5;
+  const openLabel = startValid ? kstBoardLabel(new Date(startsMs - 10 * 60000).toISOString()) : "";
+  const modeLabel = String(tournament?.mode || "").toUpperCase();
+
+  return (
+    <div translate="no" className="notranslate bt-navy relative flex h-[1080px] w-[1920px] flex-col gap-5 overflow-hidden p-12 text-slate-100">
+      <div className="pointer-events-none absolute -left-32 top-0 h-[720px] w-[860px] bg-[radial-gradient(circle_at_top_left,rgba(190,18,60,0.22),transparent_66%)]" />
+      <div className="pointer-events-none absolute -right-32 top-0 h-[720px] w-[860px] bg-[radial-gradient(circle_at_top_right,rgba(29,78,216,0.22),transparent_66%)]" />
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 h-[420px] bg-[radial-gradient(ellipse_at_50%_120%,rgba(246,222,148,0.14),transparent_68%)]" />
+      <div className="pointer-events-none absolute inset-0 opacity-[0.09] arena-grid" />
+
+      <header className="bt-gold relative flex h-[84px] shrink-0 items-center gap-4 overflow-hidden px-6">
+        <div className="pointer-events-none absolute inset-x-16 top-0 h-px bg-gradient-to-r from-transparent via-amber-100/60 to-transparent" />
+        <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full border border-amber-200/60 bg-[radial-gradient(circle_at_35%_28%,#fdf3c8,#c9a250_52%,#6d5218)] font-display text-[18px] font-black text-[#0a0f1e] shadow-[0_0_30px_-8px_rgba(246,222,148,0.95)]">
+          BL
+        </span>
+        <div>
+          <p className="font-display text-[26px] font-black leading-none tracking-[0.08em] gold-text">BATTLELINGO</p>
+          <p className="mt-1 text-[11px] uppercase leading-none tracking-[0.3em] text-amber-100/60">Korean Language World Cup</p>
+        </div>
+        <div className="ml-3 flex items-center gap-3 rounded-full border border-amber-200/25 bg-black/35 px-5 py-2">
+          <span className="font-display text-[15px] font-semibold text-slate-300">{modeLabel} 팀전</span>
+          <span className="h-4 w-px bg-amber-200/25" />
+          <span className="font-display text-[15px] font-semibold text-slate-300">{relayCount}게임 릴레이</span>
+          <span className="h-4 w-px bg-amber-200/25" />
+          <span className="font-display text-[15px] font-bold text-white">{teamCount}팀</span>
+        </div>
+        <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-amber-200/40 bg-amber-200/10 px-5 py-2 font-display text-[17px] font-bold text-amber-100">
+          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-amber-300" />
+          {started ? "곧 경기 시작" : doorsOpen ? "선수 입장 중 · 곧 시작" : "대회 시작 전"}
+        </span>
+      </header>
+
+      <section className="bt-gold relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden px-10 py-6 text-center">
+        <div className="pointer-events-none absolute inset-0 bt-stage" />
+        <p className="relative font-display text-[17px] uppercase tracking-[0.36em] text-amber-200/80">Tournament Countdown</p>
+        <h1 className="relative mt-3 max-w-[1650px] text-[54px] font-black leading-tight text-white">{tournament?.name || "BATTLE LINGO"}</h1>
+        <p className="relative mt-3 text-[21px] text-slate-300">
+          {teamCount}팀 · {modeLabel} 팀전 · {relayCount}게임 릴레이 · 게임당 {perGame}문제 · 한국어
+        </p>
+
+        {startValid ? (
+          <>
+            <p className="relative mt-8 font-display text-[26px] font-bold text-amber-200">
+              {started ? "선수 준비를 기다리는 중" : `${kstBoardLabel(tournament.starts_at)} 시작까지`}
+            </p>
+            <div className="relative mt-4 flex items-end gap-4">
+              {days > 0 && <WaitingDigit value={pad(days)} label="일" />}
+              <WaitingDigit value={pad(hours)} label="시간" />
+              <span className="pb-10 font-display text-[72px] font-black leading-none text-amber-200/50">:</span>
+              <WaitingDigit value={pad(minutes)} label="분" />
+              <span className="pb-10 font-display text-[72px] font-black leading-none text-amber-200/50">:</span>
+              <WaitingDigit value={pad(seconds)} label="초" />
+            </div>
+            <p className="relative mt-5 text-[21px] font-semibold text-white">
+              대회 시작 {kstBoardLabel(tournament.starts_at)} · 방 열림 {openLabel}
+            </p>
+            <p className="relative mt-1.5 text-[17px] text-slate-400">
+              {started
+                ? "선수들이 방에서 [준비]를 누르면 경기가 시작됩니다 · 경기가 시작되면 이 화면이 자동으로 라이브 중계로 바뀝니다."
+                : doorsOpen
+                  ? "10분 전 입장 시간입니다 · 선수 입장 → [준비] → 자동 시작 · 경기가 시작되면 이 화면이 자동으로 라이브 중계로 바뀝니다."
+                  : "방은 시작 10분 전에 자동으로 열립니다 · 경기가 시작되면 이 화면이 자동으로 라이브 중계로 바뀝니다."}
+            </p>
+          </>
+        ) : (
+          <p className="relative mt-8 text-[24px] text-slate-300">대회 시작 시각은 운영진이 공지합니다.</p>
+        )}
+      </section>
+
+      {r16.length > 0 && (
+        <section className="relative shrink-0">
+          <p className="mb-2 font-display text-[13px] uppercase tracking-[0.26em] text-amber-200/70">Round of 16 · 16강 {r16.length}경기</p>
+          <div className="grid grid-cols-4 gap-2.5">
+            {r16.map((m) => (
+              <div key={m.id || m.match_key} className="bt-gold-soft px-4 py-2.5">
+                <p className="font-display text-[11px] tracking-[0.16em] text-amber-200/75">
+                  {m.round_label || "16강"} · {m.match_key}
+                </p>
+                <p data-no-i18n className="mt-1 truncate text-[18px] font-semibold text-white">
+                  {m.team_a || "TBD"} <span className="text-slate-500">vs</span> {m.team_b || "TBD"}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
     </div>
   );
 }
