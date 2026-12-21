@@ -195,6 +195,10 @@ function TeamRegisterPage() {
 
   const closeAt = board?.tournament?.registration_close_at;
   const joined = useMemo(() => (myTeam?.members || []).filter((member) => member.joined).length, [myTeam]);
+  // 대회 모드(1v1·2v2·3v3)에 맞춰 "N명 1팀"·"2:2" 표기를 바꾼다 — 2:2 테스트 대회에서 "3명 1팀"으로 보이지 않게.
+  const modeLabel = String(board?.tournament?.mode || "3v3");
+  const teamSize = /^([123])v\1$/i.test(modeLabel) ? Number(modeLabel[0]) : 3;
+  const modeScore = `${teamSize}:${teamSize}`;
 
   if (loading) {
     return (
@@ -211,7 +215,7 @@ function TeamRegisterPage() {
         <h1 className="mt-1 text-2xl font-bold text-white">팀 참가 신청</h1>
         <p className="mt-1 text-sm text-slate-400">
           {board?.tournament
-            ? `${board.tournament.name} · ${board.tournament.mode} · 3명 1팀`
+            ? `${board.tournament.name} · ${board.tournament.mode} · ${teamSize}명 1팀`
             : "진행 중인 팀 대회가 없습니다."}
           {closeAt ? ` · 신청 마감 ${formatKst(closeAt)}` : ""}
         </p>
@@ -245,7 +249,7 @@ function TeamRegisterPage() {
           </p>
           <ol className="mt-2.5 grid gap-1.5 text-[11px] text-slate-200 sm:grid-cols-3">
             <li className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
-              <span className="font-display text-amber-300">1</span> 팀원 3명에게 팀 코드 {doneTeam.code} 보내기
+              <span className="font-display text-amber-300">1</span> 팀원 {teamSize}명에게 팀 코드 {doneTeam.code} 보내기
             </li>
             <li className="rounded-lg border border-white/10 bg-white/[0.03] px-2.5 py-2">
               <span className="font-display text-amber-300">2</span> 팀원은 가입 후 아래 '팀원 합류'에 코드 입력
@@ -309,7 +313,7 @@ function TeamRegisterPage() {
           <div className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2">
             <p className="font-display text-[9px] uppercase tracking-[0.16em] text-emerald-200">진행 방식</p>
             <p className="mt-0.5 text-[13px] font-semibold text-white">
-              3:3 · 5게임 × {board.tournament.questions_per_game || 10}문제
+              {modeScore} · 5게임 × {board.tournament.questions_per_game || 10}문제
             </p>
             <p className="text-[10px] text-emerald-100/70">
               {(board.tournament.size || 0) > 16
@@ -380,7 +384,7 @@ function TeamRegisterPage() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <p className="font-display text-[10px] uppercase tracking-[0.18em] text-cyan-300">My Team</p>
             <span className="text-[10px] text-slate-500">
-              팀원 {joined}/3 합류
+              팀원 {joined}/{teamSize} 합류
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
