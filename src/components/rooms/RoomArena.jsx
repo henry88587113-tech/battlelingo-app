@@ -1354,6 +1354,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           // 타임아웃·오프라인 → 브라우저에 남기고 다음 라운드/재연결 때 자동 재전송.
           enqueuePendingScore({ ...payload, roomCode: room.code, email: user?.email || "", at: Date.now() });
           setMessage(tUi("저장이 지연되어 자동으로 다시 전송합니다…"));
+          // 2026-12-21 KHUN92: 모든 제출이 느린 망에서 타임아웃돼도 큐가 저절로 다시 나가게.
+          setTimeout(() => flushQueue(), 3500);
         }
       } finally {
         setSaving(false);
