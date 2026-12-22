@@ -14,7 +14,7 @@ export default function BroadcastMomentum({ model }) {
     <div className="bt-gold flex h-[56px] shrink-0 flex-col justify-center gap-1.5 px-4">
       <div className="flex items-center justify-between gap-3 text-[13px] leading-none">
         <span className="min-w-0 truncate font-display font-bold tracking-[0.06em] text-rose-300">
-          RED {redLabel && <span className="text-white/90">{redLabel}</span>}{" "}
+          RED {redLabel && <span data-no-i18n className="text-white/90">{redLabel}</span>}{" "}
           <span className="text-[16px] font-black tabular-nums text-rose-200">{momentum.red}%</span>
         </span>
         <span className="shrink-0 font-display text-[10px] font-semibold uppercase tracking-[0.3em] text-amber-200/70">
@@ -22,7 +22,7 @@ export default function BroadcastMomentum({ model }) {
         </span>
         <span className="min-w-0 truncate text-right font-display font-bold tracking-[0.06em] text-sky-300">
           <span className="text-[16px] font-black tabular-nums text-sky-200">{momentum.blue}%</span>{" "}
-          {blueLabel && <span className="text-white/90">{blueLabel}</span>} BLUE
+          {blueLabel && <span data-no-i18n className="text-white/90">{blueLabel}</span>} BLUE
         </span>
       </div>
 

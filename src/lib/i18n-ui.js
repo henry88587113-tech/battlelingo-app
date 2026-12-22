@@ -1167,3 +1167,22 @@ Object.assign(UI_DICT, {
 Object.assign(UI_DICT, {
   "실시간 참가": ["Live join", "Gabung langsung", "انضمام مباشر", "リアルタイム参加", "实时加入", "အချိန်နှင့်တပြေးညီ ပါဝင်", "Tham gia trực tiếp"],
 });
+
+// 📡 2026-12-22 — EN 중계 보드 잔여 크롬 라벨 (7개국어)
+Object.assign(UI_DICT, {
+  "현재 스코어": ["CURRENT SCORE", "SKOR SAAT INI", "النتيجة الحالية", "現在のスコア", "当前比分", "လက်ရှိရမှတ်", "ĐIỂM HIỆN TẠI"],
+  "실시간 승률 · MOMENTUM": ["LIVE WIN PROBABILITY · MOMENTUM", "PELUANG MENANG LANGSUNG · MOMENTUM", "احتمال الفوز المباشر · الزخم", "リアルタイム勝率・MOMENTUM", "实时胜率 · MOMENTUM", "အချိန်နှင့်တပြေးညီ အနိုင်ရနိုင်ခြေ · MOMENTUM", "XÁC SUẤT THẮNG TRỰC TIẾP · MOMENTUM"],
+  "문제 진행": ["Progress", "Progres", "تقدم الأسئلة", "問題進行", "题目进度", "မေးခွန်းတိုးတက်မှု", "Tiến độ câu hỏi"],
+  "매치 정보": ["MATCH INFO", "INFO PERTANDINGAN", "معلومات المباراة", "マッチ情報", "比赛信息", "ပွဲစဉ်အချက်အလက်", "THÔNG TIN TRẬN ĐẤU"],
+  "동점이면 완료 시간이 빠른 팀이 승리합니다.": ["On a tie, the faster team wins.", "Jika seri, tim yang selesai lebih cepat menang.", "عند التعادل يفوز الفريق الأسرع إكمالًا.", "同点なら完了時間が速いチームが勝ちます。", "平分时完成更快的队伍获胜。", "သရေကျပါက အမြန်ဆုံးပြီးသော အသင်းက အနိုင်ရသည်။", "Hòa thì đội hoàn thành nhanh hơn thắng."],
+  "지금 바로 참여하세요!": ["JOIN NOW!", "GABUNG SEKARANG!", "انضم الآن!", "今すぐ参加しよう！", "现在就来参加！", "ယခုပင် ပါဝင်လိုက်ပါ!", "THAM GIA NGAY!"],
+  "QR 코드를 스캔해 실시간 퀴즈에 참여하세요": ["Scan the QR code to join the live quiz", "Pindai kode QR untuk ikut kuis langsung", "امسح رمز QR للانضمام إلى الاختبار المباشر", "QRコードをスキャンしてリアルタイムクイズに参加", "扫描二维码参加实时问答", "တိုက်ရိုက်ပဟေဠိသို့ ပါဝင်ရန် QR ကုဒ်ကို စကင်ဖတ်ပါ", "Quét mã QR để tham gia trắc nghiệm trực tiếp"],
+  "QR을 누르면 크게 볼 수 있습니다": ["Tap the QR code to enlarge", "Ketuk kode QR untuk memperbesar", "انقر على رمز QR لتكبيره", "QRをタップすると大きく見られます", "点击二维码可放大查看", "QR ကိုနှိပ်ပါက ကြီးမားစွာကြည့်နိုင်သည်", "Nhấn mã QR để xem lớn hơn"],
+  "실시간 참여 현황": ["LIVE AUDIENCE", "PENONTON LANGSUNG", "الحضور المباشر", "リアルタイム参加状況", "实时参与情况", "အချိန်နှင့်တပြေးညီ ပါဝင်မှု", "NGƯỜI THAM GIA TRỰC TIẾP"],
+  "RED 응원석 정답률": ["RED audience accuracy", "Akurasi pendukung RED", "دقة جمهور RED", "RED応援席の正答率", "RED 应援席答对率", "RED ပရိသတ် အဖြေမှန်နှုန်း", "Độ chính xác cổ động viên RED"],
+  "BLUE 응원석 정답률": ["BLUE audience accuracy", "Akurasi pendukung BLUE", "دقة جمهور BLUE", "BLUE応援席の正答率", "BLUE 应援席答对率", "BLUE ပရိသတ် အဖြေမှန်နှုန်း", "Độ chính xác cổ động viên BLUE"],
+  "전체 정답률": ["Overall accuracy", "Akurasi keseluruhan", "الدقة الإجمالية", "全体正答率", "整体答对率", "စုစုပေါင်း အဖြေမှန်နှုန်း", "Độ chính xác tổng thể"],
+  "한글": ["Korean", "Korea", "الكورية", "韓国語", "韩语", "ကိုရီးယား", "Tiếng Hàn"],
+  "대회 우승을 축하해요!": ["Congratulations on winning the tournament!", "Selamat telah memenangkan turnamen!", "تهانينا على الفوز بالبطولة!", "大会優勝おめでとうございます！", "祝贺你夺得大赛冠军！", "ပြိုင်ပွဲအနိုင်ရသည့်အတွက် ဂုဏ်ယူပါသည်!", "Chúc mừng bạn đã vô địch giải đấu!"],
+  "DEMO · 시연": ["DEMO", "DEMO", "تجريبي", "デモ", "演示", "သရုပ်ဖော်", "DEMO"],
+});

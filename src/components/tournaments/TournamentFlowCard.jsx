@@ -77,25 +77,29 @@ export default function TournamentFlowCard() {
     banner = {
       tone: "border-amber-300/60 bg-amber-300/15 text-amber-100",
       text: `🏆 ${t("우승 확정!")}`,
-      sub: `${t("대회 우승을 축하해요!")} · ${myTeam.team_name}`,
+      sub: t("대회 우승을 축하해요!"),
+      subName: myTeam.team_name,
     };
   } else if (outcome.type === "eliminated") {
     banner = {
       tone: "border-rose-400/60 bg-rose-500/15 text-rose-100",
       text: `${t(outcome.roundLabel)} ${t("탈락")} (${outcome.scoreText}) · ${t("수고하셨습니다!")}`,
-      sub: outcome.opponent ? `${t("상대")}: ${outcome.opponent}` : "",
+      sub: outcome.opponent ? t("상대") : "",
+      subName: outcome.opponent || "",
     };
   } else if (outcome.type === "forfeit") {
     banner = {
       tone: "border-amber-400/60 bg-amber-400/15 text-amber-100",
       text: `${t(outcome.roundLabel)} ${t("기권/미접속 종료")} · ${t("수고하셨습니다!")}`,
-      sub: outcome.opponent ? `${t("상대")}: ${outcome.opponent}` : "",
+      sub: outcome.opponent ? t("상대") : "",
+      subName: outcome.opponent || "",
     };
   } else if (outcome.type === "double_forfeit") {
     banner = {
       tone: "border-slate-400/50 bg-slate-500/15 text-slate-200",
       text: `${t(outcome.roundLabel)} ${t("양 팀 미입장 · 무효")}`,
       sub: "",
+      subName: "",
     };
   } else if (outcome.type === "active") {
     banner = {
@@ -103,15 +107,15 @@ export default function TournamentFlowCard() {
         ? "border-emerald-300/70 bg-emerald-400/15 text-emerald-50"
         : "border-cyan-400/50 bg-cyan-400/10 text-cyan-100",
       text: `${t(outcome.roundLabel)} ${outcome.live ? t("지금 경기 중!") : t("진행 중")}`,
-      sub: outcome.opponent
-        ? `${myTeam.team_name} vs ${outcome.opponent}${outcome.time ? ` · ${outcome.time} KST` : ""}`
-        : myTeam.team_name,
+      sub: outcome.time ? `${outcome.time} KST` : "",
+      subName: outcome.opponent ? `${myTeam.team_name} vs ${outcome.opponent}` : myTeam.team_name,
     };
   } else {
     banner = {
       tone: "border-cyan-400/40 bg-cyan-400/10 text-cyan-100",
       text: t("다음 경기를 기다리는 중"),
-      sub: myTeam.team_name,
+      sub: "",
+      subName: myTeam.team_name,
     };
   }
 
@@ -140,7 +144,13 @@ export default function TournamentFlowCard() {
         data-outcome-type={outcome.type}
       >
         <p className="font-display text-[15px] font-black leading-tight sm:text-base">{banner.text}</p>
-        {banner.sub && <p className="mt-0.5 truncate text-[11px] opacity-80">{banner.sub}</p>}
+        {(banner.sub || banner.subName) && (
+          <p className="mt-0.5 truncate text-[11px] opacity-80">
+            {banner.sub}
+            {banner.sub && banner.subName ? " · " : ""}
+            {banner.subName ? <span data-no-i18n>{banner.subName}</span> : null}
+          </p>
+        )}
       </div>
 
       {/* 단계 흐름 — 모바일 2열 그리드(가로 넘침 없음), 데스크톱 한 줄 */}

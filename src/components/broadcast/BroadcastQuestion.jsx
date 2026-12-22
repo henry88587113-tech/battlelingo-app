@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Headphones, Lightbulb } from "lucide-react";
 import BroadcastTimer from "./BroadcastTimer";
 import { gameNameIn } from "@/lib/broadcastGold";
+import { useLang } from "@/lib/utils";
 
 const LETTERS = ["A", "B", "C", "D"];
 
@@ -21,7 +22,8 @@ function Waveform({ className = "h-10" }) {
 
 export default function BroadcastQuestion({ model }) {
   const [clockNow, setClockNow] = useState(() => Date.now());
-  const en = model.language === "en";
+  const [uiLang] = useLang();
+  const en = model.language === "en" || uiLang === "en";
   const listen = model.family === "listen";
   const options = (model.question?.options || (model.demo ? model.question?.choices : []) || []).slice(0, 4);
   const tokens = model.question?.tokens || [];

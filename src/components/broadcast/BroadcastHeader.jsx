@@ -1,9 +1,12 @@
 import { Eye, Radio, Trophy } from "lucide-react";
 import { gameNameIn } from "@/lib/broadcastGold";
+import { useLang } from "@/lib/utils";
 
 // 상단 방송국 헤더 — BattleLingo 로고 / 경기 정보 / LIVE · 시청자.
 export default function BroadcastHeader({ model }) {
-  const en = model.language === "en";
+  // 중계 크롬은 보는 사람의 화면 언어를 따른다(방 언어가 한국어여도 EN 화면이면 영어 크롬).
+  const [uiLang] = useLang();
+  const en = model.language === "en" || uiLang === "en";
   const gameName = gameNameIn(model.gameId, model.tickerLang || model.language || "ko");
 
   return (
