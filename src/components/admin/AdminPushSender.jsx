@@ -5,7 +5,24 @@ import { useAuth } from "@/lib/AuthContext";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { appPath } from "@/lib/basePath";
+import { PUSH_ADMIN_SECRET_STORAGE, listRemotePushSubscriptions, sendRemotePush } from "@/lib/push";
 import { cn, localeOf } from "@/lib/utils";
+
+function readAdminSecret() {
+  try {
+    return localStorage.getItem(PUSH_ADMIN_SECRET_STORAGE) || "";
+  } catch {
+    return "";
+  }
+}
+function writeAdminSecret(value) {
+  try {
+    if (value) localStorage.setItem(PUSH_ADMIN_SECRET_STORAGE, value);
+    else localStorage.removeItem(PUSH_ADMIN_SECRET_STORAGE);
+  } catch {
+    /* noop */
+  }
+}
 
 const KINDS = [
   { id: "notice", label: "공지", icon: BellRing },
@@ -41,12 +58,16 @@ function initialForm(tournament) {
 
 /**
  * 관리자 발송 — 공지사항 관리·컨트롤 타워에서 쓴다.
- * `PushBroadcast` 에 기록을 남기면, 앱을 열어 둔 구독 기기가 구독(onSnapshot)으로 즉시 OS 알림을 띄운다.
- * 무료 Spark 에는 FCM 발송 서버(Cloud Functions)가 없어 앱이 완전히 꺼진 기기로는 보낼 수 없다.
+ *  1) `PushBroadcast` 에 기록을 남기면, 앱을 열어 둔 구독 기기가 구독(onSnapshot)으로 즉시 OS 알림을 띄운다.
+ *  2) Firestore `fcm_tokens` 의 원격 웹 푸시 구독들로 0원 발송 서버(younggo-voice-api /api/push)에
+ *     POST → 앱을 완전히 꺼 둔 기기에도 도착한다. 발송 비밀키는 운영진이 이 화면에서 한 번 입력하고
+ *     그 기기의 localStorage 에만 저장한다(공개 번들·코드에 없음).
  */
 export default function AdminPushSender({ tournament = null, className = "", onSent }) {
   const { user } = useAuth();
   const [devices, setDevices] = useState(null);
+  const [remoteCount, setRemoteCount] = useState(null);
+  const [secret, setSecret] = useState(() => readAdminSecret());
   const [recent, setRecent] = useState([]);
   const [form, setForm] = useState(() => initialForm(tournament));
   const [busy, setBusy] = useState(false);
@@ -54,25 +75,39 @@ export default function AdminPushSender({ tournament = null, className = "", onS
   const [error, setError] = useState("");
 
   const loadMeta = useCallback(async () => {
-    const [count, page] = await Promise.all([
-      base44.entities.PushToken.count().catch(() => 0),
+    const [rows, page] = await Promise.all([
+      listRemotePushSubscriptions(),
       base44.entities.PushBroadcast.list({ sort: "-sent_at", limit: 5 }).catch(() => ({ items: [] })),
     ]);
-    setDevices(count);
+    setRemoteCount(rows.length);
+    // fcm_tokens 에 남은 전체 기기 수(원격 구독이 아직 없는 로컬 기기 포함)
+    const all = await base44.entities.fcm_tokens.list({ sort: "-updated_at", limit: 500 }).catch(() => []);
+    setDevices((Array.isArray(all) ? all : all?.items || []).length);
     setRecent(page.items || []);
   }, []);
 
   useEffect(() => {
     loadMeta();
     let stop = () => {};
+    let stopTokens = () => {};
     try {
-      stop = base44.entities.PushToken.subscribe(() => loadMeta());
+      stop = base44.entities.PushBroadcast.subscribe(() => loadMeta());
     } catch {
       stop = () => {};
+    }
+    try {
+      stopTokens = base44.entities.fcm_tokens.subscribe(() => loadMeta());
+    } catch {
+      stopTokens = () => {};
     }
     return () => {
       try {
         stop?.();
+      } catch {
+        /* noop */
+      }
+      try {
+        stopTokens?.();
       } catch {
         /* noop */
       }
@@ -83,9 +118,10 @@ export default function AdminPushSender({ tournament = null, className = "", onS
     setForm(initialForm(tournament));
   }, [tournament?.id, tournament?.name]);
 
-  const send = async () => {
-    const title = form.title.trim();
-    const body = form.body.trim();
+  const send = async (override = null) => {
+    const payload = override || form;
+    const title = payload.title.trim();
+    const body = payload.body.trim();
     if (!title) {
       setError("제목을 입력해 주세요.");
       return;
@@ -95,7 +131,7 @@ export default function AdminPushSender({ tournament = null, className = "", onS
     setNote("");
     try {
       let announcement = null;
-      if (form.kind === "notice" && form.publishNotice) {
+      if (payload.kind === "notice" && payload.publishNotice) {
         announcement = await base44.entities.Announcement.create({
           title,
           body,
@@ -108,19 +144,66 @@ export default function AdminPushSender({ tournament = null, className = "", onS
       const record = await base44.entities.PushBroadcast.create({
         title,
         body,
-        kind: form.kind,
-        url: form.url.trim() || "/",
+        kind: payload.kind,
+        url: payload.url.trim() || "/",
         sent_by: user?.email || "admin",
         sent_at: new Date().toISOString(),
         devices: devices || 0,
         announcement_id: announcement?.id || null,
         audience: "web-subscribers",
       });
+
+      // 앱을 완전히 꺼 둔 기기에도 도착하는 원격 웹 푸시(VAPID · 0원 발송 서버)
+      let remote = null;
+      let remoteError = "";
+      try {
+        remote = await sendRemotePush({
+          title,
+          body,
+          url: payload.url.trim() || "/",
+          tag: `bl-broadcast-${record?.id || Date.now()}`,
+          data: { kind: "broadcast", id: record?.id || "", url: payload.url.trim() || "/" },
+          secret,
+        });
+      } catch (err) {
+        remoteError = err?.message || "원격 푸시 발송 실패";
+      }
+      if (record?.id && remote) {
+        try {
+          await base44.entities.PushBroadcast.update(record.id, {
+            transport: "webpush",
+            remote_total: remote.total,
+            remote_sent: remote.sent,
+            remote_failed: remote.failed,
+            remote_expired: remote.expired,
+            remote_cleaned: remote.cleaned || 0,
+            remote_ok: Boolean(remote.ok),
+          });
+        } catch {
+          /* 발송 기록 보강 실패는 발송 결과와 무관하다 */
+        }
+      }
+
+      let remoteText = "";
+      if (remoteError) {
+        remoteText = ` · 원격 푸시 실패: ${remoteError}`;
+      } else if (remote) {
+        remoteText =
+          remote.total === 0
+            ? ` · 원격 푸시: ${remote.message || "구독 기기 없음"}`
+            : ` · 앱 꺼진 기기 원격 푸시 성공 ${remote.sent}대` +
+              (remote.failed ? ` · 실패 ${remote.failed}대` : "") +
+              (remote.expired ? ` · 만료 정리 ${remote.expired}대` : "") +
+              (remote.ok ? "" : ` · ${remote.error || "일부 실패"}`);
+      }
       setNote(
-        `🔔 푸시를 발송했습니다 · 구독 기기 ${devices || 0}대 · 기록 ${record?.id ? "저장 완료" : "저장 실패"}` +
-          (announcement ? " · 공지사항에도 게시했습니다." : ""),
+        `🔔 푸시를 발송했습니다 · 앱 열린 기기 ${devices || 0}대 · 기록 ${record?.id ? "저장 완료" : "저장 실패"}` +
+          (announcement ? " · 공지사항에도 게시했습니다." : "") +
+          remoteText,
       );
-      setForm((prev) => ({ ...prev, title: prev.kind === "notice" ? "" : prev.title, body: prev.kind === "notice" ? "" : prev.body }));
+      if (!override) {
+        setForm((prev) => ({ ...prev, title: prev.kind === "notice" ? "" : prev.title, body: prev.kind === "notice" ? "" : prev.body }));
+      }
       await loadMeta();
       onSent?.(record);
     } catch (err) {
@@ -128,6 +211,19 @@ export default function AdminPushSender({ tournament = null, className = "", onS
     } finally {
       setBusy(false);
     }
+  };
+
+  // 한 번 누르면 채워서 바로 보내는 테스트 푸시(앱 꺼진 기기 도착 확인용).
+  const sendTest = () => {
+    const sample = {
+      kind: "custom",
+      title: "🔔 배틀링고 테스트 알림",
+      body: "앱을 완전히 꺼 둔 기기에 이 알림이 도착하면 원격 푸시 성공입니다.",
+      url: "/",
+      publishNotice: false,
+    };
+    setForm(sample);
+    send(sample);
   };
 
   const removeRecent = async (id) => {
@@ -152,12 +248,17 @@ export default function AdminPushSender({ tournament = null, className = "", onS
             <BellRing className="h-4 w-4 text-cyan-300" /> 공지/대회 푸시 발송
           </h3>
           <p className="mt-0.5 text-[11px] text-slate-500">
-            앱을 열어 둔 기기에 즉시 알림이 뜹니다. 보낸 기록은 Firestore <code className="text-slate-400">PushBroadcast</code> 에 남습니다.
+            앱을 열어 둔 기기는 화면 안 알림으로, <b className="text-emerald-300">앱을 완전히 꺼 둔 기기는 원격 웹 푸시</b>로 받습니다. 보낸 기록은 Firestore <code className="text-slate-400">PushBroadcast</code> 에 남습니다.
           </p>
         </div>
-        <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 font-display text-[10px] font-semibold text-cyan-100">
-          <Smartphone className="h-3 w-3" /> 구독 기기 {devices == null ? "…" : devices}대
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-cyan-400/30 bg-cyan-400/10 px-2.5 py-1 font-display text-[10px] font-semibold text-cyan-100">
+            <Smartphone className="h-3 w-3" /> 구독 기기 {devices == null ? "…" : devices}대
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/30 bg-emerald-400/10 px-2.5 py-1 font-display text-[10px] font-semibold text-emerald-100">
+            🔔 원격 푸시 {remoteCount == null ? "…" : remoteCount}대
+          </span>
+        </div>
       </div>
 
       <div className="flex gap-1.5">
@@ -224,23 +325,55 @@ export default function AdminPushSender({ tournament = null, className = "", onS
         )}
       </div>
 
+      <label className="block space-y-1">
+        <span className="block text-[10px] font-medium uppercase tracking-[0.14em] text-slate-500">
+          원격 푸시 발송 비밀키 (운영진 기기에만 저장)
+        </span>
+        <Input
+          type="password"
+          value={secret}
+          onChange={(event) => {
+            setSecret(event.target.value);
+            writeAdminSecret(event.target.value);
+          }}
+          placeholder="관리자용 발송 비밀키를 한 번 입력해 두세요"
+          autoComplete="off"
+          data-testid="push-admin-secret"
+          className={field}
+        />
+        <span className="block text-[9.5px] leading-relaxed text-slate-500">
+          공개 코드·번들에는 들어가지 않고, 이 브라우저의 저장소에만 남습니다. 앱이 꺼진 기기로 보내는 원격 푸시(VAPID · 0원 발송 서버)에 필요합니다.
+        </span>
+      </label>
+
       {error && <p className="rounded-lg border border-rose-400/30 bg-rose-500/10 px-3 py-2 text-[11px] text-rose-200">{error}</p>}
       {note && <p className="rounded-lg border border-emerald-400/30 bg-emerald-400/10 px-3 py-2 text-[11px] text-emerald-200">{note}</p>}
 
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-[9.5px] leading-relaxed text-slate-500">
-          브라우저 알림을 허용한 기기는 OS 알림으로, 나머지 기기는 앱을 열어 둔 동안 화면 안 알림으로 받습니다.
-          무료 Spark 에는 앱이 완전히 꺼진 기기로 보내는 발송 서버(Cloud Functions)가 없습니다.
+          브라우저 알림을 허용한 기기는 앱을 열어 두면 즉시 OS 알림으로, 앱을 완전히 꺼 두어도 원격 웹 푸시(VAPID · 0원 발송 서버)로 받습니다.
+          구독이 만료된 기기는 발송 결과에서 자동으로 정리됩니다.
         </p>
-        <button
-          type="button"
-          onClick={send}
-          disabled={busy}
-          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 disabled:bg-white/10 disabled:text-slate-500"
-        >
-          {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
-          🔔 푸시 발송
-        </button>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={sendTest}
+            disabled={busy}
+            data-testid="btn-push-test-remote"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-3 py-2 font-display text-[11px] font-bold text-emerald-200 transition hover:bg-emerald-400/20 disabled:bg-white/10 disabled:text-slate-500"
+          >
+            📲 테스트 푸시
+          </button>
+          <button
+            type="button"
+            onClick={() => send()}
+            disabled={busy}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-4 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 disabled:bg-white/10 disabled:text-slate-500"
+          >
+            {busy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            🔔 푸시 발송
+          </button>
+        </div>
       </div>
 
       {recent.length > 0 && (

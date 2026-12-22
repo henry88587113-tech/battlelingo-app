@@ -8,8 +8,8 @@
  *   ③ 대회 시작: `Tournament.starts_at` 을 20초마다 확인 → 고른 시점(30/10/0분 전)이 되면 OS 알림.
  *      이미 울린 (대회, 시점)은 `markFired` 로 남겨 새로고침해도 다시 울리지 않는다.
  *
- * 앱을 완전히 닫은 상태의 알림은 서버(FCM 발송 서버)가 필요하다 — 무료 Spark 에는 없다.
- * 여기서는 "앱/탭을 열어 둔 기기"에 확실히 울리는 것까지 책임진다.
+ * 앱을 완전히 닫은 기기는 ④ 원격 웹 푸시(VAPID · 0원 발송 서버 younggo-voice-api /api/push)가 맡는다.
+ * 여기(①②③)는 "앱/탭을 열어 둔 기기"에 확실히 울리는 것까지 책임진다.
  */
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
@@ -23,6 +23,7 @@ import {
   permissionState,
   showOsNotification,
   subscribeNotifyPrefs,
+  syncRemotePushRegistration,
   tournamentNotification,
   updateNotifyPrefs,
   wasFired,
@@ -53,6 +54,22 @@ export function useNotifyEngine() {
 
   // 설정이 바뀌면 엔진도 즉시 새 값을 쓴다(getNotifyPrefs 는 항상 최신 캐시를 돌려준다).
   useEffect(() => subscribeNotifyPrefs(() => {}), []);
+
+  // ④ 원격 웹 푸시 구독 최신화 — 이미 알림을 켠 기기가 앱을 열면 구독(키·토픽)을 Firestore
+  //    `fcm_tokens` 에 다시 맞춰 둔다(예전 Firebase 콘솔 키 구독도 0원 발송 서버 키로 자동 교체).
+  useEffect(() => {
+    let alive = true;
+    const sync = () => {
+      if (!alive) return;
+      syncRemotePushRegistration().catch(() => {});
+    };
+    sync();
+    const timer = setInterval(sync, 6 * 60 * 60 * 1000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
 
   /* ① 새 공지사항 ------------------------------------------------ */
   useEffect(() => {

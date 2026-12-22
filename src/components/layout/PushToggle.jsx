@@ -58,7 +58,7 @@ export default function PushToggle() {
         }
         updateNotifyPrefs({ notice: true, tournament: true });
         setEnabled(true);
-        setNote(result?.fcm ? t("FCM 구독까지 등록했습니다.") : t("이 기기에서 알림을 받습니다."));
+        setNote(result?.remote || result?.fcm ? t("앱을 꺼도 오는 원격 푸시까지 등록했습니다.") : t("이 기기에서 알림을 받습니다."));
       }
     } catch (error) {
       setNote(error?.message || t("알림 설정에 실패했습니다."));
@@ -101,7 +101,7 @@ export default function PushToggle() {
         </button>
       </div>
       <div className="mt-1 flex items-center justify-between gap-2">
-        <span className="text-[10px] text-slate-500">{note || t("새 공지와 경기 시작 전에 알려 드립니다.")}</span>
+        <span className="text-[10px] text-slate-500">{note || t("새 공지와 경기 시작 전에 알려 드립니다. 앱을 꺼도 도착합니다.")}</span>
         <button
           type="button"
           onClick={test}

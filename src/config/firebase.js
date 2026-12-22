@@ -30,6 +30,8 @@ export const FIREBASE_CONFIG = {
   measurementId: env.VITE_FB_MEASUREMENT_ID || FALLBACK.measurementId,
 };
 
+// (예비) Firebase 콘솔의 FCM Web Push 인증서 키 — FCM getToken 발급은 되지만 HTTP v1 발송에는
+// service account(비공개 키)가 필요하다. 현재 원격 푸시는 0원 VAPID 발송 서버(push.js)를 쓴다.
 export const FCM_VAPID_KEY =
   env.VITE_FB_VAPID_KEY || "BIKjNYmNCtVTueoGYYsb-qR11YSj_3UjSjt8bYiEejgcL300_71E9WV7OUSSM5QLjDvxv6-Hh47Y0LtsEFUlrXM";
 

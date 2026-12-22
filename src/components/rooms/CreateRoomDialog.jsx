@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { Loader2, Plus } from "lucide-react";
+import { Loader2, LogIn, Plus } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -17,8 +17,43 @@ import { publishJoin, publishPlayer, publishRoom } from "@/lib/rtdbArena";
 import { RELAY_DEFAULT, DEFAULT_QUESTIONS_PER_GAME, QUESTIONS_PER_GAME_PRESETS, ROOM_DIFFICULTIES, MAX_QUESTIONS_PER_GAME, MIN_QUESTIONS_PER_GAME } from "@/lib/relay";
 import { SINGLE_GAMES, gameLabelOf } from "@/lib/games";
 import { ROOM_TITLE_PRESETS, translateUi, useLang } from "@/lib/utils";
+import { appPath } from "@/lib/basePath";
 
 const MODES = ["1v1", "2v2", "3v3"];
+const ROOM_DRAFT_KEY = "bl.roomDraft.v1";
+
+// 비로그인 방문자가 매치룸 만들기를 누르면 지금 고른 설정을 보관해 두었다가
+// 로그인하고 돌아왔을 때 그대로 다시 채워 준다(뮤즈 #1).
+function readRoomDraft() {
+  try {
+    return JSON.parse(localStorage.getItem(ROOM_DRAFT_KEY) || "null");
+  } catch {
+    return null;
+  }
+}
+function writeRoomDraft(draft) {
+  try {
+    localStorage.setItem(ROOM_DRAFT_KEY, JSON.stringify({ ...draft, updatedAt: Date.now() }));
+  } catch {
+    /* 저장소를 못 쓰는 환경에서도 로그인 안내는 그대로 동작한다 */
+  }
+}
+function clearRoomDraft() {
+  try {
+    localStorage.removeItem(ROOM_DRAFT_KEY);
+  } catch {
+    /* noop */
+  }
+}
+function isAuthError(error) {
+  return Boolean(
+    error &&
+      (error.status === 401 ||
+        error.status === 403 ||
+        /unauthori[sz]ed/i.test(String(error.message || "")) ||
+        String(error.code || "").toUpperCase() === "UNAUTHORIZED"),
+  );
+}
 const FORMATS = [
   { id: "single", label: "단판 승부", en: "Single Game" },
   { id: "relay5", label: "5게임 릴레이", en: "5-Game Relay" },
@@ -68,10 +103,58 @@ export default function CreateRoomDialog({ language = "ko", basePath = "/rooms",
   const [gameId, setGameId] = useState("typing");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const [needLogin, setNeedLogin] = useState(false);
+
+  const draftPayload = () => ({
+    title,
+    titlePreset,
+    mode,
+    format,
+    difficulty,
+    questionsPerGame,
+    relayGames,
+    gameId,
+    pending: true,
+  });
+
+  // 로그인하고 돌아오면 보관해 둔 방 설정을 그대로 채우고 만들기 창을 다시 연다.
+  useEffect(() => {
+    if (!user) return;
+    const draft = readRoomDraft();
+    if (!draft?.pending) return;
+    if (typeof draft.titlePreset === "string") setTitlePreset(draft.titlePreset);
+    if (typeof draft.title === "string") setTitle(draft.title);
+    if (MODES.includes(draft.mode)) setMode(draft.mode);
+    if (["single", "relay5"].includes(draft.format)) setFormat(draft.format);
+    if (typeof draft.difficulty === "string") setDifficulty(draft.difficulty);
+    if (Number.isFinite(Number(draft.questionsPerGame))) {
+      setQuestionsPerGame(Math.max(MIN_QUESTIONS_PER_GAME, Math.min(MAX_QUESTIONS_PER_GAME, Math.round(Number(draft.questionsPerGame)))));
+    }
+    if (Array.isArray(draft.relayGames) && draft.relayGames.length) setRelayGames(draft.relayGames);
+    if (typeof draft.gameId === "string") setGameId(draft.gameId);
+    clearRoomDraft();
+    setNeedLogin(false);
+    setOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [user]);
+
+  const goLogin = (path = "/login") => {
+    writeRoomDraft(draftPayload());
+    const back = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/";
+    if (typeof window !== "undefined") {
+      window.location.href = appPath(`${path}?returnTo=${encodeURIComponent(back)}`);
+    }
+  };
 
   const submit = async () => {
-    setBusy(true);
     setError("");
+    // 비로그인 방문자는 서버 함수를 부를 필요 없이(401 "Unauthorized") 바로 로그인 안내를 띄운다.
+    if (!user) {
+      writeRoomDraft(draftPayload());
+      setNeedLogin(true);
+      return;
+    }
+    setBusy(true);
     try {
       const room = await createRoom({
         data: {
@@ -85,12 +168,18 @@ export default function CreateRoomDialog({ language = "ko", basePath = "/rooms",
           relayGames: format === "relay5" ? relayGames : [],
         },
       });
+      clearRoomDraft();
       await publishRoom(room);
       await publishJoin(room, user);
       setOpen(false);
       navigate({ to: `${basePath}/$code`, params: { code: room.code } });
     } catch (err) {
-      setError(err?.message || "룸을 만들지 못했습니다.");
+      if (isAuthError(err)) {
+        writeRoomDraft(draftPayload());
+        setNeedLogin(true);
+        return;
+      }
+      setError(err?.message || translateUi("방을 만들지 못했습니다.", lang));
     } finally {
       setBusy(false);
     }
@@ -120,6 +209,40 @@ export default function CreateRoomDialog({ language = "ko", basePath = "/rooms",
         </DialogHeader>
 
         <div className="space-y-4">
+          {(!user || needLogin) && (
+            <div
+              role="alert"
+              data-testid="room-login-required"
+              className="rounded-xl border border-amber-400/35 bg-amber-400/10 p-3 text-left"
+            >
+              <p className="flex items-center gap-1.5 text-[12px] font-semibold text-amber-100">
+                <LogIn className="h-3.5 w-3.5 shrink-0" />
+                {translateUi("매치룸을 만들려면 먼저 로그인해 주세요.", lang)}
+              </p>
+              <p className="mt-1 text-[11px] leading-relaxed text-amber-100/85">
+                {translateUi("지금 고른 방 설정은 그대로 저장해 두었다가 로그인 후 그대로 이어서 방을 열어 드립니다.", lang)}
+              </p>
+              <div className="mt-2.5 flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => goLogin("/login")}
+                  data-testid="btn-room-login"
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-400 px-3 py-2 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300"
+                >
+                  <LogIn className="h-3.5 w-3.5" />
+                  {translateUi("로그인하고 계속하기", lang)}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => goLogin("/register")}
+                  data-testid="btn-room-register"
+                  className="text-[11px] font-medium text-cyan-200 underline underline-offset-2 transition hover:text-cyan-100"
+                >
+                  {translateUi("처음이신가요? 무료로 회원가입", lang)}
+                </button>
+              </div>
+            </div>
+          )}
           <div>
             <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">Room Name</p>
             <Input
@@ -275,10 +398,11 @@ export default function CreateRoomDialog({ language = "ko", basePath = "/rooms",
             type="button"
             onClick={submit}
             disabled={busy || (format === "relay5" && relayGames.length !== 5)}
+            data-testid="btn-room-open"
             className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-400 py-3 font-display text-sm font-semibold text-[#04101a] transition hover:bg-cyan-300 disabled:opacity-60"
           >
-            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-            룸 열기
+            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : user ? <Plus className="h-4 w-4" /> : <LogIn className="h-4 w-4" />}
+            {user ? translateUi("룸 열기", lang) : translateUi("로그인하고 방 열기", lang)}
           </button>
         </div>
       </DialogContent>
@@ -325,7 +449,7 @@ export function BotBattleLauncher({ language = "ko", basePath = "/rooms", varian
       );
       const back = typeof window !== "undefined" ? window.location.pathname + window.location.search : "/";
       if (typeof window !== "undefined") {
-        window.location.href = `/login?returnTo=${encodeURIComponent(back)}`;
+        window.location.href = appPath(`/login?returnTo=${encodeURIComponent(back)}`);
       }
       return;
     }

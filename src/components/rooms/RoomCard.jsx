@@ -75,7 +75,7 @@ export default function RoomCard({ room, entry, mine, joining, onJoin, basePath 
   const levelLine = room.difficulty ? roomDifficultyLabel(room.difficulty, room.language) : "";
 
   return (
-    <div className="panel panel-hover group flex flex-col p-4">
+    <div className="panel panel-hover group flex min-w-0 flex-col p-4">
       <div className="flex items-start justify-between gap-2">
         <Link to={`${basePath}/$code`} params={{ code: room.code }} className="min-w-0 flex-1">
           <p className="font-display text-[9px] uppercase tracking-[0.2em] text-slate-500">

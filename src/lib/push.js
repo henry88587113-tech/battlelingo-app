@@ -1,22 +1,43 @@
 /**
  * push.js — 공지·대회 시작 알림(웹 푸시) 엔진.
  *
- * 정적 배포(GitHub Pages)에는 보내는 서버가 없다. 그래서 알림은 세 겹으로 둔다.
+ * 알림은 세 겹으로 둔다.
  *   1) 브라우저 알림 권한 + 서비스워커 `showNotification` — 앱/탭을 열어 둔 기기에 즉시 뜬다.
  *   2) Firestore 실시간 구독(Announcement / PushBroadcast / Tournament) — 관리자가 공지를 올리거나
  *      `푸시 발송`을 누르면 구독 중인 클라이언트가 스스로 알림을 띄운다(useNotifyEngine).
- *   3) FCM 토큰 등록 — VAPID 키가 있으면 토큰을 받아 Firestore `PushToken` 에 남긴다.
- *      실제로 앱이 완전히 꺼진 기기에 보내려면 별도 발송 서버(Cloud Functions)가 필요하다.
- *      무료 Spark 플랜에는 그 서버가 없으므로 화면에도 그 한계를 적어 둔다.
+ *   3) 원격 웹 푸시(VAPID · 표준 Web Push) — 앱이 완전히 꺼진 기기에도 도착한다.
+ *      브라우저 pushManager 구독을 Firestore `fcm_tokens` 에 남기고, 0원 발송 서버
+ *      younggo-voice-api /api/push (Vercel 무료 Hobby)로 보낸다. 유료 Blaze/Cloud Functions 불필요.
  */
 import { base44 } from "@/api/base44Client";
-import { FIREBASE_CONFIG, FIREBASE_ENABLED, FCM_VAPID_KEY } from "@/config/firebase";
+import { FIREBASE_CONFIG } from "@/config/firebase";
 import { BASE_PATH, appUrl } from "@/lib/basePath";
 
 const PREFS_KEY = "bl.notify.v1";
 const FIRED_KEY = "bl.notify.fired.v1";
-const VAPID_KEY = FCM_VAPID_KEY || "";
 const ICON = `${BASE_PATH}/icons/icon-192.png`;
+
+/* ------------------------------------------------------------------ *
+ * 0원 원격 웹 푸시(VAPID · 표준 Web Push) — 앱을 완전히 꺼도 도착
+ * ------------------------------------------------------------------ *
+ * 발송 서버: younggo-voice-api (Vercel 무료 Hobby) 의 /api/push — 4개 사이트 공용.
+ *  · 브라우저는 pushManager.subscribe(applicationServerKey) 로 구독하고,
+ *    구독 JSON(endpoint·p256dh·auth)을 Firestore `fcm_tokens` 에 기기별로 남긴다.
+ *  · 관리자 화면이 그 구독들로 /api/push 에 POST 하면 Chrome·Edge 는 FCM 푸시 서비스
+ *    (fcm/send 엔드포인트)를 거쳐, iOS 는 APNs 를 거쳐 앱이 꺼진 기기에도 표시된다.
+ *  · VAPID 공개키는 누구나 보는 applicationServerKey 라 공개여도 안전하다.
+ *  · 발송 비밀키(PUSH_ADMIN_SECRET)는 코드에 넣지 않는다 — 운영진이 관리자 화면에서
+ *    한 번 입력하면 그 기기의 localStorage 에만 저장된다.
+ *  · FCM HTTP v1(service account) 발송은 비공개 키가 필요해 클라이언트에서 못 보낸다.
+ *    그래서 표준 Web Push(VAPID) 로 ₩0 에 보낸다 — Chrome 에서는 같은 FCM 전송망을 쓴다.
+ */
+export const REMOTE_PUSH_API = "https://younggo-voice-api.vercel.app";
+export const WEB_PUSH_VAPID_PUBLIC_KEY =
+  "BFlrcFECg09UnmnESRl7IbozPoNHcCOu1TcJYuWB3z83dMiMUbhKk4AJdmmX5d9auIz9kF649Q7dwMkZykm2OWA";
+export const PUSH_ADMIN_SECRET_STORAGE = "bl.push.adminsecret.v1";
+export const FCM_TOKENS_COLLECTION = "fcm_tokens";
+const DEVICE_KEY = "bl.push.devid.v1";
+const SUBSCRIBE_CHUNK = 100;
 
 export const LEAD_OPTIONS = [
   { value: 30, label: "30분 전" },
@@ -311,7 +332,7 @@ export function markFired(key) {
 }
 
 /* ------------------------------------------------------------------ *
- * 기기 구독(PushToken)
+ * 기기 구독 — Firestore `fcm_tokens` (원격 웹 푸시 구독 JSON 포함)
  * ------------------------------------------------------------------ */
 
 function currentSession() {
@@ -322,28 +343,127 @@ function currentSession() {
   }
 }
 
-async function savePushToken(token) {
+// 이 브라우저(기기)를 가리키는 고정 문서 ID — 로그인 전(게스트)에도 원격 알림을 받게
+// localStorage 에 남긴다. Firestore 문서 ID 에는 '/' 가 못 들어가므로 무작위 ID 를 쓴다.
+function pushDeviceId() {
+  try {
+    let id = localStorage.getItem(DEVICE_KEY);
+    if (!id) {
+      id = `dev_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 10)}`;
+      localStorage.setItem(DEVICE_KEY, id);
+    }
+    return id;
+  } catch {
+    return `dev_${Date.now().toString(36)}`;
+  }
+}
+
+// applicationServerKey(base64url) → Uint8Array. pushManager.subscribe 가 요구하는 형식.
+export function urlBase64ToUint8Array(base64String) {
+  const padding = "=".repeat((4 - (String(base64String || "").length % 4)) % 4);
+  const base64 = (String(base64String || "") + padding).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(base64);
+  const output = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i += 1) output[i] = raw.charCodeAt(i);
+  return output;
+}
+
+async function fetchVapidPublicKey() {
+  try {
+    const res = await fetch(`${REMOTE_PUSH_API}/api/push?action=vapid`, { cache: "no-store" });
+    if (res.ok) {
+      const data = await res.json();
+      if (data?.ok && typeof data.publicKey === "string" && data.publicKey.length > 40) return data.publicKey;
+    }
+  } catch {
+    /* 오프라인이어도 아래 상수로 계속한다 */
+  }
+  return WEB_PUSH_VAPID_PUBLIC_KEY;
+}
+
+function sameApplicationServerKey(sub, key) {
+  try {
+    const current = sub?.options?.applicationServerKey;
+    if (!current) return true;
+    const have = new Uint8Array(current);
+    const want = urlBase64ToUint8Array(key);
+    if (have.length !== want.length) return false;
+    for (let i = 0; i < have.length; i += 1) if (have[i] !== want[i]) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * 이 기기를 표준 Web Push(VAPID)로 구독한다.
+ * · 이미 같은 키로 구독돼 있으면 그대로 재사용
+ * · 다른 키(예전 Firebase 콘솔 키 등)로 만든 구독이면 해지하고 0원 발송 서버 키로 다시 만든다.
+ * 반환: PushSubscription.toJSON() | null
+ */
+export async function subscribeRemotePush() {
+  if (typeof window === "undefined" || !("PushManager" in window) || !("serviceWorker" in navigator)) return null;
+  const registration = await readyRegistration();
+  if (!registration?.pushManager) return null;
+  const vapidKey = await fetchVapidPublicKey();
+  if (!vapidKey) return null;
+  let sub = await registration.pushManager.getSubscription().catch(() => null);
+  if (sub && !sameApplicationServerKey(sub, vapidKey)) {
+    try {
+      await sub.unsubscribe();
+    } catch {
+      /* 해지 실패해도 새 구독 시도는 이어 간다 */
+    }
+    sub = null;
+  }
+  if (!sub) {
+    sub = await registration.pushManager.subscribe({
+      userVisibleOnly: true,
+      applicationServerKey: urlBase64ToUint8Array(vapidKey),
+    });
+  }
+  return sub?.toJSON ? sub.toJSON() : sub;
+}
+
+/** 브라우저 구독을 해지한다(원격 알림 수신 중단). */
+export async function unsubscribeRemotePush() {
+  try {
+    const registration = await ensureServiceWorker();
+    const sub = await registration?.pushManager?.getSubscription?.();
+    if (sub) await sub.unsubscribe();
+  } catch {
+    /* noop */
+  }
+}
+
+async function savePushToken(subscription = null) {
   const session = currentSession();
-  if (!session?.userId) return null;
   const prefs = getNotifyPrefs();
   const topics = [prefs.notice ? "notice" : null, prefs.tournament ? "game-start" : null].filter(Boolean);
-  const value = token || `local-${session.userId}`;
+  const endpoint = subscription?.endpoint || "";
+  const value = endpoint || `local-${pushDeviceId()}`;
+  const record = {
+    token: value,
+    endpoint,
+    subscription: subscription || null,
+    keys: subscription?.keys || null,
+    subscribed: Boolean(endpoint),
+    uid: session?.userId || null,
+    email: session?.email || null,
+    topics,
+    platform: "web",
+    transport: "webpush",
+    project: FIREBASE_CONFIG.projectId || "local",
+    os_permission: permissionState(),
+    user_agent: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 180) : "",
+    updated_at: new Date().toISOString(),
+  };
+  const api = base44.entities.fcm_tokens;
   try {
-    const existing = await base44.entities.PushToken.filter({ token: value });
-    if (existing?.length) {
-      return await base44.entities.PushToken.update(existing[0].id, { topics });
-    }
-    return await base44.entities.PushToken.create({
-      token: value,
-      uid: session.userId,
-      email: session.email || null,
-      topics,
-      platform: "web",
-      project: FIREBASE_CONFIG.projectId || "local",
-      os_permission: permissionState(),
-      user_agent: typeof navigator !== "undefined" ? navigator.userAgent.slice(0, 180) : "",
-      updated_at: new Date().toISOString(),
-    });
+    if (typeof api.setMerge === "function") return await api.setMerge(pushDeviceId(), record);
+    const existing = await api.filter({ token: value });
+    if (existing?.length) return await api.update(existing[0].id, record);
+    return await api.create({ id: pushDeviceId(), ...record });
   } catch (error) {
     console.warn("[push] 구독 저장 실패:", error?.message || error);
     return null;
@@ -352,9 +472,14 @@ async function savePushToken(token) {
 
 async function removePushTokens() {
   const session = currentSession();
+  try {
+    await base44.entities.fcm_tokens.delete(pushDeviceId());
+  } catch {
+    /* noop */
+  }
   if (!session?.userId) return;
   try {
-    await base44.entities.PushToken.deleteMany({ uid: session.userId });
+    await base44.entities.fcm_tokens.deleteMany({ uid: session.userId });
   } catch {
     /* noop */
   }
@@ -365,30 +490,126 @@ async function removePushTokens() {
  * OS 권한이 막혀 있어도 앱을 열어 둔 동안 화면 안 알림을 받으므로 함께 센다.
  */
 export async function registerThisDevice({ token = "" } = {}) {
-  return savePushToken(token);
+  return savePushToken(token ? { endpoint: token } : null);
 }
 
-async function fcmToken() {
-  if (!FIREBASE_ENABLED || !VAPID_KEY) return "";
+/** 이미 알림을 켠 기기가 앱을 열 때 구독을 최신 상태(키·토픽)로 맞춘다. */
+export async function syncRemotePushRegistration() {
+  if (permissionState() !== "granted" || !notificationsOn()) return null;
   try {
-    const { getMessaging, getToken, isSupported } = await import("firebase/messaging");
-    if (isSupported && !(await isSupported())) return "";
-    const { initializeApp, getApps } = await import("firebase/app");
-    const app = getApps().find((item) => item.name === "battlelingo-app") || initializeApp(FIREBASE_CONFIG, "battlelingo-app");
-    const messaging = getMessaging(app);
-    const registration = await ensureServiceWorker();
-    return await getToken(messaging, { vapidKey: VAPID_KEY, serviceWorkerRegistration: registration || undefined });
+    const subscription = await subscribeRemotePush();
+    await savePushToken(subscription);
+    return subscription;
   } catch (error) {
-    console.warn("[push] FCM 토큰 발급 실패:", error?.message || error);
-    return "";
+    console.warn("[push] 원격 구독 갱신 실패:", error?.message || error);
+    return null;
   }
+}
+
+/* ------------------------------------------------------------------ *
+ * 원격 푸시 발송 (관리자 화면에서만 호출)
+ * ------------------------------------------------------------------ */
+
+/** Firestore `fcm_tokens` 에서 실제 원격 구독(subscription.endpoint·keys)이 있는 기기만 돌려준다. */
+export async function listRemotePushSubscriptions() {
+  try {
+    const page = await base44.entities.fcm_tokens.list({ sort: "-updated_at", limit: 500 });
+    const rows = Array.isArray(page) ? page : page?.items || [];
+    return rows.filter(
+      (row) =>
+        row?.subscription?.endpoint &&
+        row?.subscription?.keys?.p256dh &&
+        row?.subscription?.keys?.auth,
+    );
+  } catch (error) {
+    console.warn("[push] 원격 구독 목록 조회 실패:", error?.message || error);
+    return [];
+  }
+}
+
+/**
+ * 0원 발송 서버(younggo-voice-api /api/push)로 앱이 꺼진 기기에도 갈 원격 푸시를 보낸다.
+ * - secret: 운영진 기기에만 저장된 발송 비밀키(코드·번들에 없음)
+ * - 만료(404/410) 구독은 Firestore 에서 자동 정리한다.
+ */
+export async function sendRemotePush({ title, body = "", url = "/", tag = "", data = {}, secret = "", ttl } = {}) {
+  const key = String(secret || "").trim();
+  if (!key) {
+    throw new Error("원격 푸시 발송 비밀키가 없습니다. 관리자 화면에서 발송 비밀키를 한 번 입력해 주세요.");
+  }
+  const rows = await listRemotePushSubscriptions();
+  if (!rows.length) {
+    return {
+      ok: true,
+      total: 0,
+      sent: 0,
+      failed: 0,
+      expired: 0,
+      cleaned: 0,
+      expiredEndpoints: [],
+      message: "원격 푸시 구독 기기가 없습니다. (앱에서 알림을 켠 기기가 아직 없음)",
+    };
+  }
+  const icon = appUrl("/icons/icon-192.png");
+  const targetUrl = /^https?:\/\//i.test(url) ? url : appUrl(url || "/");
+  const summary = { ok: true, total: 0, sent: 0, failed: 0, expired: 0, cleaned: 0, expiredEndpoints: [] };
+
+  for (let offset = 0; offset < rows.length; offset += SUBSCRIBE_CHUNK) {
+    const chunk = rows.slice(offset, offset + SUBSCRIBE_CHUNK);
+    const subscriptions = chunk.map((row) => row.subscription);
+    let payload = null;
+    try {
+      const res = await fetch(`${REMOTE_PUSH_API}/api/push`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Push-Secret": key },
+        body: JSON.stringify({
+          title,
+          body,
+          url: targetUrl,
+          icon,
+          badge: icon,
+          tag: tag || undefined,
+          data,
+          ttl,
+          subscriptions,
+        }),
+      });
+      payload = await res.json().catch(() => null);
+      if (!res.ok || !payload?.ok) {
+        throw new Error(payload?.error?.message || `원격 푸시 서버 오류 (${res.status})`);
+      }
+    } catch (error) {
+      summary.ok = false;
+      summary.failed += subscriptions.length;
+      summary.error = error?.message || "원격 푸시 발송 실패";
+      continue;
+    }
+    summary.total += Number(payload.total || subscriptions.length);
+    summary.sent += Number(payload.sent || 0);
+    summary.failed += Number(payload.failed || 0);
+    summary.expired += Number(payload.expired || 0);
+    const expiredEndpoints = Array.isArray(payload.expiredEndpoints) ? payload.expiredEndpoints : [];
+    summary.expiredEndpoints.push(...expiredEndpoints);
+    for (const endpoint of expiredEndpoints) {
+      const row = chunk.find((item) => item?.subscription?.endpoint === endpoint);
+      if (row?.id) {
+        try {
+          await base44.entities.fcm_tokens.delete(row.id);
+          summary.cleaned += 1;
+        } catch {
+          /* 정리 실패는 발송 결과와 무관하다 */
+        }
+      }
+    }
+  }
+  return summary;
 }
 
 /* ------------------------------------------------------------------ *
  * 켜기 / 끄기 / 테스트
  * ------------------------------------------------------------------ */
 
-/** 브라우저 권한을 요청하고 서비스워커·구독 토큰까지 준비한다. */
+/** 브라우저 권한을 요청하고 서비스워커·원격 푸시 구독(0원 VAPID)까지 준비한다. */
 export async function enableNotifications() {
   if (!notificationsSupported()) {
     throw new Error("이 브라우저는 알림을 지원하지 않습니다. 크롬·엣지·삼성 인터넷에서 켜 주세요.");
@@ -405,13 +626,22 @@ export async function enableNotifications() {
   }
   updateNotifyPrefs({ denied: false });
   await ensureServiceWorker();
-  const token = await fcmToken();
-  await savePushToken(token);
-  return { token, fcm: Boolean(token) };
+  let subscription = null;
+  let subError = "";
+  try {
+    subscription = await subscribeRemotePush();
+  } catch (error) {
+    subError = error?.message || String(error || "");
+    console.warn("[push] 원격 푸시 구독 실패:", subError);
+  }
+  await savePushToken(subscription);
+  const token = subscription?.endpoint || "";
+  return { token, remote: Boolean(subscription), fcm: Boolean(subscription), subscription, subError };
 }
 
-/** 두 알림을 모두 끄면 구독 기기 목록에서도 이 기기를 뺀다(권한은 브라우저가 관리). */
+/** 두 알림을 모두 끄면 브라우저 구독을 해지하고 구독 기기 목록에서도 이 기기를 뺀다. */
 export async function disableNotifications() {
+  await unsubscribeRemotePush();
   await removePushTokens();
 }
 

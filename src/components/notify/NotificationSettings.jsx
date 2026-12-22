@@ -84,7 +84,7 @@ export default function NotificationSettings({ variant = "panel", className = ""
         }
         setPermission(permissionState());
         updateNotifyPrefs({ [key]: true });
-        setNote(result.fcm ? "알림을 켜고 이 기기를 구독 기기로 등록했습니다." : "이 기기에서 알림을 받습니다.");
+        setNote(result.remote || result.fcm ? "알림을 켜고 이 기기를 구독 기기로 등록했습니다." : "이 기기에서 알림을 받습니다.");
       } else {
         updateNotifyPrefs({ [key]: false });
         const next = getNotifyPrefs();
@@ -261,7 +261,7 @@ export default function NotificationSettings({ variant = "panel", className = ""
         {prefs.tournament && (prefs.leads || []).length
           ? `대회는 ${(prefs.leads || []).map((lead) => LEAD_LABEL(lead)).join(" · ")}에 알려 드립니다. `
           : ""}
-        무료 Spark 플랜에서는 앱을 완전히 종료한 기기로 보내는 서버 푸시가 없습니다. 앱·탭을 열어 둔 기기에 알림이 뜹니다.
+        앱을 완전히 종료해도 알림이 오도록 이 기기를 원격 푸시에 등록합니다. (0원 웹 푸시 서버 · 크롬·엣지·홈 화면에 설치한 앱)
       </p>
 
       {log.length > 0 && (

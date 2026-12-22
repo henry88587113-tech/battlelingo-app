@@ -1,3 +1,5 @@
+// [참고] 앱이 실제로 등록하는 서비스워커는 public/sw.js 하나다(설치·캐시·원격 웹 푸시 push 이벤트 모두 처리).
+// 이 파일은 나중에 FCM HTTP v1(service account) 발송 서버를 붙일 때를 위한 예비 사본이며 현재 등록되지 않는다.
 // Firebase Cloud Messaging 백그라운드 서비스워커.
 // 배틀링고 GitHub 배포판 전용 Firebase 프로젝트(battlelingo-app-gh)의 공개 웹 설정을 쓴다.
 importScripts("https://www.gstatic.com/firebasejs/10.14.1/firebase-app-compat.js");
