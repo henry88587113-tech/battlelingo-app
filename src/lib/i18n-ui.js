@@ -1190,3 +1190,14 @@ Object.assign(UI_DICT, {
 Object.assign(UI_DICT, {
   "정산 유예 중": ["Finalizing…", "Menyelesaikan…", "جارٍ التسوية…", "精算猶予中", "结算宽限中", "စာရင်းရှင်းလင်းရန် ဆိုင်းငံ့နေသည်", "Đang chờ quyết toán…"],
 });
+
+// 🎙️ 2026-12-22 — 캐스터 스위치 EN 크롬 (data-no-i18n 안이라 직접 translateUi 로 번역)
+Object.assign(UI_DICT, {
+  "캐스터 켜기": ["Caster on", "Komentator aktif", "تشغيل المعلق", "キャスターON", "开启解说", "အသံလွှင့်သူ ဖွင့်ရန်", "Bật bình luận"],
+  "소리 켜기": ["Enable sound", "Aktifkan suara", "تفعيل الصوت", "音声ON", "开启声音", "အသံဖွင့်ရန်", "Bật âm thanh"],
+  "자막": ["Subtitles", "Subtitle", "الترجمة", "字幕", "字幕", "စာတန်းထိုး", "Phụ đề"],
+  "캐스터를 켰습니다. 잠시만 기다려 주세요…": ["Caster is on. One moment…", "Komentator aktif. Tunggu sebentar…", "تم تشغيل المعلق. لحظة من فضلك…", "キャスターをオンにしました。少々お待ちください…", "解说已开启，请稍等…", "အသံလွှင့်သူ ဖွင့်ပြီးပါပြီ။ ခဏစောင့်ပါ…", "Đã bật bình luận. Chờ chút…"],
+  "LLM 실시간 해설": ["LLM live commentary", "Komentar langsung LLM", "تعليق مباشر LLM", "LLMリアルタイム解説", "LLM 实时解说", "LLM တိုက်ရိုက်ရှင်းလင်းချက်", "Bình luận trực tiếp LLM"],
+  "소리 다시 켜기": ["Enable sound again", "Aktifkan suara lagi", "تفعيل الصوت مرة أخرى", "もう一度音声をON", "重新开启声音", "အသံ ပြန်ဖွင့်ရန်", "Bật lại âm thanh"],
+  "브라우저가 소리를 막았습니다 — [소리 다시 켜기]를 누르거나 화면을 한 번 클릭해 주세요(태블릿·아이패드 자주 발생).": ["Your browser blocked the audio — press [Enable sound again] or tap the screen once (common on tablets/iPads).", "Browser memblokir suara — tekan [Aktifkan suara lagi] atau ketuk layar sekali (sering terjadi di tablet/iPad).", "حجب المتصفح الصوت — اضغط [تفعيل الصوت مرة أخرى] أو انقر على الشاشة مرة (شائع على الأجهزة اللوحية).", "ブラウザーが音声をブロックしました — ［もう一度音声をON］を押すか画面を一度タップしてください（タブレットでよく発生）。", "浏览器阻止了声音 — 请按［重新开启声音］或点击一次屏幕（平板/iPad 常见）。", "ဘရောက်ဇာက အသံကို ပိတ်ထားသည် — [အသံ ပြန်ဖွင့်ရန်] ကိုနှိပ်ပါ သို့မဟုတ် မျက်နှာပြင်ကို တစ်ချက်နှိပ်ပါ (တက်ဘလက်များတွင် မကြာခဏဖြစ်သည်)။", "Trình duyệt đã chặn âm thanh — hãy nhấn [Bật lại âm thanh] hoặc chạm màn hình một lần (thường gặp trên máy tính bảng/iPad)."],
+});

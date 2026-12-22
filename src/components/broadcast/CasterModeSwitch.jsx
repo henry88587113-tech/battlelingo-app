@@ -1,5 +1,6 @@
 import { CASTER_MODES } from "@/lib/casterLines";
 import { casterAudioSupported } from "@/lib/casterVoice";
+import { translateUi, useLang } from "@/lib/utils";
 import { Volume2 } from "lucide-react";
 
 // ================================================================
@@ -33,9 +34,11 @@ export default function CasterModeSwitch({
   disabled = false,
 }) {
   const audioOk = casterAudioSupported();
+  const [uiLang] = useLang();
+  const t = (text) => translateUi(text, uiLang);
   const on = mode !== "off";
   const blocked = on && (source === "error" || needsTap);
-  const stateLabel = speaking ? "ON AIR" : on ? (blocked ? "소리 켜기" : audioOk ? "READY" : "자막") : "";
+  const stateLabel = speaking ? "ON AIR" : on ? (blocked ? t("소리 켜기") : audioOk ? "READY" : t("자막")) : "";
 
   return (
     <div className="relative shrink-0" data-no-i18n>
@@ -54,7 +57,7 @@ export default function CasterModeSwitch({
           } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
         >
           <span className="text-[13px] leading-none">{on ? "🔇" : "🎙️"}</span>
-          <span>{on ? "캐스터 끄기" : "캐스터 켜기"}</span>
+          <span>{t(on ? "캐스터 끄기" : "캐스터 켜기")}</span>
         </button>
 
         {/* ② 언어 — 꺼진 상태에서 눌러도 그 언어로 켜진다. */}
@@ -77,7 +80,7 @@ export default function CasterModeSwitch({
                   active ? LANG_BUTTON[item.id] : "border-transparent text-slate-400 hover:border-white/25 hover:text-white"
                 } ${disabled ? "cursor-not-allowed opacity-50" : ""}`}
               >
-                {item.id === "ko" ? "한국어" : "EN"}
+                {item.id === "ko" ? t("한국어") : "EN"}
               </button>
             );
           })}
@@ -98,24 +101,24 @@ export default function CasterModeSwitch({
         <div className="absolute right-0 top-full z-40 mt-[46px] w-[300px] max-w-[86vw] rounded-lg border border-amber-200/30 bg-[#0a1022]/97 px-2.5 py-2 text-left text-[11px] leading-snug text-amber-50/95 shadow-[0_12px_34px_-14px_rgba(0,0,0,0.9)] sm:w-[440px]">
           <p data-testid="caster-caption" style={{ whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "keep-all" }}>
             <span className="mr-1 align-[-1px]">🎙️</span>
-            {caption || "캐스터를 켰습니다. 잠시만 기다려 주세요…"}
+            {caption || t("캐스터를 켰습니다. 잠시만 기다려 주세요…")}
           </p>
           {llm && caption ? (
             <span className="mt-1 inline-flex items-center gap-1 rounded border border-violet-300/40 bg-violet-500/20 px-1.5 py-0.5 font-display text-[9.5px] font-bold tracking-[0.06em] text-violet-100">
-              🧠 LLM 실시간 해설
+              🧠 {t("LLM 실시간 해설")}
             </span>
           ) : null}
           {blocked ? (
             <div data-testid="caster-blocked" className="mt-1.5 flex items-center gap-2 rounded border border-rose-300/30 bg-rose-500/10 px-2 py-1">
               <span className="text-rose-100">
-                브라우저가 소리를 막았습니다 — [소리 다시 켜기]를 누르거나 화면을 한 번 클릭해 주세요(태블릿·아이패드 자주 발생).
+                {t("브라우저가 소리를 막았습니다 — [소리 다시 켜기]를 누르거나 화면을 한 번 클릭해 주세요(태블릿·아이패드 자주 발생).")}
               </span>
               <button
                 type="button"
                 onClick={() => onRetry?.()}
                 className="ml-auto inline-flex shrink-0 items-center gap-1 rounded border border-rose-300/50 bg-rose-500/20 px-1.5 py-0.5 font-display text-[10.5px] font-bold text-rose-50 hover:bg-rose-500/35"
               >
-                <Volume2 className="h-3 w-3" /> 소리 다시 켜기
+                <Volume2 className="h-3 w-3" /> {t("소리 다시 켜기")}
               </button>
             </div>
           ) : null}
