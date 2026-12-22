@@ -3,7 +3,6 @@ import { AdBannerSlot } from "@/components/layout/AppShell";
 import TestNightBanner from "@/components/home/TestNightBanner";
 import HeroBanner from "@/components/home/HeroBanner";
 import ThreeDSpotlightSection from "@/components/home/ThreeDSpotlightSection";
-import ShareInvite from "@/components/home/ShareInvite";
 import InstallBanner from "@/components/home/InstallBanner";
 import QuickActions from "@/components/home/QuickActions";
 import LiveNow from "@/components/home/LiveNow";
@@ -31,7 +30,7 @@ function LobbyPage() {
       <HeroBanner />
       {/* 🏝️ PLAY ON 3D · 독도 글로벌 체험관 — 3D 독도 체험관으로 새 탭 이동 */}
       <ThreeDSpotlightSection />
-      <ShareInvite />
+      {/* 2026-12-22: 히어로 바에 이미 [공유하기]가 있어 중복 버튼(ShareInvite)은 홈에서 제거 */}
       <InstallBanner />
       <AdBannerSlot placement="home" />
       <QuickActions />

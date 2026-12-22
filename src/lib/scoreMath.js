@@ -72,6 +72,19 @@ export function playerCumulativeScore({
   return Math.round(base + thisRound);
 }
 
+// 2026-12-22: 라운드 세대 정보는 liveView 안에 묶여 온다(단일 스냅샷).
+// liveView 에 roundIndex/roundScore/roundMax 가 있으면 그것을 우선하고,
+// 없으면 옛 노드 필드(player.roundIndex …)를 쓴다.
+export function roundInfoOf(player) {
+  const view = player?.liveView && typeof player.liveView === "object" ? player.liveView : null;
+  const roundIndex = Number(view?.roundIndex ?? player?.roundIndex) || 0;
+  const rawScore = view?.roundScore ?? player?.roundScore;
+  const roundScore = rawScore == null || rawScore === "" ? null : Number(rawScore) || 0;
+  const roundMax = Number(view?.roundMax ?? player?.roundMax) || 0;
+  const totalQuestions = Number(view?.totalQuestions ?? player?.totalQuestions) || 0;
+  return { roundIndex, roundScore, roundMax, totalQuestions };
+}
+
 /**
  * 중계 카드·스코어보드에 쓰는 선수 1명의 점수.
  * player.roundIndex · player.roundScore · player.roundMax 가 있으면 단일 공식으로 계산하고,
@@ -81,19 +94,16 @@ export function playerCardScore(rows, player) {
   const email = player?.email || "";
   const saved = rowsOfPlayer(rows, email);
   const savedTotal = saved.reduce((sum, row) => sum + (Number(row.score) || 0), 0);
-  const roundIndex = Number(player?.roundIndex) || 0;
-  const hasRoundInfo = roundIndex > 0 && player?.roundScore != null && player.roundScore !== "";
+  const { roundIndex, roundScore, roundMax, totalQuestions } = roundInfoOf(player);
+  const hasRoundInfo = roundIndex > 0 && roundScore != null;
   if (!hasRoundInfo) return savedTotal || Math.max(0, Number(player?.score) || 0);
   const rowForRound = saved.find((row) => Number(row.round_index || 1) === roundIndex);
   if (rowForRound) {
     // 이미 GameScore 로 저장된 라운드 — 저장값이 정답이다(재도전은 서버가 max 로 유지).
     return savedTotal;
   }
-  const maxCount =
-    Number(player?.roundMax) > 0
-      ? Math.round(Number(player.roundMax) / POINTS_PER_QUESTION)
-      : Number(player?.totalQuestions) || 0;
-  return Math.round(savedTotal + clampRoundScore(player.roundScore, maxCount));
+  const maxCount = roundMax > 0 ? Math.round(roundMax / POINTS_PER_QUESTION) : totalQuestions;
+  return Math.round(savedTotal + clampRoundScore(roundScore, maxCount));
 }
 
 /** 한 팀의 라이브 합계 = 저장된 GameScore 합 + 아직 저장 안 된 선수들의 상한 걸린 진행 점수. */
@@ -105,8 +115,8 @@ export function teamLiveScore(rows, players, side) {
   (players || [])
     .filter((player) => player && player.team === side)
     .forEach((player) => {
-      const roundIndex = Number(player.roundIndex) || 0;
-      if (!roundIndex || player.roundScore == null || player.roundScore === "") return;
+      const { roundIndex, roundScore, roundMax, totalQuestions } = roundInfoOf(player);
+      if (!roundIndex || roundScore == null) return;
       const email = emailKey(player.email);
       const already = (rows || []).some(
         (row) =>
@@ -115,11 +125,8 @@ export function teamLiveScore(rows, players, side) {
           row.team === side,
       );
       if (already) return;
-      const maxCount =
-        Number(player.roundMax) > 0
-          ? Math.round(Number(player.roundMax) / POINTS_PER_QUESTION)
-          : Number(player.totalQuestions) || 0;
-      progress += clampRoundScore(player.roundScore, maxCount);
+      const maxCount = roundMax > 0 ? Math.round(roundMax / POINTS_PER_QUESTION) : totalQuestions;
+      progress += clampRoundScore(roundScore, maxCount);
     });
   return Math.round(saved + progress);
 }

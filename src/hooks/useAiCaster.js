@@ -465,32 +465,9 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     };
   }, [needsTap, enqueue]);
 
-  // 시연(DEMO) 보드 — 실제 경기가 없어도 캐스터가 살아 있음을 보여 준다.
-  // 소리가 풀린 뒤부터 10초에 한 번씩 미로 진행 멘트를 돌려 낸다.
-  useEffect(() => {
-    if (!demo) return undefined;
-    if (modeRef.current === "off" || needsTap) return undefined;
-    const names = ["김하늘", "최민준", "이도윤"];
-    let tick = 0;
-    const timer = setInterval(() => {
-      if (modeRef.current === "off") return;
-      const kind = ["door", "lead", "boss", "lock", "door", "bossCleared", "escape"][tick % 7];
-      const name = names[tick % names.length];
-      const doors = 2 + (tick % 15);
-      const data =
-        kind === "lead"
-          ? { name, doors }
-          : kind === "door"
-            ? { name, doors, left: Math.max(0, 25 - doors) }
-            : kind === "escape"
-              ? { name, timeMs: 62000 + tick * 1500 }
-              : { name };
-      enqueue(kind, data, { force: true });
-      tick += 1;
-    }, 10000);
-    return () => clearInterval(timer);
-    // mode 가 바뀌면(캐스터를 켜면) 타이머를 다시 건다.
-  }, [demo, mode, needsTap, enqueue]);
+  // 2026-12-22: 가짜 시연 캐스터 멘트(김하늘·최민준·이도윤) 제거 —
+  // 대회 로비에서 실제 경기를 기다리는 동안 있지도 않은 선수들의 매치멘트가
+  // 나가던 문제를 막는다. 캐스터는 실제 경기 피드가 들어올 때만 말한다.
 
   // [소리 다시 켜기] — 오디오 잠금을 풀고, 안내를 바로 내린 뒤 인사말을 한 번 더 발화한다.
   // (예전엔 새 멘트가 성공해야만 안내가 사라졌는데, 큐가 밀리면 안내가 계속 남아 있었다.)

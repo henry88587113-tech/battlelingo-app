@@ -26,7 +26,10 @@ export function withTimeout(promise, ms = DEFAULT_TIMEOUT_MS, label = "network")
   });
 }
 
-/** 다시 보내도 결과가 바뀌지 않는 영구 실패(잘못된 요청·권한 없음·이미 종료 등). */
+/** 다시 보내도 결과가 바뀌지 않는 영구 실패(잘못된 요청·권한 없음 등).
+ *  2026-12-22: 409(이미 종료된 방)는 영구 실패로 보지 않는다 — 서버가 지연 점수
+ *  구제(late reconcile) 창을 두고, buf 밖이면 서버가 200 + lateExpired 로 응답한다.
+ *  그래서 클라이언트의 pendingScores 큐를 409 때문에 지우지 않는다. */
 export function isPermanentError(error) {
   const status = Number(error?.status) || 0;
   const code = String(error?.code || "");
@@ -34,5 +37,5 @@ export function isPermanentError(error) {
     return true;
   }
   if (code === "timeout") return false;
-  return status >= 400 && status < 500 && status !== 408 && status !== 429;
+  return status >= 400 && status < 500 && status !== 408 && status !== 409 && status !== 429;
 }

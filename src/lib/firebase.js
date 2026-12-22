@@ -151,6 +151,20 @@ async function firestoreRemove(path) {
   for (const d of kids) await deleteDoc(d.ref);
 }
 
+// 2026-12-22: 선수 노드처럼 "한 문서 스냅샷(rev 포함)"으로 통째로 쓰는 노드는,
+// 그보다 오래된 자식 필드 문서(옛 방식의 분산 쓰기 잔재)를 합치지 않는다.
+// 예전에는 자식 문서가 항상 own 위에 덮여, 새 스냅샷을 써도 옛 세대 필드(roundScore 0 등)가
+// 섞여 보였다. rev 없는 옛 노드는 예전처럼 own + 자식을 합친다(하위 호환).
+function isSnapshotValue(value) {
+  return Boolean(
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Number.isFinite(Number(value.rev)) &&
+      Number(value.rev) > 0,
+  );
+}
+
 async function firestoreRead(path) {
   const h = await handles();
   const { collection, getDocs, query, where } = h.fns;
@@ -161,15 +175,23 @@ async function firestoreRead(path) {
     where("p", "<=", prefix + "\uf8ff"),
   );
   const snap = await getDocs(q);
+  const self = snap.docs.find((d) => d.id === prefix);
+  const ownData = self ? self.data() : null;
+  const own = ownData ? ownData.v ?? null : null;
+  const ownSnapshot = isSnapshotValue(own);
+  const ownUpdated = Date.parse(ownData?.updated || "") || 0;
   const tree = {};
   for (const d of snap.docs) {
+    if (d.id === prefix) continue; // 노드 자신의 값은 아래에서 따로 처리
     const data = d.data();
     const rel = norm(data.path || "").slice(norm(path).length).replace(/^\//, "");
-    if (!rel) continue; // 노드 자신의 값은 아래에서 따로 처리
+    if (!rel) continue;
+    if (ownSnapshot) {
+      const childUpdated = Date.parse(data.updated || "") || 0;
+      if (childUpdated <= ownUpdated) continue; // 더 오래된 세대의 자식 필드 무시
+    }
     setAt(tree, rel, data.v ?? null);
   }
-  const self = snap.docs.find((d) => d.id === prefix);
-  const own = self ? self.data().v ?? null : null;
   if (own && typeof own === "object" && !Array.isArray(own)) return { ...own, ...tree };
   if (own !== null && Object.keys(tree).length === 0) return own;
   if (Object.keys(tree).length === 0) return null;
@@ -331,11 +353,15 @@ export async function rtdbTransaction(path, updater) {
     if (getStoreMode() === "firestore") {
       const h = await handles();
       const { runTransaction } = h.fns;
+      // 옛 형식(자식 문서로 쪼개진) 노드는 합쳐 읽은 값이 own(문서)보다 최신일 수 있다.
+      // 새 스냅샷(rev 포함) 노드는 own 자체가 전체 값이므로 그대로 쓴다.
+      const mergedBefore = await firestoreRead(path).catch(() => null);
       try {
         return await runTransaction(h.db, async (tx) => {
           const ref = await rtDoc(path);
           const snap = await tx.get(ref);
-          const current = snap.exists() ? snap.data().v ?? null : null;
+          const own = snap.exists() ? snap.data().v ?? null : null;
+          const current = isSnapshotValue(own) ? own : mergedBefore ?? own;
           const next = await updater(current);
           // 2026-12-21 KHUN92: updater 가 undefined 를 돌려줘 "변경 없음(중단)"일 때,
           // 쓰기 없이 return 하면 Firestore 가 읽기 전용 verify 커밋을 보내고, 문서가 계속

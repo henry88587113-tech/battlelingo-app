@@ -227,26 +227,31 @@ export async function publishState(room, patch = {}, lobbyPatch = {}) {
   syncLobbyPlayersCount(room.code).catch(() => {});
 }
 
+// 2026-12-22: 선수 노드는 항상 "한 문서 스냅샷(rev 단조 증가)"으로 쓴다.
+// 예전처럼 필드를 병렬 문서로 쪼개 쓰면 느린 망에서 세대가 섞여
+// 카드 헤더의 누적 점수와 미니 화면의 점수(0 vs 40)가 서로 다른 시점을 보였다.
+// base(신원) 없이 부분 패치만 오는 하트비트도 트랜잭션으로 기존 값을 합쳐 쓴다.
 export async function publishPlayer(code, uid, patch, base = null) {
   if (!code || !uid) return;
   const path = `${roomPath(code)}/players/${uid}`;
-  if (base) {
-    // 신원(name/email/team)을 함께 넘기면, 노드가 비어 있어도 부분 기록을 만들지 않는다.
-    await rtdbTransaction(path, (current) => {
-      if (!current) return { ...base, ...patch, updatedAt: Date.now() };
-      return {
-        ...base,
-        ...current,
-        ...patch,
-        name: patch.name || current.name || base.name,
-        email: current.email || base.email,
-        team: current.team || base.team,
-        updatedAt: Date.now(),
-      };
-    });
-    return;
-  }
-  await rtdbUpdate(path, { ...patch, updatedAt: Date.now() });
+  await rtdbTransaction(path, (current) => {
+    const now = Date.now();
+    const cur = current && typeof current === "object" ? current : null;
+    if (!cur && !base) return { ...(patch || {}), updatedAt: now, rev: 1 };
+    const identity = base || {};
+    const mergedCur = cur || {};
+    const out = { ...identity, ...mergedCur, ...(patch || {}) };
+    for (const [key, value] of Object.entries(patch || {})) {
+      if (value === null || value === undefined) delete out[key];
+    }
+    out.name = patch?.name || mergedCur.name || identity.name || out.name || "";
+    out.email = patch?.email || mergedCur.email || identity.email || out.email || "";
+    out.team = patch?.team || mergedCur.team || identity.team || out.team || "";
+    out.joinedAt = mergedCur.joinedAt ?? identity.joinedAt ?? out.joinedAt;
+    out.updatedAt = now;
+    out.rev = Math.max(Number(mergedCur.rev) || 0, Number(identity.rev) || 0) + 1;
+    return out;
+  });
 }
 
 // A player leaving: drop their live record and refresh the lobby head count.

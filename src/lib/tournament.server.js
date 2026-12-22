@@ -1415,16 +1415,27 @@ export async function reportMatchScoreFor(base44, actor, payload) {
   const outcome = { result: "", absent_side: "", decided_by: payload.decided_by || "admin" };
   if (payload.result) outcome.result = payload.result;
   if (payload.absent_side) outcome.absent_side = payload.absent_side;
-  const updated = await admin.entities.BracketMatch.update(match.id, {
-    scores_a: scoresA,
-    scores_b: scoresB,
-    team_score_a: teamA,
-    team_score_b: teamB,
-    winner,
-    status: "finished",
-    note: payload.reason || match.note || "",
-    ...outcome,
-  });
+  // 2026-12-22: CAS 로 확정 전환 — 두 화면(선수 두 명)이 같은 순간에 확정을 눌러도
+  // 한 번만 적용되고, AuditLog(match.confirm) 도 한 건만 남는다(QF-1 2ms 중복 제거).
+  const cas = await admin.entities.BracketMatch.updateIf(
+    match.id,
+    (current) => Boolean(current) && !["finished", "void"].includes(String(current.status || "")),
+    {
+      scores_a: scoresA,
+      scores_b: scoresB,
+      team_score_a: teamA,
+      team_score_b: teamB,
+      winner,
+      status: "finished",
+      note: payload.reason || match.note || "",
+      ...outcome,
+    },
+  );
+  if (!cas?.applied) {
+    const current = cas?.current || (await admin.entities.BracketMatch.get(match.id).catch(() => match));
+    return { match: current, winner: current?.winner || winner, teamA, teamB, skipped: true };
+  }
+  const updated = cas.current || { ...match, ...outcome, winner, status: "finished", team_score_a: teamA, team_score_b: teamB };
 
   if (match.room_id) {
     await admin.entities.MatchRoom.update(match.room_id, {
@@ -1519,16 +1530,23 @@ export async function recordMatchResultFor(base44, actor, payload) {
   const scoresB = (payload.scoresB || []).map((value) => Math.round(Number(value) || 0));
   const teamA = payload.teamScoreA ?? scoresA.reduce((sum, value) => sum + value, 0);
   const teamB = payload.teamScoreB ?? scoresB.reduce((sum, value) => sum + value, 0);
-  const updated = await admin.entities.BracketMatch.update(match.id, {
-    scores_a: scoresA,
-    scores_b: scoresB,
-    team_score_a: Math.round(Number(teamA) || 0),
-    team_score_b: Math.round(Number(teamB) || 0),
-    winner,
-    status: "finished",
-    decided_by: "auto",
-    note: payload.note || match.note || "경기 자동 확정",
-  });
+  // 2026-12-22: 자동 결과도 CAS — 동시 호출이 둘 다 AuditLog 를 남기지 않는다.
+  const cas = await admin.entities.BracketMatch.updateIf(
+    match.id,
+    (current) => Boolean(current) && !["finished", "void"].includes(String(current.status || "")),
+    {
+      scores_a: scoresA,
+      scores_b: scoresB,
+      team_score_a: Math.round(Number(teamA) || 0),
+      team_score_b: Math.round(Number(teamB) || 0),
+      winner,
+      status: "finished",
+      decided_by: "auto",
+      note: payload.note || match.note || "경기 자동 확정",
+    },
+  );
+  if (!cas?.applied) return { match: cas?.current || match, winner, skipped: true };
+  const updated = cas.current;
   await advanceWinnerOfMatch(base44, match, winner, { scheduledAt: match.scheduled_at });
 
   const tournament = await admin.entities.Tournament.get(match.tournament_id);

@@ -7,17 +7,18 @@ import { roomText } from "@/lib/roomText";
 // 2026-12-21 KHUN92 — 4단계 초록불 동선의 1단계:
 //   카운트다운 동안 선수 폰에는 큰 초록 발광 [입장하세요!] 버튼을 띄운다.
 //   (한 번 누르면 players/<uid>/joined = true → [입장 완료 ✓] 로 바뀐다)
-const sideNames = (room, side) => {
-  const names = (side === "red" ? room.red_names : room.blue_names) || [];
-  const list = names.filter(Boolean);
-  return list.length ? list.join(" · ") : side === "red" ? "RED" : "BLUE";
+const sideNames = (room, side, override) => {
+  const list = (Array.isArray(override) ? override : side === "red" ? room.red_names : room.blue_names) || [];
+  const clean = list.filter(Boolean);
+  return clean.length ? clean.join(" · ") : side === "red" ? "RED" : "BLUE";
 };
 
-export default function CountdownOverlay({ room, now, language = "ko", isPlayer = false, joined = false, onJoin, joining = false }) {
+export default function CountdownOverlay({ room, now, language = "ko", isPlayer = false, joined = false, onJoin, joining = false, redNames = null, blueNames = null }) {
   const seconds = countdownSeconds(room, now);
   const started = seconds <= 0;
-  const red = sideNames(room, "red");
-  const blue = sideNames(room, "blue");
+  // 2026-12-22: 등록 명단의 플레이스홀더("1팀 선수1") 대신 실제 선수 닉네임을 보여 준다.
+  const red = sideNames(room, "red", redNames);
+  const blue = sideNames(room, "blue", blueNames);
   const t = (key) => roomText(language, key);
   const showJoinCue = isPlayer && !joined && !started;
 

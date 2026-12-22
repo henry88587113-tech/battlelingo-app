@@ -6,9 +6,12 @@ import GameResult from "./GameResult";
 import { accuracyOf, hintFor, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { typingSecondsFor, TYPING_MIN_SECONDS } from "@/lib/relay";
+import { roomText } from "@/lib/roomText";
+import { getLang } from "@/lib/utils";
 
-const TOTAL_TIME = 60;
-// 채점 결과를 잠깐 보여 주고 다음 문장으로 넘어간다.
+// 2026-12-22: 문제 수에 비례한 제한 시간 — 문제당 18초, 최소 60초.
+// 예전에는 60초 고정이라 5문제 중 2문제만 풀고 끝나는 선수가 있었다.
 const FEEDBACK_MS = 800;
 
 export default function TypingBattle({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
@@ -23,12 +26,14 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     return orderPoolByIds(base, resume?.ids, limit || base.length, shuffle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [questionSignature, limit]);
+  // 이번 판의 전체 제한 시간(초) — 방(문제 수 있음)은 18초×문항 수(최소 60), 솔로는 60초.
+  const totalSeconds = limit > 0 ? typingSecondsFor(pool.length || limit) : TYPING_MIN_SECONDS;
   const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
   const [value, setValue] = useState("");
   const [score, setScore] = useState(() => Number(resume?.score) || 0);
   const [timeLeft, setTimeLeft] = useState(() => {
     const saved = Number(resume?.timeLeft);
-    return Number.isFinite(saved) && saved > 0 && saved <= TOTAL_TIME ? saved : TOTAL_TIME;
+    return Number.isFinite(saved) && saved > 0 && saved <= totalSeconds ? saved : totalSeconds;
   });
   const [done, setDone] = useState(false);
   const [feedback, setFeedback] = useState(null); // "correct" | "wrong" | null
@@ -72,7 +77,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
         score,
         combo: 0,
         accuracy,
-        elapsedMs: (TOTAL_TIME - timeLeft) * 1000,
+        elapsedMs: (totalSeconds - timeLeft) * 1000,
       }),
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -217,10 +222,17 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
         combo={0}
         showCombo={false}
         timeLeft={timeLeft}
-        progress={((TOTAL_TIME - timeLeft) / TOTAL_TIME) * 100}
+        progress={((totalSeconds - timeLeft) / totalSeconds) * 100}
       />
 
       <div className="panel p-5 sm:p-7">
+        {/* 2026-12-22: 이 판의 시간 규칙을 문제 바로 위에 분명하게 — "{n}초 타임어택 · 답한 만큼 점수" */}
+        <p
+          className="mb-3 inline-flex w-full items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-400/10 px-3 py-1.5 font-display text-[11.5px] font-bold tracking-[0.04em] text-cyan-100"
+          data-testid="typing-time-rule"
+        >
+          {roomText(getLang(), "{n}초 타임어택 · 답한 만큼 점수", { n: totalSeconds })}
+        </p>
         <div className="flex items-center justify-between gap-2">
           <p className="eyebrow shrink-0 text-[9px]">{en ? "Type the sentence" : "문장을 그대로 입력하세요"}</p>
           {/* 힌트가 길어도 잘리지 않게: 모바일에서는 줄바꿈, 넓은 화면에서만 한 줄 처리 */}

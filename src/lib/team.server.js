@@ -1,5 +1,6 @@
 import { qualifyCountFor } from "@/lib/relay";
 import { teamSizeOfTournament } from "@/lib/teamMode";
+import { buildTournamentFlow } from "@/lib/tournamentFlow";
 
 // ── 팀 참가 신청 ──────────────────────────────────────────────────────
 // 팀장이 사이트에서 팀명 + 팀원 N명(이름·이메일)을 등록하면 6자리 팀 코드가
@@ -325,12 +326,22 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
       members: team.members.map((member) => ({ name: member.name, joined: member.joined })),
     }));
   const myTeam = viewer ? teams.find((team) => team.mine) : null;
-  // 마이페이지 "내 다음 경기": 64강이든 16강이든 로스터 팀명으로 찾는다.
+  // 마이페이지 "내 다음 경기" + "내 대회 흐름도": 64강이든 16강이든 로스터 팀명으로 찾는다.
   // 부전승 카드(BYE)와 끝난 경기는 빼고, 예정 시각 → 라운드 순으로 가장 이른 경기.
   let nextMatch = null;
+  let flow = null;
   if (myTeam) {
     const bracketRows =
       (await admin.entities.BracketMatch.filter({ tournament_id: tournament.id }, { sort: "round", limit: 200 })).items || [];
+    const stageRows =
+      (await admin.entities.TournamentStage.filter({ tournament_id: tournament.id }, { limit: 60 }).catch(() => ({ items: [] }))).items || [];
+    flow = buildTournamentFlow({
+      tournament,
+      myTeam,
+      bracketRows,
+      stages: stageRows,
+      teamSize: teamSizeOfTournament(tournament),
+    });
     const mine = bracketRows.filter(
       (row) =>
         row.team_a === myTeam.team_name || row.team_b === myTeam.team_name,
@@ -380,6 +391,7 @@ export async function teamBoardFor(base44, { tournamentId = "", viewerEmail = ""
     preparedTeams,
     myTeam,
     nextMatch,
+    flow,
     count: teams.length,
     capacity: capacityOf(tournament),
     open: state.open && !launched && teams.length < capacityOf(tournament),

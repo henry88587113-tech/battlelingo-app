@@ -125,6 +125,17 @@ export function questionsPerGameOf(room) {
   return normalizeQuestionsPerGame(value);
 }
 
+// 2026-12-22: 타자 배틀 제한 시간 — 문제 수에 비례한다(문제당 18초, 최소 60초).
+// 예전에는 문제 수와 무관하게 60초 고정이라, 느린 망·한글 타자에 익숙하지 않은 선수는
+// 5문제 중 2문제만 풀고 라운드가 끝났다.
+export const TYPING_SECONDS_PER_QUESTION = 18;
+export const TYPING_MIN_SECONDS = 60;
+export function typingSecondsFor(count) {
+  const number = Math.max(0, Math.round(Number(count) || 0));
+  if (!number) return TYPING_MIN_SECONDS;
+  return Math.max(TYPING_MIN_SECONDS, TYPING_SECONDS_PER_QUESTION * number);
+}
+
 const DIFFICULTY_FALLBACK = {
   beginner: ["intermediate", "advanced"],
   intermediate: ["beginner", "advanced"],

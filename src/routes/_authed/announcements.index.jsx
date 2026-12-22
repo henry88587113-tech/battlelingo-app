@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { Megaphone, Pin } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { CalendarAlertButton } from "@/components/tournaments/MatchBoard";
+import PushToggle from "@/components/layout/PushToggle";
 import { useAnnouncements } from "@/hooks/useAnnouncements";
 import { tournamentCalendarFor } from "@/lib/matchSchedule";
 import { formatKst } from "@/lib/tournament";
@@ -77,6 +78,11 @@ function AnnouncementsPage() {
           </span>
         )}
       </header>
+
+      {/* 2026-12-22: 웹 푸시 스위치를 공지 화면에도 바로 보이게 — push.js 와 연결된 실제 토글 */}
+      <section className="panel overflow-hidden rounded-2xl" data-testid="announcements-push-toggle">
+        <PushToggle />
+      </section>
 
       {upcoming.length > 0 && (
         <section className="panel p-4">

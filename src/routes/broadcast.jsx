@@ -52,6 +52,7 @@ import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
 import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
 import { appUrl } from "@/lib/basePath";
 import { teamLiveScore } from "@/lib/scoreMath";
+import { translateUi, useLang } from "@/lib/utils";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
@@ -190,6 +191,9 @@ function useIsDesktop() {
 
 function BroadcastHub({ user, data, search }) {
   const isAdmin = user?.role === "admin";
+  // 2026-12-22: 중계 크롬도 화면 언어를 따른다 — EN 화면에 한글 UI 가 남지 않게.
+  const [uiLang] = useLang();
+  const tUi = (text) => translateUi(text, uiLang);
   const isDesktop = useIsDesktop();
   const navigate = Route.useNavigate();
   const directory = useProfileDirectory();
@@ -1049,11 +1053,11 @@ function BroadcastHub({ user, data, search }) {
   const itemStatus = escapeView?.status || selectedItem?.status;
   const statusText = selectedItem
     ? escapeView
-      ? { live: "LIVE", countdown: "카운트다운", waiting: "대기", closed: "종료" }[escapeView.status] || "대기"
-      : selectedItem.statusLabel || { live: "LIVE", countdown: "카운트다운", waiting: "대기", finished: "종료", closed: "종료" }[selectedItem.status] || "대기"
+      ? { live: "LIVE", countdown: tUi("카운트다운"), waiting: tUi("대기"), closed: tUi("종료") }[escapeView.status] || tUi("대기")
+      : selectedItem.statusLabel || { live: "LIVE", countdown: tUi("카운트다운"), waiting: tUi("대기"), finished: tUi("종료"), closed: tUi("종료") }[selectedItem.status] || tUi("대기")
     : waitingBoard
-      ? "시작 전"
-      : "미리보기";
+      ? tUi("시작 전")
+      : tUi("미리보기");
 
   return (
     <div
@@ -1090,7 +1094,8 @@ function BroadcastHub({ user, data, search }) {
             중계 센터 <span className="hidden text-[11px] font-semibold text-rose-300 sm:inline">BROADCAST</span>
           </p>
           <p className="truncate text-[10.5px] leading-tight text-slate-400">
-            대회 · 방탈출 · 연습경기 통합 중계 {isAdmin ? "· 운영진 전체 보기" : "· 공개 경기"}
+            <span>{tUi("대회 · 방탈출 · 연습경기 통합 중계")}</span>{" "}
+            <span>{isAdmin ? tUi("· 운영진 전체 보기") : tUi("· 공개 경기")}</span>
           </p>
         </div>
 
@@ -1212,10 +1217,10 @@ function BroadcastHub({ user, data, search }) {
           {/* 보드 위 얇은 상태 바 — 채널·경기·라운드·다음 경기 */}
           <div className="flex h-11 shrink-0 items-center gap-2 border-b border-white/10 bg-[#070d20] px-2.5">
             <span className="shrink-0 rounded-md border border-cyan-400/35 bg-cyan-400/10 px-2 py-0.5 font-display text-[10px] font-semibold tracking-[0.14em] text-cyan-200">
-              {channelDef.label}
+              {tUi(channelDef.label)}
             </span>
             <p data-no-i18n className="min-w-0 truncate text-[12px] font-semibold text-white">
-              {selectedItem?.title || (waitingBoard ? waitingTournament?.name || tournamentName : "16:9 통합 중계 프리뷰")}
+              {selectedItem?.title || (waitingBoard ? waitingTournament?.name || tournamentName : tUi("16:9 통합 중계 프리뷰"))}
             </p>
             {selectedItem?.badge && (
               <span className="hidden shrink-0 rounded border border-white/10 bg-white/[0.03] px-1.5 py-0.5 font-display text-[10px] text-slate-400 sm:inline">
@@ -1225,7 +1230,7 @@ function BroadcastHub({ user, data, search }) {
             <StatusPill status={itemStatus || "waiting"} label={statusText} />
             {isDemo && (
               <span className="hidden shrink-0 rounded-full border border-amber-400/40 bg-amber-400/10 px-2 py-0.5 font-display text-[10px] font-bold text-amber-200 sm:inline-block">
-                DEMO 미리보기
+                {tUi("DEMO 미리보기")}
               </span>
             )}
 
@@ -1251,7 +1256,7 @@ function BroadcastHub({ user, data, search }) {
               </button>
               <label className="ml-1 hidden cursor-pointer items-center gap-1.5 rounded-md border border-white/10 bg-white/[0.03] px-2 py-1 text-[10.5px] text-slate-300 lg:inline-flex">
                 <input type="checkbox" checked={autoRotate} onChange={(event) => setAutoRotate(event.target.checked)} className="h-3 w-3 accent-cyan-400" />
-                자동 순환 10초
+                {tUi("자동 순환 10초")}
               </label>
             </div>
           </div>
@@ -1266,8 +1271,8 @@ function BroadcastHub({ user, data, search }) {
               <span className="inline-flex items-center gap-1">
                 <Users className="h-3.5 w-3.5" />{" "}
                 {escapeView
-                  ? `전체 ${escapeView.summary.total}명 참가${escapeView.demo ? " (가상 주자)" : ""}`
-                  : selectedItem?.subtitle || "관중 공개 중계"}
+                  ? tUi(`전체 ${escapeView.summary.total}명 참가${escapeView.demo ? " (가상 주자)" : ""}`)
+                  : selectedItem?.subtitle || tUi("관중 공개 중계")}
               </span>
               {selectedItem?.code && <span className="font-display tracking-[0.12em]">CODE {selectedItem.code}</span>}
               {selectedItem?.kind === "match" && (
@@ -1276,7 +1281,7 @@ function BroadcastHub({ user, data, search }) {
                   params={{ tournamentId: selectedItem.match.tournament_id }}
                   className="ml-auto inline-flex items-center gap-1 text-cyan-300 transition hover:text-cyan-200"
                 >
-                  <Trophy className="h-3.5 w-3.5" /> 대진표에서 보기
+                  <Trophy className="h-3.5 w-3.5" /> {tUi("대진표에서 보기")}
                 </Link>
               )}
               {selectedItem?.kind === "escape" && (
@@ -1285,7 +1290,7 @@ function BroadcastHub({ user, data, search }) {
                   params={{ code: selectedItem.code }}
                   className="ml-auto inline-flex items-center gap-1 text-cyan-300 transition hover:text-cyan-200"
                 >
-                  <Castle className="h-3.5 w-3.5" /> 방탈출 방 입장
+                  <Castle className="h-3.5 w-3.5" /> {tUi("방탈출 방 입장")}
                 </Link>
               )}
               {selectedItem?.kind === "room" && (
@@ -1294,7 +1299,7 @@ function BroadcastHub({ user, data, search }) {
                   params={{ code: selectedItem.code }}
                   className="ml-auto inline-flex items-center gap-1 text-cyan-300 transition hover:text-cyan-200"
                 >
-                  <ArrowRight className="h-3.5 w-3.5" /> 매치룸으로 이동
+                  <ArrowRight className="h-3.5 w-3.5" /> {tUi("매치룸으로 이동")}
                 </Link>
               )}
             </div>
@@ -1317,7 +1322,7 @@ function BroadcastHub({ user, data, search }) {
                       active ? "border-cyan-400/70 bg-cyan-400/12 text-cyan-100" : "border-white/10 bg-white/[0.03] text-slate-400"
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5" /> {entry.label}
+                    <Icon className="h-3.5 w-3.5" /> {tUi(entry.label)}
                     {counts[entry.id] > 0 && <span className="rounded-full bg-white/10 px-1 font-display text-[9px] text-slate-200">{counts[entry.id]}</span>}
                   </button>
                 );
@@ -1334,7 +1339,7 @@ function BroadcastHub({ user, data, search }) {
                 section.items.length === 0 ? null : (
                   <div key={section.id} className="mb-3">
                     <p className="mb-1.5 font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-slate-400">
-                      {section.label} · {section.items.length}
+                      {tUi(section.label)} · {section.items.length}
                     </p>
                     <div className="space-y-1.5">
                       {section.items.map((item) => (
@@ -1365,7 +1370,7 @@ function BroadcastHub({ user, data, search }) {
                 <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-10 text-center">
                   <Radio className="mx-auto h-7 w-7 text-cyan-300/70" />
                   <p className="mt-3 text-[14px] font-semibold text-white">
-                    {waitingBoard ? "아직 경기가 시작되지 않았습니다" : "지금 중계할 경기가 없습니다"}
+                    {waitingBoard ? tUi("아직 경기가 시작되지 않았습니다") : tUi("지금 중계할 경기가 없습니다")}
                   </p>
                   <p className="mt-1 text-[12px] leading-relaxed text-slate-400">
                     {waitingBoard
@@ -1377,7 +1382,7 @@ function BroadcastHub({ user, data, search }) {
                     onClick={() => setMobileOpen(true)}
                     className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/12 px-4 py-2 text-[12px] font-semibold text-cyan-100"
                   >
-                    <MonitorPlay className="h-4 w-4" /> {waitingBoard ? "16:9 시작 카운트다운 보기" : "16:9 데모 중계 미리보기"}
+                    <MonitorPlay className="h-4 w-4" /> {waitingBoard ? tUi("16:9 시작 카운트다운 보기") : tUi("16:9 데모 중계 미리보기")}
                   </button>
                 </div>
               )}
@@ -1427,7 +1432,7 @@ function BroadcastHub({ user, data, search }) {
               {selectedItem?.badge && <span className="truncate font-display text-[10px] text-slate-500">{selectedItem.badge}</span>}
             </div>
             <p data-no-i18n className="mt-2 text-[14px] font-semibold text-white">{selectedItem?.title || (waitingBoard ? waitingTournament?.name || tournamentName : "16:9 통합 중계 프리뷰")}</p>
-            <p data-no-i18n className="mt-1 text-[12px] leading-relaxed text-slate-400">{selectedItem?.subtitle || (waitingBoard ? "16:9 시작 카운트다운 · 시작되면 자동으로 라이브 중계로 바뀝니다." : "경기를 고르면 이 화면에서 16:9 중계로 전환됩니다.")}</p>
+            <p data-no-i18n className="mt-1 text-[12px] leading-relaxed text-slate-400">{selectedItem?.subtitle || (waitingBoard ? tUi("16:9 시작 카운트다운 · 시작되면 자동으로 라이브 중계로 바뀝니다.") : tUi("경기를 고르면 이 화면에서 16:9 중계로 전환됩니다."))}</p>
             <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
               모바일에서는 16:9 보드를 화면 폭에 맞춰 축소해 보여 줍니다. 가로로 돌리면 더 크게 볼 수 있습니다.
             </p>

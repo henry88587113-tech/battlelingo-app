@@ -29,6 +29,7 @@ import {
   roomDifficultyOf,
   RELAY_FINISH_GRACE_MS,
   splitQuestionSet,
+  typingSecondsFor,
 } from "@/lib/relay";
 import { translateUi, getLang } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
@@ -188,6 +189,11 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const [dirTick, setDirTick] = useState(0);
   const dirTickRef = useRef(0);
   const nameSyncedRef = useRef("");
+  // 2026-12-22: 누적 점수는 판이 진행되는 동안 절대 줄지 않는다(느린 망에서 이전 라운드 저장이
+  // 화면에 오기 전에 다음 라운드가 시작돼 합계가 직전 판 점수만큼 튀어 내려가던 버그 방지).
+  const scoreFloorRef = useRef({ key: "", red: 0, blue: 0 });
+  const playerFloorRef = useRef({ key: "", byEmail: {} });
+  const messageTimerRef = useRef(0);
 
   // Tournament rooms list their rosters by name only (red_names/blue_names), so
   // the roster side is matched on email OR the player's own names.
@@ -231,6 +237,10 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const roomLevel = roomDifficultyOf(room.difficulty);
   const perGameCount = questionsPerGameOf(room);
   const roundMsOf = (gameId) => {
+    // 2026-12-22: 타자 배틀은 문항당 18초(최소 60초) — TypingBattle 의 제한 시간과 같은 공식.
+    if (gameId === "typing") {
+      return typingSecondsFor(perGameCount || 0) * 1000;
+    }
     const base = gameDurationMs(gameId);
     if (!perGameCount) return base;
     const perDefault = BOT_ROUND_QUESTIONS[gameId] || 6;
@@ -403,7 +413,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   // 2026-12-21 KHUN92: 점수 단일 기준 —
   //   팀 합계(누적) = 저장된 GameScore 합계 + 아직 저장 안 된 선수의 이번 판 점수(만점 상한).
   //   RTDB 의 누적 score 를 다시 합산하지 않고, 낡은 room.red_score(최대값)도 쓰지 않는다.
-  const liveTotals = useMemo(
+  const rawLiveTotals = useMemo(
     () =>
       status === "finished"
         ? {
@@ -417,6 +427,17 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           },
     [scores, players, status],
   );
+  // 2026-12-22: 라이브 중 팀 합계는 단조(줄지 않음) — -50 깜박임 제거.
+  // 저장 행이 화면에 도착하기 전 다음 라운드가 시작돼도 합계가 내려가지 않는다.
+  const liveTotals = useMemo(() => {
+    if (status === "finished") return rawLiveTotals;
+    const key = `${room.id}:live`;
+    if (scoreFloorRef.current.key !== key) scoreFloorRef.current = { key, red: 0, blue: 0 };
+    const floor = scoreFloorRef.current;
+    floor.red = Math.max(floor.red, Number(rawLiveTotals.red) || 0);
+    floor.blue = Math.max(floor.blue, Number(rawLiveTotals.blue) || 0);
+    return { red: floor.red, blue: floor.blue };
+  }, [rawLiveTotals, status, room.id]);
   // 저장된 시험지 점수(GameScore) 합계 — 결과·방송·브래킷의 최종 기준.
   const scoreTotals = useMemo(() => {
     const sum = (side) =>
@@ -424,18 +445,50 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     return { red: sum("red"), blue: sum("blue") };
   }, [scores]);
 
+  // 안내 배너는 잠깐만 — 다음 라운드 내내 남지 않게 타이머로 지운다.
+  const flashMessage = useCallback((text, ms = 1600) => {
+    setMessage(text);
+    if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    messageTimerRef.current = setTimeout(() => {
+      messageTimerRef.current = 0;
+      setMessage((cur) => (cur === text ? "" : cur));
+    }, ms);
+  }, []);
+  useEffect(() => () => clearTimeout(messageTimerRef.current), []);
+
+  // 내 RTDB 누적 점수도 단조 — 느린 망에서 잠깐 낮게 계산돼도 내려쓰지 않는다.
+  const monotonicPlayerScore = useCallback(
+    (email, next) => {
+      if (playerFloorRef.current.key !== room.id) playerFloorRef.current = { key: room.id, byEmail: {} };
+      const map = playerFloorRef.current.byEmail;
+      const key = String(email || "").toLowerCase();
+      const value = Math.max(Number(map[key]) || 0, Number(next) || 0);
+      map[key] = value;
+      return value;
+    },
+    [room.id],
+  );
+
   // 팀 이름 대신 실제 선수 닉네임을 보여 주기 위한 표시 이름.
-  const sideDisplayName = (side) => {
+  // 2026-12-22: 대회 등록 명단에 남은 플레이스홀더("1팀 선수1")는 버리고 실제 닉네임을 고른다.
+  const actualNamesFor = (side) => {
     const emailsSide = (side === "red" ? room.red_emails : room.blue_emails) || [];
     const namesSide = (side === "red" ? room.red_names : room.blue_names) || [];
-    const list = (emailsSide.length ? emailsSide : namesSide)
-      .map((value, index) => {
-        const player = players.find((entry) => entry && entry.email === value);
-        return player?.name || directory.forEmail(value)?.name || namesSide[index] || String(value || "").split("@")[0];
+    const isPlaceholder = (value) => /^\d+\s*팀\s*선수\s*\d+$/.test(String(value || "").trim());
+    const names = emailsSide
+      .map((email, index) => {
+        const player = players.find((entry) => entry && String(entry.email || "").toLowerCase() === String(email || "").toLowerCase());
+        const dirName = directory.forEmail(email)?.name;
+        const fallback = !isPlaceholder(namesSide[index]) ? namesSide[index] : "";
+        return player?.name || dirName || fallback || String(email || "").split("@")[0];
       })
       .filter(Boolean);
-    return list.join(" · ") || (side === "red" ? "RED" : "BLUE");
+    if (names.length) return names;
+    const real = namesSide.filter((value) => value && !isPlaceholder(value));
+    if (real.length) return real;
+    return namesSide.filter(Boolean);
   };
+  const sideDisplayName = (side) => actualNamesFor(side).join(" · ") || (side === "red" ? "RED" : "BLUE");
 
   const copyCode = async () => {
     try {
@@ -807,26 +860,35 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     const questionCount = roundCountOf(playedGame || gameForStart);
     // 한 라운드에 절대 만점을 넘을 수 없다(문제당 10점 × 문항 수).
     const roundScore = clampRoundScore(progress.score, questionCount);
+    const roundMax = questionCount * POINTS_PER_QUESTION;
     const existingRound = rowsOfPlayer(scores, user?.email).find(
       (row) => Number(row.round_index || 1) === Number(playedRound),
     );
-    const cumulative = playerCumulativeScore({
-      rows: scores,
-      email: user?.email || "",
-      roundIndex: playedRound,
-      roundScore,
-      questionCount,
-      existingRoundScore: Number(existingRound?.score) || 0,
-    });
+    const cumulative = monotonicPlayerScore(
+      user?.email,
+      playerCumulativeScore({
+        rows: scores,
+        email: user?.email || "",
+        roundIndex: playedRound,
+        roundScore,
+        questionCount,
+        existingRoundScore: Number(existingRound?.score) || 0,
+      }),
+    );
+    // 2026-12-22: 이번 라운드 세대 정보를 liveView 안에 함께 묶는다 — 카드 헤더와
+    // 미니 화면이 서로 다른 세대(0 vs 40)를 섞어 보지 않게.
+    const liveView = progress.liveView
+      ? { ...progress.liveView, roundIndex: playedRound, roundScore, roundMax }
+      : null;
     const next = {
       score: cumulative,
       roundScore,
       roundIndex: playedRound,
-      roundMax: questionCount * POINTS_PER_QUESTION,
+      roundMax,
       combo: Math.round(Number(progress.combo) || 0),
       accuracy: Math.round(Number(progress.accuracy) || 0),
       prompt: String(progress.prompt || ""),
-      liveView: progress.liveView || null,
+      liveView,
       questionIndex: Number(progress.liveView?.questionIndex ?? 0),
       totalQuestions: Number(progress.liveView?.totalQuestions ?? 0),
     };
@@ -1204,8 +1266,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
 
   // 저장 실패(타임아웃·오프라인)로 브라우저 큐에 쌓인 점수를 다시 보낸다.
   const flushQueue = useCallback(() => {
-    if (!user?.email || !room?.id) return;
-    flushPendingScores(
+    if (!user?.email || !room?.id) return Promise.resolve();
+    return flushPendingScores(
       room.id,
       user.email,
       async (item) => {
@@ -1219,11 +1281,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
               combo: item.combo,
               roundIndex: item.roundIndex,
               elapsedMs: item.elapsedMs || 0,
+              submittedAt: item.submittedAt || item.at || Date.now(),
             },
           }),
           SAVE_TIMEOUT_MS,
           "submitScore",
         );
+        if (saved?.lateReconciled) {
+          onChanged?.();
+          return;
+        }
         if (saved?.autoFinished || saved?.room?.status === "finished") {
           await withTimeout(
             publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }),
@@ -1258,14 +1325,17 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     const existingRound = rowsOfPlayer(scores, user?.email).find(
       (row) => Number(row.round_index || 1) === Number(playedRound),
     );
-    const cumulative = playerCumulativeScore({
-      rows: scores,
-      email: user?.email || "",
-      roundIndex: playedRound,
-      roundScore,
-      questionCount,
-      existingRoundScore: Number(existingRound?.score) || 0,
-    });
+    const cumulative = monotonicPlayerScore(
+      user?.email,
+      playerCumulativeScore({
+        rows: scores,
+        email: user?.email || "",
+        roundIndex: playedRound,
+        roundScore,
+        questionCount,
+        existingRoundScore: Number(existingRound?.score) || 0,
+      }),
+    );
     const payload = {
       roomId: room.id,
       gameType: playedGame,
@@ -1274,6 +1344,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       combo: Math.round(Number(result.combo) || 0),
       roundIndex: playedRound,
       elapsedMs,
+      submittedAt: Date.now(),
     };
     setSaving(true);
 
@@ -1289,7 +1360,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         setHiddenGame("");
         setRunKey((key) => key + 1);
         pushTicker(tUi("GAME {n}/{total} 완료 · 다음 게임 시작", { n: playedRound, total: relay.length }));
-        setMessage(tUi("GAME {n}/{total} 완료 · 바로 다음 게임으로 이동합니다.", { n: playedRound, total: relay.length }));
+        // 2026-12-22: 다음 라운드 내내 남지 않게 잠깐만 보여 주고 지운다.
+        flashMessage(tUi("GAME {n}/{total} 완료 · 바로 다음 게임으로 이동합니다.", { n: playedRound, total: relay.length }), 1400);
       } else {
         setMyRaceRound(relay.length + 1);
         setLiveProgress(null);
@@ -1319,6 +1391,12 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       try {
         const saved = await withTimeout(submitScore({ data: payload }), SAVE_TIMEOUT_MS, "submitScore");
         if (user?.id && me?.status !== "submitted") bumpSubmitted(room.code).catch(() => {});
+        if (saved?.lateReconciled) {
+          // 2026-12-22: 방이 이미 확정된 뒤 도착한 점수 — 버리지 않고 조정(reconcile)으로 반영된다.
+          onChanged?.();
+          setMessage(tUi("지연 제출 점수가 반영되었습니다."));
+          return;
+        }
         if (saved?.autoFinished || saved?.room?.status === "finished") {
           await withTimeout(
             publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }),
@@ -1333,7 +1411,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           return;
         }
         if (saved?.room) {
-          await withTimeout(publishState(saved.room, { phase: "playing" }), 4000, "publishState").catch(() => {});
+          await withTimeout(
+            publishState(saved.room, {
+              phase: "playing",
+              ...(saved.finishDeadlineAt || saved.room.finish_deadline_at
+                ? { finishDeadlineAt: saved.finishDeadlineAt || saved.room.finish_deadline_at }
+                : {}),
+            }),
+            4000,
+            "publishState",
+          ).catch(() => {});
         }
         onChanged?.();
 
@@ -1367,6 +1454,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     setBusy(true);
     setError("");
     try {
+      // 2026-12-22: 경기를 닫기 전에 이 기기에 남은 지연 점수 큐를 먼저 비운다.
+      await flushQueue().catch(() => {});
       const maxMs = roundMsOf(activeGameId || gameForStart);
       // Stored rows first; the live RTDB timing is only a fallback.
       const fromRows = teamElapsedFromScores(scores, room, maxMs);
@@ -1450,7 +1539,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   // 한쪽(팀 전원)이 5게임을 먼저 끝내면 서버가 finish_deadline_at 을 남긴다.
   // 그 시각이 지나면 접속 중인 클라이언트 중 먼저 도착한 쪽이 그 시점 점수로 확정한다
   // (서버는 이미 finished 면 다시 확정하지 않으므로 중복 호출이 안전).
-  const deadlineAt = Number(room.finish_deadline_at) || 0;
+  // 2026-12-22: 마감 시각은 한 번 잡히면 다시 늦춰지지 않는다(상대 득점마다 60초가
+  // 42→59 로 되돌아가던 문제 방지) — 서버 CAS 와 클라이언트 앵커 둘 다 단조.
+  const deadlineAnchorRef = useRef({ roomId: "", at: 0 });
+  const rawDeadlineAt = Number(room.finish_deadline_at) || 0;
+  if (deadlineAnchorRef.current.roomId !== room.id) deadlineAnchorRef.current = { roomId: room.id, at: 0 };
+  if (rawDeadlineAt > 0) {
+    const prevAt = deadlineAnchorRef.current.at;
+    deadlineAnchorRef.current.at = prevAt > 0 ? Math.min(prevAt, rawDeadlineAt) : rawDeadlineAt;
+  }
+  const deadlineAt = status === "finished" ? 0 : deadlineAnchorRef.current.at || rawDeadlineAt;
   const deadlineLeft = deadlineAt ? Math.max(0, Math.ceil((deadlineAt - clockNow) / 1000)) : 0;
   const autoCloseRef = useRef("");
   useEffect(() => {
@@ -1465,6 +1563,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       if (serverNow() < deadlineAt - 500) return;
       autoCloseRef.current = key;
       try {
+        // 2026-12-22: 마감 확정 전에 이 기기의 지연 점수 큐 + RTDB 제출 흔적을 먼저 반영한다.
+        await flushQueue().catch(() => {});
         const saved = await finishRoom({
           data: { roomId: room.id },
         });
@@ -1569,6 +1669,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     runStartRef.current = serverNow();
     setLiveProgress(null);
     setHiddenGame("");
+    // 2026-12-22: 새 라운드가 시작되면 직전 "GAME n/5 완료" 안내가 남아 있지 않게 지운다.
+    setMessage((cur) => (/^GAME \d+\/\d+/.test(String(cur || "")) ? "" : cur));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRace, status, raceDone, room.id, myRaceRound]);
 
@@ -2208,7 +2310,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
               </p>
               <p className="text-xs text-slate-400">
                 {deadlineAt > 0
-                  ? `상대 팀이 풀고 있습니다 · ${deadlineLeft}초 뒤 그 시점 점수로 마감됩니다.`
+                  ? deadlineLeft > 0
+                    ? `상대 팀 완주! ${deadlineLeft}초 뒤 마감 · 그 시점 점수로 경기가 종료됩니다.`
+                    : "마감 시각이 지났습니다 — 그 시점 점수로 경기를 확정합니다."
                   : "상대 팀이 5게임을 마치면 바로 마감됩니다."}
               </p>
               <p className="font-display text-2xl font-bold tabular-nums text-white">
@@ -2279,10 +2383,20 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           joined={joinedNow}
           onJoin={joinFromCue}
           joining={joiningCue}
+          redNames={actualNamesFor("red")}
+          blueNames={actualNamesFor("blue")}
         />
       )}
       {status === "live" && countdownEndsAt > 0 && clockNow < countdownEndsAt + START_FLASH_MS && (
-        <CountdownOverlay room={room} now={clockNow} language={lang} isPlayer={Boolean(mySide)} joined />
+        <CountdownOverlay
+          room={room}
+          now={clockNow}
+          language={lang}
+          isPlayer={Boolean(mySide)}
+          joined
+          redNames={actualNamesFor("red")}
+          blueNames={actualNamesFor("blue")}
+        />
       )}
 
       <LeaveRoomDialog

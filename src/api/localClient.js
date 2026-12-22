@@ -120,7 +120,9 @@ async function seedIfEmpty() {
 export async function initStore() {
   if (bootPromise) return bootPromise;
   bootPromise = (async () => {
-    if (!FIREBASE_ENABLED) {
+    // Node 회귀 테스트(node --test)에서는 네트워크 없이 로컬 모드로 돌린다.
+    const inNodeTest = typeof process !== "undefined" && process.env && process.env.NODE_TEST_CONTEXT;
+    if (!FIREBASE_ENABLED || inNodeTest) {
       mode = "local";
       return mode;
     }
@@ -582,6 +584,29 @@ function createEntityApi(name) {
 
     async update(id, data) {
       return patchOne(name, id, data);
+    },
+
+    // 2026-12-22: 결정적 문서 ID 로 한 번의 setDoc(merge) 만에 쓰는 초고속 upsert.
+    // (앞의 필터 조회 없이 바로 쓴다 — submitRoomScore 의 점수 첫 기록 경로)
+    async setMerge(id, data) {
+      await initStore();
+      const patch = stripUndefined(data || {});
+      if (mode === "firestore") {
+        const { doc, setDoc } = fbFns;
+        await withTimeout(
+          setDoc(doc(fbDb, name, id), { ...patch, id, updated_date: nowIso() }, { merge: true }),
+          NET_TIMEOUT_MS,
+          `Firestore ${name} 저장`,
+        );
+      } else {
+        const db = readLocalDb();
+        db[name] = db[name] || {};
+        db[name][id] = { ...(db[name][id] || { id }), ...patch, id, updated_date: nowIso() };
+        writeLocalDb(db);
+      }
+      invalidate(name);
+      notifyLocal(name, "update", { ...patch, id });
+      return { ...patch, id };
     },
 
     // 조건부 원자 갱신(CAS) — guard(current) 가 참일 때만 patch 를 적용한다.

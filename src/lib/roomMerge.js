@@ -53,6 +53,11 @@ export function mergeLiveRoom(room, live) {
     live_game_id: live.gameId || "",
     live_phase: live.phase || "",
     timer_ends_at: live.timerEndsAt || 0,
+    // 2026-12-22: 60초 마감 시각도 RTDB 에 있으면 함께 반영(절대 시각이라 불변).
+    finish_deadline_at:
+      mergedStatus === "finished"
+        ? 0
+        : Number(room.finish_deadline_at) || Number(live.finishDeadlineAt) || room.finish_deadline_at,
     countdown_ends_at: Number(live.countdownEndsAt) || 0,
     pending_game_id: live.pendingGameId || "",
     started_at: Number(live.startedAt) || 0,

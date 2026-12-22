@@ -14,6 +14,7 @@ import { joinRoom, reapStaleRoom } from "@/lib/server-fns";
 import { publishJoin, removeRoomNodes } from "@/lib/rtdbArena";
 import { liveLobbyEntries, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
 import { isEscapeLobbyRoomOpen, subscribeEscapeLobby } from "@/lib/escapeRoomData";
+import { translateUi, useLang } from "@/lib/utils";
 
 function lobbyToRoom(entry) {
   return {
@@ -40,6 +41,7 @@ function lobbyToRoom(entry) {
 
 export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
   const { rooms, loading } = useRooms();
+  const [uiLang] = useLang();
   const { entries, synced } = useRtdbLobby();
   const { user } = useAuth();
   const directory = useProfileDirectory();
@@ -156,7 +158,7 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
             to="/broadcast"
             className="inline-flex items-center gap-2 rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 font-display text-xs font-semibold text-rose-200 transition hover:bg-rose-500/20"
           >
-            <Radio className="h-4 w-4" /> 중계 보기
+            <Radio className="h-4 w-4" /> {translateUi("중계 보기", uiLang)}
           </Link>
           <BotBattleLauncher language={language === "en" ? "en" : "ko"} basePath={basePath} />
           <CreateRoomDialog language={language === "en" ? "en" : "ko"} basePath={basePath} />

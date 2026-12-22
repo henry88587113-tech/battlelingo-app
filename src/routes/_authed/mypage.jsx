@@ -11,10 +11,12 @@ import { displayNameOf, profileCountry } from "@/lib/profile";
 import { ensureMyProfile, getMyProfile } from "@/lib/profile-fns";
 import { SIM_CUT_TOP100, SIM_CUT_TOP32, SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
 import MyTeamCard from "@/components/tournaments/MyTeamCard";
+import TournamentFlowCard from "@/components/tournaments/TournamentFlowCard";
 import TonightGuideCard from "@/components/tournaments/TonightGuideCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
+import PushToggle from "@/components/layout/PushToggle";
 import ShareButton, { MYPAGE_SHARE_TEXT } from "@/components/share/ShareButton";
 import EscapeWrongNotebook from "@/components/escape/EscapeWrongNotebook";
 import UnifiedHistoryTab from "@/components/profile/UnifiedHistoryTab";
@@ -163,7 +165,9 @@ function MyPage() {
 
   return (
     <div className="space-y-6 pb-16">
-      {/* 🎯 오늘 밤 대회 — 초등학생도 안 헷갈리는 1-2-3-4 참가 가이드 카드 (가장 먼저) */}
+      {/* 🧭 내 대회 흐름도 — 신청/승인 → 팀 합류 → 16강 → 8강 → 4강 → 결승/결과 (맨 위) */}
+      <TournamentFlowCard />
+      {/* 🎯 오늘 밤 대회 — 초등학생도 안 헷갈리는 1-2-3-4 참가 가이드 카드 */}
       <TonightGuideCard />
       <HonorBadges />
       <MyTeamCard />
@@ -275,6 +279,10 @@ function MyPage() {
 
       {/* 공지·대회 시작 알림 설정(공지 종 드롭다운과 같은 설정을 공유한다). */}
       <NotificationSettings variant="card" />
+      {/* 2026-12-22: 웹 푸시 스위치를 마이페이지에도 바로 보이게 — push.js 와 연결된 실제 토글 */}
+      <section className="panel overflow-hidden rounded-2xl" data-testid="mypage-push-toggle">
+        <PushToggle />
+      </section>
 
       {loading ? (
         <div className="panel px-5 py-12 text-center text-sm text-slate-500">내 기록을 불러오는 중…</div>

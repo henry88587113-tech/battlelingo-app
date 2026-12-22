@@ -4,7 +4,8 @@ import { toast } from "sonner";
 import { shareBattleLink } from "@/lib/games";
 import { cn, getLang, translateUi } from "@/lib/utils";
 
-export const SITE_URL = "https://battlelingo.com";
+// 2026-12-22: 공유 링크는 지금 운영 중인 정식 배포 주소(GitHub Pages)로 통일.
+export const SITE_URL = "https://henry88587113-tech.github.io/battlelingo-app/";
 export const SITE_TITLE = "BATTLE LINGO · 배틀링고";
 
 // 공유 문구는 한국어를 기본으로 두고, utils 사전(8개 언어)이 화면 언어에 맞춰 바꾼다.

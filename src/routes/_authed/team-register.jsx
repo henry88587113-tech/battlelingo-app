@@ -224,7 +224,7 @@ function TeamRegisterPage() {
   const shareText = (code) => {
     const when = board?.tournament?.starts_at ? formatKst(board.tournament.starts_at) : "대회 시작 전";
     const link = tournamentId ? `?tournament=${tournamentId}&join=1` : "";
-    return `우리 팀 코드 [${code}] · battlelingo.com/team-register${link} 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, 시작 10분 전까지 접속!`;
+    return `우리 팀 코드 [${code}] · https://henry88587113-tech.github.io/battlelingo-app/team-register${link} 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, 시작 10분 전까지 접속!`;
   };
 
   const closeAt = board?.tournament?.registration_close_at;

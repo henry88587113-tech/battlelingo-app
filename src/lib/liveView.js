@@ -23,6 +23,9 @@ export function liveViewOf({
   combo,
   accuracy,
   elapsedMs,
+  roundIndex,
+  roundScore,
+  roundMax,
 } = {}) {
   return {
     gameId: text(gameId, 40),
@@ -40,6 +43,11 @@ export function liveViewOf({
     combo: number(combo),
     accuracy: number(accuracy),
     elapsedMs: number(elapsedMs),
+    // 2026-12-22: 라운드 세대(roundIndex·roundScore·roundMax)를 liveView 안에 묶어
+    // 카드 헤더와 미니 화면이 서로 다른 세대의 값을 섞어 보지 않게 한다.
+    ...(roundIndex != null
+      ? { roundIndex: number(roundIndex), roundScore: number(roundScore), roundMax: number(roundMax) }
+      : {}),
     at: Date.now(),
   };
 }

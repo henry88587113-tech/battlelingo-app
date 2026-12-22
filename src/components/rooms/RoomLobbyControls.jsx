@@ -139,7 +139,7 @@ export default function RoomLobbyControls({
                 : "animate-pulse bg-emerald-400 px-9 py-4 text-xl text-[#04120c] shadow-[0_0_38px_-4px_rgba(52,211,153,0.95)] ring-4 ring-emerald-300/50 hover:bg-emerald-300 active:scale-95"
             }`}
           >
-            <Check className="h-5 w-5" /> {roomText(language || getLang(), ready ? "준비 완료 ✓" : "준비하기")}
+            <Check className={`h-5 w-5 ${ready ? "hidden" : ""}`} /> {roomText(language || getLang(), ready ? "준비 완료" : "준비하기")}
           </button>
         ) : (
           <p className="inline-flex items-center gap-1.5 text-[11px] text-cyan-300/80">

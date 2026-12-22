@@ -72,8 +72,27 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
     setResult(null);
     setTimeLeft(ROUND_TIME);
     locked.current = false;
-    inputRef.current?.focus();
   }, [index, current?.id]);
+
+  // 2026-12-22: 입력창을 disabled 로 꺼 꾐 모바일 키보드가 문제마다 내려가 버렸다.
+  // — 채점 표시 중에도 readOnly 로만 두고, 다음 문제로 넘어가면 곧바로 다시 포커스한다.
+  useEffect(() => {
+    if (done || result !== null) return undefined;
+    const focusNow = () => {
+      try {
+        inputRef.current?.focus({ preventScroll: true });
+      } catch {
+        inputRef.current?.focus();
+      }
+    };
+    focusNow();
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame(focusNow) : 0;
+    const timer = setTimeout(focusNow, 60);
+    return () => {
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [index, result, done]);
 
   // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판으로 돌아온다(끝나면 지운다).
   useEffect(() => {
@@ -184,10 +203,11 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
           onKeyDown={(event) => {
             if (event.key === "Enter") submit(false);
           }}
-          disabled={result !== null}
+          readOnly={result !== null}
           placeholder={en ? "e.g. went" : "예: 먹어요"}
           autoComplete="off"
           autoCorrect="off"
+          autoCapitalize="off"
           spellCheck={false}
           className="mt-5 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-violet-400/60 focus-visible:ring-violet-400/20"
         />

@@ -487,11 +487,17 @@ export async function recordUnifiedSession(payload, opts = {}) {
   try {
     if (!payload || typeof payload !== 'object') return { ok: false };
     const { sess, wrong } = normalizeSession(payload);
-    let key = opts.key || (payload && payload.__key) || getStudentKey();
-    if (!key && (payload.email || opts.email)) {
-      key = emailToKey(payload.email || opts.email);
-      if (key) { setKeyFromEmail(payload.email || opts.email); }
+    // 2026-12-22: payload.email 이 있으면 localStorage 의 옛 키(uh_key_v1)보다 항상 우선한다.
+    // 한 기기에서 여러 계정(예: jjuni6178 · guddmsdk54)이 번갈아 로그인하면 남의 문서에
+    // 세션이 섞이던 버그(12/22 MRK6TD)를 막는다.
+    const payloadEmail = payload.email || opts.email || '';
+    const emailKey = emailToKey(payloadEmail);
+    let key = opts.key ? String(opts.key) : '';
+    if (!key && emailKey) {
+      key = emailKey;
+      setKeyFromEmail(payloadEmail);
     }
+    if (!key) key = (payload && payload.__key) || getStudentKey();
     if (!key) { if (!opts.noQueue) queuePending(payload); return { ok: false, queued: false }; }
     const res = await addToStudent(key, sess, wrong);
     if (res.ok && res.added) updateRankBoard(key, pointsOf(sess), sess.at).catch(() => false);
