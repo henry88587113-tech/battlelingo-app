@@ -1186,3 +1186,7 @@ Object.assign(UI_DICT, {
   "대회 우승을 축하해요!": ["Congratulations on winning the tournament!", "Selamat telah memenangkan turnamen!", "تهانينا على الفوز بالبطولة!", "大会優勝おめでとうございます！", "祝贺你夺得大赛冠军！", "ပြိုင်ပွဲအနိုင်ရသည့်အတွက် ဂုဏ်ယူပါသည်!", "Chúc mừng bạn đã vô địch giải đấu!"],
   "DEMO · 시연": ["DEMO", "DEMO", "تجريبي", "デモ", "演示", "သရုပ်ဖော်", "DEMO"],
 });
+
+Object.assign(UI_DICT, {
+  "정산 유예 중": ["Finalizing…", "Menyelesaikan…", "جارٍ التسوية…", "精算猶予中", "结算宽限中", "စာရင်းရှင်းလင်းရန် ဆိုင်းငံ့နေသည်", "Đang chờ quyết toán…"],
+});

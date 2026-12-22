@@ -487,6 +487,8 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
     }
   }
   if (changed || bracketChanged) {
+    // 실시간 중계·방 미러(RTDB)에도 보정 점수를 민다 — 승리 오버레이·티커가 단일 최종값으로 갱신된다.
+    if (room.code) await pushRoomFinished(room.code, { redScore: red, blueScore: blue }).catch(() => null);
     const tournament = room.tournament_id
       ? await admin.entities.Tournament.get(room.tournament_id).catch(() => null)
       : null;
@@ -914,7 +916,7 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
     finished_at: new Date().toISOString(),
   });
   // M-4: 확정 즉시 RTDB 방을 finished 로 밀어 준다(클라이언트가 더 풀지 못하게).
-  if (room.code) await pushRoomFinished(room.code, { winner, winner_reason }).catch(() => null);
+  if (room.code) await pushRoomFinished(room.code, { winner, winner_reason, redScore: finalRed, blueScore: finalBlue }).catch(() => null);
   let tournament = null;
   if (room.tournament_id && room.bracket_match_id) {
     // 경기 결과를 BracketMatch 에 기록하고 다음 라운드를 자동으로 채운다.

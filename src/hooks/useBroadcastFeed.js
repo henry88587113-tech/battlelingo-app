@@ -75,6 +75,8 @@ export function useMatchFeed(model, lang) {
     const players = [...(model?.red?.players || []), ...(model?.blue?.players || [])];
     const next = new Map();
     const fresh = [];
+    // 종료 후에는 새 정답/콤보 이벤트를 티커에 쌓지 않는다(지연 점수 공개로 이벤트가 쏟아지지 않게).
+    const ended = Boolean(model?.finished);
 
     players.forEach((player) => {
       if (!player) return;
@@ -89,11 +91,11 @@ export function useMatchFeed(model, lang) {
       if (!before) return;
 
       const delta = now.score - before.score;
-      if (delta > 0) fresh.push({ kind: "correct", name: player.name || "PLAYER", delta });
-      if (now.combo > before.combo && now.combo >= 2) {
+      if (!ended && delta > 0) fresh.push({ kind: "correct", name: player.name || "PLAYER", delta });
+      if (!ended && now.combo > before.combo && now.combo >= 2) {
         fresh.push({ kind: "combo", name: player.name || "PLAYER", combo: now.combo });
       }
-      if (now.result === "wrong" && before.result !== "wrong") {
+      if (!ended && now.result === "wrong" && before.result !== "wrong") {
         fresh.push({ kind: "wrong", name: player.name || "PLAYER" });
       }
     });

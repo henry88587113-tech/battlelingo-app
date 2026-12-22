@@ -24,11 +24,13 @@ export function nextMatchDetection(prevState, match, modeOn) {
   const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
   const gap = Math.abs(red - blue);
   const prev = { red: det.matchRed || 0, blue: det.matchBlue || 0, leader: det.matchLeader || "" };
-  const payload = { team, red, blue, prev, gap, tie: !side };
+  // 2026-12-22: 동점은 점수가 정말 같을 때만(tie). 0:0 은 아직 "동점"이 아니라 시작 전 상황.
+  const payload = { team, red, blue, prev, gap, tie: red === blue && red + blue > 0 };
 
   // ① 캐스터를 켰을 때(off → on) — 이미 경기 중이면 현재 스코어를 바로 말한다.
   if (modeOn && det.matchMode !== true) {
-    if (started) events.push({ kind: "matchUpdate", data: payload, opts: { force: true } });
+    if (started && red + blue > 0) events.push({ kind: "matchUpdate", data: payload, opts: { force: true } });
+    else if (started) events.push({ kind: "matchStart", data: {}, opts: { force: true } });
     else if (status === "countdown") events.push({ kind: "matchStart", data: {}, opts: { force: true } });
   }
   det.matchMode = Boolean(modeOn);
@@ -41,10 +43,11 @@ export function nextMatchDetection(prevState, match, modeOn) {
     events.push({ kind: "matchLead", data: payload });
   }
 
-  // ④ 같은 리더 안에서 점수 변화 → 진행 멘트
+  // ④ 같은 리더 안에서 점수 변화 → 진행 멘트 (동점이 된 변화도 여기서 잡는다)
   const scoreChanged = started && (red !== det.matchRed || blue !== det.matchBlue);
-  if (started && scoreChanged && side && side === det.matchSide) {
-    events.push({ kind: "matchUpdate", data: payload });
+  if (started && scoreChanged) {
+    if (side && side === det.matchSide) events.push({ kind: "matchUpdate", data: payload });
+    else if (!side && red > 0) events.push({ kind: "matchUpdate", data: { ...payload, tie: true } });
   }
 
   // ⑤ 라운드 완료(진행 라운드 번호 상승)

@@ -443,3 +443,111 @@ test("소스 가드: 타자 타이머 스케일 배지 · VerbTyping 키보드 �
   const ann = readFileSync(new URL("../src/routes/_authed/announcements.index.jsx", import.meta.url), "utf8");
   assert.match(ann, /<PushToggle/);
 });
+
+/* ───────────────────────── P1: 캐스터 멘트 · 중계 티커/승리 오버레이 ───────────────────────── */
+
+test("P1 캐스터: 팀명이 '팀'으로 끝나면 '팀 팀' 중복이 없다 · 점수차 재계산 · 동점은 진짜 동점일 때만", async () => {
+  const { buildCasterLine } = await import("@/lib/casterLines");
+  const { nextMatchDetection } = await import("@/lib/casterEvents");
+  for (let seed = 0; seed < 9; seed += 1) {
+    for (const kind of ["matchLead", "matchUpdate", "victory"]) {
+      for (const team of ["한국어 1팀", "QA Blue팀", "Korean Team", "QA Red"]) {
+        const line = buildCasterLine(kind, { team, red: 50, blue: 10, gap: 999 }, "ko", seed);
+        assert.ok(line.length > 0, `${kind} ${team} empty`);
+        assert.ok(!/팀\s*팀/.test(line), `중복 팀: ${line}`);
+        assert.ok(!/Team\s+Team/i.test(line), `dup team: ${line}`);
+      }
+    }
+  }
+  // 팀명이 팀/Team 으로 끝나면 그대로 + 조사, 아니면 " 팀" 붙임
+  const leadLine = buildCasterLine("matchLead", { team: "한국어 1팀", red: 10, blue: 0 }, "ko", 0);
+  assert.ok(leadLine.includes("한국어 1팀이") || leadLine.includes("한국어 1팀"), leadLine);
+  assert.ok(buildCasterLine("matchLead", { team: "QA Red", red: 10, blue: 0 }, "ko", 0).includes("QA Red 팀"));
+  // 점수차는 전달값이 아니라 red/blue 로 다시 계산(20:10 → 10점)
+  for (let seed = 0; seed < 3; seed += 1) {
+    const update = buildCasterLine("matchUpdate", { team: "한국어 1팀", red: 20, blue: 10, gap: 999 }, "ko", seed);
+    if (update.includes("점 앞서갑니다")) assert.ok(update.includes("10점 앞서갑니다"), update);
+  }
+  // 진짜 동점(30:30) → 동점 템플릿
+  const tieLine = buildCasterLine("matchUpdate", { team: "", red: 30, blue: 30 }, "ko", 0);
+  assert.ok(/동점|팽팽/.test(tieLine), tieLine);
+  // 0:0 에는 동점 멘트를 내지 않는다
+  assert.equal(buildCasterLine("matchUpdate", { team: "", red: 0, blue: 0 }, "ko", 0), "");
+  // casterEvents: 0:0 에서 캐스터를 켜면 matchStart (동점 멘트 아님)
+  const fresh = { matchSide: "", matchStatus: "live", matchMode: false, matchRed: 0, matchBlue: 0, matchRound: 0, matchLeader: "" };
+  const on = nextMatchDetection(fresh, { status: "live", red: 0, blue: 0, redTeam: "한국어 1팀", blueTeam: "한국어 2팀" }, true);
+  assert.equal(on.events[0].kind, "matchStart");
+  const tied = nextMatchDetection({ ...fresh, matchMode: true, matchStatus: "live", matchSide: "red", matchRed: 30, matchBlue: 10 }, { status: "live", red: 30, blue: 30, redTeam: "A팀", blueTeam: "B팀" }, true);
+  assert.equal(tied.events.some((event) => event.kind === "matchUpdate" && event.data.tie === true), true);
+});
+
+test("P1 중계: 종료 후 티커는 단일 최종 스코어만 · 제출/채점 카운터 · 실닉네임 · 승리 문구", async () => {
+  const { buildBroadcastModel } = await import("@/lib/broadcast");
+  const { matchLines } = await import("@/lib/broadcastGold");
+  const { readFileSync: rf } = await import("node:fs");
+  const room = {
+    id: "rX", code: "MRK6TD", title: "R16-1", mode: "2v2", format: "relay5", language: "ko", difficulty: "beginner", team_size: 2,
+    relay_games: ["typing", "sentence-order", "fill-blank", "verb-typing", "image-click"],
+    status: "finished", winner: "red", winner_reason: "score", round_index: 5,
+    red_label: "한국어 1팀", blue_label: "한국어 2팀",
+    red_names: ["1팀 선수1", "1팀 선수2"], blue_names: ["2팀 선수1", "2팀 선수2"],
+    red_emails: RED, blue_emails: BLUE, red_score: 440, blue_score: 190,
+  };
+  const scores = [];
+  [50, 50, 50, 30, 50].forEach((s, i) => scores.push({ room_id: "rX", player_email: RED[0], team: "red", round_index: i + 1, game_type: room.relay_games[i], score: s, elapsed_ms: 10000, accuracy: 100 }));
+  [30, 50, 50, 30, 50].forEach((s, i) => scores.push({ room_id: "rX", player_email: RED[1], team: "red", round_index: i + 1, game_type: room.relay_games[i], score: s, elapsed_ms: 10000, accuracy: 100 }));
+  [2, 3, 4, 5].forEach((r) => scores.push({ room_id: "rX", player_email: BLUE[0], team: "blue", round_index: r, game_type: room.relay_games[r - 1], score: r === 3 ? 40 : 50, elapsed_ms: 12000, accuracy: 100 }));
+  const liveFinished = {
+    status: "finished", redScore: 440, blueScore: 0,
+    players: [
+      { name: "jjuni6178", email: RED[0], team: "red", score: 230, status: "submitted", ready: true },
+      { name: "guddmsdk54", email: RED[1], team: "red", score: 210, status: "submitted", ready: true },
+      { name: "Minaah", email: BLUE[0], team: "blue", score: 190, status: "submitted", ready: true },
+      { name: "Sulli_설리", email: BLUE[1], team: "blue", score: 0, status: "submitted", ready: true },
+    ],
+    ticker: [
+      { text: "경기 종료! 한국어 1팀 승리 — 최종 440 : 0" },
+      { text: "Minaah 선수 정답! +10점" },
+      { text: "경기 종료! 한국어 1팀 승리 — 최종 440 : 190" },
+    ],
+  };
+  const model = buildBroadcastModel({ room, scores, live: liveFinished, tournaments: [], profiles: null, lang: "ko" });
+  assert.equal(model.red.score, 440);
+  assert.equal(model.blue.score, 190, "종료 후 최종 점수는 GameScore 합계(190)");
+  assert.equal(model.ticker.length, 1, "종료 티커는 단일 최종 스코어 한 줄");
+  assert.ok(model.ticker[0].includes("190"), model.ticker[0]);
+  assert.ok(!model.ticker[0].includes("440 : 0"), model.ticker[0]);
+  // 실닉네임(플레이스홀더 제거)
+  const names = [...model.red.players, ...model.blue.players].map((p) => p.name);
+  assert.ok(names.includes("jjuni6178") && names.includes("Minaah"), JSON.stringify(names));
+  assert.ok(!names.some((n) => /선수\d/.test(n)), JSON.stringify(names));
+  assert.equal(model.submittedCount, 4);
+  // matchLines: 종료 후 이벤트(정답/콤보)는 티커에 섞이지 않는다
+  const lines = matchLines(model, "ko", [{ kind: "correct", name: "Minaah", delta: 10 }, { kind: "combo", name: "Minaah", combo: 3 }]);
+  assert.equal(lines.length, 3);
+  assert.ok(lines[0].includes("190"), lines[0]);
+  assert.ok(!lines.some((line) => line.includes("정답") || line.includes("연속")), JSON.stringify(lines));
+
+  // 라이브 중 제출/채점 카운터: 카드에 ✓/✗ 가 뜬 선수·제출 완료·라운드 저장 선수를 모두 센다
+  const live = {
+    status: "live",
+    players: [
+      { name: "jjuni6178", email: RED[0], team: "red", status: "playing", roundIndex: 2, liveView: { roundIndex: 2, gameId: "sentence-order", lastResult: "correct", roundScore: 10, roundMax: 50 } },
+      { name: "guddmsdk54", email: RED[1], team: "red", status: "playing", roundIndex: 1, liveView: { roundIndex: 1, gameId: "typing", lastResult: "wrong", roundScore: 0, roundMax: 50 } },
+      { name: "Minaah", email: BLUE[0], team: "blue", status: "playing", roundIndex: 1, liveView: { roundIndex: 1, gameId: "typing", roundScore: 10, roundMax: 50 } },
+      { name: "Sulli_설리", email: BLUE[1], team: "blue", status: "submitted", roundIndex: 1, liveView: null },
+    ],
+  };
+  const liveModel = buildBroadcastModel({ room: { ...room, status: "live", red_score: 30, blue_score: 0 }, scores: [{ room_id: "rX", player_email: BLUE[0], team: "blue", round_index: 1, game_type: "typing", score: 10 }], live, tournaments: [], profiles: null, lang: "ko" });
+  assert.equal(liveModel.submittedCount, 4, "✓/✗ 카드 2명 + 제출 1명 + 현재 라운드 저장 1명");
+  const liveModelNoRow = buildBroadcastModel({ room: { ...room, status: "live", red_score: 30, blue_score: 0 }, scores: [], live, tournaments: [], profiles: null, lang: "ko" });
+  assert.equal(liveModelNoRow.submittedCount, 3, "✓/✗ 카드 2명 + 제출 1명 (저장 행이 아직 없어도)");
+  // 라이브 점수 단조: 저장 행이 아직 없어도 RTDB 누적 score(높은 쪽)로 되돌아가지 않는다
+  assert.ok(liveModel.red.score >= 0);
+  assert.ok(liveModel.blue.players.find((p) => p.name === "Minaah").score >= 10);
+
+  // 승리 오버레이 문구: "승리하셨습니다!" → "승리!"
+  const overlay = rf(new URL("../src/components/broadcast/BroadcastVictoryOverlay.jsx", import.meta.url), "utf8");
+  assert.ok(overlay.includes("${model.winnerName} 승리!"));
+  assert.ok(!overlay.includes("승리하셨습니다!"));
+});

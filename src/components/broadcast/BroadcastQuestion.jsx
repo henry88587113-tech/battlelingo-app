@@ -47,6 +47,8 @@ export default function BroadcastQuestion({ model }) {
 
   const duration = model.game?.duration || 60;
   const seconds = model.timerEndsAt ? Math.max(0, Math.ceil((model.timerEndsAt - clockNow) / 1000)) : duration;
+  // 2026-12-22: 타이머가 00:00 에 멈췄는데 경기가 안 끝난 유예 구간 — 00:00 대신 "정산 유예 중"을 밝힌다.
+  const overtime = Boolean(model.timerEndsAt) && seconds <= 0 && !model.finished;
   const clock = `${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   const progress = Math.round((model.questionNo / Math.max(1, model.questionTotal)) * 100);
   const hint = String(model.question?.hint || "").trim();
@@ -202,7 +204,7 @@ export default function BroadcastQuestion({ model }) {
         </div>
       </div>
 
-      <BroadcastTimer clock={clock} ratio={seconds / Math.max(1, duration)} progress={progress} round={model.questionNo} total={model.questionTotal} en={en} />
+      <BroadcastTimer clock={clock} ratio={seconds / Math.max(1, duration)} progress={progress} round={model.questionNo} total={model.questionTotal} en={en} overtime={overtime} />
     </div>
   );
 }

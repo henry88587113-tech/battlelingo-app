@@ -416,6 +416,12 @@ export function matchLines(model, lang = "ko", events = []) {
   const ctx = matchContext(model, lang);
   const lines = [];
 
+  // 2026-12-22: 경기 종료 뒤에는 최종 스코어 한 줄만 — 예전 이벤트·옛 최종 스코어가
+  // 440:0 · 440:190 처럼 둘 다 흔들리던 문제를 없앤다.
+  if (ctx.finished) {
+    return [text.finished(ctx), text.score(ctx), text.program(ctx)].filter((line) => line && String(line).trim());
+  }
+
   events.forEach((event) => {
     const build = eventsText[event.kind];
     if (build) lines.push(build(event));

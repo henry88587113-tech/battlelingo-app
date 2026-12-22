@@ -852,6 +852,7 @@ function BroadcastHub({ user, data, search }) {
       red,
       blue,
       round,
+      winner: stageRoom.winner || "",
       redTeam: stageRoom.red_label || (stageRoom.red_names || [])[0] || "RED",
       blueTeam: stageRoom.blue_label || (stageRoom.blue_names || [])[0] || "BLUE",
       // 지금 가장 뜨거운 콤보 — LLM 해설이 "4연속 정답"을 말할 수 있게 넘긴다.

@@ -78,7 +78,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
         <div className="shrink-0 text-center">
           <div className="text-[62px] leading-none">🏆</div>
           <p className="mt-1 font-display text-[40px] font-bold leading-tight gold-text">
-            {draw ? (en ? "It's a draw" : "무승부입니다") : en ? `${model.winnerName} wins!` : `${model.winnerName} 승리하셨습니다!`}
+            {draw ? (en ? "It's a draw" : "무승부입니다") : en ? `${model.winnerName} wins!` : `${model.winnerName} 승리!`}
           </p>
           <p className="mt-1.5 font-display text-[15px] text-amber-200">{reason}</p>
         </div>

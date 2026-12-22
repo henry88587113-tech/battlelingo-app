@@ -93,9 +93,10 @@ export default function CasterModeSwitch({
       </div>
 
       {/* 자막 — 켠 직후 인사가 여기에 뜬다. 좁은 화면에서도 헤더를 밀지 않게 화면 오른쪽에 고정. */}
+      {/* 2026-12-22: 2줄 자막이 "순환 10초" 배지를 덮고 문장 끝이 잘리던 문제 — 아래로 내리고 줄바꿈을 보장한다. */}
       {on && (caption || blocked) ? (
-        <div className="absolute right-0 top-full z-40 mt-1.5 w-[300px] max-w-[86vw] whitespace-normal rounded-lg border border-amber-200/30 bg-[#0a1022]/97 px-2.5 py-2 text-left text-[11px] leading-snug text-amber-50/95 shadow-[0_12px_34px_-14px_rgba(0,0,0,0.9)] sm:w-[400px]">
-          <p data-testid="caster-caption">
+        <div className="absolute right-0 top-full z-40 mt-[46px] w-[300px] max-w-[86vw] rounded-lg border border-amber-200/30 bg-[#0a1022]/97 px-2.5 py-2 text-left text-[11px] leading-snug text-amber-50/95 shadow-[0_12px_34px_-14px_rgba(0,0,0,0.9)] sm:w-[440px]">
+          <p data-testid="caster-caption" style={{ whiteSpace: "normal", overflowWrap: "anywhere", wordBreak: "keep-all" }}>
             <span className="mr-1 align-[-1px]">🎙️</span>
             {caption || "캐스터를 켰습니다. 잠시만 기다려 주세요…"}
           </p>

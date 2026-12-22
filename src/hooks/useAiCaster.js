@@ -64,6 +64,29 @@ const freshDetection = (key = "") => ({
 
 const uidOf = (row) => String(row?.uid || row?.name || "");
 
+// 2026-12-22: 캐스터 멘트는 "말하는 순간"의 스코어로 다시 계산한다.
+// 큐에서 1~5초 기다리는 사이 점수가 바뀌므로, 예전 점수(20~25초 전)를 인용하던 문제를 막는다.
+// 경기가 이미 끝났는데 "진행 중" 멘트가 남아 있으면 버린다.
+const MATCH_KINDS = new Set(["matchStart", "matchLead", "matchUpdate", "matchRound", "victory"]);
+function refreshMatchItem(item, match) {
+  if (!item || !MATCH_KINDS.has(item.kind)) return item;
+  if (!match) return item.kind === "matchStart" ? item : null;
+  const status = String(match.status || "");
+  const red = Number(match.red) || 0;
+  const blue = Number(match.blue) || 0;
+  if (item.kind === "victory") {
+    const w = String(match.winner || "").toLowerCase();
+    const winner = w === "red" || w === "blue" ? (w === "red" ? match.redTeam : match.blueTeam) : red === blue ? "" : red > blue ? match.redTeam || "RED" : match.blueTeam || "BLUE";
+    if (!winner) return null;
+    return { ...item, data: { ...item.data, team: winner, red, blue } };
+  }
+  if (status !== "live") return null;
+  if (item.kind === "matchUpdate" && red === 0 && blue === 0) return null;
+  const side = red === blue ? "" : red > blue ? "red" : "blue";
+  const team = side === "red" ? match.redTeam || "RED" : side === "blue" ? match.blueTeam || "BLUE" : "";
+  return { ...item, data: { ...item.data, team, red, blue, gap: Math.abs(red - blue), tie: red === blue } };
+}
+
 const rowsSignature = (list) =>
   (list || [])
     .map((row) =>
@@ -166,10 +189,16 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
 
   const pump = useCallback(async () => {
     if (busyRef.current) return;
-    const item = queueRef.current.shift();
-    if (!item) return;
+    const queued = queueRef.current.shift();
+    if (!queued) return;
     if (modeRef.current === "off") {
       queueRef.current = [];
+      return;
+    }
+    // 말하기 직전 최신 스코어로 다시 확인 — 옛 점수 인용·종료 후 진행 멘트를 막는다.
+    const item = refreshMatchItem(queued, snapshotRef.current.match);
+    if (!item) {
+      if (queueRef.current.length && modeRef.current !== "off") setTimeout(() => pumpRef.current?.(), 60);
       return;
     }
     busyRef.current = true;
@@ -419,6 +448,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       if (!m || String(m.status || "") !== "live") return;
       const red = Number(m.red) || 0;
       const blue = Number(m.blue) || 0;
+      if (red === 0 && blue === 0) return; // 0:0 에는 "동점" 멘트를 내지 않는다
       const side = red === blue ? "" : red > blue ? "red" : "blue";
       const team = side === "red" ? m.redTeam || "RED" : side === "blue" ? m.blueTeam || "BLUE" : "";
       enqueue("matchUpdate", {
@@ -426,7 +456,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
         red,
         blue,
         gap: Math.abs(red - blue),
-        tie: !side,
+        tie: red === blue,
         prev: {},
         tick: String(Math.floor(Date.now() / 17000)),
       });

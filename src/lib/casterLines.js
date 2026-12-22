@@ -28,6 +28,14 @@ const pick = (list, seed) => {
   return list[index];
 };
 
+// 2026-12-22: 팀명이 이미 "…팀" / "…Team" 으로 끝나면 "한국어 1팀 팀이"처럼 팀을 두 번 붙이지 않는다.
+export function withTeam(team) {
+  const name = String(team || "").trim();
+  if (!name) return "";
+  if (/(팀|team)$/i.test(name)) return name;
+  return `${name} 팀`;
+}
+
 const fill = (tpl, vars) =>
   String(tpl || "").replace(/\{(\w+)\}/g, (_, key) => (vars[key] == null ? "" : String(vars[key])));
 
@@ -102,14 +110,14 @@ const KO = {
     "자, 대회 경기 시작! 두 팀이 첫 문제부터 정면으로 붙습니다!",
   ],
   matchLead: [
-    "{team} 팀이 앞서갑니다! 지금 스코어 {red} 대 {blue}!",
-    "흐름이 {team} 팀 쪽으로 넘어갑니다! {red} 대 {blue}!",
-    "리드를 {team} 팀이 가져갑니다! {red} 대 {blue}!",
+    "{teamLead}이 앞서갑니다! 지금 스코어 {red} 대 {blue}!",
+    "흐름이 {teamLead} 쪽으로 넘어갑니다! {red} 대 {blue}!",
+    "리드를 {teamLead}이 가져갑니다! {red} 대 {blue}!",
   ],
   matchUpdate: [
-    "현재 스코어 {red} 대 {blue}! {team} 팀이 {gap}점 앞서갑니다!",
-    "경기 계속됩니다! 지금 스코어 {red} 대 {blue}, {team} 팀 리드입니다!",
-    "점수가 움직이고 있습니다! {red} 대 {blue}, {team} 팀이 앞서고 있습니다!",
+    "현재 스코어 {red} 대 {blue}! {teamLead}이 {gap}점 앞서갑니다!",
+    "경기 계속됩니다! 지금 스코어 {red} 대 {blue}, {teamLead} 리드입니다!",
+    "점수가 움직이고 있습니다! {red} 대 {blue}, {teamLead}이 앞서고 있습니다!",
   ],
   matchUpdateTie: [
     "현재 스코어 {red} 대 {blue}, 양 팀이 팽팽한 접전을 벌이고 있습니다!",
@@ -120,8 +128,8 @@ const KO = {
     "라운드 완료! 양 팀의 현재 스코어는 {red} 대 {blue}입니다!",
   ],
   victory: [
-    "경기 종료! {team} 팀의 승리입니다! 최종 스코어 {red} 대 {blue}!",
-    "끝났습니다! {team} 팀이 {red} 대 {blue}로 경기를 가져갑니다!",
+    "경기 종료! {teamLead}의 승리입니다! 최종 스코어 {red} 대 {blue}!",
+    "끝났습니다! {teamLead}이 {red} 대 {blue}로 경기를 가져갑니다!",
   ],
 };
 
@@ -215,10 +223,26 @@ const TABLES = { ko: KO, en: EN };
 export function buildCasterLine(kind, data = {}, mode = "ko", seed = 0) {
   const table = TABLES[mode === "en" ? "en" : "ko"];
   let list = table[kind];
-  if (kind === "matchUpdate" && data?.tie && table.matchUpdateTie) list = table.matchUpdateTie;
-  if (!list) return "";
+  const en = mode === "en";
   const vars = { ...data };
   if (vars.timeMs != null) vars.time = speakTime(vars.timeMs, mode);
+  if (vars.team != null) vars.teamLead = withTeam(vars.team);
+  // 점수는 항상 지금 값으로: red/blue 가 모두 숫자면 동점 여부·점수차를 여기서 다시 계산한다.
+  const red = Number(vars.red);
+  const blue = Number(vars.blue);
+  const hasScore = vars.red != null && vars.blue != null && Number.isFinite(red) && Number.isFinite(blue);
+  if (hasScore) vars.gap = Math.abs(red - blue);
+  const tie = hasScore ? red === blue : Boolean(vars.tie);
+  if (kind === "matchUpdate") {
+    // 동점은 점수가 정말 같을 때만. 0:0(아직 득점 전)에는 "동점" 진행 멘트를 내지 않는다.
+    if (hasScore && red === 0 && blue === 0) return "";
+    if (tie) list = table.matchUpdateTie;
+    else if (!vars.teamLead) return "";
+  }
+  if (["matchLead", "matchRound", "victory"].includes(kind)) {
+    if (kind !== "matchRound" && !vars.teamLead && !vars.team) return "";
+  }
+  if (!list) return "";
   const text = fill(pick(list, seed || Math.floor(Math.random() * 997)), vars);
   return text.replace(/\s+/g, " ").trim();
 }
