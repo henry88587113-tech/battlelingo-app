@@ -1,0 +1,1 @@
+import{R as e}from"./index-DOs4MK4E.js";var t=e;export{t as errorComponent};

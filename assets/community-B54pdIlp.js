@@ -1,0 +1,1 @@
+import{Bs as e,Is as t}from"./index-DOs4MK4E.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
