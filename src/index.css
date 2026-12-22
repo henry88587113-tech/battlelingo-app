@@ -133,6 +133,14 @@
     }
   }
 
+  /* 2026-12-22 초록불 1개 원칙: 대회 안내 카드(마이페이지 3단계 · 참가자 가이드)가 있는 화면에서는
+     AI 도우미 링 펄스를 끈다. 지금 눌러야 할 버튼 딱 하나만 빛나게. */
+  body:has([data-testid="test-night-steps"]) .ahw-ring,
+  body:has([data-testid="participant-light-guide"]) .ahw-ring {
+    animation: none;
+    display: none;
+  }
+
   /* ── 챔피언십 골드 & 딥 네이비 (중계 보드) ─────────────────────────── */
   .bt-navy {
     background:
