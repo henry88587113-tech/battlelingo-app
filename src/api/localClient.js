@@ -17,6 +17,10 @@
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
 import { appPath, appUrl } from "@/lib/basePath";
 import { withTimeout } from "@/lib/asyncGuard";
+import { cacheGet, cacheSet, invalidate, applySnapshot, inflightGet, inflightSet, inflightDelete } from "./queryCache";
+
+// 기존 import 호환 — 캐시 기본 연산은 queryCache.js 에 그대로 다시 내보낸다.
+export { cacheGet, cacheSet, invalidate, applySnapshot } from "./queryCache";
 
 // 2026-12-21 KHUN92: Firestore 한 번의 호출이 영원히 붙잡히지 않게 상한(8초)을 둔다.
 const NET_TIMEOUT_MS = 8000;
@@ -155,31 +159,7 @@ export function getFirestoreHandles() {
   return { ready: mode === "firestore", db: fbDb, auth: fbAuth, app: fbApp, fns: fbFns };
 }
 
-/* 컬렉션 캐시 — 짧은 TTL 로 폴링 비용을 줄인다. */
-const cache = new Map(); // key -> { ts, items }  (key = name 또는 name::query)
-const CACHE_TTL = 2500;
-const inflight = new Map();
-
-function cacheGet(name, maxAge = CACHE_TTL) {
-  const entry = cache.get(name);
-  if (!entry) return null;
-  if (Date.now() - entry.ts > maxAge) return null;
-  return entry.items;
-}
-
-function cacheSet(name, items) {
-  cache.set(name, { ts: Date.now(), items });
-}
-
-export function invalidate(name) {
-  // 같은 컬렉션의 전체 캐시(name)와 필터 캐시(name::...)를 모두 버린다.
-  for (const key of [...cache.keys()]) {
-    if (key === name || key.startsWith(`${name}::`)) cache.delete(key);
-  }
-  for (const key of [...inflight.keys()]) {
-    if (key === name || key.startsWith(`${name}::`)) inflight.delete(key);
-  }
-}
+/* 컬렉션 캐시 — queryCache.js (짧은 TTL, 스냅샷 도착 시 필터 캐시까지 무효화) */
 
 async function fetchCollection(name) {
   await initStore();
@@ -264,7 +244,7 @@ async function fetchFiltered(name, query, { force = false } = {}) {
   if (!force) {
     const cached = cacheGet(cacheKey);
     if (cached) return cached;
-    const pending = inflight.get(cacheKey);
+    const pending = inflightGet(cacheKey);
     if (pending) return pending;
   }
   const run = (async () => {
@@ -289,10 +269,10 @@ async function fetchFiltered(name, query, { force = false } = {}) {
       return items.filter((record) => matchesQuery(record, query));
     }
   })().finally(() => {
-    if (!force) inflight.delete(cacheKey);
+    if (!force) inflightDelete(cacheKey);
   });
   if (force) return run;
-  inflight.set(cacheKey, run);
+  inflightSet(cacheKey, run);
   return run;
 }
 
@@ -300,11 +280,11 @@ async function loadCollection(name, { force = false } = {}) {
   if (!force) {
     const cached = cacheGet(name);
     if (cached) return cached;
-    const pending = inflight.get(name);
+    const pending = inflightGet(name);
     if (pending) return pending;
   }
-  const p = fetchCollection(name).finally(() => inflight.delete(name));
-  inflight.set(name, p);
+  const p = fetchCollection(name).finally(() => inflightDelete(name));
+  inflightSet(name, p);
   return p;
 }
 
@@ -718,7 +698,7 @@ function createEntityApi(name) {
             collection(fbDb, name),
             (snap) => {
               const items = snap.docs.map((d) => normalizeRecord({ ...d.data(), id: d.id }));
-              cacheSet(name, items);
+              applySnapshot(name, items);
               try {
                 callback({ type: "update", data: null, timestamp: nowIso() });
               } catch (error) {

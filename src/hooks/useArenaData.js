@@ -99,10 +99,12 @@ export function useRoom(code) {
   const timerRef = useRef(0);
   const pendingRef = useRef("");
 
+  // 2026-12-22 긴급 수리: 방 점수는 항상 최신이어야 한다(필터 캐시 건너뜀).
+  // 두 팀이 2.5초 안에 연달아 제출하면 캐시된 옛 점수(40:0·뒤집힌 승자)가 화면에 고착됐다.
   const loadScores = useCallback(async (roomId) => {
     const result = await base44.entities.GameScore.filter(
       { room_id: roomId },
-      { sort: "-created_date", limit: 120 },
+      { sort: "-created_date", limit: 120, force: true },
     );
     setScores(result.items || []);
   }, []);
@@ -134,7 +136,7 @@ export function useRoom(code) {
     const requestId = ++requestRef.current;
     const result = await base44.entities.GameScore.filter(
       { room_id: roomIdRef.current },
-      { sort: "-created_date", limit: 120 },
+      { sort: "-created_date", limit: 120, force: true },
     );
     if (requestId !== requestRef.current) return;
     setScores(result.items || []);
