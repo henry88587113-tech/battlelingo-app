@@ -4,9 +4,9 @@ import { getTeamBoard } from "@/lib/team-fns";
 import { teamSizeOfTournament } from "@/lib/teamMode";
 import { translateUi, useLang } from "@/lib/utils";
 
-// 2026-12-21 밤 23:00(KST) 2:2 실전 테스트 — 메인 최상단 배너 (이 대회 전용).
+// 2026-12-22 밤 23:00(KST) 2:2 재테스트 — 메인 최상단 배너 (이 대회 전용).
 // 실제 대회·팀 현황은 getTeamBoard 로 읽기만 한다(데이터 수정 없음).
-export const TEST_NIGHT_TOURNAMENT_ID = "6a3f4fad5c3768e896e869c0";
+export const TEST_NIGHT_TOURNAMENT_ID = "a946e4c4b73391eced6bd9d3";
 
 export default function TestNightBanner() {
   const [lang] = useLang();

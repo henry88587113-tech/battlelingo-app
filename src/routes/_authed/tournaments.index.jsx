@@ -42,7 +42,7 @@ import {
   simPlayerCount,
 } from "@/lib/tournament";
 import { listTournaments } from "@/lib/tournament-fns";
-import { startTimeLabel, tournamentPhaseOf } from "@/lib/tournamentTime";
+import { kstDateParts, startTimeLabel, tournamentPhaseOf } from "@/lib/tournamentTime";
 import { getTeamBoard } from "@/lib/team-fns";
 import { teamSizeOfTournament } from "@/lib/teamMode";
 import { useMyProfile } from "@/hooks/useMyProfile";
@@ -128,6 +128,126 @@ function FeaturedTournamentCard({ tournament, phase, board, now }) {
   const total = stats?.total || Number(tournament.team_capacity) || Number(tournament.size) || 0;
   const isTeam = tournament.pipeline !== "open";
   const percent = stats && total ? Math.min(100, Math.round((stats.completed / total) * 100)) : 0;
+
+  // 2026-12-22 재테스트: '사람 빈 자리 몇 개 + 봇 자동 채움' 대회인지 판별한다(읽기 전용).
+  //   봇 팀원 이메일(@bot.battlelingo.local)이 있는 팀 = 봇 팀, 없으면 사람 팀.
+  //   → 사람 좌석(2팀 × 2명 = 4자리)만 빈자리로 열리고, 봇 14팀은 자동 채움 완료로 보여 준다.
+  const boardTeams = board?.teams || [];
+  const isBotMember = (member) => String(member?.email || "").toLowerCase().endsWith("@bot.battlelingo.local");
+  const botTeams = boardTeams.filter((team) => (team.members || []).some(isBotMember));
+  const humanTeams = boardTeams.filter((team) => !(team.members || []).some(isBotMember));
+  const humanJoin = isTeam && boardTeams.length > 0 && botTeams.length > 0 && humanTeams.length > 0;
+  const humanSlots = humanTeams.length * teamSize;
+  const humanOpen = humanTeams.reduce((sum, team) => sum + (Number(team.open_seats) || 0), 0);
+  const preparedTeams = board?.preparedTeams || [];
+  const hhmm = kstDateParts(tournament.starts_at)?.hhmm || "23:00";
+  const openPct = humanSlots ? Math.min(100, Math.round(((humanSlots - humanOpen) / humanSlots) * 100)) : 0;
+
+  if (humanJoin) {
+    return (
+      <section
+        data-testid="tournament-featured"
+        className="relative overflow-hidden rounded-2xl border-2 border-amber-400/60 bg-gradient-to-br from-amber-400/[0.16] via-rose-500/[0.07] to-cyan-400/[0.08] p-3.5 shadow-[0_0_38px_-14px_rgba(251,191,36,0.65)] sm:p-5"
+      >
+        <div className="pointer-events-none absolute -right-16 -top-20 h-44 w-44 rounded-full bg-amber-400/15 blur-3xl" />
+        <div className="relative">
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 font-display text-[9.5px] font-bold uppercase tracking-[0.2em] text-amber-200">
+              <Trophy className="h-3.5 w-3.5 shrink-0" /> FEATURED TOURNAMENT
+            </p>
+            <span
+              className={`shrink-0 rounded-full border px-2.5 py-0.5 font-display text-[10px] font-bold tracking-[0.04em] ${PHASE_TONE[phase] || PHASE_TONE.upcoming}`}
+            >
+              {t(PHASE_LABEL[phase] || "진행 예정")}
+            </span>
+          </div>
+          <Link to="/tournaments/$tournamentId" params={{ tournamentId: tournament.id }} className="mt-1.5 block">
+            <h2
+              data-testid="featured-title"
+              className="break-keep text-[16px] font-extrabold leading-snug text-white transition hover:text-amber-100 sm:text-2xl"
+            >
+              {t(`오늘 밤 ${hhmm} 대회 신청하기 (${humanSlots}명 한정 · ${teamSize}:${teamSize})`)}
+            </h2>
+          </Link>
+          <p className="mt-1 break-keep text-[11px] leading-snug text-slate-300 sm:text-xs">{t(tournament.name)}</p>
+          <div className="mt-2 flex flex-wrap items-center gap-1.5">
+            <span className="inline-flex items-center gap-1 rounded-lg border border-amber-400/50 bg-amber-400/15 px-2 py-1 font-display text-[11.5px] font-bold text-amber-100 sm:text-xs">
+              <Clock3 className="h-3.5 w-3.5 shrink-0" /> {t(startTimeLabel(tournament.starts_at, now))}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-lg border border-cyan-400/40 bg-cyan-400/10 px-2 py-1 font-display text-[11.5px] font-semibold text-cyan-100 sm:text-xs">
+              <Users className="h-3.5 w-3.5 shrink-0" /> {t(`${teamSize}:${teamSize} · ${teamSize}명 1팀`)}
+            </span>
+          </div>
+
+          <div className="mt-2.5 rounded-xl border border-white/10 bg-black/25 px-3 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <p data-testid="featured-human-spots" className="text-[13px] font-extrabold text-white sm:text-sm">
+                {t(`남은 자리: ${humanOpen}/${humanSlots}명`)}
+              </p>
+              <span
+                data-testid="featured-bots"
+                className="rounded-full border border-emerald-400/50 bg-emerald-400/15 px-2 py-0.5 font-display text-[10px] font-bold text-emerald-200"
+              >
+                {t(`🤖 봇 ${botTeams.length}팀 자동 채움 완료`)}
+              </span>
+            </div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/10">
+              <div
+                className="h-full rounded-full bg-gradient-to-r from-amber-400 to-emerald-400 transition-all"
+                style={{ width: `${openPct}%` }}
+              />
+            </div>
+            {preparedTeams.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5" data-testid="featured-open-teams">
+                {preparedTeams.map((team) => (
+                  <span
+                    key={team.code}
+                    className="inline-flex items-center gap-1 rounded-lg border border-white/10 bg-white/[0.04] px-2 py-0.5 text-[10.5px] text-slate-200"
+                  >
+                    {t(team.team_name_ko || team.team_name)}
+                    <span className="font-display tracking-[0.14em] text-cyan-200">{team.code}</span>
+                    <span className="text-slate-500">·</span>
+                    {t("빈자리")} {t(`${team.open_seats}명 남음`)}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="mt-3 flex items-stretch gap-2">
+            {humanOpen > 0 ? (
+              <Link
+                to="/team-register"
+                search={{ tournament: tournament.id, join: 1 }}
+                data-testid="featured-join"
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl bg-amber-400 px-3 py-2.5 font-display text-[12.5px] font-extrabold text-[#1a1204] shadow-[0_8px_24px_-10px_rgba(251,191,36,0.95)] transition hover:bg-amber-300 sm:text-[14px]"
+              >
+                <UserPlus className="h-4 w-4 shrink-0" /> {t(`오늘 ${hhmm} 대회 신청하기`)}
+              </Link>
+            ) : (
+              <span
+                data-testid="featured-join"
+                className="inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2.5 font-display text-[12.5px] font-bold text-slate-400 sm:text-[14px]"
+              >
+                {t("팀 자리 마감")}
+              </span>
+            )}
+            <Link
+              to="/tournaments/$tournamentId"
+              params={{ tournamentId: tournament.id }}
+              data-testid="featured-bracket"
+              className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2.5 font-display text-[12px] font-semibold text-cyan-100 transition hover:bg-cyan-400/20 sm:text-[13px]"
+            >
+              <MonitorPlay className="h-4 w-4 shrink-0" /> {t("대진표 / 중계")}
+            </Link>
+          </div>
+          <p className="mt-2 text-[10px] leading-relaxed text-slate-300">
+            {t("버튼을 한 번 누르면 빈 자리 팀(한국어 1팀 · 한국어 2팀) 합류 화면으로 바로 이동해요.")}
+          </p>
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section

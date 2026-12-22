@@ -11,7 +11,7 @@ import { displayNameOf, profileCountry } from "@/lib/profile";
 import { ensureMyProfile, getMyProfile } from "@/lib/profile-fns";
 import { SIM_CUT_TOP100, SIM_CUT_TOP32, SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
 import MyTeamCard from "@/components/tournaments/MyTeamCard";
-import TestNightStepsCard from "@/components/tournaments/TestNightStepsCard";
+import TonightGuideCard from "@/components/tournaments/TonightGuideCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
 import NotificationSettings from "@/components/notify/NotificationSettings";
@@ -163,8 +163,8 @@ function MyPage() {
 
   return (
     <div className="space-y-6 pb-16">
-      {/* 🏆 오늘 밤 실전 테스트 — ① 팀 합류 → ② 22:50 방 입장 → ③ 경기 시작 3단계 불빛 카드 (가장 먼저) */}
-      <TestNightStepsCard />
+      {/* 🎯 오늘 밤 대회 — 초등학생도 안 헷갈리는 1-2-3-4 참가 가이드 카드 (가장 먼저) */}
+      <TonightGuideCard />
       <HonorBadges />
       <MyTeamCard />
       <MyBadges />
