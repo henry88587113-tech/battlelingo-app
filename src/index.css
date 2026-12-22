@@ -116,6 +116,23 @@
     box-shadow: 0 0 34px -8px rgba(34, 211, 238, 0.75);
   }
 
+  /* 2026-12-22 휴대폰 경기 중(RoomArena live playing): 문제 카드를 첫 화면 맨 위에 꽉 차게.
+     데스크톱(sm+)에는 적용되지 않는다. */
+  @media (max-width: 639px) {
+    .bl-room-play .panel.p-5 {
+      padding: 0.75rem 0.875rem;
+    }
+    .bl-room-play .space-y-3 > :not([hidden]) ~ :not([hidden]) {
+      margin-top: 0.5rem;
+    }
+    .bl-room-play .panel .mt-4 {
+      margin-top: 0.65rem;
+    }
+    .bl-room-play .panel .mt-6 {
+      margin-top: 0.8rem;
+    }
+  }
+
   /* ── 챔피언십 골드 & 딥 네이비 (중계 보드) ─────────────────────────── */
   .bt-navy {
     background:

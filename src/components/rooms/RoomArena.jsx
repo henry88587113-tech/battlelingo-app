@@ -1620,17 +1620,17 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   // H-5: 상대 팀이 먼저 5게임을 마쳐 60초 마감이 걸린 순간 — 큰 배너로 알린다.
   const opponentDoneBanner = isRace && status === "live" && deadlineAt > 0 && deadlineLeft > 0 && (
     <div
-      className={`rounded-2xl border-2 px-4 py-3 text-center ${
+      className={`rounded-2xl border-2 px-4 py-3 text-center max-sm:px-3 max-sm:py-1.5 ${
         raceDone ? "border-emerald-400/60 bg-emerald-400/15" : "animate-pulse border-rose-400/70 bg-rose-500/20"
       }`}
       data-testid="race-deadline-banner"
     >
-      <p className={`font-display text-[20px] font-black tracking-[0.04em] ${raceDone ? "text-emerald-100" : "text-rose-100"}`}>
+      <p className={`font-display text-[20px] font-black tracking-[0.04em] max-sm:text-[13px] ${raceDone ? "text-emerald-100" : "text-rose-100"}`}>
         {raceDone
           ? `상대 팀 완주! ${deadlineLeft}초 뒤 마감됩니다`
           : `상대 완주! ${deadlineLeft}초 남음 — 최대한 빨리 제출하세요!`}
       </p>
-      <p className="mt-1 text-[12px] text-slate-200">
+      <p className="mt-1 text-[12px] text-slate-200 max-sm:hidden">
         {raceDone
           ? "그 시점 점수로 경기가 종료됩니다."
           : "60초가 지나면 그 시점 점수로 경기가 끝나요. 지금 점수도 계속 반영됩니다."}
@@ -1784,14 +1784,27 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     return undefined;
   }, [room?.code, isHost]);
 
+  // 2026-12-22: 휴대폰에서 경기 중에는 문제 카드를 첫 화면 맨 위에 고정한다.
+  // 상단 헤더·팀 카드·안내 박스를 모바일에서 숨기고 1줄 점수 바만 남긴다(데스크톱은 그대로).
+  const livePlaying =
+    status === "live" &&
+    Boolean(mySide || me) &&
+    Boolean(playGameId) &&
+    hiddenGame !== playGameId &&
+    !(isRace && raceDone);
+
   return (
-    <div className="mx-auto max-w-5xl space-y-4 pb-16">
+    <div
+      className={`mx-auto max-w-5xl pb-16 ${
+        livePlaying ? "bl-room-play space-y-2 max-sm:-mt-3 max-sm:pb-8 sm:space-y-4" : "space-y-4"
+      }`}
+    >
       {closed && (
         <div className="fixed inset-x-0 top-0 z-[120] flex justify-center px-4 pt-3">
           <RoomClosedNotice />
         </div>
       )}
-      <div className="flex flex-wrap items-start justify-between gap-3">
+      <div className={`${livePlaying ? "hidden sm:flex " : "flex "}flex-wrap items-start justify-between gap-3`}>
         <div>
           {room.rental_org && (
             <div className="mb-1.5 flex items-center gap-2">
@@ -2064,6 +2077,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
               ready={ready}
               onToggleReady={toggleReady}
               starting={starting}
+              autoStart={Boolean(room.tournament_id)}
             />
             {isHost && isRelay && round < relay.length && roundPending && (
               <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-3">
@@ -2095,35 +2109,49 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           <div className="lg:sticky lg:top-20">{chat}</div>
         </div>
       ) : (
-        <div className="space-y-3">
-          {teams}
+        <div className="space-y-3 max-sm:space-y-2">
+          <div className={livePlaying ? "max-sm:hidden" : ""}>{teams}</div>
 
           {status === "live" && (mySide || me) && (
             <div
-              className="panel flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 py-2.5"
+              className={`panel flex flex-wrap items-center justify-center gap-x-5 gap-y-1 px-4 py-2.5 ${
+                livePlaying
+                  ? "max-sm:sticky max-sm:top-16 max-sm:z-20 max-sm:h-11 max-sm:flex-nowrap max-sm:items-center max-sm:justify-between max-sm:gap-x-2 max-sm:overflow-hidden max-sm:rounded-xl max-sm:bg-[#070c1c]/95 max-sm:px-3 max-sm:py-0"
+                  : ""
+              }`}
               data-testid="live-score-hud"
             >
-              <span className="font-display text-[12px] font-bold tracking-[0.08em] text-slate-300">
+              {isRace && (
+                <span className="hidden shrink-0 whitespace-nowrap font-display text-[11px] font-bold tracking-[0.06em] text-cyan-200 max-sm:inline">
+                  G{Math.min(myRaceRound, relay.length)}/{relay.length}
+                </span>
+              )}
+              <span className="whitespace-nowrap font-display text-[12px] font-bold tracking-[0.08em] text-slate-300 max-sm:text-[10px]">
                 {tUi("이번 판 점수")}
-                <b data-testid="hud-round-score" className="ml-1 text-[16px] tabular-nums text-amber-200">
+                <b data-testid="hud-round-score" className="ml-1 text-[16px] tabular-nums text-amber-200 max-sm:ml-0.5 max-sm:text-[15px]">
                   {myRoundScoreShown}
                 </b>
               </span>
-              <span className="font-display text-[12px] font-bold tracking-[0.08em] text-slate-300">
+              <span className="whitespace-nowrap font-display text-[12px] font-bold tracking-[0.08em] text-slate-300 max-sm:text-[10px]">
                 {tUi("팀 합계(누적)")}
-                <b data-testid="hud-team-red" className="ml-1 text-[16px] tabular-nums text-rose-200">
+                <b data-testid="hud-team-red" className="ml-1 text-[16px] tabular-nums text-rose-200 max-sm:ml-0.5 max-sm:text-[15px]">
                   {liveTotals.red.toLocaleString("en-US")}
                 </b>
-                <span className="mx-1 text-slate-500">:</span>
-                <b data-testid="hud-team-blue" className="text-[16px] tabular-nums text-cyan-200">
+                <span className="mx-1 text-slate-500 max-sm:mx-0.5">:</span>
+                <b data-testid="hud-team-blue" className="text-[16px] tabular-nums text-cyan-200 max-sm:text-[15px]">
                   {liveTotals.blue.toLocaleString("en-US")}
                 </b>
               </span>
+              {isRace && deadlineAt > 0 && (
+                <span className="hidden shrink-0 whitespace-nowrap font-display text-[11px] tabular-nums text-rose-300 max-sm:inline">
+                  ⏱{deadlineLeft}s
+                </span>
+              )}
             </div>
           )}
 
           {isRace && status === "live" && (
-            <div className="panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5">
+            <div className={`panel flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${livePlaying ? "max-sm:hidden" : ""}`}>
               <span className="font-display text-[11px] tracking-[0.14em] text-cyan-200">
                 GAME {Math.min(myRaceRound, relay.length)}/{relay.length} · {gameTitleOf(raceGameId || relay[relay.length - 1], room.language)}
               </span>

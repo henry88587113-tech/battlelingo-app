@@ -94,12 +94,14 @@ export function AdminLightGuide({ tournament, matches = [], stages = [], busy = 
       </div>
       <ol className="grid gap-2 md:grid-cols-4">
         {steps.map((step, index) => {
+          // 2026-12-22: 초록불 1개 원칙 — 단계 카드 자체는 빛나지 않는다.
+          // 실제로 누를 수 있는 버튼(아래) 하나에만 빛이 켜지고, 지금 단계 카드는 차분한 강조만.
           const cls = step.done
             ? "bl-light-done"
             : step.active
               ? index >= 2
-                ? "bl-light-go"
-                : "bl-light-now"
+                ? "border-emerald-400/60 bg-emerald-400/[0.08]"
+                : "border-amber-300/60 bg-amber-300/[0.08]"
               : "bl-light-locked";
           return (
             <li
@@ -170,52 +172,52 @@ export function ParticipantLightGuide({ language = "ko", step = 1, present = 0, 
     { n: 3, title: t("게임 시작!", "Game Start!"), hint: t("이제 게임을 풀면 돼요!", "Time to play!") },
   ];
 
+  // 2026-12-22 초록불 1개 원칙: 이 카드들은 누를 수 없는 안내판이다.
+  // 카드에는 pulse·글로우·강조 테두리를 전혀 켜지 않고, 실제로 누를 수 있는
+  // 버튼([준비하기] 등) 딱 하나에만 불이 들어오게 한다(안내 카드를 눌러 헷갈리던 문제).
   return (
     <div className="rounded-2xl border border-white/10 bg-[#070c1c]/85 p-2.5" data-testid="participant-light-guide">
-      <LightStyles />
       <div className="mb-1.5 flex items-center justify-between gap-2 px-1">
         <span className="rounded-md border border-dashed border-white/20 px-1.5 py-0.5 font-display text-[9px] font-semibold uppercase tracking-[0.14em] text-slate-400">
           {t("안내", "Guide")}
         </span>
         <span className="text-[10px] text-slate-500">{t("아래 버튼을 누르세요", "Tap the button below")}</span>
       </div>
-      {/* 2026-12-21 KHUN92: 이 카드들은 누를 수 없는 안내판이다 — 점선 테두리·무발광으로
-          실제 클릭 버튼([준비하기] 등)과 모양을 확실히 구분한다. */}
       <div className="pointer-events-none select-none grid gap-1.5 sm:grid-cols-3">
         {steps.map((item) => {
           const done = step > item.n;
           const active = step === item.n;
           const cls = done
-            ? "border-emerald-400/40 bg-emerald-400/[0.07]"
+            ? "border-white/10 bg-white/[0.02] opacity-80"
             : active
-              ? "border-dashed border-amber-300/60 bg-amber-300/[0.07]"
-              : "border-dashed border-white/10 bg-white/[0.02] opacity-60";
+              ? "border-white/15 bg-white/[0.04]"
+              : "border-white/10 bg-white/[0.015] opacity-50";
           return (
             <div
               key={item.n}
               data-step={item.n}
               data-state={done ? "done" : active ? "active" : "locked"}
               data-nonclickable="1"
-              className={`rounded-xl border-2 px-2.5 py-2 ${cls}`}
+              className={`rounded-xl border px-2.5 py-2 ${cls}`}
             >
               <div className="flex items-center gap-2">
                 <span
                   className={`grid h-7 w-7 shrink-0 place-items-center rounded-full font-display text-[14px] font-black ${
-                    done ? "bg-emerald-400 text-[#04120c]" : active ? "bg-amber-300 text-[#1a1204]" : "bg-white/10 text-slate-400"
+                    done ? "bg-white/10 text-emerald-300" : active ? "bg-white/10 text-slate-200" : "bg-white/5 text-slate-500"
                   }`}
                 >
                   {done ? <Check className="h-3.5 w-3.5" /> : item.n}
                 </span>
-                <p className={`min-w-0 flex-1 text-[12px] font-bold leading-tight ${done ? "text-emerald-200" : active ? "text-amber-100" : "text-slate-400"}`}>
+                <p className={`min-w-0 flex-1 text-[12px] font-bold leading-tight ${done ? "text-slate-400" : active ? "text-slate-200" : "text-slate-500"}`}>
                   {t("안내", "Guide")} {item.n} · {item.title}
                 </p>
               </div>
               {done ? (
-                <p className="mt-1 text-[10.5px] font-semibold text-emerald-300">{t("✅ 완료", "✅ Done")}</p>
+                <p className="mt-1 text-[10.5px] font-semibold text-emerald-300/80">{t("✅ 완료", "✅ Done")}</p>
               ) : active ? (
-                <p className="mt-1 text-[10.5px] leading-snug text-amber-100/85">{item.hint}</p>
+                <p className="mt-1 text-[10.5px] leading-snug text-slate-400">{item.hint}</p>
               ) : (
-                <p className="mt-1 text-[10px] text-slate-500">{t("이전 단계 끝나면 불 켜져요", "Lights up after the previous step")}</p>
+                <p className="mt-1 text-[10px] text-slate-500">{t("이전 단계가 끝나면 이어서 안내해요", "Continues after the previous step")}</p>
               )}
             </div>
           );

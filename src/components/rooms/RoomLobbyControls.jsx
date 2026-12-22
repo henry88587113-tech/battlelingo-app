@@ -21,8 +21,12 @@ export default function RoomLobbyControls({
   onToggleReady,
   starting,
   language = "ko",
+  autoStart = false,
 }) {
   const canStart = isHost && stats.allReady && !starting;
+  // 2026-12-22 초록불 1개 원칙: 대회 방은 전원 준비되면 1.5초 뒤 저절로 시작한다.
+  // 자동 시작 대기 중에는 [게임 시작] 버튼에 글로우(ring-cyan-glow)를 켜지 않는다(불 켜짐 0개).
+  const glowStart = canStart && !autoStart;
 
   return (
     <div className="panel p-4 sm:p-5">
@@ -151,16 +155,28 @@ export default function RoomLobbyControls({
               disabled={!canStart}
               className={`inline-flex items-center gap-2 rounded-xl px-4 py-2.5 font-display text-sm font-semibold transition ${
                 canStart
-                  ? "bg-cyan-400 text-[#04101a] ring-cyan-glow hover:bg-cyan-300"
+                  ? glowStart
+                    ? "bg-cyan-400 text-[#04101a] ring-cyan-glow hover:bg-cyan-300"
+                    : "bg-cyan-400/80 text-[#04101a]"
                   : "cursor-not-allowed border border-white/10 bg-white/[0.04] text-slate-500"
               }`}
             >
               {starting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4" />}
               게임 시작
             </button>
-            {!stats.allReady && (
+            {!stats.allReady && !ready && (
               <span className="font-display text-[10px] tracking-[0.1em] text-amber-300/90">
                 전원 준비 필요 ({stats.readyCount}/{stats.required})
+              </span>
+            )}
+            {ready && !stats.allReady && (
+              <span className="font-display text-[10px] tracking-[0.1em] text-slate-400">
+                {roomText(language || getLang(), "상대 준비 중… 모두 준비되면 자동으로 시작됩니다")}
+              </span>
+            )}
+            {autoStart && stats.allReady && (
+              <span className="font-display text-[10px] tracking-[0.1em] text-slate-400">
+                {roomText(language || getLang(), "곧 경기가 시작됩니다 · 잠시만 기다려 주세요")}
               </span>
             )}
             {stats.allReady && stats.balanced && (
@@ -169,6 +185,14 @@ export default function RoomLobbyControls({
               </span>
             )}
           </div>
+        ) : mySide && ready ? (
+          // 2026-12-22 초록불 1개 원칙: 준비를 마친 뒤에는 불 켜진 버튼 0개 — 차분한 안내 문구만.
+          <span className="text-[11px] text-slate-400">
+            {roomText(
+              language || getLang(),
+              stats.allReady ? "곧 경기가 시작됩니다 · 잠시만 기다려 주세요" : "상대 준비 중… 모두 준비되면 자동으로 시작됩니다",
+            )}
+          </span>
         ) : (
           <span className="text-[11px] text-slate-500">방장이 시작하면 3초 카운트다운 후 게임이 열립니다.</span>
         )}

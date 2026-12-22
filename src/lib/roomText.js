@@ -30,6 +30,16 @@ const TABLE = {
   "관전 중": ["관전 중", "Spectating", "Menonton", "مشاهدة", "観戦中", "观战中", "ကြည့်ရှုနေသည်", "Đang xem"],
   "준비하기": ["준비하기", "Ready up", "Siap", "استعد", "準備する", "准备", "အသင့်ပြင်ရန်", "Sẵn sàng"],
   "준비 완료 ✓": ["준비 완료 ✓", "Ready ✓", "Siap ✓", "جاهز ✓", "準備完了 ✓", "准备完成 ✓", "အသင့်ဖြစ်ပြီ ✓", "Đã sẵn sàng ✓"],
+  "상대 준비 중… 모두 준비되면 자동으로 시작됩니다": [
+    "상대 준비 중… 모두 준비되면 자동으로 시작됩니다",
+    "Waiting for the other players… the match starts automatically when everyone is ready",
+    "Menunggu pemain lain… pertandingan dimulai otomatis saat semua siap",
+    "في انتظار اللاعبين الآخرين… تبدأ المباراة تلقائيًا عندما يكون الجميع مستعدين",
+    "相手の準備を待っています… 全員が準備できると自動的に始まります",
+    "等待其他选手准备… 全员准备后自动开始",
+    "အခြားကစားသမားများ အသင့်ဖြစ်ရန် စောင့်နေသည်… အားလုံးအသင့်ဖြစ်ပါက အလိုအလျောက်စမည်",
+    "Đang chờ đối thủ chuẩn bị… trận đấu sẽ tự động bắt đầu khi mọi người sẵn sàng",
+  ],
   "이 방 명단에 없는 이메일이에요!": [
     "이 방 명단에 없는 이메일이에요!",
     "This email is not on this room's roster!",
