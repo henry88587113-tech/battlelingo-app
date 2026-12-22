@@ -1,0 +1,1 @@
+import{R as e}from"./index-SqQLsG6u.js";var t=e;export{t as errorComponent};
