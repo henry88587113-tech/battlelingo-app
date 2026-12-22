@@ -1,0 +1,1 @@
+import{R as e}from"./index-B_hVuQl6.js";var t=e;export{t as errorComponent};
