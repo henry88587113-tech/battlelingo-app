@@ -2,6 +2,9 @@
 //  · fetch: 캐시하지 않고 항상 최신 배포본을 그대로 통과시킨다(경기 중 옛 번들이 물리지 않게).
 //  · notificationclick: 열려 있는 앱 탭이 있으면 그 탭을 알림의 주소로 옮겨 준다.
 //  · FCM: 발송 서버가 생기면 백그라운드 메시지도 표시한다(무료 Spark 에는 발송 서버가 없음).
+// 2026-12-22 야간 전면수리 배포 — 워커 내용이 바뀌어 기존 설치 기기도 새 워커로 갱신된다.
+const SW_VERSION = "2026-12-22-night-fix.1";
+self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
 });
