@@ -114,7 +114,7 @@ const HOST_MAP = [
   ["band.com", "band"],
 ];
 
-const SELF_HOSTS = ["battlelingo.com", "base44.com", "base44.app", "battle-lingo-arena.base44.app"];
+const SELF_HOSTS = ["battlelingo.com", "henry88587113-tech.github.io", "base44.com", "base44.app", "battle-lingo-arena.base44.app"];
 
 // utm_source 로 들어온 임의 캠페인 이름도 키로 쓸 수 있게 하는 형식 제한.
 const SAFE_SOURCE = /^[a-z0-9._-]{2,24}$/;

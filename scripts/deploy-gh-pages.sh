@@ -27,7 +27,8 @@ fi
 NODE_BIN="${NODE_BIN:-/workspace/.local/node-v22.12.0-linux-x64/bin}"
 export PATH="$NODE_BIN:$PATH"
 
-VITE_BASE=/battlelingo-app/ node ./node_modules/vite/bin/vite.js build
+# 2026-12-23 정식 도메인 https://battlelingo.com/ 루트 배포 (public/CNAME = battlelingo.com)
+VITE_BASE=/ node ./node_modules/vite/bin/vite.js build
 cp dist/index.html dist/404.html
 # /escape 딥링크는 GitHub Pages 가 escape.html 을 먼저 찾아 그 파일로 응답한다(200).
 # 예전에는 이 파일을 "gh-pages 에만 있는 껍데기"라며 그대로 보존했는데, 그래서 /escape 화면만

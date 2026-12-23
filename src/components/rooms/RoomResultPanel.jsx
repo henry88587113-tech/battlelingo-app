@@ -14,6 +14,7 @@ import { toast } from "sonner";
 import { buildScoreSheet } from "@/lib/broadcast";
 import { buildResultOutcome } from "@/lib/resultOutcome";
 import { shareBattleLink } from "@/lib/games";
+import { appUrl } from "@/lib/basePath";
 import { formatSeconds } from "@/lib/winner";
 import { roomText, roomRoundLabel } from "@/lib/roomText";
 import { getLang } from "@/lib/utils";
@@ -140,7 +141,7 @@ export default function RoomResultPanel({
       : draw
         ? `I drew ${scoreText} in BATTLE LINGO! (vs ${other.label}) Want to try?`
         : `I ${won ? "won" : "lost"} ${scoreText} in BATTLE LINGO! (vs ${other.label}) Want to try?`;
-    const result = await shareBattleLink({ title, text, url: window.location.origin });
+    const result = await shareBattleLink({ title, text, url: appUrl("/") });
     if (result.status === "copied") toast(t("결과 문구가 복사되었어요!"));
     else if (result.status === "failed") toast(t("결과를 공유하지 못했어요."));
   };

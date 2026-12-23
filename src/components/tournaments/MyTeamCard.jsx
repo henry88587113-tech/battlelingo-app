@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CheckCircle2, Clock, Copy, Loader2, Swords, Users } from "lucide-react";
 import { getTeamBoard } from "@/lib/team-fns";
+import { appUrl } from "@/lib/basePath";
 import { teamSizeOfBoard } from "@/lib/teamMode";
 import { translateUi, useLang } from "@/lib/utils";
 
@@ -58,7 +59,7 @@ export default function MyTeamCard() {
     ? new Intl.DateTimeFormat("ko-KR", { timeZone: "Asia/Seoul", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(startMs - 10 * 60 * 1000))
     : "";
   const joinLink = board?.tournament?.id ? `?tournament=${board.tournament.id}&join=1` : "";
-  const share = `우리 팀 코드 [${myTeam.code}] · https://henry88587113-tech.github.io/battlelingo-app/team-register${joinLink} 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, ${openLabel ? `${openLabel}까지` : "시작 10분 전까지"} 접속!`;
+  const share = `우리 팀 코드 [${myTeam.code}] · ${appUrl(`/team-register${joinLink}`)} 여기서 로그인 후 '팀원 합류'에 코드 입력하면 우리 팀에 붙어요. ${when} 대회, ${openLabel ? `${openLabel}까지` : "시작 10분 전까지"} 접속!`;
 
   const copy = async (value, key) => {
     try {

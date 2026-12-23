@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Check, Share2 } from "lucide-react";
 import { toast } from "sonner";
 import { shareBattleLink } from "@/lib/games";
+import { appUrl } from "@/lib/basePath";
 import { cn, getLang, translateUi } from "@/lib/utils";
 
-// 2026-12-22: 공유 링크는 지금 운영 중인 정식 배포 주소(GitHub Pages)로 통일.
-export const SITE_URL = "https://henry88587113-tech.github.io/battlelingo-app/";
+// 2026-12-23: 정식 도메인(https://battlelingo.com/) 루트 배포 — 지금 주소 기준으로 공유한다.
+export const SITE_URL = appUrl("/");
 export const SITE_TITLE = "BATTLE LINGO · 배틀링고";
 
 // 공유 문구는 한국어를 기본으로 두고, utils 사전(8개 언어)이 화면 언어에 맞춰 바꾼다.

@@ -7,9 +7,9 @@ import path from "node:path";
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
 const resolve = (p) => path.resolve(rootDir, p);
 
-// GitHub Pages 프로젝트 사이트는 /battlelingo-app/ 아래에서 서비스된다.
-// 로컬 미리보기에서는 VITE_BASE=/ 로 덮어쓴다.
-const BASE = process.env.VITE_BASE || "/battlelingo-app/";
+// 2026-12-23 정식 도메인(https://battlelingo.com/) 루트에서 서비스된다.
+// (예전 GitHub Pages 프로젝트 경로 /battlelingo-app/ 에서는 VITE_BASE 로 덮어썼다.)
+const BASE = process.env.VITE_BASE || "/";
 
 export default defineConfig({
   base: BASE,

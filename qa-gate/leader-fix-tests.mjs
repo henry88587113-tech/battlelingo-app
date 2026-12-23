@@ -415,12 +415,14 @@ test("소스 가드: 타자 타이머 스케일 배지 · VerbTyping 키보드 �
   assert.match(verb, /focusNow/);
 
   const share = readFileSync(new URL("../src/components/share/ShareButton.jsx", import.meta.url), "utf8");
-  assert.match(share, /https:\/\/henry88587113-tech\.github\.io\/battlelingo-app\//);
+  assert.doesNotMatch(share, /henry88587113-tech\.github\.io/);
+  assert.match(share, /SITE_URL = appUrl\("\/"\)/);
   const teamCard = readFileSync(new URL("../src/components/tournaments/MyTeamCard.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(teamCard, /battlelingo\.com\/team-register/);
-  assert.match(teamCard, /henry88587113-tech\.github\.io\/battlelingo-app\/team-register/);
+  assert.doesNotMatch(teamCard, /henry88587113-tech\.github\.io/);
+  assert.match(teamCard, /appUrl\(`\/team-register\$\{joinLink\}`\)/);
   const teamReg = readFileSync(new URL("../src/routes/_authed/team-register.jsx", import.meta.url), "utf8");
-  assert.doesNotMatch(teamReg, /battlelingo\.com\/team-register/);
+  assert.doesNotMatch(teamReg, /henry88587113-tech\.github\.io/);
+  assert.match(teamReg, /appUrl\(`\/team-register\$\{link\}`\)/);
 
   const home = readFileSync(new URL("../src/routes/_authed/index.jsx", import.meta.url), "utf8");
   assert.doesNotMatch(home, /<ShareInvite/);

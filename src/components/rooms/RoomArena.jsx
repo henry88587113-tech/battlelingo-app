@@ -508,7 +508,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       text: ko
         ? `${room.title || "매치룸"} 방에서 대결해요! (방 코드: ${room.code})`
         : `Let's battle in "${room.title || "Match room"}"! (Room code: ${room.code})`,
-      url: `${window.location.origin}/rooms/${room.code}`,
+      url: appUrl(`/rooms/${room.code}`),
     });
     if (result.status === "copied") toast(ko ? "초대 링크가 복사되었어요!" : "Invite link copied!");
     else if (result.status === "failed") toast(ko ? "초대 링크를 공유하지 못했어요." : "Could not share the invite link.");

@@ -56,7 +56,7 @@ jobs:
       - name: 빌드
         env:
           NODE_OPTIONS: --max-old-space-size=4096
-          VITE_BASE: /battlelingo-app/
+          VITE_BASE: /
         run: npm run build
       - name: 빌드 산출물 확인
         run: test -f dist/index.html
