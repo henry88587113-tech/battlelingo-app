@@ -357,7 +357,7 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
   return { relay: Boolean(relay), rounds, totals: { red: sumOf("red"), blue: sumOf("blue") }, solo };
 }
 
-export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang }) {
+export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading = false }) {
   const demo = !room;
   // Profile photos from the live profile directory, matched by email then name.
   const photoOf = (email, name) => {
@@ -379,6 +379,20 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const finished = !demo && FINISHED_STATUS.has(source.status);
   const teamSize = source.team_size || Number(String(source.mode || "3v3")[0]) || 3;
   const rows = demo ? DEMO_SCORES : scores || [];
+  const rowList = Array.isArray(rows) ? rows : [];
+  // ── 2026-12-23: 종료된 방의 '0:0 무승부' 플래시/오판 원천 차단 ─────────────
+  //  · scoresLoading(= 이 방 GameScore 를 아직 안 읽음): 결과지를 확정하지 않고
+  //    "집계 중…" 상태로 둔다. winnerSide=null · decision.reason="pending".
+  //  · scores 는 다 읽었는데 빈 배열인데 DB 에 점수/승자가 있음: 그 행은 아직 저장되지
+  //    않은 것이므로 room.red_score/blue_score/winner 로 폴백한다(0:0 이 아니다).
+  //  · rows 가 하나라도 있으면 그 합을 쓴다(GameScore 가 단일 진실).
+  const dbRed = Math.max(0, Math.round(Number(source.red_score) || 0));
+  const dbBlue = Math.max(0, Math.round(Number(source.blue_score) || 0));
+  const dbHasScore = dbRed + dbBlue > 0;
+  const dbWinner = ["red", "blue", "draw"].includes(source.winner) ? source.winner : "";
+  const settling = finished && Boolean(scoresLoading);
+  // rows 가 비었는데 DB 요약에 점수/승자가 있으면 그 값으로 결과를 확정한다.
+  const dbFallback = finished && !settling && rowList.length === 0 && (dbHasScore || Boolean(dbWinner));
   const relay = source.format === "relay5";
   const lineup = relay ? (source.relay_games || []).slice(0, 5) : [source.game_type || "typing"];
   // 라이브 피드에서 복원한 경기 기록은 실제 문항 수(total_rounds)를 그대로 보여 준다.
@@ -576,17 +590,26 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
 
   const redScore = demo
     ? demoTeamScore("red")
-    : Math.round(redPlayers.reduce((sum, player) => sum + (Number(player.score) || 0), 0));
+    : settling || dbFallback
+      ? dbRed
+      : Math.round(redPlayers.reduce((sum, player) => sum + (Number(player.score) || 0), 0));
   const blueScore = demo
     ? demoTeamScore("blue")
-    : Math.round(bluePlayers.reduce((sum, player) => sum + (Number(player.score) || 0), 0));
+    : settling || dbFallback
+      ? dbBlue
+      : Math.round(bluePlayers.reduce((sum, player) => sum + (Number(player.score) || 0), 0));
   const phase = submittedCount > 0 ? 2 : 1;
   const firstSubmitted = [...redPlayers, ...bluePlayers].find((player) => player.submitted);
 
   // Same rule everywhere: score first, then the faster finish on a tie.
   // M-3: 대기·미시작·몰수 방에는 가짜 "시간 우위 승"을 만들지 않는다.
   const roomStatus = live?.status || source.status || "waiting";
+  const noScoreDetail = en ? "Finished with no score" : "무득점 종료";
   const decision = (() => {
+    // 이 방 GameScore 를 아직 읽기 전 — 결과를 확정하지 않는다.
+    if (settling) {
+      return { side: "", reason: "pending", detail: en ? "Calculating…" : "집계 중…" };
+    }
     if (!finished && (roomStatus === "waiting" || roomStatus === "countdown")) {
       return { side: "draw", reason: "waiting", detail: roomStatus === "countdown" ? "카운트다운" : "대기 중" };
     }
@@ -596,8 +619,15 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     if (finished && source.winner_reason === "double_forfeit") {
       return { side: "draw", reason: "forfeit", detail: en ? "Double forfeit" : "양 팀 미입장 · 무효" };
     }
+    if (dbFallback) {
+      // GameScore 행이 하나도 없지만 DB 에 확정 점수/승자가 있다 — 그 요약값으로 판정.
+      const side = dbWinner || (dbRed > dbBlue ? "red" : dbBlue > dbRed ? "blue" : "");
+      if (!side || side === "draw") return { side: "", reason: "none", detail: noScoreDetail };
+      return { side, reason: "score", detail: `점수 우위 · ${Math.max(dbRed, dbBlue).toLocaleString("en-US")} : ${Math.min(dbRed, dbBlue).toLocaleString("en-US")}` };
+    }
     if (Number(redScore) === 0 && Number(blueScore) === 0 && !source.winner_reason) {
-      return { side: "draw", reason: "none", detail: finished ? (en ? "No score" : "무득점 종료") : "" };
+      // 0:0 — 무승부로 선언하지 않는다(집계 누락과 구분되지 않으면 "무득점 종료"로만 표시).
+      return { side: "", reason: "none", detail: finished ? noScoreDetail : "" };
     }
     return decideWinner({
       redScore,
@@ -607,11 +637,11 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     });
   })();
 
-  const winnerSide = !finished
+  const winnerSide = !finished || settling
     ? null
     : source.winner === "red" || source.winner === "blue" || source.winner === "draw"
       ? source.winner
-      : decision.side;
+      : decision.side || null;
   const namesOf = (list) => (list || []).filter((player) => player && player.name).map((player) => player.name);
   // 팀전은 방에 저장된 팀명(대회 대진의 팀 라벨)을 먼저 쓴다. 1:1 은 선수 닉네임.
   const teamNameOf = (side) => {
@@ -625,27 +655,30 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
       ? labelOf("red", redPlayers)
       : winnerSide === "blue"
         ? labelOf("blue", bluePlayers)
-        : en
-          ? "Draw"
-          : "무승부";
+        : winnerSide === "draw"
+          ? en ? "Draw" : "무승부"
+          : "—";
 
   // 세리머니 팝업용 승자 정보: 1:1은 선수 닉네임, 팀전은 팀명 + 팀원.
   const winnerSquad = winnerSide === "red" ? redPlayers : winnerSide === "blue" ? bluePlayers : [];
   const winnerNames = winnerSquad.filter((player) => player.name).map((player) => player.name);
   const soloWinner = teamSize === 1 || winnerNames.length === 1;
-  const winnerName = winnerSide === "draw" ? "무승부" : soloWinner ? winnerNames[0] || winnerLabel : winnerLabel;
-  const winnerMembers = winnerSide === "draw" || soloWinner ? [] : winnerNames;
+  const winnerName = winnerSide === "draw" ? "무승부" : winnerSide ? (soloWinner ? winnerNames[0] || winnerLabel : winnerLabel) : "";
+  const winnerMembers = !winnerSide || winnerSide === "draw" || soloWinner ? [] : winnerNames;
 
   const liveTickerRaw = (live?.ticker || []).map((entry) => entry?.text).filter(Boolean);
   // 2026-12-22: 종료 뒤 티커에는 "지금 다시 계산한 단일 최종 스코어"만 흐르게 한다.
   // 라이브 이벤트(440:0 시절의 옛 최종 문구·늦게 쏟아진 정답 이벤트)를 섞지 않는다.
-  const finalTickerLine = en
-    ? `Match finished. Final score RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
-        winnerSide === "draw" ? "The match ended in a draw." : `Winner: ${winnerLabel}`
-      } · ${decision.detail}`
-    : `경기가 종료되었습니다. 최종 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
-        winnerSide === "draw" ? "무승부로 경기가 마무리되었습니다." : `승자: ${winnerLabel}`
-      } · ${decision.detail}`;
+  const settlingLine = en ? "Calculating the final score…" : "최종 점수를 집계하는 중입니다…";
+  const finalTickerLine = settling
+    ? settlingLine
+    : en
+      ? `Match finished. Final score RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
+          winnerSide === "draw" ? "The match ended in a draw." : winnerSide ? `Winner: ${winnerLabel}` : decision.detail
+        } · ${decision.detail}`
+      : `경기가 종료되었습니다. 최종 스코어 RED ${redScore.toLocaleString("en-US")} : ${blueScore.toLocaleString("en-US")} BLUE. ${
+          winnerSide === "draw" ? "무승부로 경기가 마무리되었습니다." : winnerSide ? `승자: ${winnerLabel}` : decision.detail
+        } · ${decision.detail}`;
   const liveTicker = finished ? [finalTickerLine] : liveTickerRaw;
   const ticker = finished
     ? [finalTickerLine]
@@ -688,6 +721,8 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   return {
     demo,
     finished,
+    settling,
+    dbFallback,
     teamSize,
     winnerSide,
     winnerLabel,

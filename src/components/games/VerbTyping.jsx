@@ -3,9 +3,16 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { roomText } from "@/lib/roomText";
+import { getLang } from "@/lib/utils";
+import {
+  createTypingGuard,
+  isSpacingOnlyMismatch,
+  isStrictTypingAnswerAny,
+} from "@/lib/typingGuard";
 
 const ROUND_TIME = 18;
 
@@ -24,6 +31,12 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
   const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
   const [value, setValue] = useState("");
   const [result, setResult] = useState(null);
+  const [spacingHint, setSpacingHint] = useState(false);
+  // 2026-12-23: 음성 입력·붙여넣기 감지 토스트(7개국어).
+  const [guardWarn, setGuardWarn] = useState("");
+  const guardRef = useRef(null);
+  if (!guardRef.current) guardRef.current = createTypingGuard();
+  const guardTimerRef = useRef(0);
   const [score, setScore] = useState(() => Number(resume?.score) || 0);
   const [combo, setCombo] = useState(() => Number(resume?.combo) || 0);
   const [timeLeft, setTimeLeft] = useState(ROUND_TIME);
@@ -70,9 +83,36 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
   useEffect(() => {
     setValue("");
     setResult(null);
+    setSpacingHint(false);
     setTimeLeft(ROUND_TIME);
     locked.current = false;
   }, [index, current?.id]);
+
+  useEffect(() => () => clearTimeout(guardTimerRef.current), []);
+
+  function warnBlocked() {
+    setGuardWarn(roomText(getLang(), "음성 입력·복사 붙여넣기는 대회에서 금지됩니다. 직접 타이핑해 주세요!"));
+    if (guardTimerRef.current) clearTimeout(guardTimerRef.current);
+    guardTimerRef.current = setTimeout(() => {
+      guardTimerRef.current = 0;
+      setGuardWarn("");
+    }, 3200);
+  }
+
+  function handleChange(event) {
+    const next = event.target.value;
+    const native = event.nativeEvent || {};
+    const verdict = guardRef.current.checkInput(value, next, {
+      inputType: native.inputType || "",
+      isComposing: Boolean(native.isComposing),
+    });
+    if (!verdict.ok) {
+      event.preventDefault?.();
+      warnBlocked();
+      return;
+    }
+    setValue(next);
+  }
 
   // 2026-12-22: 입력창을 disabled 로 꺼 꾐 모바일 키보드가 문제마다 내려가 버렸다.
   // — 채점 표시 중에도 readOnly 로만 두고, 다음 문제로 넘어가면 곧바로 다시 포커스한다.
@@ -124,9 +164,10 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
     locked.current = true;
     const typed = force ? "" : value;
     // 정답 하나만 보지 않고 허용 답(accepts)도 정답으로 인정한다 — 예: ‘마실 거예요’ ↔ ‘마시겠어요·마실게요’.
-    const correct = [current.answer, ...(Array.isArray(current.accepts) ? current.accepts : [])].some((answer) =>
-      isCorrectAnswer(typed, answer),
-    );
+    // 2026-12-23: 띄어쓰기 엄격 채점 — 앞뒤/연속 공백만 정리, 단어 사이 띄어쓰기는 원문과 정확히.
+    const answers = [current.answer, ...(Array.isArray(current.accepts) ? current.accepts : [])].filter(Boolean);
+    const correct = isStrictTypingAnswerAny(typed, answers);
+    setSpacingHint(!correct && isSpacingOnlyMismatch(typed, answers));
     stats.current.total += 1;
     if (correct) {
       const gained = 10;
@@ -195,13 +236,39 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
         <p className="eyebrow text-[9px]">{en ? "Type the correct form" : "활용형을 입력하세요"}</p>
         <h3 className="mt-3 font-heading text-2xl font-semibold text-white">{current.prompt}</h3>
         {hintFor(current, en) && <p className="mt-1.5 text-xs text-slate-500">{hintFor(current, en)}</p>}
+        {guardWarn && (
+          <div
+            data-testid="typing-guard-warning"
+            role="alert"
+            className="mt-3 rounded-xl border-2 border-amber-300 bg-amber-400/15 px-3 py-2 text-center font-display text-[12px] font-bold text-amber-100"
+          >
+            ⚠️ {guardWarn}
+          </div>
+        )}
 
         <Input
           ref={inputRef}
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={handleChange}
           onKeyDown={(event) => {
+            guardRef.current.keyDown();
             if (event.key === "Enter") submit(false);
+          }}
+          onCompositionStart={() => guardRef.current.compositionStart()}
+          onCompositionEnd={(event) => {
+            const verdict = guardRef.current.compositionEnd(value, event.target.value);
+            if (!verdict.ok) {
+              setValue(value);
+              warnBlocked();
+            }
+          }}
+          onPaste={(event) => {
+            event.preventDefault();
+            if (!guardRef.current.blockedEvent("paste").ok) warnBlocked();
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            warnBlocked();
           }}
           readOnly={result !== null}
           placeholder={en ? "e.g. went" : "예: 먹어요"}
@@ -225,6 +292,11 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
             <span className={`inline-flex items-center gap-1.5 text-xs ${result === "correct" ? "text-emerald-300" : "text-amber-300"}`}>
               {result === "correct" ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
               {result === "correct" ? (en ? "Correct!" : "정확합니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+            </span>
+          )}
+          {result === "wrong" && spacingHint && (
+            <span data-testid="typing-spacing-hint" className="rounded-md border border-amber-300/50 bg-amber-300/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+              {roomText(getLang(), "띄어쓰기도 확인해 보세요!")}
             </span>
           )}
         </div>

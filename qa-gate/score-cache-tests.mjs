@@ -45,10 +45,14 @@ test("localClient.subscribe onSnapshot 은 cacheSet 단독이 아니라 applySna
   assert.doesNotMatch(snapBlock, /^\s*cacheSet\(name,\s*items\);/m);
 });
 
-test("useRoom 은 방 점수를 필터 캐시 없이(force: true) 읽는다", () => {
+test("useRoom 은 방 점수를 필터 캐시 없이(force: true) 읽고, 읽기 전에는 scoresLoading 을 유지한다", () => {
   const src = readFileSync(new URL("../src/hooks/useArenaData.js", import.meta.url), "utf8");
   const roomSrc = src.slice(src.indexOf("export function useRoom"));
+  // 2026-12-23: fetchScores 한 곳으로 합쳤다(같은 방 조용한 새로고침은 silent) — 모든 GameScore.filter 는 force: true.
   const scoreFilters = roomSrc.match(/GameScore\.filter\([\s\S]*?\);/g) || [];
-  assert.equal(scoreFilters.length, 2, "loadScores / reloadScoresOnly 두 곳");
+  assert.ok(scoreFilters.length >= 1, "GameScore.filter 최소 1곳");
   for (const call of scoreFilters) assert.match(call, /force:\s*true/);
+  // 로딩 상태·방 id 추적(0:0 무승부 플래시 방지의 기반)
+  assert.match(roomSrc, /scoresLoading/);
+  assert.match(roomSrc, /scoresRoomId === room\.id/);
 });

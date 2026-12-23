@@ -19,7 +19,7 @@ import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
 import { appUrl } from "@/lib/basePath";
 
-export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false }) {
+export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false, scoresLoading = false }) {
   const directory = useProfileDirectory();
 
   const profiles = useMemo(() => {
@@ -39,8 +39,8 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
   const [tickerLang, setTickerLang] = useTickerLang(room?.language === "en" ? "en" : "ko");
 
   const baseModel = useMemo(
-    () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang }),
-    [room, scores, config, questions, tournaments, live, profiles, lang],
+    () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading }),
+    [room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading],
   );
   const model = useMemo(() => ({ ...baseModel, tickerLang }), [baseModel, tickerLang]);
   const feed = useMatchFeed(model, tickerLang);
@@ -51,13 +51,17 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
   const roomCode = String(room?.code || "").toUpperCase();
 
   // 종료 순간 방 코드별 1회만: 팡파레 + 우승 세리머니 팝업.
+  // 2026-12-23: 점수 집계가 끝나기 전(settling)에는 결과를 확정하지 않는다 —
+  // GameScore 가 비어 있는 "0:0 무승부" 세리머니가 뜨지 않게.
   useEffect(() => {
-    if (!model.finished || model.demo) {
-      setCeremonyOpen(false);
+    if (!model.finished || model.demo || model.settling) {
+      if (!model.finished) setCeremonyOpen(false);
       return;
     }
     if (!roomCode || celebratedRef.current.has(roomCode)) return;
     celebratedRef.current.add(roomCode);
+    // 승자가 정해지전 않은 무득점 종료(0:0)에는 세리머니를 띄우지 않는다.
+    if (!model.winnerSide) return;
     setCeremonyOpen(true);
     if (soundOn) {
       unlockAudio();
@@ -65,7 +69,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
       // 중계 시상대 진입 — 골드 폭죽으로 우승 순간을 표시한다.
       fireWinConfetti({ intensity: 1.4 });
     }
-  }, [model.finished, model.demo, roomCode, soundOn]);
+  }, [model.finished, model.demo, model.settling, model.winnerSide, roomCode, soundOn]);
 
   useEffect(() => {
     // 관중 QR 이 사이트 루트가 아니라 지금 배포 경로 전체(/battlelingo-app/)를 가리키게 한다.
@@ -97,7 +101,11 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
           <BroadcastScoreboard model={model} />
           <BroadcastMomentum model={model} />
           {model.finished ? (
-            <BroadcastResult model={model} onShowCeremony={hideCeremony ? undefined : () => setCeremonyOpen(true)} />
+            model.settling ? (
+              <BroadcastSettling model={model} />
+            ) : (
+              <BroadcastResult model={model} onShowCeremony={hideCeremony ? undefined : () => setCeremonyOpen(true)} />
+            )
           ) : (
             <BroadcastQuestion model={model} />
           )}
@@ -111,7 +119,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
 
       <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} en={model.language === "en"} />
 
-      {ceremonyOpen && model.finished && !model.demo && !hideCeremony && (
+      {ceremonyOpen && model.finished && !model.demo && !model.settling && !hideCeremony && model.winnerSide && (
         <BroadcastVictoryOverlay
           model={model}
           onClose={() => setCeremonyOpen(false)}
@@ -122,6 +130,28 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
           }}
         />
       )}
+    </div>
+  );
+}
+
+// 종료된 방의 GameScore 행을 읽는 동안 보여 주는 결과 패널.
+// — 0:0 무승부 결과를 잠시라도 그리지 않기 위한 "집계 중…" 상태.
+function BroadcastSettling({ model }) {
+  const en = model?.language === "en";
+  return (
+    <div className="bt-gold relative flex min-h-0 flex-1 flex-col items-center justify-center overflow-hidden p-5">
+      <div className="pointer-events-none absolute inset-0 bt-stage" />
+      <div className="relative flex flex-col items-center gap-3">
+        <span className="inline-flex items-center gap-2 rounded-full border border-amber-300/45 bg-amber-400/12 px-4 py-1.5 font-display text-[17px] font-bold tracking-[0.12em] text-amber-200">
+          {en ? "FINISHED · CALCULATING" : "경기 종료 · 집계 중"}
+        </span>
+        <p className="font-display text-[46px] font-bold leading-tight text-white">
+          {en ? "Calculating…" : "집계 중…"}
+        </p>
+        <p className="text-[14px] text-slate-300">
+          {en ? "Loading the official scorecard…" : "공식 기록지를 불러오는 중입니다…"}
+        </p>
+      </div>
     </div>
   );
 }

@@ -27,13 +27,17 @@ export default function RoomTeamPanel({
   onJoin,
   playable,
   liveTotals,
+  scoreBoard,
 }) {
   const isRed = side === "red";
   const solo = Number(teamSize) === 1;
   const stored = Number(isRed ? room.red_score : room.blue_score) || 0;
-  const liveSide = liveTotals ? (isRed ? liveTotals.red : liveTotals.blue) : 0;
+  // 2026-12-23: 팀 합계 = 단일 스코어보드의 팀 합계(= 소속 선수 카드 점수 합).
+  // RoomArena 가 liveScoreBoard 로 계산해 넘긴다 — 개인 카드와 팀 합계가 다른 식을 쓰지 않는다.
+  const boardSide = scoreBoard ? (isRed ? scoreBoard.red : scoreBoard.blue) : null;
+  const liveSide = boardSide ? Number(boardSide.total) || 0 : liveTotals ? (isRed ? liveTotals.red : liveTotals.blue) : 0;
   // 진행 중에는 RTDB 선수 점수 합계가 저장된 팀 점수보다 크다.
-  const total = Math.max(stored, Number(liveSide) || 0);
+  const total = boardSide ? liveSide : Math.max(stored, Number(liveSide) || 0);
   const emails = (isRed ? room.red_emails : room.blue_emails) || [];
   const names = (isRed ? room.red_names : room.blue_names) || [];
   const sidePlayers = players.filter((player) => player.team === side);
@@ -62,13 +66,22 @@ export default function RoomTeamPanel({
     const profile = directory.forEmail(slot.email);
     // 저장된 닉네임이 슬롯의 옛 이름보다 우선한다.
     const name = slot.name ? profile?.name || slot.name : "";
+    // 2026-12-23: 카드 점수도 단일 스코어보드(저장 GameScore 합 + 상한 걸린 진행 점수)만 쓴다.
+    //   RTDB live.score(각 폰이 따로 계산한 누적)를 카드에 따로 쓰면 팀 합계와 갈렸다.
+    const emailKey = String(slot.email || "").trim().toLowerCase();
+    const boardScore = boardSide && emailKey && boardSide.byEmail ? boardSide.byEmail[emailKey] : undefined;
     return {
       name,
       email: slot.email,
       live,
       photo: name ? live?.photo || profile?.photo || "" : "",
       country: profile?.country || live?.country || "KR",
-      score: live ? Number(live.score) || 0 : stats?.score || 0,
+      score:
+        boardScore != null
+          ? Number(boardScore) || 0
+          : live
+            ? Number(live.score) || 0
+            : stats?.score || 0,
       statusUi: live ? LIVE_STATUS[live.status] || LIVE_STATUS.waiting : null,
     };
   };

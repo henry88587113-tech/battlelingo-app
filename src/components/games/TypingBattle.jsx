@@ -3,12 +3,23 @@ import { Check, CornerDownLeft, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, hintFor, isCorrectAnswer, normalizeKo, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 import { typingSecondsFor, TYPING_MIN_SECONDS } from "@/lib/relay";
 import { roomText } from "@/lib/roomText";
 import { getLang } from "@/lib/utils";
+import {
+  createTypingGuard,
+  isSpacingOnlyMismatch,
+  isStrictTypingAnswer,
+  normalizeTypingText,
+  playTimerBeep,
+  readTimerSoundEnabled,
+  timerWarnMark,
+  unlockTimerSound,
+  writeTimerSoundEnabled,
+} from "@/lib/typingGuard";
 
 // 2026-12-22: 문제 수에 비례한 제한 시간 — 문제당 18초, 최소 60초.
 // 예전에는 60초 고정이라 5문제 중 2문제만 풀고 끝나는 선수가 있었다.
@@ -37,6 +48,18 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   });
   const [done, setDone] = useState(false);
   const [feedback, setFeedback] = useState(null); // "correct" | "wrong" | null
+  const [spacingHint, setSpacingHint] = useState(false);
+  // 2026-12-23: 제한시간 종료 임박 경고(15·10·5초) 배너 + 비프음(사용자 토글).
+  const [warnMark, setWarnMark] = useState(0);
+  const [soundOn, setSoundOn] = useState(() => readTimerSoundEnabled());
+  // 음성 입력·붙여넣기 감지 토스트(3초 뒤 자동 소거).
+  const [guardWarn, setGuardWarn] = useState("");
+  const guardRef = useRef(null);
+  if (!guardRef.current) guardRef.current = createTypingGuard();
+  const warnTimerRef = useRef(0);
+  const guardTimerRef = useRef(0);
+  const soundOnRef = useRef(soundOn);
+  soundOnRef.current = soundOn;
   // 콤보는 쓰지 않는다(외국인 학습자는 띄어쓰기만으로 콤보가 끊겨 불리하다).
   const stats = useRef({
     score: Number(resume?.stats?.score) || Number(resume?.score) || 0,
@@ -103,7 +126,26 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     });
   }, [sessionKey, done, index, score, timeLeft, pool]);
 
-  useEffect(() => () => clearTimeout(advanceTimer.current), []);
+  useEffect(() => () => {
+    clearTimeout(advanceTimer.current);
+    clearTimeout(warnTimerRef.current);
+    clearTimeout(guardTimerRef.current);
+  }, []);
+
+  // 제한시간 15·10·5초 — 강조 배너 + 짧은 비프음(토글 꺼져 있으면 무음).
+  useEffect(() => {
+    if (done) return undefined;
+    const mark = timerWarnMark(timeLeft);
+    if (!mark) return undefined;
+    setWarnMark(mark);
+    if (soundOnRef.current) playTimerBeep(mark);
+    if (warnTimerRef.current) clearTimeout(warnTimerRef.current);
+    warnTimerRef.current = setTimeout(() => {
+      warnTimerRef.current = 0;
+      setWarnMark((cur) => (cur === mark ? 0 : cur));
+    }, 2400);
+    return undefined;
+  }, [timeLeft, done]);
 
   function finish() {
     if (finished.current) return;
@@ -137,21 +179,55 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeLeft]);
 
+  // 음성 입력·붙여넣기·끌어놓기 차단 안내(7개국어).
+  function warnBlocked() {
+    setGuardWarn(roomText(getLang(), "음성 입력·복사 붙여넣기는 대회에서 금지됩니다. 직접 타이핑해 주세요!"));
+    if (guardTimerRef.current) clearTimeout(guardTimerRef.current);
+    guardTimerRef.current = setTimeout(() => {
+      guardTimerRef.current = 0;
+      setGuardWarn("");
+    }, 3200);
+  }
+
+  function toggleSound() {
+    setSoundOn((prev) => {
+      const next = !prev;
+      writeTimerSoundEnabled(next);
+      if (next) unlockTimerSound();
+      return next;
+    });
+  }
+
   function handleChange(event) {
     if (done || !current || feedback) return;
+    if (soundOnRef.current) unlockTimerSound();
     const next = event.target.value;
+    const native = event.nativeEvent || {};
+    // 2026-12-23: 음성 입력(급작스러운 비조합 버스트)·붙여넣기 감지 — IME 조합과 일반 타자는 통과.
+    const verdict = guardRef.current.checkInput(value, next, {
+      inputType: native.inputType || "",
+      isComposing: Boolean(native.isComposing),
+    });
+    if (!verdict.ok) {
+      event.preventDefault?.();
+      warnBlocked();
+      return;
+    }
     // Spacing may differ from the target, so allow a few characters of slack.
     if (next.length > target.length + 12) return;
     setValue(next);
   }
 
   // 엔터 또는 제출 버튼: 맞든 틀리든 채점하고(+10점 / 0점) 바로 다음 문장으로 넘어간다.
-  // 띄어쓰기·문장부호는 isCorrectAnswer가 무시한다.
+  // 2026-12-23 주은 양 피드백: 띄어쓰기 엄격 채점 — 앞뒤 공백·연속 공백만 정리하고
+  // 단어 사이 띄어쓰기(와 문장부호)는 원문과 정확히 같아야 정답.
   function submit() {
     if (done || !current || locked.current) return;
-    if (normalizeKo(value).length === 0) return; // 빈 제출로 문제를 넘기지 못한다.
+    if (normalizeTypingText(value).length === 0) return; // 빈 제출로 문제를 넘기지 못한다.
     locked.current = true;
-    const correct = isCorrectAnswer(value, target);
+    const correct = isStrictTypingAnswer(value, target);
+    const spacingOnly = !correct && isSpacingOnlyMismatch(value, [target]);
+    setSpacingHint(spacingOnly);
     stats.current.submitted += 1;
     if (correct) {
       stats.current.correct += 1;
@@ -165,18 +241,35 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       if (finished.current) return;
       locked.current = false;
       setFeedback(null);
+      setSpacingHint(false);
       setValue("");
       if (isLast) finish();
       else setIndex((i) => i + 1);
-    }, FEEDBACK_MS);
+    }, spacingOnly ? 1500 : FEEDBACK_MS);
   }
 
   function handleKeyDown(event) {
+    // 어떤 키든 눌렀다 — 받아쓰기 버스트 판정의 '직전 키 입력' 기록(일반 타자 보호).
+    guardRef.current.keyDown();
+    if (soundOnRef.current) unlockTimerSound();
     if (event.key !== "Enter") return;
     // 한글 조합을 확정하는 Enter(조합 중)는 제출이 아니다.
     if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
     event.preventDefault();
     submit();
+  }
+
+  // 붙여넣기·끌어놓기는 이벤트 자체를 막고 안내한다.
+  function handlePaste(event) {
+    if (done || !current || feedback) return;
+    event.preventDefault();
+    if (!guardRef.current.blockedEvent("paste").ok) warnBlocked();
+  }
+
+  function handleDrop(event) {
+    if (done || !current || feedback) return;
+    event.preventDefault();
+    warnBlocked();
   }
 
   if (!current) {
@@ -200,22 +293,36 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     );
   }
 
-  const canSubmit = normalizeKo(value).length > 0 && !feedback;
-  // 글자별 색상도 채점(normalizeKo: 띄어쓰기·문장부호·대소문자 무시)과 같은 규칙으로 칠한다.
-  // 예전에는 입력한 글자와 화면 글자를 같은 칸끼리만 비교해서, 띄어쓰기 없이 입력하면
-  // 정답(+10)인데도 글자가 빨간색으로 보였다(2026-12-17 수정).
-  const SKIP_CHAR = /[\s.,!?~"'`´‘’“”·…:;()\[\]{}\-–—_/\\]/;
-  const typedNorm = normalizeKo(value);
-  let normPos = 0;
-  const marks = shown.split("").map((char, i) => {
-    if (SKIP_CHAR.test(char)) return { char, i, pos: -1 };
-    const pos = normPos;
-    normPos += 1;
-    return { char, i, pos };
+  const canSubmit = normalizeTypingText(value).length > 0 && !feedback;
+  // 글자별 색상도 엄격 채점(normalizeTypingText: 앞뒤/연속 공백만 정리 — 띄어쓰기는 원문 그대로)과 같은 규칙으로 칠한다.
+  const typedNorm = normalizeTypingText(value);
+  const marks = Array.from(shown).map((char, i) => {
+    let tone = "text-slate-500";
+    if (i < typedNorm.length) tone = typedNorm[i] === char.toLowerCase() ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
+    else if (i === typedNorm.length) tone = "rounded bg-cyan-400/20 text-white";
+    return { char, i, tone };
   });
 
   return (
     <div className="space-y-3">
+      {warnMark > 0 && (
+        <div
+          data-testid="typing-time-warning"
+          role="alert"
+          className="animate-pulse rounded-xl border-2 border-rose-400 bg-rose-500/20 px-4 py-2.5 text-center font-display text-[15px] font-bold tracking-[0.02em] text-rose-100 shadow-[0_0_24px_-6px_rgba(244,63,94,0.9)]"
+        >
+          ⏰ {roomText(getLang(), "{n}초 남았습니다 · 곧 다음 게임으로 이동합니다", { n: warnMark })}
+        </div>
+      )}
+      {guardWarn && (
+        <div
+          data-testid="typing-guard-warning"
+          role="alert"
+          className="rounded-xl border-2 border-amber-300 bg-amber-400/15 px-4 py-2.5 text-center font-display text-[13px] font-bold text-amber-100"
+        >
+          ⚠️ {guardWarn}
+        </div>
+      )}
       <GameHud
         label={en ? "SPEED · accuracy first" : "SPEED · 정확도 우선"}
         score={score}
@@ -227,12 +334,24 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
 
       <div className="panel p-5 sm:p-7">
         {/* 2026-12-22: 이 판의 시간 규칙을 문제 바로 위에 분명하게 — "{n}초 타임어택 · 답한 만큼 점수" */}
-        <p
-          className="mb-3 inline-flex w-full items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-400/10 px-3 py-1.5 font-display text-[11.5px] font-bold tracking-[0.04em] text-cyan-100"
-          data-testid="typing-time-rule"
-        >
-          {roomText(getLang(), "{n}초 타임어택 · 답한 만큼 점수", { n: totalSeconds })}
-        </p>
+        <div className="mb-3 flex items-stretch gap-2">
+          <p
+            className="inline-flex flex-1 items-center justify-center rounded-xl border border-cyan-400/35 bg-cyan-400/10 px-3 py-1.5 font-display text-[11.5px] font-bold tracking-[0.04em] text-cyan-100"
+            data-testid="typing-time-rule"
+          >
+            {roomText(getLang(), "{n}초 타임어택 · 답한 만큼 점수", { n: totalSeconds })}
+          </p>
+          <button
+            type="button"
+            onClick={toggleSound}
+            aria-label={soundOn ? "타이머 경고음 켜짐" : "타이머 경고음 꺼짐"}
+            title={soundOn ? "타이머 경고음 켜짐" : "타이머 경고음 꺼짐"}
+            data-testid="typing-sound-toggle"
+            className="shrink-0 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 font-display text-[12px] text-slate-300 transition hover:border-cyan-400/40 hover:text-white"
+          >
+            {soundOn ? "🔊" : "🔇"}
+          </button>
+        </div>
         <div className="flex items-center justify-between gap-2">
           <p className="eyebrow shrink-0 text-[9px]">{en ? "Type the sentence" : "문장을 그대로 입력하세요"}</p>
           {/* 힌트가 길어도 잘리지 않게: 모바일에서는 줄바꿈, 넓은 화면에서만 한 줄 처리 */}
@@ -243,18 +362,11 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
 
         <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
           <p className="font-heading text-xl leading-relaxed sm:text-2xl">
-            {marks.map(({ char, i, pos }) => {
-              let tone = "text-slate-500";
-              if (pos >= 0) {
-                if (pos < typedNorm.length) tone = typedNorm[pos] === char.toLowerCase() ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
-                else if (pos === typedNorm.length) tone = "rounded bg-cyan-400/20 text-white";
-              }
-              return (
-                <span key={`${char}-${i}`} className={tone}>
-                  {char}
-                </span>
-              );
-            })}
+            {marks.map(({ char, i, tone }) => (
+              <span key={`${char}-${i}`} className={tone}>
+                {char}
+              </span>
+            ))}
           </p>
         </div>
 
@@ -264,6 +376,17 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
             value={value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
+            onCompositionStart={() => guardRef.current.compositionStart()}
+            onCompositionEnd={(event) => {
+              // 조합 확정 직후 받아쓰기 버스트(순식간에 통째로 커밋)인지 확인.
+              const verdict = guardRef.current.compositionEnd(value, event.target.value);
+              if (!verdict.ok) {
+                setValue(value);
+                warnBlocked();
+              }
+            }}
+            onPaste={handlePaste}
+            onDrop={handleDrop}
             readOnly={Boolean(feedback)}
             enterKeyHint="send"
             placeholder={en ? "Type here and press Enter ↵" : "여기에 입력하고 Enter ↵"}
@@ -297,6 +420,11 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               <X className="h-4 w-4 shrink-0" />
               <span className="shrink-0 font-semibold">{en ? "0 pts" : "0점"}</span>
               <span className="min-w-0 truncate text-[12px] text-rose-100/80">{en ? "Answer:" : "정답:"} {target}</span>
+              {spacingHint && (
+                <span data-testid="typing-spacing-hint" className="shrink-0 rounded-md border border-amber-300/50 bg-amber-300/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
+                  {roomText(getLang(), "띄어쓰기도 확인해 보세요!")}
+                </span>
+              )}
               <span className="ml-auto shrink-0 text-[11px] text-rose-300/70">{en ? "Next sentence…" : "다음 문장으로…"}</span>
             </div>
           ) : (
@@ -304,11 +432,11 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               <span>
                 {en ? (
                   <>
-                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spacing is not graded.
+                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spacing must match the original exactly.
                   </>
                 ) : (
                   <>
-                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. 띄어쓰기는 채점에 영향이 없습니다.
+                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. {roomText(getLang(), "띄어쓰기도 원문과 정확히 같아야 정답입니다.")}
                   </>
                 )}
               </span>

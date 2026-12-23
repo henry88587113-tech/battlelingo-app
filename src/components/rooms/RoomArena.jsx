@@ -34,8 +34,8 @@ import {
 import { translateUi, getLang } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
 import { withTimeout, isPermanentError } from "@/lib/asyncGuard";
-import { enqueuePendingScore, flushPendingScores } from "@/lib/pendingScores";
-import { clampRoundScore, playerCumulativeScore, rowsOfPlayer, teamLiveScore, POINTS_PER_QUESTION } from "@/lib/scoreMath";
+import { enqueuePendingScore, flushPendingScores, pendingScoreCount } from "@/lib/pendingScores";
+import { clampRoundScore, liveScoreBoard, playerCumulativeScore, rowsOfPlayer, POINTS_PER_QUESTION } from "@/lib/scoreMath";
 import { appUrl } from "@/lib/basePath";
 import { botLevelProfile, botSeatsOf, isBotEmail, isBotPracticeRoom } from "@/lib/bots";
 import {
@@ -190,7 +190,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const nameSyncedRef = useRef("");
   // 2026-12-22: 누적 점수는 판이 진행되는 동안 절대 줄지 않는다(느린 망에서 이전 라운드 저장이
   // 화면에 오기 전에 다음 라운드가 시작돼 합계가 직전 판 점수만큼 튀어 내려가던 버그 방지).
-  const scoreFloorRef = useRef({ key: "", red: 0, blue: 0 });
+  // 2026-12-23: 단조 하한을 팀 합계가 아니라 '선수 카드' 단위로 둔다 — 팀 합계는 항상 카드 합이다.
+  const scoreFloorRef = useRef({ key: "", bySide: { red: {}, blue: {} } });
   const playerFloorRef = useRef({ key: "", byEmail: {} });
   const messageTimerRef = useRef(0);
 
@@ -409,34 +410,39 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     return map;
   }, [scores]);
 
-  // 2026-12-21 KHUN92: 점수 단일 기준 —
-  //   팀 합계(누적) = 저장된 GameScore 합계 + 아직 저장 안 된 선수의 이번 판 점수(만점 상한).
-  //   RTDB 의 누적 score 를 다시 합산하지 않고, 낡은 room.red_score(최대값)도 쓰지 않는다.
-  const rawLiveTotals = useMemo(
-    () =>
-      status === "finished"
-        ? {
-            // 종료된 방은 GameScore 합계만 — 브래킷·기록지·중계 카드와 정확히 같다.
-            red: (scores || []).filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
-            blue: (scores || []).filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0),
-          }
-        : {
-            red: teamLiveScore(scores, players, "red"),
-            blue: teamLiveScore(scores, players, "blue"),
-          },
-    [scores, players, status],
+  // 2026-12-23: 참가자 화면 점수의 단일 기준(liveScoreBoard) —
+  //   선수 카드 점수 = GameScore 합계 + 이번 판 진행 점수(만점 상한)
+  //   팀 합계        = 같은 팀 선수 카드 점수의 합 (따로 계산하지 않는다)
+  //   → 팀 합계 === 카드 합 이 어떤 지연 상태에서도 구조적으로 성립한다.
+  //   (예전: 카드=RTDB live.score, 팀 합계=teamLiveScore+room.red_score → 430:30 vs 440:50 로 갈렸다)
+  const rawScoreBoard = useMemo(
+    () => liveScoreBoard({ rows: scores, players, room, finished: status === "finished" }),
+    [scores, players, room, status],
   );
-  // 2026-12-22: 라이브 중 팀 합계는 단조(줄지 않음) — -50 깜박임 제거.
-  // 저장 행이 화면에 도착하기 전 다음 라운드가 시작돼도 합계가 내려가지 않는다.
-  const liveTotals = useMemo(() => {
-    if (status === "finished") return rawLiveTotals;
-    const key = `${room.id}:live`;
-    if (scoreFloorRef.current.key !== key) scoreFloorRef.current = { key, red: 0, blue: 0 };
-    const floor = scoreFloorRef.current;
-    floor.red = Math.max(floor.red, Number(rawLiveTotals.red) || 0);
-    floor.blue = Math.max(floor.blue, Number(rawLiveTotals.blue) || 0);
-    return { red: floor.red, blue: floor.blue };
-  }, [rawLiveTotals, status, room.id]);
+  // 2026-12-22: 라이브 중 카드 점수는 단조(줄지 않음) — -50 깜박임 제거.
+  // 2026-12-23: 단조 하한을 카드 단위로 적용한 뒤 팀 합계를 카드 합으로 다시 계산한다(둘은 항상 같다).
+  const scoreBoard = useMemo(() => {
+    if (status === "finished") return rawScoreBoard;
+    const key = `${room.id}:cards`;
+    if (scoreFloorRef.current.key !== key) scoreFloorRef.current = { key, bySide: { red: {}, blue: {} } };
+    const floor = scoreFloorRef.current.bySide;
+    const out = {
+      red: { total: 0, byEmail: {}, emails: rawScoreBoard.red.emails },
+      blue: { total: 0, byEmail: {}, emails: rawScoreBoard.blue.emails },
+    };
+    ["red", "blue"].forEach((side) => {
+      let total = 0;
+      rawScoreBoard[side].emails.forEach((email) => {
+        const value = Math.max(Number(floor[side][email]) || 0, Number(rawScoreBoard[side].byEmail[email]) || 0);
+        floor[side][email] = value;
+        out[side].byEmail[email] = value;
+        total += value;
+      });
+      out[side].total = Math.round(total);
+    });
+    return out;
+  }, [rawScoreBoard, status, room.id]);
+  const liveTotals = useMemo(() => ({ red: scoreBoard.red.total, blue: scoreBoard.blue.total }), [scoreBoard]);
   // 저장된 시험지 점수(GameScore) 합계 — 결과·방송·브래킷의 최종 기준.
   const scoreTotals = useMemo(() => {
     const sum = (side) =>
@@ -1287,11 +1293,17 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
               roundIndex: item.roundIndex,
               elapsedMs: item.elapsedMs || 0,
               submittedAt: item.submittedAt || item.at || Date.now(),
+              total: item.total || 0,
+              idemKey: item.idemKey || `${item.roomId}:${String(user?.email || "").toLowerCase()}:${Number(item.roundIndex) || 1}`,
             },
           }),
           SAVE_TIMEOUT_MS,
           "submitScore",
         );
+        if (saved?.lateExpired) {
+          onChanged?.();
+          return;
+        }
         if (saved?.lateReconciled) {
           onChanged?.();
           return;
@@ -1324,13 +1336,26 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   }, [room?.id, user?.email, onChanged]);
   flushQueueRef.current = flushQueue;
 
-  // 온라인 복귀·방 입장 시 재시도 큐를 비운다.
+  // 온라인 복귀·방 입장·탭 복귀 시 재시도 큐를 비운다.
+  // (강제 새로고침·앱 종료 후 다시 열어도 localStorage 큐가 남아 있으면 여기서 재전송된다.)
   useEffect(() => {
     flushQueue();
     const onOnline = () => flushQueue();
+    const onVisible = () => {
+      if (typeof document === "undefined" || document.visibilityState === "visible") flushQueue();
+    };
     window.addEventListener("online", onOnline);
-    return () => window.removeEventListener("online", onOnline);
-  }, [flushQueue]);
+    document.addEventListener("visibilitychange", onVisible);
+    // 큐에 남은 항목이 있으면 보이는 동안 8초마다 다시 보낸다(탭을 켜 둔 느린 망 대비).
+    const timer = setInterval(() => {
+      if (pendingScoreCount(room?.id, user?.email) > 0) flushQueueRef.current?.();
+    }, 8000);
+    return () => {
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisible);
+      clearInterval(timer);
+    };
+  }, [flushQueue, room?.id, user?.email]);
 
   // 화면을 떠나면 예약된 재전송 타이머를 정리한다.
   useEffect(
@@ -1858,6 +1883,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         directory={directory}
         totals={totals}
         liveTotals={liveTotals}
+        scoreBoard={scoreBoard}
         mySide={mySide}
         busy={busy}
         onJoin={join}
@@ -1877,6 +1903,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         directory={directory}
         totals={totals}
         liveTotals={liveTotals}
+        scoreBoard={scoreBoard}
         mySide={mySide}
         busy={busy}
         onJoin={join}

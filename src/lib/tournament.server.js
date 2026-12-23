@@ -10,6 +10,7 @@ import {
 export { qualifyCountFor };
 import { AUTO_OPEN_MINUTES, GRACE_MINUTES, MATCH_GAP_MS, ROUND_GAP_MS, scheduleBaseFor } from "@/lib/matchSchedule";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
+import { isPlaceholderName } from "@/lib/roomMerge";
 import { teamSizeOfTournament } from "@/lib/teamMode";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import {
@@ -768,6 +769,22 @@ export function rosterEmailsFor(tournament, label) {
     .filter(Boolean);
 }
 
+// 2026-12-23: 방 표시 이름을 임시 플레이스홀더("1팀 선수1")가 아니라 실제 팀원 닉네임으로.
+//  — 로스터(team_rosters.members)의 이름 → 없으면 이메일 앞부분 순. 플레이스홀더는 버린다.
+export function rosterNamesFor(tournament, label, fallback = []) {
+  const wanted = String(label || "").trim();
+  const roster = (tournament?.team_rosters || []).find((row) => String(row?.label || "").trim() === wanted);
+  const real = (roster?.members || [])
+    .map((member) => String(member?.name || member?.email || "").trim())
+    .filter((name) => name && !isPlaceholderName(name));
+  if (real.length) return real;
+  const emails = rosterEmailsFor(tournament, wanted);
+  if (emails.length) return emails.map((email) => email.split("@")[0]);
+  return (fallback || [])
+    .map((value) => String(value || "").trim())
+    .filter((value) => value && !isPlaceholderName(value));
+}
+
 export async function openBracketRoom(base44, tournament, row) {
   const admin = base44.asServiceRole;
   const code = await uniqueRoomCode(admin);
@@ -788,8 +805,8 @@ export async function openBracketRoom(base44, tournament, row) {
     team_size: TEAM_SIZE[row.mode] || 1,
     red_label: row.team_a,
     blue_label: row.team_b,
-    red_names: row.players_a || [],
-    blue_names: row.players_b || [],
+    red_names: rosterNamesFor(tournament, row.team_a, row.players_a),
+    blue_names: rosterNamesFor(tournament, row.team_b, row.players_b),
     red_emails: redEmails,
     blue_emails: blueEmails,
     red_score: 0,
@@ -1260,15 +1277,27 @@ async function openNextRoundRooms(base44, tournament, stages, stageKey, limit = 
   if (!ready.length) return 0;
 
   const opened = await Promise.all(ready.map((row) => openRoomOnce(base44, tournament, row)));
-  const count = opened.filter(Boolean).length;
+  // 2026-12-23: 이미 열려 있던 방(reused:true)은 새로 연 것이 아니다 — 예전에는 그것까지 세어
+  // 동시에 들어온 여러 틱이 제각각 room_open 감사로그를 남겼다(8강 3경기 ×4회 중복).
+  const fresh = opened.filter((room) => room && !room.reused);
+  const count = fresh.length;
   if (count) {
-    await logAudit(base44, { email: "system" }, {
-      action: "match.room_open",
-      target: `${tournament.name} · ${STAGE_LABELS[nextKey]?.ko || nextKey} ${count}경기`,
-      reason: "라운드 자동 확정 · 다음 라운드 방 자동 개설",
-      after: { stage: nextKey, rooms: count },
-      tournamentId: tournament.id,
-    });
+    // 한 라운드의 자동 개설 감사로그는 딱 한 번 — 토너먼트 문서의 room_open_audit[stage] 를 CAS 로 잡은 틱만 기록한다.
+    const stamp = new Date().toISOString();
+    const claim = await admin.entities.Tournament.updateIf(
+      tournament.id,
+      (current) => Boolean(current) && !(current.room_open_audit && current.room_open_audit[nextKey]),
+      (current) => ({ room_open_audit: { ...(current?.room_open_audit || {}), [nextKey]: stamp } }),
+    ).catch(() => null);
+    if (claim?.applied) {
+      await logAudit(base44, { email: "system" }, {
+        action: "match.room_open",
+        target: `${tournament.name} · ${STAGE_LABELS[nextKey]?.ko || nextKey} ${count}경기`,
+        reason: "라운드 자동 확정 · 다음 라운드 방 자동 개설",
+        after: { stage: nextKey, rooms: count, rooms_open: fresh.map((room) => room.room_code).filter(Boolean) },
+        tournamentId: tournament.id,
+      }).catch(() => null);
+    }
   }
   return count;
 }
@@ -1532,6 +1561,8 @@ export async function recordMatchResultFor(base44, actor, payload) {
   const teamA = payload.teamScoreA ?? scoresA.reduce((sum, value) => sum + value, 0);
   const teamB = payload.teamScoreB ?? scoresB.reduce((sum, value) => sum + value, 0);
   // 2026-12-22: 자동 결과도 CAS — 동시 호출이 둘 다 AuditLog 를 남기지 않는다.
+  // 2026-12-23: 자동 확정에도 결과 코드(result:"NORMAL")를 기록한다 — 예전엔 빈값 "" 이 남았다.
+  const resultCode = String(payload.result || "NORMAL");
   const cas = await admin.entities.BracketMatch.updateIf(
     match.id,
     (current) => Boolean(current) && !["finished", "void"].includes(String(current.status || "")),
@@ -1542,6 +1573,7 @@ export async function recordMatchResultFor(base44, actor, payload) {
       team_score_b: Math.round(Number(teamB) || 0),
       winner,
       status: "finished",
+      result: resultCode,
       decided_by: "auto",
       note: payload.note || match.note || "경기 자동 확정",
     },

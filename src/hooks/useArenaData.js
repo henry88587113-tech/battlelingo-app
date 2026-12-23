@@ -92,55 +92,96 @@ export function useTournament(tournamentId) {
 export function useRoom(code) {
   const [room, setRoom] = useState(null);
   const [scores, setScores] = useState([]);
+  // 2026-12-23: 어느 방의 점수인지 함께 기억한다 — 방이 바뀌는 순간 이전 방 점수가
+  // 새 방 화면(중계의 0:0 무승부 플래시 등)에 섞이지 않게.
+  const [scoresRoomId, setScoresRoomId] = useState("");
+  const [scoresLoading, setScoresLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [liveRoom, setLiveRoom] = useState(null);
   const requestRef = useRef(0);
   const roomIdRef = useRef("");
   const timerRef = useRef(0);
   const pendingRef = useRef("");
+  const scoresReqRef = useRef(0);
+  const scoresRoomRef = useRef("");
 
   // 2026-12-22 긴급 수리: 방 점수는 항상 최신이어야 한다(필터 캐시 건너뜀).
   // 두 팀이 2.5초 안에 연달아 제출하면 캐시된 옛 점수(40:0·뒤집힌 승자)가 화면에 고착됐다.
-  const loadScores = useCallback(async (roomId) => {
-    const result = await base44.entities.GameScore.filter(
-      { room_id: roomId },
-      { sort: "-created_date", limit: 120, force: true },
-    );
-    setScores(result.items || []);
+  // 2026-12-23: 같은 방의 '조용한 새로고침'(silent)은 로딩을 켜지 않는다 — 중계가
+  // 깜박이지 않게. 처음 읽을 때(또는 방을 바꿀 때)만 scoresLoading=true 로 두어
+  // "집계 중…" 상태를 정직하게 보여 준다.
+  const fetchScores = useCallback(async (roomId, { silent = false } = {}) => {
+    const req = ++scoresReqRef.current;
+    const hasCurrent = scoresRoomRef.current === roomId;
+    if (!hasCurrent && !silent) {
+      scoresRoomRef.current = "";
+      setScoresRoomId("");
+      setScores([]);
+      setScoresLoading(true);
+    }
+    try {
+      const result = await base44.entities.GameScore.filter(
+        { room_id: roomId },
+        { sort: "-created_date", limit: 120, force: true },
+      );
+      if (req !== scoresReqRef.current) return;
+      if (roomIdRef.current !== roomId) return;
+      scoresRoomRef.current = roomId;
+      setScores(result.items || []);
+      setScoresRoomId(roomId);
+    } catch {
+      // 읽기 실패 — 같은 방 점수가 이미 있으면 그대로 두고, 없으면 빈 배열로 둔다.
+      // (빈 상태 + 종료된 방은 buildBroadcastModel 이 DB 요약값으로 폴백한다.)
+      if (req !== scoresReqRef.current) return;
+    } finally {
+      if (req === scoresReqRef.current) setScoresLoading(false);
+    }
   }, []);
 
   const load = useCallback(async () => {
     const requestId = ++requestRef.current;
     if (!code) {
+      scoresReqRef.current += 1;
+      roomIdRef.current = "";
+      scoresRoomRef.current = "";
       setRoom(null);
       setScores([]);
+      setScoresRoomId("");
+      setScoresLoading(false);
       setLoading(false);
       return;
     }
     const page = await base44.entities.MatchRoom.filter({ code }, { sort: "-created_date", limit: 1 });
     if (requestId !== requestRef.current) return;
     const found = page.items?.[0] || null;
+    const prevRoomId = roomIdRef.current;
+    const swapped = Boolean(found) && Boolean(prevRoomId) && prevRoomId !== found.id;
     roomIdRef.current = found?.id || "";
+    if (swapped) {
+      // 다른 방으로 바뀌었다 — 이전 방 점수는 즉시 버리고 로딩 상태로 되돌린다.
+      scoresRoomRef.current = "";
+      setScores([]);
+      setScoresRoomId("");
+      setScoresLoading(true);
+    }
     setRoom(found);
     if (found) {
-      await loadScores(found.id);
+      await fetchScores(found.id, { silent: !swapped && prevRoomId === found.id });
       if (requestId !== requestRef.current) return;
     } else {
+      scoresRoomRef.current = "";
       setScores([]);
+      setScoresRoomId("");
+      setScoresLoading(false);
     }
     setLoading(false);
-  }, [code, loadScores]);
+  }, [code, fetchScores]);
 
   const reloadScoresOnly = useCallback(async () => {
-    if (!roomIdRef.current) return;
-    const requestId = ++requestRef.current;
-    const result = await base44.entities.GameScore.filter(
-      { room_id: roomIdRef.current },
-      { sort: "-created_date", limit: 120, force: true },
-    );
-    if (requestId !== requestRef.current) return;
-    setScores(result.items || []);
-  }, []);
+    const roomId = roomIdRef.current;
+    if (!roomId) return;
+    await fetchScores(roomId, { silent: scoresRoomRef.current === roomId });
+  }, [fetchScores]);
 
   const schedule = useCallback(
     (mode) => {
@@ -189,5 +230,15 @@ export function useRoom(code) {
     return rtdbSubscribe(roomPath(code), (value) => setLiveRoom(value || null), () => setLiveRoom(null));
   }, [code]);
 
-  return { room: mergeLiveRoom(room, liveRoom), scores, loading, reload: load };
+  // 이 방의 점수를 실제로 다 읽기 전에는 scoresLoading=true — 중계가 빈 배열로
+  // 결과지(0:0 무승부)를 그리지 않고 "집계 중…"을 보여 주게 한다.
+  const scoresReady = Boolean(room) && scoresRoomId === room.id && !scoresLoading;
+  return {
+    room: mergeLiveRoom(room, liveRoom),
+    scores,
+    scoresLoading: Boolean(room) && !scoresReady,
+    scoresReady,
+    loading,
+    reload: load,
+  };
 }

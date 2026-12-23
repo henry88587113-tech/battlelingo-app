@@ -360,6 +360,11 @@ export const submitScore = createServerFn({ method: "POST" })
       roomId: z.string().min(1),
       roundIndex: z.number().min(1).max(20).optional(),
       elapsedMs: z.number().min(0).max(3600000).optional(),
+      // 2026-12-23: 여기에 없으면 zod 가 말없이 지운다(모르는 키는 strip).
+      //  submittedAt = 폰이 라운드를 마친 시각(대기큐에 쌓인 시각) — 지연 점수 구제 창 판정에 쓴다.
+      submittedAt: z.union([z.number(), z.string()]).optional(),
+      total: z.number().min(0).max(1000).optional(),
+      idemKey: z.string().max(200).optional(),
     }),
   )
   .handler(async ({ data, context }) => submitRoomScore(context.getBase44(), context.user, data));

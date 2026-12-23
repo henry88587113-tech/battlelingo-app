@@ -34,8 +34,21 @@ const keyOf = (item) =>
 
 export function enqueuePendingScore(item) {
   if (!item?.roomId || !item?.email) return;
-  const queue = readQueue().filter((row) => keyOf(row) !== keyOf(item));
-  queue.push({ ...item, at: Number(item.at) || Date.now(), tries: 0 });
+  const key = keyOf(item);
+  const prev = readQueue().find((row) => keyOf(row) === key) || null;
+  // 같은 라운드가 다시 들어오면: 처음 제출 시각(at/submittedAt)은 유지하고
+  // 점수는 큰 쪽을 남긴다 — 지연 점수 구제 창이 재전송 때문에 밀리지 않는다.
+  const queue = readQueue().filter((row) => keyOf(row) !== key);
+  const at = Number(prev?.at) || Number(item.submittedAt) || Number(item.at) || Date.now();
+  const submittedAt = Number(prev?.submittedAt) || Number(item.submittedAt) || at;
+  queue.push({
+    ...item,
+    at,
+    submittedAt,
+    score: Math.max(Number(prev?.score) || 0, Number(item.score) || 0),
+    idemKey: `${item.roomId}:${String(item.email).toLowerCase()}:${Number(item.roundIndex) || 1}`,
+    tries: (Number(prev?.tries) || 0) + 1,
+  });
   writeQueue(queue);
 }
 
@@ -81,4 +94,9 @@ export async function flushPendingScores(roomId, email, send, { isPermanent = ()
     }
   }
   return { sent, left };
+}
+
+// 큐에 남은 항목 수(재전송 타이머를 돌릴지 빠르게 판단할 때 쓴다 — localStorage 읽기만).
+export function pendingScoreCount(roomId, email) {
+  return pendingScoresFor(roomId, email).length;
 }

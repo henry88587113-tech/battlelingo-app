@@ -728,7 +728,7 @@ function BroadcastHub({ user, data, search }) {
 
   const activeCode = selectedItem && selectedItem.kind !== "escape" ? selectedItem.code : "";
   const liveActive = activeCode ? liveByCode[activeCode] || null : null;
-  const { room: dbRoom, scores, reload: reloadRoom } = useRoom(activeCode);
+  const { room: dbRoom, scores, scoresLoading, reload: reloadRoom } = useRoom(activeCode);
 
   const roomReady = Boolean(dbRoom) && upper(dbRoom.code) === upper(activeCode);
   const lastGoodRef = useRef({ code: "", room: null });
@@ -1028,6 +1028,7 @@ function BroadcastHub({ user, data, search }) {
         <BroadcastStage
           room={stageRoom}
           scores={scores}
+          scoresLoading={scoresLoading}
           config={data.config}
           questions={stageQuestions}
           tournaments={stageTournaments}

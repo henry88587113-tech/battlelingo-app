@@ -1,6 +1,10 @@
 // RTDB 방 상태를 Base44(MatchRoom) 문서 위에 합치는 순수 함수.
 // (rtdbArena.js 에서 분리 — firebase 의존 없는 단위 테스트용·재사용)
 
+// 2026-12-23: 대진표·방 생성 시 깔린 임시 이름("1팀 선수1" …) — 사람 이름이 아니다.
+const PLACEHOLDER_NAME = /^\d+\s*팀\s*선수\s*\d+$/;
+export const isPlaceholderName = (value) => PLACEHOLDER_NAME.test(String(value || "").trim());
+
 export function mergeLiveRoom(room, live) {
   if (!room || !live) return room;
 
@@ -9,17 +13,26 @@ export function mergeLiveRoom(room, live) {
     .sort((a, b) => (a.joinedAt || 0) - (b.joinedAt || 0));
 
   const side = (emails, names, team) => {
-    const list = (emails || []).map((email, index) => ({
-      email,
-      name: (names || [])[index] || email,
-      team,
-    }));
+    // 명단의 이름이 플레이스홀더면 비워 둔 뒤, 실시간 선수 노드의 실제 닉네임 → 이메일 앞부분 순으로 채운다.
+    const list = (emails || []).map((email, index) => {
+      const raw = String((names || [])[index] || "").trim();
+      return { email, name: raw && !isPlaceholderName(raw) ? raw : "", team };
+    });
     livePlayers
       .filter((player) => player.team === team)
       .forEach((player) => {
-        if (!player.email || list.some((entry) => entry.email === player.email)) return;
-        list.push({ email: player.email, name: player.name || player.email, team });
+        if (!player.email) return;
+        const liveName = String(player.name || "").trim();
+        const existing = list.find((entry) => entry.email === player.email);
+        if (existing) {
+          if (!existing.name && liveName && !isPlaceholderName(liveName)) existing.name = liveName;
+          return;
+        }
+        list.push({ email: player.email, name: liveName && !isPlaceholderName(liveName) ? liveName : player.email.split("@")[0], team });
       });
+    list.forEach((entry) => {
+      if (!entry.name || isPlaceholderName(entry.name)) entry.name = String(entry.email || "").split("@")[0] || entry.name;
+    });
     return list;
   };
 

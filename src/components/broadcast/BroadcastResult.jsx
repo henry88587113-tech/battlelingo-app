@@ -6,6 +6,8 @@ export default function BroadcastResult({ model, onShowCeremony }) {
   const { red, blue } = model;
   const en = model.language === "en";
   const draw = model.winnerSide === "draw";
+  // 0:0 인데 승자가 없는 종료(집계 누락·무득점) — "무승부" 대신 별도 표시.
+  const noWinner = !draw && !model.winnerSide;
   const winnerTone =
     model.winnerSide === "red"
       ? "border-rose-400/45 bg-rose-500/12 text-rose-100"
@@ -101,7 +103,11 @@ export default function BroadcastResult({ model, onShowCeremony }) {
           className={`inline-flex items-center gap-3 rounded-2xl border px-8 py-3 font-display text-[30px] font-bold ${winnerTone}`}
         >
           <Trophy className="h-7 w-7" />
-          {draw ? (en ? "Draw" : "무승부") : `${en ? "Winner" : "승자"} · ${model.winnerLabel}`}
+          {draw
+            ? en ? "Draw" : "무승부"
+            : noWinner
+              ? en ? "No score" : "무득점 종료"
+              : `${en ? "Winner" : "승자"} · ${model.winnerLabel}`}
         </span>
         {model.winnerReason !== "manual" && (
           <span className="inline-flex items-center gap-2 rounded-xl border border-amber-200/35 bg-amber-200/10 px-4 py-1.5 font-display text-[15px] text-amber-100">
@@ -120,7 +126,9 @@ export default function BroadcastResult({ model, onShowCeremony }) {
                 ? `${model.decision.detail} · 동점 시간 우위`
                 : model.winnerReason === "score"
                   ? "점수 우위 승 · 동점 시 소요 시간이 짧은 팀 승"
-                  : "점수·소요 시간 동일 · 무승부"}
+                  : model.winnerReason === "none"
+                    ? (model.decision?.detail || "무득점 종료")
+                    : "점수·소요 시간 동일 · 무승부"}
           </span>
         )}
         {model.winnerReason === "manual" && (
