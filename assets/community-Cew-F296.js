@@ -1,0 +1,1 @@
+import{Bs as e,Is as t}from"./index-ND0Mp3ea.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};

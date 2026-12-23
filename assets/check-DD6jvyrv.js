@@ -1,0 +1,1 @@
+import{Bo as e}from"./index-ND0Mp3ea.js";var t=e(`Check`,[[`path`,{d:`M20 6 9 17l-5-5`,key:`1gmf2c`}]]);export{t};
