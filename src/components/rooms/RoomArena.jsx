@@ -49,6 +49,7 @@ import {
   resolveRoomStatus,
 } from "@/lib/roomFlow";
 import { rtdbSubscribe } from "@/lib/firebase";
+import { publishLiveScore, subscribeConnectionState } from "@/lib/rtdbLiveScores";
 import {
   bumpSubmitted,
   armLobbyAutoCleanup,
@@ -130,6 +131,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const [leaving, setLeaving] = useState(false);
   const [closed, setClosed] = useState("");
   const [liveProgress, setLiveProgress] = useState(null);
+  // RTDB 실시간 연결 상태(정상 온라인일 땐 true — 배너 없음).
+  const [connected, setConnected] = useState(true);
   const [botBusy, setBotBusy] = useState(false);
   const [joiningCue, setJoiningCue] = useState(false);
   const [bracketInfo, setBracketInfo] = useState({ tournament: null, bracketMatch: null, nextMatch: null });
@@ -1273,6 +1276,35 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isHost, status, stats.allReady, round]);
 
+  // 연결 상태 배너: 실제 오프라인/재연결 중일 때만 보인다(RTDB .info/connected + online/offline).
+  useEffect(() => subscribeConnectionState((ok) => setConnected(ok !== false)), []);
+
+  // RTDB 단일 통로(arenaV5/live/{code}/scores/{email}/R{n})에 이번 라운드 점수를 즉시 기록한다.
+  // 실패(오프라인·타임아웃)하면 null 을 돌려주고, 호출자가 localStorage 큐에 남겨 재전송한다.
+  const publishLiveScoreNow = useCallback(
+    (payload) => {
+      if (!room?.code || !user?.email || !payload) return Promise.resolve(null);
+      const roundIndex = Number(payload.roundIndex) || 1;
+      return publishLiveScore({
+        code: room.code,
+        email: user.email,
+        roundIndex,
+        score: payload.score,
+        accuracy: payload.accuracy,
+        combo: payload.combo,
+        elapsedMs: payload.elapsedMs || 0,
+        total: payload.total || 0,
+        correct: Math.max(0, Math.round((Number(payload.total) || 0) * ((Number(payload.accuracy) || 0) / 100))),
+        submittedAt: payload.submittedAt || Date.now(),
+        idemKey: payload.idemKey || `${room.id}:${String(user.email || "").toLowerCase()}:${roundIndex}`,
+        gameType: payload.gameType || "",
+        team: mySide || "",
+        name: displayName,
+      }).catch(() => null);
+    },
+    [room?.code, room?.id, user?.email, mySide, displayName],
+  );
+
   // 저장 실패(타임아웃·오프라인)로 브라우저 큐에 쌓인 점수를 다시 보낸다.
   const flushQueueRef = useRef(null);
   const flushRetryRef = useRef(0);
@@ -1282,6 +1314,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       room.id,
       user.email,
       async (item) => {
+        // ① 단일 통로(RTDB) 먼저 — 실패하면 큐에 남겨 재시도한다.
+        const liveSaved = await publishLiveScoreNow(item);
+        if (!liveSaved) throw new Error("rtdb-live-score-retry");
         const saved = await withTimeout(
           submitScore({
             data: {
@@ -1333,7 +1368,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         return res;
       })
       .catch(() => {});
-  }, [room?.id, user?.email, onChanged]);
+  }, [room?.id, user?.email, onChanged, publishLiveScoreNow]);
   flushQueueRef.current = flushQueue;
 
   // 온라인 복귀·방 입장·탭 복귀 시 재시도 큐를 비운다.
@@ -1439,6 +1474,14 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         liveView: null,
       }).catch(() => {});
     }
+
+    // RTDB 단일 통로(경기 중 점수의 진실)에 즉시 기록 — Firestore 저장(submitScore)을 기다리지 않는다.
+    // 이미 Firestore 를 묶고 있지 않으므로 느린 망에서도 점수는 수십 ms 안에 RTDB 에 도착한다.
+    const queuedItem = { ...payload, roomCode: room.code, email: user?.email || "", idemKey: `${room.id}:${String(user?.email || "").toLowerCase()}:${Number(playedRound) || 1}`, at: Date.now(), total: questionCount };
+    publishLiveScoreNow({ ...payload, total: questionCount }).then((liveSaved) => {
+      // RTDB 쓰기가 실패(오프라인·타임아웃)하면 localStorage 큐로 남겨 재연결 시 자동 재전송한다.
+      if (!liveSaved) enqueuePendingScore(queuedItem);
+    }).catch(() => enqueuePendingScore(queuedItem));
 
     // 저장은 백그라운드에서 — 반드시 타임아웃을 건다.
     (async () => {
@@ -2160,6 +2203,15 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
       {status === "finished" && <AdBannerSlot placement="room" />}
 
       {error && <p className="rounded-xl border border-rose-400/30 bg-rose-500/10 px-4 py-2.5 text-xs text-rose-200">{error}</p>}
+      {!connected && (
+        <p
+          data-testid="rtdb-reconnect-banner"
+          role="status"
+          className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-xs font-semibold text-amber-200"
+        >
+          {tUi("연결 불안정 — 자동 재연결 중...")}
+        </p>
+      )}
       {message && (
         <p className="rounded-xl border border-emerald-400/30 bg-emerald-400/10 px-4 py-2.5 text-xs text-emerald-200">{message}</p>
       )}

@@ -4,6 +4,16 @@
 const ORDER = ["ko", "en", "id", "ar", "ja", "zh", "my", "vi"];
 
 const TABLE = {
+  "연결 불안정 — 자동 재연결 중...": [
+    "연결 불안정 — 자동 재연결 중...",
+    "Connection unstable — reconnecting automatically…",
+    "Koneksi tidak stabil — menyambung ulang otomatis…",
+    "الاتصال غير مستقر — إعادة الاتصال تلقائيًا…",
+    "接続が不安定です — 自動的に再接続中…",
+    "连接不稳定 — 正在自动重连…",
+    "ချိတ်ဆက်မှု မတည်ငြိမ်ပါ — အလိုအလျောက် ပြန်ချိတ်ဆက်နေသည်…",
+    "Kết nối không ổn định — đang tự động kết nối lại…",
+  ],
   "입장하세요!": ["입장하세요!", "Join now!", "Masuk sekarang!", "ادخل الآن!", "入場してください！", "请入场！", "ယခုဝင်ပါ!", "Vào ngay!"],
   "입장 완료 ✓": ["입장 완료 ✓", "Joined ✓", "Sudah masuk ✓", "تم الدخول ✓", "入場済み ✓", "已入场 ✓", "ဝင်ရောက်ပြီး ✓", "Đã vào ✓"],
   "곧 시작! 화면의 초록 버튼을 누르세요": [

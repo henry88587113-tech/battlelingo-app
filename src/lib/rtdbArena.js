@@ -8,6 +8,7 @@ import {
   rtdbUpdate,
 } from "@/lib/firebase";
 import { broadcastPath } from "@/lib/rtdbBroadcast";
+import { liveRoomPath } from "@/lib/rtdbLiveScores";
 import { normalizeCountry } from "@/lib/countries";
 import { serverNow } from "@/lib/serverClock";
 
@@ -312,6 +313,7 @@ export function removeRoomNodes(code) {
     rtdbRemove(lobbyPath(code)),
     rtdbRemove(`${CHAT_ROOT}/${upper(code)}`),
     rtdbRemove(broadcastPath(code)),
+    rtdbRemove(liveRoomPath(code)),
   ]);
 }
 

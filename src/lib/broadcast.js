@@ -4,7 +4,7 @@ import { GAME_MAP, gameTitleOf } from "@/lib/games";
 import { tournamentStage } from "@/lib/categories";
 import { decideWinner } from "@/lib/winner";
 import { normalizeCountry } from "@/lib/countries";
-import { playerCardScore, savedTotalOf } from "@/lib/scoreMath";
+import { liveScoreBoard, playerCardScore, savedTotalOf } from "@/lib/scoreMath";
 
 // 등록된 스폰서 배너가 하나도 없을 때만 쓰는 BattleLingo 자체 배너.
 // (타사 로고는 절대 넣지 않는다 — 운영진이 관리자에서 등록한 배너만 방송에 나간다)
@@ -404,6 +404,10 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   //    실제로 선수가 풀고 있는 liveView.gameId 에서 고른다 — 라벨(게임명)과 문제 본문이
   //    서로 다른 게임으로 어굿나지 않게.
   const livePlayersAll = (live?.players || []).filter((player) => player && player.name);
+  // 2026-12-23 RTDB 단일 통로: 중계 스코어보드도 참가자 폰과 같은 liveScoreBoard 로 계산한다.
+  // rows = Firestore GameScore + RTDB 점수 트리(arenaV5/live/{code}/scores)의 합친 행.
+  // → 개인 카드 합 === 팀 합계 === 참가자 폰 스코어보드 (동일한 식·동일한 데이터).
+  const liveBoard = liveScoreBoard({ rows: rowList, players: livePlayersAll, room: source, finished });
   const liveViewList = livePlayersAll.map((player) => player?.liveView).filter((view) => view && (view.gameId || view.prompt || (view.options || []).length));
   const liveAny =
     liveViewList.find((view) => view.prompt || (view.options || []).length) || liveViewList[0] || null;
@@ -473,9 +477,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         const liveName = livePlayer?.name && !isPlaceholderName(livePlayer.name) ? nameOf(email, livePlayer.name) : "";
         name = liveName || String(email || "").split("@")[0] || name;
       }
-      const personal = rows
-        .filter((row) => row.player_email === email)
-        .reduce((sum, row) => sum + (row.score || 0), 0);
+      const personal = savedTotalOf(rows, email);
       return {
         name,
         email,
@@ -511,12 +513,14 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         // 경기 종료 뒤에는 진행 점수를 빼고 GameScore 합계만 — 브래킷 확정 점수와 정확히 같게.
         // 2026-12-22: 라이브 카드 점수는 단조(max) — 저장 행이 화면에 오기 전 다음 라운드가 시작돼도
         //  카드·팀 스코어가 직전 판 점수만큼 되돌아가던 롤백(12회)을 막는다.
-        score: finished
-          ? savedTotalOf(rows, player.email || "")
-          : Math.max(
-              playerCardScore(rows, { ...player, email: player.email || "", totalQuestions: player?.liveView?.totalQuestions }),
-              Number(player.score) || 0,
-            ),
+        score: (() => {
+          const key = String(player.email || "").toLowerCase();
+          const fromBoard = liveBoard?.[side]?.byEmail?.[key];
+          if (typeof fromBoard === "number") return fromBoard;
+          return finished
+            ? savedTotalOf(rows, player.email || "")
+            : playerCardScore(rows, { ...player, email: player.email || "", totalQuestions: player?.liveView?.totalQuestions });
+        })(),
         submitted: isSubmittedEmail(player.email || "") || player.status === "submitted",
         side,
         slot: index,

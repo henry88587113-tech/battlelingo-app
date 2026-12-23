@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { rtdbSubscribe } from "@/lib/firebase";
 import { mergeLiveRoom, roomPath } from "@/lib/rtdbArena";
+import { flattenLiveScoreTree, liveScoresPath, mergeScoreRows } from "@/lib/rtdbLiveScores";
 
 export function useRooms(limit = 30) {
   const [rooms, setRooms] = useState([]);
@@ -98,6 +99,10 @@ export function useRoom(code) {
   const [scoresLoading, setScoresLoading] = useState(true);
   const [loading, setLoading] = useState(true);
   const [liveRoom, setLiveRoom] = useState(null);
+  // 2026-12-23 RTDB 단일 통로: 경기 중 점수는 arenaV5/live/{code}/scores 트리(실시간)가
+  // 진실이다. 참가자 폰(RoomArena)과 16:9 중계(broadcast)가 같은 useRoom 을 쓰므로
+  // 여기서 Firestore GameScore 행 + RTDB 트리 행을 합쳐 돌려주면 모든 화면이 같은 rows 를 본다.
+  const [liveScoreTree, setLiveScoreTree] = useState(null);
   const requestRef = useRef(0);
   const roomIdRef = useRef("");
   const timerRef = useRef(0);
@@ -230,12 +235,31 @@ export function useRoom(code) {
     return rtdbSubscribe(roomPath(code), (value) => setLiveRoom(value || null), () => setLiveRoom(null));
   }, [code]);
 
+  // RTDB 점수 트리 실시간 구독(경기 중 점수의 단일 진실 소스).
+  useEffect(() => {
+    if (!code) {
+      setLiveScoreTree(null);
+      return undefined;
+    }
+    return rtdbSubscribe(
+      liveScoresPath(code),
+      (value) => setLiveScoreTree(value && typeof value === "object" ? value : null),
+      () => setLiveScoreTree(null),
+    );
+  }, [code]);
+
+  const mergedRoom = useMemo(() => mergeLiveRoom(room, liveRoom), [room, liveRoom]);
+  const mergedScores = useMemo(() => {
+    if (!liveScoreTree) return scores;
+    return mergeScoreRows(scores, flattenLiveScoreTree(liveScoreTree, mergedRoom || room));
+  }, [scores, liveScoreTree, mergedRoom, room]);
+
   // 이 방의 점수를 실제로 다 읽기 전에는 scoresLoading=true — 중계가 빈 배열로
   // 결과지(0:0 무승부)를 그리지 않고 "집계 중…"을 보여 주게 한다.
   const scoresReady = Boolean(room) && scoresRoomId === room.id && !scoresLoading;
   return {
-    room: mergeLiveRoom(room, liveRoom),
-    scores,
+    room: mergedRoom,
+    scores: mergedScores,
     scoresLoading: Boolean(room) && !scoresReady,
     scoresReady,
     loading,

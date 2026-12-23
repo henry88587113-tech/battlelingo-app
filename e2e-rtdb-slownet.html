@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RTDB 단일 통로 · 가상 한국 vs 나이지리아 E2E</title>
+    <style>
+      * { box-sizing: border-box; }
+      body { margin: 0; font-family: system-ui, -apple-system, "Apple SD Gothic Neo", "Noto Sans KR", sans-serif; background: #0b1220; color: #e2e8f0; }
+      .wrap { padding: 16px; max-width: 100%; }
+      h1 { font-size: 15px; margin: 0 0 10px; color: #7dd3fc; }
+      .banner { display: none; margin: 0 0 10px; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(251, 191, 36, 0.5); background: rgba(251, 191, 36, 0.14); color: #fde68a; font-weight: 700; font-size: 14px; }
+      .banner.show { display: block; }
+      .board { display: flex; flex-direction: column; gap: 10px; }
+      .team { border-radius: 14px; padding: 12px; border: 1px solid #1e293b; background: #0f172a; }
+      .team.red { border-color: rgba(244, 63, 94, 0.5); }
+      .team.blue { border-color: rgba(56, 189, 248, 0.5); }
+      .team-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+      .team-name { font-size: 13px; color: #94a3b8; }
+      .team-total { font-size: 30px; font-weight: 800; font-variant-numeric: tabular-nums; }
+      .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+      .card { border-radius: 10px; background: #111c33; padding: 8px 10px; display: flex; justify-content: space-between; font-size: 13px; }
+      .card b { font-variant-numeric: tabular-nums; }
+      #log { margin-top: 10px; font-size: 11px; color: #94a3b8; white-space: pre-wrap; line-height: 1.5; }
+      /* 16:9 중계 */
+      body.cast .wrap { padding: 28px 48px; }
+      body.cast h1 { font-size: 22px; }
+      body.cast .board { flex-direction: row; gap: 24px; }
+      body.cast .team { flex: 1; padding: 22px; border-radius: 20px; }
+      body.cast .team-total { font-size: 96px; }
+      body.cast .team-name { font-size: 20px; }
+      body.cast .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+      body.cast .card { font-size: 20px; padding: 14px 18px; border-radius: 14px; }
+      .vs { display: flex; align-items: center; font-size: 26px; font-weight: 800; color: #64748b; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <h1 id="title">RTDB 단일 통로 E2E</h1>
+      <div id="conn-banner" class="banner" data-testid="rtdb-reconnect-banner" role="status"></div>
+      <div class="board">
+        <div class="team red" id="red-team">
+          <div class="team-head"><span class="team-name">RED · 한국 가상 팀 (20ms)</span><span class="team-total" id="red-total">0</span></div>
+          <div class="cards" id="red-cards"></div>
+        </div>
+        <div class="vs" style="align-self:center">VS</div>
+        <div class="team blue" id="blue-team">
+          <div class="team-head"><span class="team-name">BLUE · 나이지리아 가상 팀 (3s · Slow 3G)</span><span class="team-total" id="blue-total">0</span></div>
+          <div class="cards" id="blue-cards"></div>
+        </div>
+      </div>
+      <div id="log"></div>
+    </div>
+    <script type="module" src="/e2e/rtdb-slownet.js"></script>
+  </body>
+</html>

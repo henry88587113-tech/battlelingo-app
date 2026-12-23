@@ -6,6 +6,7 @@ import { answerStatsFromScores, decideWinner } from "@/lib/winner";
 import { logAudit, recordMatchResultFor } from "@/lib/tournament.server";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import { rtdbGet } from "@/lib/firebase";
+import { rtdbLiveScoreRowsOf, mergeScoreRows, publishLiveScore } from "@/lib/rtdbLiveScores";
 import { recordUnifiedSession } from "@/lib/unifiedHistory";
 import { serverNow } from "@/lib/serverClock";
 
@@ -377,6 +378,51 @@ export async function startRoomRoundFor(base44, data) {
 }
 
 const emailKeyOf = (email) => String(email || "").trim().toLowerCase();
+// Deterministic GameScore document id — 같은 (방, 선수, 라운드)는 하나의 문서로 수렴한다(멱등).
+const scoreDocIdOf = (roomId, email, roundIndex) =>
+  `gs_${roomId}_${String(email || "").toLowerCase().replace(/[^a-z0-9]/g, "_")}_${Number(roundIndex) || 1}`;
+
+// 최종 확정 시: RTDB 점수 트리 + 기존 GameScore 행을 합친 rows 중 아직 Firestore 에 없는
+// (또는 더 낮은) 라운드 점수만 1회 일괄 setMerge 로 백업한다. 이미 같은 값이면 쓰지 않는다.
+async function persistMergedScoreRows(admin, room, mergedRows, dbRows) {
+  const byKey = new Map(
+    (dbRows || []).map((row) => [`${emailKeyOf(row.player_email)}|${Number(row.round_index) || 1}`, row]),
+  );
+  const inRed = (email) => (room.red_emails || []).some((value) => emailKeyOf(value) === emailKeyOf(email));
+  const writes = [];
+  for (const row of mergedRows || []) {
+    const key = `${emailKeyOf(row.player_email)}|${Number(row.round_index) || 1}`;
+    const prev = byKey.get(key);
+    if (prev && Number(prev.score || 0) >= Number(row.score || 0)) continue;
+    const roundIndex = Number(row.round_index) || 1;
+    const team = row.team === "red" || row.team === "blue" ? row.team : inRed(row.player_email) ? "red" : "blue";
+    writes.push(
+      admin.entities.GameScore.setMerge(scoreDocIdOf(room.id, row.player_email, roundIndex), {
+        room_id: room.id,
+        room_code: room.code,
+        tournament_id: room.tournament_id || "",
+        player_email: emailKeyOf(row.player_email),
+        player_name: prev?.player_name || row.player_name || emailKeyOf(row.player_email),
+        team,
+        game_type: row.game_type || prev?.game_type || room.game_type || "typing",
+        accuracy: Math.max(0, Math.round(Number(row.accuracy) || 0)),
+        combo_max: Math.max(0, Math.round(Number(row.combo_max ?? row.combo) || 0)),
+        elapsed_ms: Math.max(0, Math.round(Number(row.elapsed_ms) || 0)),
+        answered_at: prev?.answered_at || new Date().toISOString(),
+        ...(Number(row.submitted_at) > 0 ? { client_submitted_at: new Date(Number(row.submitted_at)).toISOString() } : {}),
+        idempotency_key: `${room.id}:${emailKeyOf(row.player_email)}:${roundIndex}`,
+        language: room.language === "en" ? "en" : "ko",
+        difficulty: ["beginner", "intermediate", "advanced"].includes(room.difficulty) ? room.difficulty : "intermediate",
+        mode: room.tournament_id ? "tournament" : "room",
+        round_index: roundIndex,
+        score: Math.max(0, Math.round(Number(row.score) || 0)),
+        source: row.source === "rtdb" ? "rtdb" : "finalize",
+      }),
+    );
+  }
+  if (writes.length) await Promise.all(writes);
+  return writes.length;
+}
 const sumScoresByTeam = (rows, side) =>
   Math.round((rows || []).filter((row) => row.team === side).reduce((sum, row) => sum + (Number(row.score) || 0), 0));
 const scoresForEmails = (rows, emails) =>
@@ -456,8 +502,11 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
   const admin = base44.asServiceRole;
   const room = await admin.entities.MatchRoom.get(roomId).catch(() => null);
   if (!room) return null;
-  const rows =
+  const dbRows =
     (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }))).items || [];
+  // RTDB 단일 통로(arenaV5/live/{code}/scores)에만 늦게 도착한 점수도 재집계에 포함한다.
+  const liveRows = await rtdbLiveScoreRowsOf(room);
+  const rows = mergeScoreRows(dbRows, liveRows);
   if (!rows.length) {
     return {
       room,
@@ -468,6 +517,8 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
       skipped: true,
     };
   }
+  // RTDB 에만 있던 행은 GameScore 로 1회 백업한다(자가 치유 — Sulli 0행 재발 방지).
+  if (liveRows.length) await persistMergedScoreRows(admin, room, rows, dbRows).catch(() => 0);
   const red = sumScoresByTeam(rows, "red");
   const blue = sumScoresByTeam(rows, "blue");
   const before = { red_score: Number(room.red_score) || 0, blue_score: Number(room.blue_score) || 0 };
@@ -698,6 +749,25 @@ export async function submitRoomScore(base44, user, data) {
   const roundIndex = data.roundIndex || room.round_index || 1;
   const elapsedMs = Math.max(0, Math.round(Number(data.elapsedMs) || 0));
 
+  // RTDB 단일 통로(arenaV5/live/{code}/scores/{email}/R{n})에도 같은 점수를 남긴다(멱등·max).
+  // 경기 중 주 저장소는 RTDB 이고, 이 Firestore 행은 호환성·폴백 백업이다.
+  await publishLiveScore({
+    code: room.code,
+    email,
+    roundIndex,
+    score: data.score,
+    accuracy: data.accuracy,
+    combo: data.combo,
+    elapsedMs,
+    total: data.total,
+    correct: Math.max(0, Math.round((Number(data.total) || 0) * ((Number(data.accuracy) || 0) / 100))),
+    submittedAt: Number(data.submittedAt) || serverNow(),
+    idemKey: data.idemKey || `${room.id}:${emailKeyOf(email)}:${roundIndex}`,
+    gameType: data.gameType || room.game_type || "",
+    team,
+    name: user.full_name || email,
+  }).catch(() => null);
+
   const patch = {
     room_code: room.code,
     tournament_id: room.tournament_id || "",
@@ -752,18 +822,22 @@ export async function submitRoomScore(base44, user, data) {
   } catch (e) { /* 무시 */ }
 
   // Team totals stay a room-wide sum: every round, every team member.
+  // 2026-12-23: RTDB 단일 통로(arenaV5/live/{code}/scores)에만 도착한 점수도 합산·진도 판정에 넣는다.
+  // (Firestore 제출이 느리게 유실된 선수도 RTDB 트리에 있으면 제출 완료로 본다 — 무대기 직진 오판 방지)
   const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true });
-  const allRows = allPage.items || [];
+  const fsRows = allPage.items || [];
+  const liveRows = await rtdbLiveScoreRowsOf(room);
+  const allRows = mergeScoreRows(fsRows, liveRows);
   const red = sumScoresByTeam(allRows, "red");
   const blue = sumScoresByTeam(allRows, "blue");
 
   // This round's progress decides whether the relay may move on.
   const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
-  const submittedPage = await admin.entities.GameScore.filter(
-    { room_id: room.id, round_index: roundIndex },
-    { limit: 200, force: true },
-  );
-  const submittedPlayers = new Set((submittedPage.items || []).map((row) => row.player_email)).size;
+  const submittedPlayers = new Set(
+    allRows
+      .filter((row) => Number(row.round_index || 1) === Number(roundIndex))
+      .map((row) => emailKeyOf(row.player_email)),
+  ).size;
   const expectedPlayers = roster.length;
   const roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
 
@@ -830,7 +904,7 @@ export async function submitRoomScore(base44, user, data) {
   const bothDone = raceMode ? bothDoneNow : roundComplete && isFinalRound(room, roundIndex);
   if (bothDone && room.status !== "finished" && updated.status !== "finished") {
     const elapsed = elapsedByTeam(allRows, room);
-    const finalized = await finalizeRoom(base44, room, {
+    const finalized = await finalizeRoomWithRetry(base44, room, {
       redScore: red,
       blueScore: blue,
       redElapsedMs: elapsed.red,
@@ -955,7 +1029,14 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   const admin = base44.asServiceRole;
   // 동점 ㉢·㉣ 판정에 쓸 제출 시각은 점수 기록에서 읽는다.
   const rowsPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }));
-  const scoreRows = rowsPage.items || [];
+  const dbRows = rowsPage.items || [];
+  // ── 2026-12-23 RTDB 단일 통로 → Firestore 1회 일괄 확정 ──
+  // 경기 중 RTDB 점수 트리(arenaV5/live/{code}/scores)에 모인 전원·전 라운드 최종 점수를
+  // 읽어 GameScore 과 합친다(같은 (선수, 라운드)는 max). RTDB 에만 있던 라운드 점수는
+  // 이 순간 GameScore 에 1회 일괄 백업된다 — 느린 망에서 서버 저장이 늦어도 0행 유실 0건.
+  const liveRows = await rtdbLiveScoreRowsOf(room);
+  const scoreRows = mergeScoreRows(dbRows, liveRows);
+  if (liveRows.length) await persistMergedScoreRows(admin, room, scoreRows, dbRows).catch(() => 0);
   // H-6: 최종 점수는 GameScore 합계가 단일 기준이다(브래킷·방·중계 모두 같은 숫자).
   const rowRed = Math.round(scoreRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
   const rowBlue = Math.round(scoreRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
@@ -982,7 +1063,7 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   });
   const winner = manualWinner || decision.side;
   const winner_reason = manualWinner ? "manual" : decision.reason;
-  const updated = await admin.entities.MatchRoom.update(room.id, {
+  const finishPatch = {
     red_score: finalRed,
     blue_score: finalBlue,
     status: "finished",
@@ -994,7 +1075,33 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
     finish_deadline_at: 0,
     // 2026-12-22: 지연 점수 구제 창(late reconcile)의 기준 시각.
     finished_at: new Date().toISOString(),
-  });
+    // 2026-12-23: 확정 멱등 키 — 같은 방이 두 번 확정(중복 저장)되지 않게 하는 표식.
+    finalize_idem: `${room.id}:${finalRed}:${finalBlue}:${winner}`,
+  };
+  // CAS(단 1회 확정): 이미 다른 호출이 finished 로 닫았으면 방·브래킷을 다시 쓰지 않고 현재 값을 돌려준다.
+  let updated = null;
+  if (typeof admin.entities.MatchRoom.updateIf === "function") {
+    const cas = await admin.entities.MatchRoom.updateIf(
+      room.id,
+      (current) => Boolean(current) && String(current.status || "") !== "finished",
+      finishPatch,
+    );
+    if (!cas?.applied) {
+      const current = cas?.current || (await admin.entities.MatchRoom.get(room.id).catch(() => room));
+      if (room.code && current) {
+        await pushRoomFinished(room.code, {
+          winner: current.winner || winner,
+          winner_reason: current.winner_reason || winner_reason,
+          redScore: Number(current.red_score) || finalRed,
+          blueScore: Number(current.blue_score) || finalBlue,
+        }).catch(() => null);
+      }
+      return { room: current || room, tournament: null, decision, skipped: true };
+    }
+    updated = cas.current;
+  } else {
+    updated = await admin.entities.MatchRoom.update(room.id, finishPatch);
+  }
   // M-4: 확정 즉시 RTDB 방을 finished 로 밀어 준다(클라이언트가 더 풀지 못하게).
   if (room.code) await pushRoomFinished(room.code, { winner, winner_reason, redScore: finalRed, blueScore: finalBlue }).catch(() => null);
   let tournament = null;
@@ -1035,6 +1142,22 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
     );
   }
   return { room: updated, tournament, decision };
+}
+
+// 확정(종료 시 1회 일괄 저장)은 잠깐의 타임아웃·경합으로 포기하지 않는다 — 최대 3회 지수 백오프.
+// 입력 검증 오류(4xx)는 재시도하지 않는다. 같은 방은 finalize_idem + CAS 로 중복 저장되지 않는다.
+async function finalizeRoomWithRetry(base44, room, opts, attempts = 3) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= attempts; attempt += 1) {
+    try {
+      return await finalizeRoom(base44, room, opts);
+    } catch (error) {
+      if (error?.status && error.status >= 400 && error.status < 500) throw error;
+      lastError = error;
+      if (attempt < attempts) await new Promise((resolve) => setTimeout(resolve, 250 * attempt));
+    }
+  }
+  throw lastError;
 }
 
 export async function finishRoomFor(base44, user, data) {
@@ -1086,9 +1209,17 @@ export async function finishRoomFor(base44, user, data) {
   // H-6: 최종 점수는 GameScore 합계 단일 기준(클라이언트가 넘긴 라이브 점수는 쓰지 않는다).
   // 2026-12-22: 방을 닫기 전에 RTDB 에 "제출" 상태로 남은 선수가 있으면 잠깐 기다려
   // 지연 도착 행을 반영한다(느린 망에서 마감 직전 제출이 0점으로 굳지 않게).
-  const initialRows = (
+  const initialFsRows = (
     await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }))
   ).items || [];
+  // 2026-12-23: RTDB 단일 통로에만 있는 점수(느린 망에서 Firestore 제출이 유실된 선수)도
+  // 확정 전에 먼저 합쳐 — "아직 제출된 점수가 없습니다" 오거부 0건.
+  const initialLiveRows = await rtdbLiveScoreRowsOf(room);
+  let initialRows = initialFsRows;
+  if (initialLiveRows.length) {
+    initialRows = mergeScoreRows(initialFsRows, initialLiveRows);
+    await persistMergedScoreRows(admin, room, initialRows, initialFsRows).catch(() => 0);
+  }
   const scoreRows = await waitForRtbPendingScores(base44, room, initialRows);
   if (!scoreRows.length) {
     throw Object.assign(new Error("아직 제출된 점수가 없습니다. 경기를 시작하고 점수가 기록된 뒤에만 확정할 수 있습니다."), { status: 400 });
@@ -1106,7 +1237,7 @@ export async function finishRoomFor(base44, user, data) {
   }
   const redElapsedMs = Number(data.redElapsedMs ?? room.red_elapsed_ms) || 0;
   const blueElapsedMs = Number(data.blueElapsedMs ?? room.blue_elapsed_ms) || 0;
-  return finalizeRoom(base44, room, {
+  return finalizeRoomWithRetry(base44, room, {
     redScore,
     blueScore,
     redElapsedMs: redElapsedMs || 0,
@@ -1500,7 +1631,7 @@ export async function submitBotScoreFor(base44, user, data) {
   const bothDone = raceMode ? redDone && blueDone : roundComplete && isFinalRound(room, roundIndex);
   if (bothDone && room.status !== "finished" && updated.status !== "finished") {
     const elapsed = elapsedByTeam(allRows, room);
-    const finalized = await finalizeRoom(base44, room, {
+    const finalized = await finalizeRoomWithRetry(base44, room, {
       redScore: red,
       blueScore: blue,
       redElapsedMs: elapsed.red,

@@ -21,3 +21,6 @@ captures-teacher/
 
 # ❓ 사용법 가이드 검증 캡처(커밋 제외)
 captures-usage-guide/
+
+# RTDB 단일 통로 E2E 캡처(커밋 제외)
+captures-rtdb-e2e/
