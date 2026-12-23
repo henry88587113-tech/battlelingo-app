@@ -22,7 +22,7 @@ export const GAMES = [
     enSub: "Type the English sentence",
     enTagline: "Speed and accuracy",
     tagline: "속도와 정확도로 승부",
-    desc: "제시된 문장을 입력하고 Enter(또는 제출 버튼)로 채점하세요. 띄어쓰기는 채점에 영향을 주지 않습니다.",
+    desc: "제시된 문장을 입력하고 Enter(또는 제출 버튼)로 채점하세요. 띄어쓰기도 원문과 정확히 같아야 정답입니다.",
     icon: Keyboard,
     accent: "cyan",
     duration: 60,

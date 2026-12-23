@@ -43,6 +43,7 @@ import { rtdbSubscribe } from "@/lib/firebase";
 import { BROADCAST_ROOT } from "@/lib/rtdbBroadcast";
 import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
+import { dedupeBracketMatches, linkedRoomOf, pickFeaturedTournament, scoreOfRoomAndLive } from "@/lib/broadcastList";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { isEscapeLobbyRoomOpen, subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
 import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary } from "@/lib/escapeRoster";
@@ -395,6 +396,31 @@ function BroadcastHub({ user, data, search }) {
     return map;
   }, [lobbyEntries]);
 
+  // ── ?code= 딥링크 직행 조회 (2026-12-24 뮤즈 FAIL #1) ─────────────────────
+  // 중계 목록(최근 80방)과 종료 15분 신선도 창은 "목록에 보여 줄 방" 기준이다.
+  // ?code= 로 특정 방을 지정해 들어온 관중은 그 창과 무관하게 그 방을 코드로 직접 찾아
+  // 실제 스코어보드(예: RN2Z7U 490:240)를 보여 줘야 한다 — Waiting 대기 판으로 떨어지지 않는다.
+  const linkedCode = upper(search?.code);
+  const [linkedRoom, setLinkedRoom] = useState(null);
+  useEffect(() => {
+    if (!linkedCode) {
+      setLinkedRoom(null);
+      return undefined;
+    }
+    let alive = true;
+    setLinkedRoom(null);
+    base44.entities.MatchRoom.filter({ code: linkedCode }, { sort: "-created_date", limit: 1 })
+      .then((page) => {
+        if (alive) setLinkedRoom(page?.items?.[0] || null);
+      })
+      .catch(() => {
+        if (alive) setLinkedRoom(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [linkedCode]);
+
   const openRooms = useMemo(
     () => openRoomsOf(rooms, lobbyEntries, lobbySynced, nowTick),
     [rooms, lobbyEntries, lobbySynced, nowTick],
@@ -449,12 +475,20 @@ function BroadcastHub({ user, data, search }) {
   }, [tournaments]);
 
   // ── 대회 경기 ─────────────────────────────────────────────────────
+  // 기본은 "지금 대회" 하나만: 진행 중(live) 대회 → 없으면 가장 최근 대회.
+  // (지난 테스트 대회의 봇 대진은 이름이 똑같아, 함께 쌓이면 R16-2 카드가 여러 장으로 중복돼 보였다.
+  //  ?tournament=ID 를 명시하면 그 대회만 보여 준다.)
+  const featuredTournament = useMemo(() => pickFeaturedTournament(tournaments), [tournaments]);
+  const scopeTournamentId = tournamentFilter || featuredTournament?.id || "";
+  // 같은 대회·같은 슬롯의 복제 BracketMatch 행은 실제 점수·승자가 있는 한 행만 남긴다.
+  const scopedMatches = useMemo(() => dedupeBracketMatches(matches), [matches]);
+
   const tournamentItems = useMemo(() => {
     const list = [];
-    (matches || []).forEach((match) => {
+    scopedMatches.forEach((match) => {
       const tournament = tournamentById.get(match.tournament_id);
       if (!tournament) return; // 시뮬레이션·대여 대회 제외
-      if (tournamentFilter && tournament.id !== tournamentFilter) return;
+      if (scopeTournamentId && tournament.id !== scopeTournamentId) return;
       const round = match.round_label || match.stage_key || "";
       if (roundFilter && round !== roundFilter) return;
       const code = upper(match.room_code);
@@ -478,19 +512,19 @@ function BroadcastHub({ user, data, search }) {
       });
     });
     return list.sort(byStatus);
-  }, [matches, tournamentById, tournamentFilter, roundFilter, isAdmin, roomByCode, liveByCode, lobbyByCode]);
+  }, [scopedMatches, tournamentById, scopeTournamentId, roundFilter, isAdmin, roomByCode, liveByCode, lobbyByCode]);
 
   const roundOptions = useMemo(() => {
     const counts = new Map();
-    (matches || []).forEach((match) => {
-      if (tournamentFilter && match.tournament_id !== tournamentFilter) return;
+    scopedMatches.forEach((match) => {
+      if (scopeTournamentId && match.tournament_id !== scopeTournamentId) return;
       if (!tournamentById.get(match.tournament_id)) return;
       const round = match.round_label || match.stage_key || "";
       if (!round) return;
       counts.set(round, (counts.get(round) || 0) + 1);
     });
     return [...counts.entries()].map(([key, count]) => ({ key, label: `${key} ${count}` }));
-  }, [matches, tournamentById, tournamentFilter]);
+  }, [scopedMatches, tournamentById, scopeTournamentId]);
 
   // ── 방탈출 대회 ───────────────────────────────────────────────────
   const escapeItems = useMemo(() => {
@@ -660,21 +694,25 @@ function BroadcastHub({ user, data, search }) {
         enterable: true,
       };
     }
-    const room = roomByCode.get(code);
+    // ?code= 로 들어온 방은 목록(최근 80방)에 없어도 코드로 직접 조회한 방(linkedRoom)으로 찾는다.
+    const room = linkedRoomOf(code, roomByCode, linkedRoom);
+    const live = liveByCode[code];
     if (room) {
-      const status = pickStatus(room.status, lobbyByCode.get(code)?.status) || "waiting";
+      const status = pickStatus(room.status, lobbyByCode.get(code)?.status, live?.status) || "waiting";
+      const score = scoreOfRoomAndLive(room, live);
       return {
         key: `room:${code}`,
         kind: "room",
         code,
+        room,
         status,
         badge: `CODE ${code}`,
         title: room.title || `매치룸 ${code}`,
         subtitle: "직접 선택한 방",
+        score: `${score.red} : ${score.blue}`,
         enterable: true,
       };
     }
-    const live = liveByCode[code];
     if (live) {
       return {
         key: `record:${code}`,
@@ -684,21 +722,24 @@ function BroadcastHub({ user, data, search }) {
         badge: `CODE ${code}`,
         title: `${live.redTeamName || "RED"} vs ${live.blueTeamName || "BLUE"}`,
         subtitle: "라이브 피드",
+        score: `${Number(live.redScore) || 0} : ${Number(live.blueScore) || 0}`,
         enterable: true,
       };
     }
     // 목록에 아직 없어도(방금 만든 방·오래된 방) 코드로 바로 들어온 중계는 그대로 연다.
+    // (직접 조회 결과를 기다리는 동안에는 "불러오는 중"으로 둔다 — 종료된 방을 대기로 표시하지 않는다.)
     return {
       key: `room:${code}`,
       kind: "room",
       code,
       status: "waiting",
+      loading: true,
       badge: `CODE ${code}`,
       title: `매치룸 ${code}`,
-      subtitle: "직접 선택한 방",
+      subtitle: "방 정보를 불러오는 중",
       enterable: true,
     };
-  }, [selection, roomByCode, lobbyByCode, liveByCode, escapeRows]);
+  }, [selection, roomByCode, linkedRoom, lobbyByCode, liveByCode, escapeRows]);
 
   const activeItem = useMemo(
     () => channelItems.find((item) => item.key === selection) || null,
@@ -1020,7 +1061,7 @@ function BroadcastHub({ user, data, search }) {
   } else if (channel === "escape" && !selectedItem) {
     boardContent = <EscapeWaitingBoard siteUrl={siteUrl} config={data.config} />;
   } else if (waitingBoard) {
-    boardContent = <TournamentWaitingBoard tournament={waitingTournament} matches={matches} />;
+    boardContent = <TournamentWaitingBoard tournament={waitingTournament} matches={scopedMatches} />;
   } else {
     if (!selectedItem) boardNote = "";
     boardContent = (
@@ -1056,7 +1097,9 @@ function BroadcastHub({ user, data, search }) {
   const statusText = selectedItem
     ? escapeView
       ? { live: "LIVE", countdown: tUi("카운트다운"), waiting: tUi("대기"), closed: tUi("종료") }[escapeView.status] || tUi("대기")
-      : selectedItem.statusLabel || { live: "LIVE", countdown: tUi("카운트다운"), waiting: tUi("대기"), finished: tUi("종료"), closed: tUi("종료") }[selectedItem.status] || tUi("대기")
+      : selectedItem.loading
+        ? tUi("불러오는 중…")
+        : selectedItem.statusLabel || { live: "LIVE", countdown: tUi("카운트다운"), waiting: tUi("대기"), finished: tUi("종료"), closed: tUi("종료") }[selectedItem.status] || tUi("대기")
     : waitingBoard
       ? tUi("시작 전")
       : tUi("미리보기");
