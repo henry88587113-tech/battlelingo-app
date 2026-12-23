@@ -43,7 +43,7 @@ import { rtdbSubscribe } from "@/lib/firebase";
 import { BROADCAST_ROOT } from "@/lib/rtdbBroadcast";
 import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
-import { dedupeBracketMatches, linkedRoomOf, pickFeaturedTournament, scoreOfRoomAndLive } from "@/lib/broadcastList";
+import { dedupeBracketMatches, linkedRoomOf, pickFeaturedTournament, scoreOfRoomAndLive, shouldAutoOpenMobileBoard } from "@/lib/broadcastList";
 import { hydrateDoorQuestions } from "@/lib/escapePool";
 import { isEscapeLobbyRoomOpen, subscribeEscapeLobby, subscribeEscapeRoom } from "@/lib/escapeRoomData";
 import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary } from "@/lib/escapeRoster";
@@ -402,6 +402,13 @@ function BroadcastHub({ user, data, search }) {
   // 실제 스코어보드(예: RN2Z7U 490:240)를 보여 줘야 한다 — Waiting 대기 판으로 떨어지지 않는다.
   const linkedCode = upper(search?.code);
   const [linkedRoom, setLinkedRoom] = useState(null);
+  // 2026-12-24 뮤즈 FAIL #1 (모바일 3회 재현): 모바일(<1024px)은 채널 탭 + 목록이 먼저 보이고
+  // 스코어보드는 mobileOpen 전체화면에만 있었다. ?code= 딥링크로 들어왔는데 mobileOpen 이 꺼진 채
+  // 시작하면 코드는 URL·선택에 있는데 화면엔 기본 목록이 그대로 나온다(예: RN2Z7U 490:240 누락).
+  // 딥링크면 모바일에서도 그 방 보드를 바로 연다. (닫으면 '목록' 버튼으로 돌아갈 수 있다)
+  useEffect(() => {
+    if (shouldAutoOpenMobileBoard(isDesktop, linkedCode)) setMobileOpen(true);
+  }, [isDesktop, linkedCode]);
   useEffect(() => {
     if (!linkedCode) {
       setLinkedRoom(null);
@@ -746,6 +753,9 @@ function BroadcastHub({ user, data, search }) {
     [channelItems, selection],
   );
   const selectedItem = forceDemo ? null : activeItem || adhocItem;
+  // 모바일 목록에도 딥링크·직접 선택한 방(목록 80방 밖의 종료 경기 등)을 카드로 보여 준다 —
+  // 보드에서 '목록'으로 닫은 뒤에도 그 방을 다시 열 수 있게.
+  const adhocListCard = adhocItem && !channelItems.some((item) => item.key === adhocItem.key) ? adhocItem : null;
 
   // 고른 경기가 목록에서 사라졌으면 선택을 비우고, 새 채널에서는 진행 중인 경기를 자동 선택한다.
   useEffect(() => {
@@ -1380,6 +1390,30 @@ function BroadcastHub({ user, data, search }) {
                   <input type="checkbox" checked={Boolean(showAll)} onChange={(event) => setShowAll(event.target.checked)} className="h-3.5 w-3.5 accent-violet-400" />
                 </label>
               )}
+              {adhocListCard && (
+                <div className="mb-3">
+                  <p className="mb-1.5 font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-cyan-200/80">
+                    {tUi("직접 선택한 방")}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => selectItem(adhocListCard)}
+                    className={`w-full rounded-xl border px-3 py-2.5 text-left transition ${
+                      selection === adhocListCard.key ? "border-cyan-400/70 bg-cyan-400/10" : "border-white/10 bg-white/[0.03]"
+                    } ${adhocListCard.enterable ? "" : "opacity-60"}`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <StatusPill status={adhocListCard.status} label={adhocListCard.statusLabel} />
+                      <span className="truncate font-display text-[10px] text-slate-500">{adhocListCard.badge}</span>
+                    </div>
+                    <p data-no-i18n className="mt-1 truncate text-[14px] font-bold text-white">{adhocListCard.title}</p>
+                    <div className="mt-0.5 flex items-center justify-between gap-2">
+                      <p data-no-i18n className="min-w-0 truncate text-[11px] text-slate-400">{adhocListCard.subtitle}</p>
+                      {adhocListCard.score && <span className="shrink-0 font-display text-[13px] font-bold tabular-nums text-white">{adhocListCard.score}</span>}
+                    </div>
+                  </button>
+                </div>
+              )}
               {sections.map((section) =>
                 section.items.length === 0 ? null : (
                   <div key={section.id} className="mb-3">
@@ -1411,7 +1445,7 @@ function BroadcastHub({ user, data, search }) {
                   </div>
                 ),
               )}
-              {sections.every((section) => section.items.length === 0) && (
+              {!adhocListCard && sections.every((section) => section.items.length === 0) && (
                 <div className="mt-10 rounded-2xl border border-white/10 bg-white/[0.02] px-5 py-10 text-center">
                   <Radio className="mx-auto h-7 w-7 text-cyan-300/70" />
                   <p className="mt-3 text-[14px] font-semibold text-white">

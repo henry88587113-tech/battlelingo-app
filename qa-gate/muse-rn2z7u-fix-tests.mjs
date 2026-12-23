@@ -12,6 +12,7 @@ import {
   linkedRoomOf,
   pickFeaturedTournament,
   scoreOfRoomAndLive,
+  shouldAutoOpenMobileBoard,
 } from "@/lib/broadcastList";
 import { buildBroadcastModel } from "@/lib/broadcast";
 import { GAMES } from "@/lib/games";
@@ -133,6 +134,25 @@ test("딥링크: broadcast.jsx 는 ?code= 방을 목록·15분 창과 무관하�
   assert.match(src, /\[selection,\s*roomByCode,\s*linkedRoom,\s*lobbyByCode,\s*liveByCode,\s*escapeRows\]/);
   // 종료된 방을 직접 열었을 때 "Waiting" 대기 판으로 떨어뜨리지 않는다 — placeholders 는 로딩 표시
   assert.match(src, /loading:\s*true/);
+});
+
+test("딥링크(모바일 3회 재현): 모바일(<1024px) ?code= 진입이면 보드를 바로 연다 — 기본 목록이 아니라 490:240", () => {
+  // 뮤즈 재현 조건: 390×844 모바일 · 비로그인 · 콜드로드 — mobileOpen 이 false 라 목록만 보였다.
+  assert.equal(shouldAutoOpenMobileBoard(false, "RN2Z7U"), true);
+  assert.equal(shouldAutoOpenMobileBoard(false, "rn2z7u"), true);
+  assert.equal(shouldAutoOpenMobileBoard(false, "  RN2Z7U "), true);
+  // 데스크톱은 보드가 본문이라 열 필요 없음 / 코드가 없으면 일반 목록 그대로
+  assert.equal(shouldAutoOpenMobileBoard(true, "RN2Z7U"), false);
+  assert.equal(shouldAutoOpenMobileBoard(false, ""), false);
+  assert.equal(shouldAutoOpenMobileBoard(false, null), false);
+  const src = read("../src/routes/broadcast.jsx");
+  // 딥링크면 mobileOpen 을 연다 — isDesktop·linkedCode 변화에 반응
+  assert.match(src, /shouldAutoOpenMobileBoard\(isDesktop,\s*linkedCode\)\)\s*setMobileOpen\(true\)/);
+  assert.match(src, /\},\s*\[isDesktop,\s*linkedCode\]\);/);
+  // 모바일 전체화면 보드는 !isDesktop && mobileOpen 일 때만 그려진다 (이번 원인 경로)
+  assert.match(src, /\{!isDesktop && mobileOpen && \(/);
+  // 보드를 '목록'으로 닫은 뒤에도 목록에서 그 방을 다시 열 수 있는 카드
+  assert.match(src, /const adhocListCard = adhocItem && !channelItems\.some/);
 });
 
 /* ───────────────────────── ② 중복 카드 — 슬롯당 1장 ───────────────────────── */

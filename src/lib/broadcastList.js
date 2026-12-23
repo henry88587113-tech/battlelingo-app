@@ -89,6 +89,17 @@ export function linkedRoomOf(code, roomByCode, directRoom) {
   return null;
 }
 
+/**
+ * 2026-12-24 뮤즈 FAIL #1 (모바일 3회 재현): 모바일(<1024px) 중계 화면은 목록이 먼저 보이고
+ * 스코어보드는 mobileOpen 전체화면에만 있었다. ?code= 딥링크로 들어오면 모바일에서도
+ * 그 방의 보드(490:240 · 한국어 1팀 승리! · 5게임 기록지)를 바로 열어야 한다.
+ *  · 데스크톱은 이미 보드가 본문이라 열 필요 없음(false).
+ *  · code 가 없으면 일반 목록 화면 그대로(false).
+ */
+export function shouldAutoOpenMobileBoard(isDesktop, code) {
+  return !isDesktop && Boolean(upper(code));
+}
+
 /** 목록 카드에 보여 줄 점수 — 방 요약(DB)과 라이브 피드 중 큰 값(권위 값). */
 export function scoreOfRoomAndLive(room, live) {
   return {
