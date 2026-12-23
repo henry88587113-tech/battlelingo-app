@@ -29,15 +29,25 @@ export async function rtdbRequest(path, { method = "GET", body } = {}) {
 }
 
 // 45일이 지난 방문 기록은 하루 한 번만 정리한다(집계 속도·용량 유지).
+// 2026-12-23 ₩0 절감: 예전에는 매 페이지 로드마다 VISITS_PATH 전체(약 5,500문서)를 읽어
+// 45일 지난 날짜를 찾았다 → 로드 1번에 읽기 ~5,500회. 이제는 브라우저·날짜당 1번만,
+// 45일이 지난 15일치 날짜 경로만 골라 지워 본다(지울 날짜가 없으면 빈 결과로 끝남).
+const PRUNE_DAYS = 15;
+const PRUNE_MARK_KEY = "bl.visits.pruned.day";
 async function pruneOldDays() {
   const today = kstDay();
   if (prunedDays.has(today)) return;
   prunedDays.add(today);
-  const keys = await rtdbRequest(VISITS_PATH, { method: "GET" });
-  if (!keys || typeof keys !== "object") return;
-  const cutoff = kstDay(Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000);
-  const stale = Object.keys(keys).filter((day) => /^\d{4}-\d{2}-\d{2}$/.test(day) && day < cutoff);
-  await Promise.all(stale.map((day) => rtdbRequest(`${VISITS_PATH}/${day}`, { method: "DELETE" }).catch(() => null)));
+  try {
+    if (typeof localStorage !== "undefined" && localStorage.getItem(PRUNE_MARK_KEY) === today) return;
+    localStorage.setItem(PRUNE_MARK_KEY, today);
+  } catch {
+    /* 저장소를 막은 브라우저는 메모리 가드(prunedDays)만 쓴다 */
+  }
+  const cutoffMs = Date.now() - RETENTION_DAYS * 24 * 60 * 60 * 1000;
+  const staleDays = [];
+  for (let i = 1; i <= PRUNE_DAYS; i += 1) staleDays.push(kstDay(cutoffMs - i * 24 * 60 * 60 * 1000));
+  await Promise.all(staleDays.map((day) => rtdbRequest(`${VISITS_PATH}/${day}`, { method: "DELETE" }).catch(() => null)));
 }
 
 // 같은 방문자가 같은 페이지를 연속으로 두 번 보내는 경우만 걸러낸다(중복 PV 방지).

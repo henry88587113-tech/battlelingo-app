@@ -103,10 +103,11 @@ function notifyLocal(name, type, record) {
 
 /* 첫 가동 시 운영진 체험 계정을 하나 만든다(회원이 아무도 없을 때만). */
 async function seedIfEmpty() {
+  // 2026-12-23 ₩0 절감: 데모 계정 환경변수가 없으면 User 컬렉션 전체(약 88문서)를 읽지 않고 바로 끝낸다.
+  if (!DEMO_ADMIN_EMAIL || !DEMO_ADMIN_PASSWORD) return; // 데모 계정은 환경변수가 있을 때만 시드
   const { collection, getDocs, doc, setDoc } = fbFns;
   const snap = await getDocs(collection(fbDb, "User"));
   if (!snap.empty) return;
-  if (!DEMO_ADMIN_EMAIL || !DEMO_ADMIN_PASSWORD) return; // 데모 계정은 환경변수가 있을 때만 시드
   const now = nowIso();
   const id = GEN_ID();
   await setDoc(doc(collection(fbDb, "User"), id), {
