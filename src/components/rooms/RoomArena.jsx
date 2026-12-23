@@ -747,7 +747,10 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   // 2026-12-21 KHUN92: 종료(finished)·시작 이력(started_at>0)·기존 GameScore 행이 있는
   // 대회 방은 어떤 경우에도 자동으로 다시 시작하지 않는다.
   const scoresCount = (scores || []).length;
-  const tournamentStarted = Number(room.started_at) > 0 || scoresCount > 0 || Number(room.round_index) > 1;
+  // 2026-12-23: round_index(단계 순번: QF=2·SF=3·결승=4)로 판단하던 것을 뺀다 — 8강부터는
+  // 방을 열자마자 "이미 시작한 방"으로 오판되어 전원 준비돼도 자동 시작되지 않았다.
+  // 실제 시작 이력(started_at·기존 점수)만 본다.
+  const tournamentStarted = Number(room.started_at) > 0 || scoresCount > 0;
   useEffect(() => {
     if (!room.tournament_id || !isHost || status !== "waiting" || !stats.allReady) return undefined;
     if (room.status === "finished" || tournamentStarted) return undefined;

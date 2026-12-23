@@ -1,4 +1,5 @@
 import { GAME_MAP } from "@/lib/games";
+import { isBotEmail } from "@/lib/bots";
 
 // The room state machine: waiting → countdown → live → finished.
 // Everything is derived from absolute timestamps so a reload resumes the same clock.
@@ -17,7 +18,15 @@ export const STATUS_UI = {
 };
 
 export function requiredPlayersOf(room) {
-  return Math.max(2, (Number(room?.team_size) || 1) * 2);
+  const full = Math.max(2, (Number(room?.team_size) || 1) * 2);
+  // 2026-12-23: 대회 방에 봇 팀(로스터 이메일 @bot.battlelingo.local)이 있으면 봇 자리는
+  // 준비/입장 정원에서 뺀다 — 봇 점수는 서버 스케줄러가 기록하므로 사람만 준비하면 시작된다.
+  // (사람만 있는 방은 예전과 똑같이 팀 정원 = team_size × 2 명이 필요하다.)
+  const roster = [...(room?.red_emails || []), ...(room?.blue_emails || [])].filter(Boolean);
+  if (!roster.length) return full;
+  const humans = roster.filter((email) => !isBotEmail(email)).length;
+  if (humans < roster.length) return Math.max(1, humans);
+  return full;
 }
 
 // 12/19 확정: 정상 경로는 정원(3v3=6명) 전원 준비가 필요하다.

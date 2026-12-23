@@ -39,6 +39,7 @@ const { runTournamentSchedulerFor } = await import("@/lib/tournamentScheduler.se
 const { recordMatchResultFor, reportMatchScoreFor } = await import("@/lib/tournament.server");
 const { rtdbUpdate } = await import("@/lib/firebase");
 const { relayGamesOf } = await import("@/lib/relay");
+const { requiredPlayersOf, readyStatsOf } = await import("@/lib/roomFlow");
 
 /* ── 인메모리 base44 (Firestore 엔티티 대역) ─────────────────────────────── */
 function makeBase44() {
@@ -765,4 +766,30 @@ test("사람 vs 봇 — 사람 팀이 안 오면 기존 몰수 규칙대로 FORF
   const tournament = await admin.entities.Tournament.get(tid);
   assert.equal(tournament.status, "finished");
   assert.equal(tournament.champion, bot);
+});
+
+/* ── 5. 사람 vs 봇 방 준비 정원 — 봇 자리는 정원에서 뺀다 ─────────────────── */
+test("사람 vs 봇 방은 사람 인원만 준비하면 시작된다(봇 자리는 준비 정원 제외)", () => {
+  const human2v2 = {
+    team_size: 2,
+    red_emails: [humanEmail("1", "a"), humanEmail("1", "b")],
+    blue_emails: [humanEmail("2", "a"), humanEmail("2", "b")],
+  };
+  const mixed2v2 = {
+    team_size: 2,
+    red_emails: [humanEmail("1", "a"), humanEmail("1", "b")],
+    blue_emails: [botEmail(7, "a"), botEmail(7, "b")],
+  };
+  const mixed1v1 = { team_size: 1, red_emails: [humanEmail("1", "a")], blue_emails: [botEmail(1, "a")] };
+  assert.equal(requiredPlayersOf(human2v2), 4, "사람끼리 2v2 는 예전 그대로 4명");
+  assert.equal(requiredPlayersOf(mixed2v2), 2, "사람 vs 봇 2v2 는 사람 2명만");
+  assert.equal(requiredPlayersOf(mixed1v1), 1, "사람 vs 봇 1v1 은 사람 1명만");
+  const players = [
+    { email: humanEmail("1", "a"), ready: true, team: "red" },
+    { email: humanEmail("1", "b"), ready: true, team: "red" },
+  ];
+  const stats = readyStatsOf(players, mixed2v2, Date.now());
+  assert.equal(stats.allReady, true, "사람 2명이 준비되면 사람 vs 봇 방은 시작 가능");
+  const humanStats = readyStatsOf(players, human2v2, Date.now());
+  assert.equal(humanStats.allReady, false, "사람끼리 2v2 는 4명이 준비돼야 시작");
 });
