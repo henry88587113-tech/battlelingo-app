@@ -1,0 +1,1 @@
+import{Bo as e}from"./index-36MDSh3B.js";var t=e(`ChevronLeft`,[[`path`,{d:`m15 18-6-6 6-6`,key:`1wnfg3`}]]);export{t};
