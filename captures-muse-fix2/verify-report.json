@@ -1,0 +1,345 @@
+{
+  "url": "https://battlelingo.com/broadcast?code=RN2Z7U",
+  "startedAt": "2026-12-23T16:47:18.590Z",
+  "runs": [
+    {
+      "label": "mobile-390-run1",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3841,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": true
+      },
+      "errors": []
+    },
+    {
+      "label": "mobile-390-run2",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3301,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": true
+      },
+      "errors": []
+    },
+    {
+      "label": "mobile-390-run3",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3353,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": true
+      },
+      "errors": []
+    },
+    {
+      "label": "desktop-1280-run1",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3935,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    },
+    {
+      "label": "desktop-1280-run2",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3421,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    },
+    {
+      "label": "desktop-1280-run3",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3877,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    },
+    {
+      "label": "desktop-1440-run1",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 4131,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    },
+    {
+      "label": "desktop-1440-run2",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3890,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    },
+    {
+      "label": "desktop-1440-run3",
+      "viewport": {
+        "width": 1440,
+        "height": 900
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3845,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    }
+  ],
+  "extras": [
+    {
+      "label": "lowercase-code-mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3782,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": true
+      },
+      "errors": []
+    },
+    {
+      "label": "trailing-slash-desktop",
+      "viewport": {
+        "width": 1280,
+        "height": 720
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3828,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": false
+      },
+      "errors": []
+    },
+    {
+      "label": "trailing-slash-mobile",
+      "viewport": {
+        "width": 390,
+        "height": 844
+      },
+      "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+      "bundle": "index-ClYh-NiU.js",
+      "ok": true,
+      "waitedMs": 3274,
+      "state": {
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "win490": true,
+        "win240": true,
+        "winVictory": true,
+        "winSheet": true,
+        "has490": true,
+        "has240": true,
+        "hasVictory": true,
+        "hasSheet": true,
+        "hasWalletLoading": false,
+        "overlayBoard": true
+      },
+      "errors": []
+    },
+    {
+      "label": "mobile-warm-reload",
+      "ok": true,
+      "swRegistrations": 1,
+      "first": {
+        "ok": true,
+        "waitedMs": 3900
+      },
+      "second": {
+        "ok": true,
+        "waitedMs": 2889,
+        "state": {
+          "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+          "win490": true,
+          "win240": true,
+          "winVictory": true,
+          "winSheet": true,
+          "has490": true,
+          "has240": true,
+          "hasVictory": true,
+          "hasSheet": true,
+          "hasWalletLoading": false,
+          "overlayBoard": true
+        }
+      }
+    },
+    {
+      "label": "mobile-list-reopen",
+      "ok": true,
+      "listState": {
+        "hasSelectedCard": true,
+        "hasCode": true
+      },
+      "reopened": true
+    }
+  ],
+  "pass": true,
+  "finishedAt": "2026-12-23T16:48:32.500Z"
+}

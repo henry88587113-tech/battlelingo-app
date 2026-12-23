@@ -1,0 +1,221 @@
+[
+  {
+    "label": "before-desktop-1280",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "snaps": [
+      {
+        "ms": 1500,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": false,
+        "has240": false,
+        "hasWin": false,
+        "has5game": false,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": true,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": false,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 · 클릭 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | 매치룸 RN2Z7U | CODE RN2Z7U | 불러오는 중… | - / 0 | 자동 순환 10초 | 경기 정보를 불러오는 중… | 방 정보를 불러오는 중 | CODE RN2Z7U | 매치룸으로 이동"
+      },
+      {
+        "ms": 3000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": true,
+        "has240": false,
+        "hasWin": false,
+        "has5game": true,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": true,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 · 클릭 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | CODE RN2Z7U | 종료 | - / 8 | 자동 순환 10초 | BL | BATTLELINGO | KOREAN LANGUAGE WORLD CUP | 2:2 | 본선 예선 | GAME 5 / 5 | 그림 찾기 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀)"
+      },
+      {
+        "ms": 6000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": true,
+        "has240": true,
+        "hasWin": true,
+        "has5game": true,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": true,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | CODE RN2Z7U | 종료 | - / 8 | 자동 순환 10초 | BL | BATTLELINGO | KOREAN LANGUAGE WORLD CUP | 2:2 | 본선 예선 | GAME 5 / 5 | 그림 찾기 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) | 종료 ·"
+      },
+      {
+        "ms": 9000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": true,
+        "has240": true,
+        "hasWin": true,
+        "has5game": true,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": true,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | CODE RN2Z7U | 종료 | - / 8 | 자동 순환 10초 | BL | BATTLELINGO | KOREAN LANGUAGE WORLD CUP | 2:2 | 본선 예선 | GAME 5 / 5 | 그림 찾기 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) | 종료 ·"
+      }
+    ],
+    "bad": [
+      "404 https://battlelingo.com/broadcast?code=RN2Z7U",
+      "404 https://battlelingo.com/broadcast?code=RN2Z7U"
+    ],
+    "logs": [
+      "[error] Failed to load resource: the server responded with a status of 404 ()",
+      "[error] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "label": "before-desktop-1440",
+    "viewport": {
+      "width": 1440,
+      "height": 900
+    },
+    "snaps": [
+      {
+        "ms": 1500,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": false,
+        "has240": false,
+        "hasWin": false,
+        "has5game": false,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": true,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": false,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 · 클릭 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | 매치룸 RN2Z7U | CODE RN2Z7U | 불러오는 중… | - / 0 | 자동 순환 10초 | 경기 정보를 불러오는 중… | 방 정보를 불러오는 중 | CODE RN2Z7U | 매치룸으로 이동"
+      },
+      {
+        "ms": 3000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": true,
+        "has240": false,
+        "hasWin": false,
+        "has5game": true,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": true,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 · 클릭 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | CODE RN2Z7U | 종료 | - / 8 | 자동 순환 10초 | BL | BATTLELINGO | KOREAN LANGUAGE WORLD CUP | 2:2 | 본선 예선 | GAME 5 / 5 | 그림 찾기 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀)"
+      },
+      {
+        "ms": 6000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": true,
+        "has240": true,
+        "hasWin": true,
+        "has5game": true,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": true,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | CODE RN2Z7U | 종료 | - / 8 | 자동 순환 10초 | BL | BATTLELINGO | KOREAN LANGUAGE WORLD CUP | 2:2 | 본선 예선 | GAME 5 / 5 | 그림 찾기 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) | 종료 ·"
+      },
+      {
+        "ms": 9000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": true,
+        "has240": true,
+        "hasWin": true,
+        "has5game": true,
+        "hasHubList": false,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": true,
+        "textSample": "로비 | 중계 센터 BROADCAST | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 풀스크린 송출 | LIVE | 0 | 효과음 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 방 목록 | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | CODE RN2Z7U | 종료 | - / 8 | 자동 순환 10초 | BL | BATTLELINGO | KOREAN LANGUAGE WORLD CUP | 2:2 | 본선 예선 | GAME 5 / 5 | 그림 찾기 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) | 종료 ·"
+      }
+    ],
+    "bad": [
+      "404 https://battlelingo.com/broadcast?code=RN2Z7U",
+      "404 https://battlelingo.com/broadcast?code=RN2Z7U"
+    ],
+    "logs": [
+      "[error] Failed to load resource: the server responded with a status of 404 ()",
+      "[error] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  },
+  {
+    "label": "before-mobile-390",
+    "viewport": {
+      "width": 390,
+      "height": 844
+    },
+    "snaps": [
+      {
+        "ms": 1500,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": false,
+        "has240": false,
+        "hasWin": false,
+        "has5game": false,
+        "hasHubList": true,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": true,
+        "selectedRoomCard": false,
+        "textSample": "중계 센터 | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 송출 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 통합 | 매치룸 RN2Z7U | 불러오는 중… | - / 0 | 통합 | 대회 경기 | 방탈출 대회 | 연습경기 | 지금 중계할 경기가 없습니다 | 대회·방탈출·연습경기 방이 열리면 실시간으로 여기에 나타납니다. | 16:9 데모 중계 미리보기"
+      },
+      {
+        "ms": 3000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": false,
+        "has240": false,
+        "hasWin": false,
+        "has5game": false,
+        "hasHubList": true,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": false,
+        "selectedRoomCard": false,
+        "textSample": "중계 센터 | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 송출 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | 종료 | - / 8 | 통합 | 16 | 대회 경기 | 16 | 방탈출 대회 | 연습경기 | 대회 경기 · 8 | 대기 | 결승 · FINAL-1 | 🤖 봇 11팀 vs 🤖 봇 2팀 | 봇11-a · 봇11-b · 봇2-a · 봇2-b | 0 : 0 | 대기 | 3·4위전 · SF3-1 | 🤖 봇 7팀 vs 🤖 봇 6팀 | 봇7-a · 봇7-b · 봇6-a · 봇"
+      },
+      {
+        "ms": 6000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": false,
+        "has240": false,
+        "hasWin": false,
+        "has5game": false,
+        "hasHubList": true,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": false,
+        "selectedRoomCard": false,
+        "textSample": "중계 센터 | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 송출 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | 종료 | - / 8 | 통합 | 16 | 대회 경기 | 16 | 방탈출 대회 | 연습경기 | 대회 경기 · 8 | 대기 | 결승 · FINAL-1 | 🤖 봇 11팀 vs 🤖 봇 2팀 | 봇11-a · 봇11-b · 봇2-a · 봇2-b | 0 : 0 | 대기 | 3·4위전 · SF3-1 | 🤖 봇 7팀 vs 🤖 봇 6팀 | 봇7-a · 봇7-b · 봇6-a · 봇"
+      },
+      {
+        "ms": 9000,
+        "url": "https://battlelingo.com/broadcast?code=RN2Z7U&sim=&match=&tournament=&channel=all&castertest=&demo=",
+        "has490": false,
+        "has240": false,
+        "hasWin": false,
+        "has5game": false,
+        "hasHubList": true,
+        "hasTabs": true,
+        "hasBoardNote": false,
+        "hasMatchRoomTitle": false,
+        "selectedRoomCard": false,
+        "textSample": "중계 센터 | 대회 · 방탈출 · 연습경기 통합 중계 · 공개 경기 | 📺 송출 | 🎙️ | 캐스터 켜기 | 한국어 | EN | 통합 | [12/23 실전 테스트] 한국어 16강 배틀 (사람 2팀+봇 14팀) · 16강 R16-1 | 종료 | - / 8 | 통합 | 16 | 대회 경기 | 16 | 방탈출 대회 | 연습경기 | 대회 경기 · 8 | 대기 | 결승 · FINAL-1 | 🤖 봇 11팀 vs 🤖 봇 2팀 | 봇11-a · 봇11-b · 봇2-a · 봇2-b | 0 : 0 | 대기 | 3·4위전 · SF3-1 | 🤖 봇 7팀 vs 🤖 봇 6팀 | 봇7-a · 봇7-b · 봇6-a · 봇"
+      }
+    ],
+    "bad": [
+      "404 https://battlelingo.com/broadcast?code=RN2Z7U",
+      "404 https://battlelingo.com/broadcast?code=RN2Z7U"
+    ],
+    "logs": [
+      "[error] Failed to load resource: the server responded with a status of 404 ()",
+      "[error] Failed to load resource: the server responded with a status of 404 ()"
+    ]
+  }
+]
