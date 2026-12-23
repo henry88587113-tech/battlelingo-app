@@ -1,0 +1,1 @@
+import{R as e}from"./index-BS5sEdC-.js";var t=e;export{t as errorComponent};

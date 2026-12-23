@@ -1,0 +1,1 @@
+import{Vo as e}from"./index-BS5sEdC-.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};
