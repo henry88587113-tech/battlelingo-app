@@ -1,0 +1,1 @@
+import{R as e}from"./index-C2TGbRUD.js";var t=e;export{t as errorComponent};
