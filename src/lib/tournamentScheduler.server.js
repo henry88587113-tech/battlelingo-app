@@ -26,6 +26,20 @@ import {
 import { reconcileTeamMembersFor } from "@/lib/team.server";
 import { pushRoomFinished, roomPath } from "@/lib/rtdbArena";
 import { serverNow } from "@/lib/serverClock";
+import {
+  BOT_MATCH_NOTE,
+  BOT_MATCH_RESULT,
+  botSeedOf,
+  humanSideFinished,
+  isBotSide,
+  simulateBotMatch,
+  teamMembersForSide,
+} from "@/lib/botMatch";
+import {
+  normalizeQuestionsPerGame,
+  relayGamesOf,
+  TOURNAMENT_QUESTIONS_PER_GAME,
+} from "@/lib/relay";
 
 // Automatic tournament progression: rooms open 10 minutes before their slot and
 // an absent side is ruled a no-show / walkover once the grace period has passed.
@@ -376,6 +390,7 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
     alert: 0,
     bye: 0,
     void: 0,
+    bot: 0,
     stages: Number(autoInfo.stages) || 0,
     bracket: Boolean(autoInfo.bracket),
   };
@@ -404,6 +419,7 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
     if (outcome?.noShow) summary.noShow += 1;
     if (outcome?.alert) summary.alert += 1;
     if (outcome?.bye) summary.bye += 1;
+    if (outcome?.bot) summary.bot += 1;
   });
 
   // 0 vs 0(양 팀 미입장)로 한 칸이 비면, 그 자리를 기다리는 상대는 부전승으로
@@ -621,6 +637,147 @@ async function alertPresence(base44, match, message, detail = {}) {
   return true;
 }
 
+// ── 2026-12-23: 봇 팀 자동 경기 ─────────────────────────────────────────────
+// 봇 팀(로스터 이메일 @bot.battlelingo.local · isBot)은 아무도 방에 들어오지 않아도
+// 스케줄러가 점수를 시뮬레이션해 경기를 끝낸다(봇끼리 7경기 DOUBLE_FORFEIT → 대회 조기
+// 종료 사고 재발 방지). 사람 팀끼리의 기존 몰수·무효 규칙은 그대로 둔다.
+function botFlagsOf(tournament, match, room) {
+  const a = isBotSide({ tournament, match, room, side: "a" });
+  const b = isBotSide({ tournament, match, room, side: "b" });
+  return { a, b, any: a || b, both: a && b };
+}
+
+async function settleBotMatch(base44, tournament, match, room, { botA, botB, now }) {
+  const admin = base44.asServiceRole;
+  if (!room?.id || !room?.code) return { bot: false };
+  const membersA = teamMembersForSide({ tournament, match, room, side: "a" });
+  const membersB = teamMembersForSide({ tournament, match, room, side: "b" });
+  const relayGames = relayGamesOf(room || tournament || {});
+  const questionsPerGame = normalizeQuestionsPerGame(
+    room?.questions_per_game ?? tournament?.questions_per_game,
+    TOURNAMENT_QUESTIONS_PER_GAME,
+  );
+  const sim = simulateBotMatch({
+    seed: botSeedOf({ tournamentId: match.tournament_id, matchKey: match.match_key }),
+    questionsPerGame,
+    relayGames,
+    teamA: membersA,
+    teamB: membersB,
+  });
+  const language = room.language === "en" ? "en" : "ko";
+  const difficulty = ["beginner", "intermediate", "advanced"].includes(room.difficulty)
+    ? room.difficulty
+    : "intermediate";
+  const answeredAt = new Date(now).toISOString();
+
+  // 봇 진영의 점수만 시뮬레이션으로 기록한다 — 사람 진영의 점수는 사람이 방에서 낸
+  // GameScore 가 그대로 쓰인다. 결정적 문서 ID + setMerge 라 여러 번 돌아도 같은 값이다.
+  for (const row of sim.rows) {
+    const isBotRow = row.side === "a" ? botA : botB;
+    if (!isBotRow) continue;
+    const email = String(row.player_email || "").trim().toLowerCase();
+    if (!email) continue;
+    const scoreId = `gs_${room.id}_${email.replace(/[^a-z0-9]/g, "_")}_${row.round_index}`;
+    await admin.entities.GameScore.setMerge(scoreId, {
+      room_id: room.id,
+      room_code: room.code,
+      tournament_id: match.tournament_id || room.tournament_id || "",
+      player_email: email,
+      player_name: row.player_name,
+      team: row.team,
+      game_type: row.game_type,
+      accuracy: row.accuracy,
+      combo_max: row.combo_max,
+      elapsed_ms: row.elapsed_ms,
+      answered_at: answeredAt,
+      language,
+      difficulty,
+      mode: "tournament",
+      round_index: row.round_index,
+      score: row.score,
+    }).catch(() => null);
+  }
+
+  const rows =
+    (
+      await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }))
+    ).items || [];
+  const lower = (value) => String(value || "").trim().toLowerCase();
+  // 진영별 선수 이메일 — 로스터(방 좌석) + 혹시 명단 밖 이메일로 남은 행까지.
+  const emailsOf = (members, teamKey) => {
+    const list = members.map((member) => lower(member.email)).filter(Boolean);
+    rows.forEach((row) => {
+      if (String(row?.team || "") !== teamKey) return;
+      const email = lower(row?.player_email);
+      if (email && !list.includes(email)) list.push(email);
+    });
+    return list;
+  };
+  const emailsA = emailsOf(membersA, "red");
+  const emailsB = emailsOf(membersB, "blue");
+  const sumOf = (emails, teamKey, key) =>
+    Math.round(
+      rows
+        .filter((row) => emails.includes(lower(row?.player_email)) && String(row?.team || "") === teamKey)
+        .reduce((sum, row) => sum + (Number(row?.[key]) || 0), 0),
+    );
+  const scoresA = emailsA.map((email) =>
+    Math.round(
+      rows
+        .filter((row) => lower(row?.player_email) === email && String(row?.team || "") === "red")
+        .reduce((sum, row) => sum + (Number(row?.score) || 0), 0),
+    ),
+  );
+  const scoresB = emailsB.map((email) =>
+    Math.round(
+      rows
+        .filter((row) => lower(row?.player_email) === email && String(row?.team || "") === "blue")
+        .reduce((sum, row) => sum + (Number(row?.score) || 0), 0),
+    ),
+  );
+  const teamA = scoresA.reduce((sum, value) => sum + value, 0);
+  const teamB = scoresB.reduce((sum, value) => sum + value, 0);
+  let winnerSide = teamA > teamB ? "a" : teamB > teamA ? "b" : "";
+  if (!winnerSide) {
+    // 동점이면 소요 시간이 짧은 팀이 이긴다(같으면 시드 고정 시뮬레이션 승자 — 추첨 없음).
+    const elapsedA = sumOf(emailsA, "red", "elapsed_ms");
+    const elapsedB = sumOf(emailsB, "blue", "elapsed_ms");
+    winnerSide = elapsedA !== elapsedB ? (elapsedA < elapsedB ? "a" : "b") : sim.winner;
+  }
+
+  let outcome = null;
+  try {
+    outcome = await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
+      matchId: match.id,
+      scoresA,
+      scoresB,
+      winner: winnerSide,
+      reason: BOT_MATCH_NOTE,
+      result: BOT_MATCH_RESULT,
+      decided_by: "auto",
+    });
+  } catch {
+    // 다른 틱이 이미 확정했다.
+    return { bot: false };
+  }
+  if (outcome?.skipped) return { bot: false };
+  await logAudit(base44, SYSTEM_ACTOR, {
+    action: "match.bot_auto",
+    target: match.match_key,
+    reason:
+      botA && botB
+        ? `${BOT_MATCH_NOTE} · 봇 vs 봇 (${teamA}:${teamB})`
+        : `${BOT_MATCH_NOTE} · 사람 vs 봇 (${teamA}:${teamB})`,
+    after: {
+      winner: winnerSide === "a" ? match.team_a : match.team_b,
+      team_score_a: teamA,
+      team_score_b: teamB,
+    },
+    tournamentId: match.tournament_id,
+  }).catch(() => null);
+  return { bot: true };
+}
+
 async function handleMatchRow(base44, row, now, tournament = null) {
   const admin = base44.asServiceRole;
   // Re-read right before acting so two callers can never decide twice.
@@ -680,6 +837,15 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   const graceDeadline = (timing.graceAnchor || timing.scheduled) + graceMinutes * 60000;
   if (now < graceDeadline) return null;
 
+  if (!tournament) tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
+  const botFlags = botFlagsOf(tournament, match, room);
+
+  // ── 봇 vs 봇: 유예가 지나면 DOUBLE_FORFEIT 대신 점수를 시뮬레이션해 정상 승부로 끝낸다.
+  if (botFlags.both) {
+    const res = await settleBotMatch(base44, tournament, match, room, { botA: true, botB: true, now });
+    return res?.bot ? { bot: true } : null;
+  }
+
   // 입장 근거를 두 곳에서 모은다: RTDB 좌석 + 이 방에 남긴 점수 기록.
   // C-4: 유예가 지난 뒤에는 RTDB players 가 비어(null)여도 0명 입장(0v0)으로 판정한다.
   const presence = await rtdbPlayers(room.code, true);
@@ -687,6 +853,17 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   const scores =
     (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200 }).catch(() => ({ items: [] })))
       .items || [];
+
+  // ── 사람 vs 봇: 사람 진영이 5게임을 모두 마치면 봇 진영 점수를 기록하고 경기를 닫는다.
+  //   (라이브 중에도 판정해야 하므로 방 상태 복구 블록보다 먼저 본다.)
+  if (botFlags.any) {
+    const humanSide = botFlags.a ? "b" : "a";
+    const totalRounds = Math.max(1, relayGamesOf(room || tournament || {}).length || 5);
+    if (humanSideFinished(scores, room, humanSide, totalRounds)) {
+      const res = await settleBotMatch(base44, tournament, match, room, { botA: botFlags.a, botB: botFlags.b, now });
+      return res?.bot ? { bot: true } : null;
+    }
+  }
 
   // C-5: DB room.status 가 live/countdown 이어도 RTDB 실제 phase·시작 기록·점수가 없으면
   // 잘못 붙은 live(8MXEXW 사고)다 → waiting 으로 복구하고 판정을 계속한다.
@@ -735,8 +912,10 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   const seatB = presence.known ? teamPresentCount(presence.players, match, "b", room.blue_emails || []) : 0;
   const scoreA = scoredEmailsOf(scores, "red").size;
   const scoreB = scoredEmailsOf(scores, "blue").size;
-  const countA = Math.max(seatA, scoreA);
-  const countB = Math.max(seatB, scoreB);
+  // 봇 진영은 스스로 입장·제출하므로 정원을 채운 '출전 팀'으로 센다.
+  // → 사람 vs 봇에서 봇이 미입장으로 몰수되는 일이 없고, 사람 팀 미입장은 기존 규칙대로 몰수된다.
+  const countA = botFlags.a ? required : Math.max(seatA, scoreA);
+  const countB = botFlags.b ? required : Math.max(seatB, scoreB);
 
   // 안전 원칙: 확실하지 않으면 아무것도 결정하지 않는다.
   if (!presence.known && countA === 0 && countB === 0) {

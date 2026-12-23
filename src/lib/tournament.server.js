@@ -1444,7 +1444,8 @@ export async function reportMatchScoreFor(base44, actor, payload) {
       status: "finished",
       // 몰수·부전승처럼 0:0 으로 기록되는 경기도 승자 방향을 정확히 남긴다.
       winner: winner === match.team_a ? "red" : "blue",
-      winner_reason: payload.result === "FORFEIT" ? "forfeit" : payload.result === "BYE" ? "bye" : payload.result === "DOUBLE_FORFEIT" ? "double_forfeit" : "manual",
+      // NORMAL = 봇 자동 경기 등 정상 점수 승부 — 점수 우위 승(score)으로 남긴다.
+      winner_reason: payload.result === "FORFEIT" ? "forfeit" : payload.result === "BYE" ? "bye" : payload.result === "DOUBLE_FORFEIT" ? "double_forfeit" : payload.result === "NORMAL" ? "score" : "manual",
     }).catch(() => null);
   }
   // M-4: 확정 즉시 RTDB 방을 finished 로 밀어 준다(클라이언트가 계속 플레이하지 않게).
