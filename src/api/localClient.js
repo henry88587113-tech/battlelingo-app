@@ -17,6 +17,7 @@
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
 import { appPath, appUrl } from "@/lib/basePath";
 import { withTimeout } from "@/lib/asyncGuard";
+import { withTxRetry } from "@/lib/txRetry";
 import { cacheGet, cacheSet, invalidate, applySnapshot, inflightGet, inflightSet, inflightDelete } from "./queryCache";
 
 // 기존 import 호환 — 캐시 기본 연산은 queryCache.js 에 그대로 다시 내보낸다.
@@ -24,6 +25,14 @@ export { cacheGet, cacheSet, invalidate, applySnapshot } from "./queryCache";
 
 // 2026-12-21 KHUN92: Firestore 한 번의 호출이 영원히 붙잡히지 않게 상한(8초)을 둔다.
 const NET_TIMEOUT_MS = 8000;
+
+// 2026-12-23: 동시 쓰기 트랜잭션 충돌 재시도 예산.
+//   한 번의 시도 = SDK 내부 재시도 2회 포함, 4초 상한. 충돌이 이어지면 지수 백오프로
+//   최대 4번까지, 전체 9초 안에서 다시 시도한다(txRetry.js).
+const TX_ATTEMPTS = 4;
+const TX_ATTEMPT_TIMEOUT_MS = 4000;
+const TX_DEADLINE_MS = 9000;
+const TX_SDK_MAX_ATTEMPTS = 2;
 
 // 운영진 체험 계정 시드용 — 값은 빌드 환경변수로만 받는다(소스에 값이 남지 않게).
 const ENV = typeof import.meta !== "undefined" && import.meta.env ? import.meta.env : {};
@@ -621,33 +630,43 @@ function createEntityApi(name) {
       if (mode === "firestore") {
         const { doc, runTransaction } = fbFns;
         const ref = doc(fbDb, name, id);
-        const result = await withTimeout(
-          (async () => {
-            try {
-              return await runTransaction(fbDb, async (tx) => {
-                const snap = await tx.get(ref);
-                const current = snap.exists()
-                  ? normalizeRecord({ ...snap.data(), id: snap.id })
-                  : null;
-                // 2026-12-21 KHUN92: guard 실패 시 쓰기 없이 return 하면 읽기 전용 verify 커밋이
-                // 문서 변경 때마다 failed-precondition 으로 재시도돼 폭주한다 → 즉시 abort.
-                if (!guard(current)) {
-                  const abort = new Error("cas-guard-failed");
-                  abort.__casAbort = true;
-                  abort.__casCurrent = current;
-                  throw abort;
+        // 2026-12-23: FAILED_PRECONDITION/ABORTED 같은 동시 쓰기 충돌은 지수 백오프로
+        // 다시 시도한다(예전에는 SDK 내부 재시도만 있고 8초 상한이 그 재시도를 끊었다).
+        const result = await withTxRetry(
+          () =>
+            withTimeout(
+              (async () => {
+                try {
+                  return await runTransaction(
+                    fbDb,
+                    async (tx) => {
+                      const snap = await tx.get(ref);
+                      const current = snap.exists()
+                        ? normalizeRecord({ ...snap.data(), id: snap.id })
+                        : null;
+                      // 2026-12-21 KHUN92: guard 실패 시 쓰기 없이 return 하면 읽기 전용 verify 커밋이
+                      // 문서 변경 때마다 failed-precondition 으로 재시도돼 폭주한다 → 즉시 abort.
+                      if (!guard(current)) {
+                        const abort = new Error("cas-guard-failed");
+                        abort.__casAbort = true;
+                        abort.__casCurrent = current;
+                        throw abort;
+                      }
+                      const write = pickPatch(current);
+                      tx.set(ref, write, { merge: true });
+                      return { applied: true, current: { ...(current || { id }), ...write } };
+                    },
+                    { maxAttempts: TX_SDK_MAX_ATTEMPTS },
+                  );
+                } catch (error) {
+                  if (error?.__casAbort) return { applied: false, current: error.__casCurrent };
+                  throw error;
                 }
-                const write = pickPatch(current);
-                tx.set(ref, write, { merge: true });
-                return { applied: true, current: { ...(current || { id }), ...write } };
-              });
-            } catch (error) {
-              if (error?.__casAbort) return { applied: false, current: error.__casCurrent };
-              throw error;
-            }
-          })(),
-          NET_TIMEOUT_MS,
-          `Firestore ${name} 원자 갱신`,
+              })(),
+              TX_ATTEMPT_TIMEOUT_MS,
+              `Firestore ${name} 원자 갱신`,
+            ),
+          { attempts: TX_ATTEMPTS, deadlineMs: TX_DEADLINE_MS },
         );
         if (result.applied) {
           invalidate(name);

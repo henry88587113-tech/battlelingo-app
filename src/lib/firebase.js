@@ -9,6 +9,8 @@
  * 앱 코드(rtdbArena·rtdbChat·rtdbBroadcast·rtdbRoomChat 등)는 그대로 동작한다.
  */
 import { initStore, getStoreMode, getFirestoreHandles } from "@/api/localClient";
+import { withTimeout } from "@/lib/asyncGuard";
+import { withTxRetry } from "@/lib/txRetry";
 
 const LOCAL_KEY = "bl.rtdb.v1";
 const RT_COLLECTION = "_rt";
@@ -353,33 +355,50 @@ export async function rtdbTransaction(path, updater) {
     if (getStoreMode() === "firestore") {
       const h = await handles();
       const { runTransaction } = h.fns;
-      // 옛 형식(자식 문서로 쪼개진) 노드는 합쳐 읽은 값이 own(문서)보다 최신일 수 있다.
-      // 새 스냅샷(rev 포함) 노드는 own 자체가 전체 값이므로 그대로 쓴다.
-      const mergedBefore = await firestoreRead(path).catch(() => null);
-      try {
-        return await runTransaction(h.db, async (tx) => {
-          const ref = await rtDoc(path);
-          const snap = await tx.get(ref);
-          const own = snap.exists() ? snap.data().v ?? null : null;
-          const current = isSnapshotValue(own) ? own : mergedBefore ?? own;
-          const next = await updater(current);
-          // 2026-12-21 KHUN92: updater 가 undefined 를 돌려줘 "변경 없음(중단)"일 때,
-          // 쓰기 없이 return 하면 Firestore 가 읽기 전용 verify 커밋을 보내고, 문서가 계속
-          // 바뀌면 failed-precondition 재시도를 무한 반복한다(로그 폭주·다른 쓰기 지연).
-          // 커스텀 에러를 던져 트랜잭션을 즉시 깔끔히 abort 시킨다.
-          if (next === undefined) {
-            const abort = new Error("rtdb-transaction-abort");
-            abort.__rtdbAbort = true;
-            abort.__rtdbCurrent = current;
-            throw abort;
-          }
-          tx.set(ref, { p: enc(path), path: norm(path), v: next ?? null, updated: new Date().toISOString() });
-          return next;
-        });
-      } catch (error) {
-        if (error?.__rtdbAbort) return error.__rtdbCurrent ?? null;
-        throw error;
-      }
+      // 2026-12-23: `_rt` 미러도 여러 기기가 같은 경로(브로드캐스트 rev·제출 수 등)를
+      // 동시에 트랜잭션으로 쓰면 FAILED_PRECONDITION 이 난다. SDK 내부 재시도(2회)가
+      // 끝나면 지수 백오프로 짧게 더 시도한다(최대 3번·전체 8초).
+      return await withTxRetry(
+        () =>
+          withTimeout(
+            (async () => {
+              // 옛 형식(자식 문서로 쪼개진) 노드는 합쳐 읽은 값이 own(문서)보다 최신일 수 있다.
+              // 새 스냅샷(rev 포함) 노드는 own 자체가 전체 값이므로 그대로 쓴다.
+              const mergedBefore = await firestoreRead(path).catch(() => null);
+              try {
+                return await runTransaction(
+                  h.db,
+                  async (tx) => {
+                    const ref = await rtDoc(path);
+                    const snap = await tx.get(ref);
+                    const own = snap.exists() ? snap.data().v ?? null : null;
+                    const current = isSnapshotValue(own) ? own : mergedBefore ?? own;
+                    const next = await updater(current);
+                    // 2026-12-21 KHUN92: updater 가 undefined 를 돌려줘 "변경 없음(중단)"일 때,
+                    // 쓰기 없이 return 하면 Firestore 가 읽기 전용 verify 커밋을 보내고, 문서가 계속
+                    // 바뀌면 failed-precondition 재시도를 무한 반복한다(로그 폭주·다른 쓰기 지연).
+                    // 커스텀 에러를 던져 트랜잭션을 즉시 깔끔히 abort 시킨다.
+                    if (next === undefined) {
+                      const abort = new Error("rtdb-transaction-abort");
+                      abort.__rtdbAbort = true;
+                      abort.__rtdbCurrent = current;
+                      throw abort;
+                    }
+                    tx.set(ref, { p: enc(path), path: norm(path), v: next ?? null, updated: new Date().toISOString() });
+                    return next;
+                  },
+                  { maxAttempts: 2 },
+                );
+              } catch (error) {
+                if (error?.__rtdbAbort) return error.__rtdbCurrent ?? null;
+                throw error;
+              }
+            })(),
+            4000,
+            `Firestore _rt ${path} 트랜잭션`,
+          ),
+        { attempts: 3, deadlineMs: 8000 },
+      );
     }
     const tree = readLocalTree();
     const current = getAt(tree, path);

@@ -116,7 +116,6 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   const [round, setRound] = useState(room.round_index || 1);
   // 대회 릴레이 "무대기 직진": 내 게임 진행은 방 라운드가 아니라 내 진도(myRaceRound).
   const [myRaceRound, setMyRaceRound] = useState(1);
-  const raceInitRef = useRef("");
   const [runKey, setRunKey] = useState(0);
   const [hiddenGame, setHiddenGame] = useState("");
   const [chatOpen, setChatOpen] = useState(false);
@@ -813,10 +812,11 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   );
 
   // 대회 릴레이: 이미 제출한 게임 수 다음 게임부터 이어서 시작한다(새로고침·재접속).
+  // 2026-12-23: 예전에는 방 입장 후 한 번만 계산(raceInitRef)해서, 새로고침 직후
+  // 아직 전송 중이던(pendingScores) 판이 뒤늦게 저장되면 그 판을 다시 풀게 됐다.
+  // 이제 scores 가 바뀔 때마다 다시 보되, 낙관적 진행(myRaceRound)보다 뒤로는 가지 않는다.
   useEffect(() => {
     if (!isRace || status !== "live" || !user?.email) return;
-    if (raceInitRef.current === room.id) return;
-    raceInitRef.current = room.id;
     const done = new Set(
       (scores || [])
         .filter((row) => String(row.player_email || "").toLowerCase() === String(user.email).toLowerCase())
@@ -824,7 +824,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     );
     let next = 1;
     while (next <= relay.length && done.has(next)) next += 1;
-    if (next !== myRaceRound) {
+    if (next > myRaceRound) {
       setMyRaceRound(next);
       setRunKey((key) => key + 1);
     }
@@ -1268,6 +1268,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   }, [isHost, status, stats.allReady, round]);
 
   // 저장 실패(타임아웃·오프라인)로 브라우저 큐에 쌓인 점수를 다시 보낸다.
+  const flushQueueRef = useRef(null);
+  const flushRetryRef = useRef(0);
   const flushQueue = useCallback(() => {
     if (!user?.email || !room?.id) return Promise.resolve();
     return flushPendingScores(
@@ -1304,8 +1306,23 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         onChanged?.();
       },
       { isPermanent: isPermanentError },
-    ).catch(() => {});
+    )
+      .then((res) => {
+        // 2026-12-23: 실패로 큐에 남으면 화면이 살아 있는 동안 계속 다시 보낸다.
+        // (예전에는 실패 직후 3.5초 뒤 한 번만 더 시도하고 다음 이벤트가 올 때까지 멈췄다.)
+        // 다음 이벤트(온라인 복귀·다음 라운드 완료·60초 마감)에서도 즉시 다시 돌린다.
+        if (res?.left > 0) {
+          if (flushRetryRef.current) clearTimeout(flushRetryRef.current);
+          flushRetryRef.current = setTimeout(() => {
+            flushRetryRef.current = 0;
+            flushQueueRef.current?.();
+          }, 4000);
+        }
+        return res;
+      })
+      .catch(() => {});
   }, [room?.id, user?.email, onChanged]);
+  flushQueueRef.current = flushQueue;
 
   // 온라인 복귀·방 입장 시 재시도 큐를 비운다.
   useEffect(() => {
@@ -1314,6 +1331,15 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     window.addEventListener("online", onOnline);
     return () => window.removeEventListener("online", onOnline);
   }, [flushQueue]);
+
+  // 화면을 떠나면 예약된 재전송 타이머를 정리한다.
+  useEffect(
+    () => () => {
+      if (flushRetryRef.current) clearTimeout(flushRetryRef.current);
+      flushRetryRef.current = 0;
+    },
+    [],
+  );
 
   const handleComplete = (result) => {
     const playedRound = isRace ? myRaceRound : round;
