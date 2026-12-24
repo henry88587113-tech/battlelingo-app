@@ -976,6 +976,7 @@ const auth = {
     if (!normalized || !password) throw new Error("Enter your email and password.");
     if (String(password).length < 6) throw new Error("Use at least 6 characters for the password.");
     localStorage.removeItem(PENDING_KEY);
+    await initStore();
     const fb = fbAuthHandle();
     if (fb) {
       let cred;
@@ -1034,6 +1035,9 @@ const auth = {
   async loginViaEmailPassword(email, password) {
     const normalized = String(email || "").trim().toLowerCase();
     if (!normalized || !password) throw new Error("Enter your email and password.");
+    // 12/24: 화면이 뜬 직후(파이어베이스 초기화 완료 전) 로그인을 누르면 fbAuthHandle() 이 null 이라
+    // 로컬 _Auth 경로로 빠져 "No account found for that email" 이 잘못 떴다(06:00 로봇 1:1·3:3 실패 원인).
+    await initStore();
     const fb = fbAuthHandle();
     let firebaseSaid = null;
     if (fb) {
@@ -1065,6 +1069,7 @@ const auth = {
   // Google 로그인 — signInWithPopup, 팝업이 막히면 signInWithRedirect 로 넘어간다.
   // 리다이렉트 뒤 결과는 completeRedirectSignIn() 이 받는다.
   async loginWithProvider(provider, returnTo) {
+    await initStore();
     const fb = fbAuthHandle();
     if (!fb) throw new Error("Google sign-in needs the Firebase connection. Please sign in with your email and password.");
     const providerMap = {
@@ -1126,6 +1131,7 @@ const auth = {
   async resetPasswordRequest(email) {
     const normalized = String(email || "").trim().toLowerCase();
     if (!normalized) throw new Error("Enter your email address.");
+    await initStore();
     const fb = fbAuthHandle();
     if (fb) {
       try {
@@ -1149,6 +1155,7 @@ const auth = {
 
   // 재설정 링크의 oobCode 가 아직 쓸 수 있는지 확인하고 그 계정 이메일을 돌려준다.
   async verifyResetCode(oobCode) {
+    await initStore();
     const fb = fbAuthHandle();
     if (!fb) throw new Error("This password reset link isn't valid here.");
     try {
@@ -1164,6 +1171,7 @@ const auth = {
     if (!newPassword) throw new Error("Enter a new password.");
     if (String(newPassword).length < 6) throw new Error("Use at least 6 characters for the password.");
     const code = oobCode || resetToken;
+    await initStore();
     const fb = fbAuthHandle();
     if (fb && code) {
       try {
