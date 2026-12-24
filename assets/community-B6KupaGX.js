@@ -1,0 +1,1 @@
+import{Zs as e,qs as t}from"./index-BL4MFFcB.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};

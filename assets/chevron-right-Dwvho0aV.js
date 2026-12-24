@@ -1,0 +1,1 @@
+import{qo as e}from"./index-BL4MFFcB.js";var t=e(`ChevronRight`,[[`path`,{d:`m9 18 6-6-6-6`,key:`mthhwq`}]]);export{t};
