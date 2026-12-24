@@ -3,7 +3,8 @@
 //  · notificationclick: 열려 있는 앱 탭이 있으면 그 탭을 알림의 주소로 옮겨 준다.
 //  · push: 원격 웹 푸시(VAPID · younggo-voice-api /api/push)가 오면 앱이 완전히 꺼져 있어도 OS 알림을 띄운다.
 // 2026-12-23 원격 웹 푸시(VAPID) 수신 + 앱 꺼진 상태 알림 — 워커 내용이 바뀌어 기존 설치 기기도 새 워커로 갱신된다.
-const SW_VERSION = "2026-12-23-fcm-muse1.1";
+// 2026-12-24 사용자 실시간 막힘(user_block) 신고 연동 — 앱이 아니라 오류수집기만 바뀌어도 설치 기기 SW 를 갱신한다.
+const SW_VERSION = "2026-12-24-userblock1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
