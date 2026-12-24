@@ -35,6 +35,7 @@ import {
 } from "@/lib/tournament-fns";
 import { rtdbSubscribe } from "@/lib/firebase";
 import { PRESENCE_ROOT, roomPath } from "@/lib/rtdbArena";
+import { isBotMatchOf } from "@/lib/controlBotFilter";
 
 const SOUND_KEY = "battlelingo.control.sound";
 const TICK_MS = 5000;
@@ -115,10 +116,14 @@ function entryOf(player, index) {
   return { state: "in", at: Number(found.joinedAt) || 0 };
 }
 
-function matchAlerts({ match, room, sides, index, now, graceDefault }) {
+// 2026-12-24: 봇 경기(봇 vs 봇 · 사람 vs 봇의 봇 진영)는 자동 정산 대상 —
+// "0명 입장 · 복구 필요" 빨간 경고를 띄우지 않는다(카드로는 계속 볼 수 있다 — 🤖 봇 배지).
+function matchAlerts({ match, room, sides, index, now, graceDefault, botMatch = false }) {
   const alerts = [];
   if (!match.team_a || !match.team_b) return alerts;
   if (match.result === "BYE" || ["finished", "void"].includes(match.status)) return alerts;
+  // 봇 경기(봇 vs 봇 · 사람 vs 봇의 봇 진영)는 자동 정산 대상 — 빨간 복구 경고를 띄우지 않는다.
+  if (botMatch) return alerts;
   const scheduled = Date.parse(match.scheduled_at || "");
   const hasSchedule = Number.isFinite(scheduled);
   const minutes = hasSchedule ? Math.floor((now - scheduled) / 60000) : null;
@@ -438,7 +443,8 @@ export default function ControlTower({ tournamentId, onSelect }) {
       const room = code ? roomByCode.get(code) || null : null;
       const index = presenceIndex(code ? presence[code] : undefined);
       const sides = sidesOf(match, room, teamByLabel);
-      const alerts = matchAlerts({ match, room: room || {}, sides, index, now, graceDefault });
+      const botMatch = isBotMatchOf(sides, match, teamByLabel);
+      const alerts = matchAlerts({ match, room: room || {}, sides, index, now, graceDefault, botMatch });
       const all = [...sides.a, ...sides.b];
       const entries = all.map((player) => entryOf(player, index));
       const known = entries.some((entry) => entry.state !== "unknown");
@@ -450,6 +456,7 @@ export default function ControlTower({ tournamentId, onSelect }) {
         code,
         index,
         sides,
+        botMatch,
         alerts,
         known,
         present,
@@ -599,6 +606,7 @@ export default function ControlTower({ tournamentId, onSelect }) {
     return cards.filter((card) => {
       const both = card.match.team_a && card.match.team_b;
       if (!both || ["finished", "void"].includes(card.match.status) || card.match.result === "BYE") return false;
+      if (card.botMatch) return false;
       if (!card.code) {
         const at = Date.parse(card.match.scheduled_at || "");
         return Number.isFinite(at) && Date.now() - at > 60000;
@@ -1068,6 +1076,9 @@ function MatchCard({ card, compact, teamName, now, onOpen, showLive }) {
         </span>
         <span className="flex shrink-0 items-center gap-1">
           {alerts.length > 0 && <AlertTriangle className="h-3 w-3 text-rose-300" />}
+          {card.botMatch && !done && (
+            <span className="rounded bg-fuchsia-500/15 px-1.5 py-0.5 font-display text-[9px] text-fuchsia-200" title="봇 자동 경기 — 스케줄러가 자동 정산">🤖 봇</span>
+          )}
           <span className={`rounded px-1.5 py-0.5 font-display text-[9px] ${live ? "bg-sky-400/20 text-sky-200" : done ? "bg-white/5 text-slate-400" : "bg-white/5 text-slate-300"}`}>
             {buildLabel}
           </span>

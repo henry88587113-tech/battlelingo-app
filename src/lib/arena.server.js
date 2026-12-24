@@ -9,6 +9,7 @@ import { rtdbGet } from "@/lib/firebase";
 import { rtdbLiveScoreRowsOf, mergeScoreRows, publishLiveScore } from "@/lib/rtdbLiveScores";
 import { recordUnifiedSession } from "@/lib/unifiedHistory";
 import { serverNow } from "@/lib/serverClock";
+import { settleBotScoresForRoom } from "@/lib/botSettlement.server";
 
 const createClientError = (status, message) => Object.assign(new Error(message), { status });
 
@@ -751,7 +752,9 @@ export async function submitRoomScore(base44, user, data) {
 
   // RTDB 단일 통로(arenaV5/live/{code}/scores/{email}/R{n})에도 같은 점수를 남긴다(멱등·max).
   // 경기 중 주 저장소는 RTDB 이고, 이 Firestore 행은 호환성·폴백 백업이다.
-  await publishLiveScore({
+  // 2026-12-24: 클라이언트가 이미 RTDB 단일 통로에 먼저 썼다 — 이 보조 미러 쓰기를 기다리지 않는다
+  // (느린 망에서 RTDB 보조 쓰기까지 순서대로 기다리다 submitScore 가 7초를 넘겼다).
+  publishLiveScore({
     code: room.code,
     email,
     roundIndex,
@@ -1035,8 +1038,22 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   // 읽어 GameScore 과 합친다(같은 (선수, 라운드)는 max). RTDB 에만 있던 라운드 점수는
   // 이 순간 GameScore 에 1회 일괄 백업된다 — 느린 망에서 서버 저장이 늦어도 0행 유실 0건.
   const liveRows = await rtdbLiveScoreRowsOf(room);
-  const scoreRows = mergeScoreRows(dbRows, liveRows);
+  let scoreRows = mergeScoreRows(dbRows, liveRows);
   if (liveRows.length) await persistMergedScoreRows(admin, room, scoreRows, dbRows).catch(() => 0);
+  // ── 2026-12-24 (QF-1 PM5LEP 사고): 사람 vs 봇 대회 경기 — 사람 진영이 5게임을 모두 마쳤으면
+  //    방을 닫기 전에 봇 진영의 5게임 점수를 시드 고정 시뮬레이션으로 먼저 기록한다.
+  //    (방 마감은 유예 종료보다 먼저 올 수 있다 — 이 기록이 없으면 봇이 0점으로 굳는다.)
+  try {
+    const botSettle = await settleBotScoresForRoom(base44, room, { rows: scoreRows, now: serverNow() });
+    if (botSettle.written > 0) {
+      const refreshed =
+        (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] })))
+          .items || [];
+      scoreRows = mergeScoreRows(refreshed, liveRows);
+    }
+  } catch {
+    /* 봇 정산 실패해도 경기 확정은 계속한다(스케줄러가 다시 정산) */
+  }
   // H-6: 최종 점수는 GameScore 합계가 단일 기준이다(브래킷·방·중계 모두 같은 숫자).
   const rowRed = Math.round(scoreRows.filter((row) => row.team === "red").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
   const rowBlue = Math.round(scoreRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0));

@@ -647,7 +647,7 @@ test("④ 단일 통로 배선: 폰은 RTDB에 먼저 쓰고 · useRoom/중계�
 
   const server = src("lib/arena.server.js");
   assert.match(server, /const liveRows = await rtdbLiveScoreRowsOf\(room\);/);
-  assert.match(server, /const scoreRows = mergeScoreRows\(dbRows, liveRows\);/);
+  assert.match(server, /(const|let) scoreRows = mergeScoreRows\(dbRows, liveRows\);/);
   assert.match(server, /persistMergedScoreRows\(admin, room, scoreRows, dbRows\)/);
   assert.match(server, /async function finalizeRoomWithRetry/);
   assert.match(server, /finalize_idem/);

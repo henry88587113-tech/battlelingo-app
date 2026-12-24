@@ -146,7 +146,7 @@ function LangPicker({ lang, onLang }) {
   );
 }
 
-export default function BroadcastTicker({ lines = [], lang = "ko", onLang, program = "", next = "" }) {
+export default function BroadcastTicker({ lines = [], lang = "ko", onLang, program = "", next = "", resetKey = "" }) {
   const ko = normalizeTickerLang(lang) === "ko";
   const text = safeTickerText(lines, lang);
 
@@ -168,7 +168,7 @@ export default function BroadcastTicker({ lines = [], lang = "ko", onLang, progr
       )}
 
       <div data-no-i18n className="flex min-w-0 flex-1 items-center">
-        <Marquee text={text} resetKey={lang} />
+        <Marquee text={text} resetKey={`${lang}|${resetKey}`} />
       </div>
 
       {next && (

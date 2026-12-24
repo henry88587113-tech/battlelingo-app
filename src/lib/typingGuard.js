@@ -50,8 +50,15 @@ export const DICTATION_QUIET_MS = 120;
 // 조합(composition)의 시작~끝이 이보다 짧은데 이만큼 들어왔다면 → 받아쓰기가 통째로 커밋된 것.
 export const DICTATION_COMPOSE_MAX_MS = 300;
 export const DICTATION_COMPOSE_CHARS = 8;
+// 2026-12-24 (주은 양 피드백 #1): 모바일 음성 받아쓰기는 긴 문장을 한 번에 넣지 않고
+// 2~4글자씩 잘게 넣거나(insertText), 조합(composition)으로 여러 글자를 한꺼번에 커밋한다.
+//  · 키 입력 없이 2글자 이상이 한 번에 들어오면 그 자체를 받아쓰기로 차단한다.
+//  · 조합 중에도 키 입력 없이 2글자 이상 늘어난 update 가 쌓여 5글자를 넘으면 차단한다.
+//  · 정상 한글 IME(자모 하나씩 keydown → 조합 update 0~1글자)와 정상 영어 타자는 그대로 통과.
+export const DICTATION_NO_KEY_MS = 180;
+export const DICTATION_ACCUM_CHARS = 5;
 
-const PASTE_OR_DROP = /paste|drop|yank/i;
+const PASTE_OR_DROP = /paste|drop|yank|dictation/i;
 const COMPOSITION_TYPE = /composition/i;
 
 /** next 가 prev 보다 늘어난 부분 중 공백을 뺀 글자 수(접두·접미 공통분을 걷어낸다). */
@@ -79,38 +86,64 @@ export function createTypingGuard({ now = () => Date.now() } = {}) {
   let compositionStartAt = 0;
   let lastKeyDownAt = -Infinity;
   let lastCompositionEndAt = -Infinity;
+  let lastGoodValue = "";
+  // 조합 세션 상태 — 키 입력이 있었는지(사람 손), 키 입력 없이 늘어난 글자 수.
+  let compHuman = false;
+  let compNoKeyAdded = 0;
 
   return {
     isComposing: () => composing,
 
+    // 새 문제로 넘어갈 때 — 되돌릴 기준값·조합 상태를 초기화한다.
+    reset(initialValue = "") {
+      composing = false;
+      compositionStartAt = 0;
+      compHuman = false;
+      compNoKeyAdded = 0;
+      lastGoodValue = String(initialValue ?? "");
+    },
+
     // 어떤 키든 눌렀다(조합 확정 Enter 포함) — 일반 타자 보호용 시각 기록.
     keyDown() {
       lastKeyDownAt = now();
+      if (composing) compHuman = true;
     },
 
     compositionStart() {
+      const t = now();
       composing = true;
-      compositionStartAt = now();
+      compositionStartAt = t;
+      // 조합을 시작하기 직전(250ms 안)에 키를 눌렀으면 사람 손 조합이다.
+      compHuman = t - lastKeyDownAt <= 250;
+      compNoKeyAdded = 0;
     },
 
-    // 조합 확정. 받아쓰기는 조합이 순식간에 통째로 커밋된다 — 사람 손으로 8글자 조합은 이렇게 빠를 수 없다.
+    // 조합 확정. 받아쓰기는 조합이 순식간에 통째로 커밋되거나, 키 입력 없이 여러 글자가 조합된다.
     compositionEnd(previousText, finalText) {
       const startedAt = compositionStartAt;
       composing = false;
       const t = now();
       lastCompositionEndAt = t;
       const added = addedTextLength(previousText, finalText);
-      if (startedAt && t - startedAt < DICTATION_COMPOSE_MAX_MS && added >= DICTATION_COMPOSE_CHARS) {
-        return { ok: false, reason: "dictation", added };
-      }
+      if (!compHuman) compNoKeyAdded += added;
+      const duration = startedAt ? t - startedAt : Infinity;
+      const totalAdded = compNoKeyAdded;
+      const flagged =
+        !compHuman &&
+        ((duration < DICTATION_COMPOSE_MAX_MS && totalAdded >= DICTATION_COMPOSE_CHARS) ||
+          totalAdded >= DICTATION_ACCUM_CHARS);
+      compHuman = false;
+      compNoKeyAdded = 0;
+      if (flagged) return { ok: false, reason: "dictation", added: totalAdded, rollbackTo: lastGoodValue };
+      lastGoodValue = String(finalText ?? "");
       return { ok: true };
     },
 
     // paste/drop 이벤트 종류 판정.
     blockedEvent(kind) {
       const value = String(kind || "");
-      if (/drop/i.test(value)) return { ok: false, reason: "drop" };
-      if (/paste/i.test(value)) return { ok: false, reason: "paste" };
+      if (/drop/i.test(value)) return { ok: false, reason: "drop", rollbackTo: lastGoodValue };
+      if (/paste/i.test(value)) return { ok: false, reason: "paste", rollbackTo: lastGoodValue };
       return { ok: true };
     },
 
@@ -118,17 +151,38 @@ export function createTypingGuard({ now = () => Date.now() } = {}) {
     checkInput(prevValue, nextValue, { inputType = "", isComposing = false } = {}) {
       const type = String(inputType || "");
       if (PASTE_OR_DROP.test(type)) {
-        return { ok: false, reason: /drop/i.test(type) ? "drop" : "paste" };
+        const reason = /drop/i.test(type) ? "drop" : /dictation/i.test(type) ? "dictation" : "paste";
+        return { ok: false, reason, rollbackTo: lastGoodValue };
       }
       const added = addedTextLength(prevValue, nextValue);
-      if (added <= 0) return { ok: true };
-      // 한글 자모 IME 조합(조합 중 · 조합용 inputType)과 일반 타자는 절대 막지 않는다.
-      if (isComposing || composing || COMPOSITION_TYPE.test(type)) return { ok: true };
+      if (added <= 0) {
+        lastGoodValue = String(nextValue ?? "");
+        return { ok: true };
+      }
       const t = now();
+      const noRecentKey = t - lastKeyDownAt > DICTATION_NO_KEY_MS;
+      // 한글 자모 IME 조합(조합 중 · 조합용 inputType) — 정상 조합은 절대로 막지 않는다.
+      // 키 입력 없이 2글자 이상 늘어난 조합 update 가 쌓이면(받아쓰기가 조합으로 커밋) 차단.
+      if (isComposing || composing || COMPOSITION_TYPE.test(type)) {
+        if (!compHuman && noRecentKey && added >= 2) {
+          compNoKeyAdded += added;
+          if (compNoKeyAdded >= DICTATION_ACCUM_CHARS) {
+            return { ok: false, reason: "dictation", added: compNoKeyAdded, rollbackTo: lastGoodValue };
+          }
+        }
+        lastGoodValue = String(nextValue ?? "");
+        return { ok: true };
+      }
+      // 비조합 입력 — 키 입력 없이 2글자 이상이 한 번에 들어오면 받아쓰기·자판 추천·붙여넣기.
+      // (정상 타자는 keydown 직후 1글자씩 들어오므로 절대 막지 않는다)
+      if (noRecentKey && added >= 2) {
+        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+      }
       const quiet = t - lastKeyDownAt >= DICTATION_QUIET_MS && t - lastCompositionEndAt >= DICTATION_QUIET_MS;
       if (added >= DICTATION_BURST_CHARS && quiet) {
-        return { ok: false, reason: "dictation", added };
+        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
       }
+      lastGoodValue = String(nextValue ?? "");
       return { ok: true };
     },
   };

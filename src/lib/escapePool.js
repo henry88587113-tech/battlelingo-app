@@ -270,6 +270,115 @@ export function unpackEscapeSelection(packed) {
     .map((item) => ({ key: item.key, tier: ESCAPE_TIERS[item.t] ? item.t : "normal" }));
 }
 
+/* ───────────── 4지선다 보기 순서 셔플 + 정답 위치 균형 (2026-12-24 5개 사이트 감사 CRITICAL #1) ─────────────
+ * 문제은행의 choices 는 정답이 거의 늘 맨 앞(①)에 있었다(ko 97.9% · en 100%).
+ *  · 문항마다 시드 고정 Fisher–Yates 로 보기를 섞고,
+ *  · 정답 위치는 ①~④에 고르게(max-min ≤ 1 · 같은 번호 4연속 이하) 배치한다.
+ *  · 같은 seed → 같은 순서라 선수 화면(EscapeQuiz)과 16:9 중계(EscapeQuestionStage)가 같은 보기 순서를 본다.
+ *  · 채점은 문자열(step.answer) 비교 그대로 — 순서만 바꾼다.
+ *  · "위 모두", "all of the above" 처럼 위치를 가리키는 보기가 있는 문항은 순서를 고정한다.
+ */
+const POSITIONAL_CHOICE_RE = /^(위\s*(의\s*)?모두|모두\s*(맞|옳|해당|정답|고르)|앞의\s*(모두|것)|보기\s*모두|전부\s*(맞|옳|해당)|①|②|③|④|ㄱ|ㄴ|ㄷ|ㄹ)\s*.{0,12}(모두|맞|옳)|^(all|none)\s+of\s+the\s+above|^both\s+.{1,16}\s+and\s+.{1,16}$|^위\s*모두$/i;
+
+export function isPositionalChoice(choice) {
+  return POSITIONAL_CHOICE_RE.test(String(choice ?? "").trim());
+}
+
+/** Fisher–Yates 셔플(원본 불변) */
+export function shuffleEscapeChoices(list, rng = Math.random) {
+  const out = [...(list || [])];
+  for (let i = out.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rng() * (i + 1));
+    [out[i], out[j]] = [out[j], out[i]];
+  }
+  return out;
+}
+
+function runExceeds(seq, maxRun) {
+  let run = 1;
+  for (let i = 1; i < seq.length; i += 1) {
+    if (seq[i] === seq[i - 1]) {
+      run += 1;
+      if (run > maxRun) return true;
+    } else run = 1;
+  }
+  return false;
+}
+
+/** 정답 위치 목록 — ①~④ 횟수를 최대한 같게(max-min ≤ 1) 나누고 같은 번호가 maxRun 연속을 넘지 않게 섞는다. */
+export function balancedChoicePositions(count, slotCount = 4, rng = Math.random, maxRun = 4) {
+  const n = Math.max(0, Math.floor(Number(count) || 0));
+  if (n <= 0) return [];
+  const k = Math.max(2, Math.min(4, Math.floor(Number(slotCount) || 4)));
+  const base = Math.floor(n / k);
+  const rem = n % k;
+  const make = () => {
+    const counts = Array(k).fill(base);
+    const pick = shuffleEscapeChoices([...Array(k).keys()], rng);
+    pick.slice(0, rem).forEach((i) => { counts[i] += 1; });
+    const bag = [];
+    counts.forEach((c, i) => { for (let j = 0; j < c; j += 1) bag.push(i); });
+    return shuffleEscapeChoices(bag, rng);
+  };
+  let seq = make();
+  for (let tries = 0; tries < 80 && runExceeds(seq, maxRun); tries += 1) seq = make();
+  if (runExceeds(seq, maxRun)) {
+    for (let i = 1; i < seq.length; i += 1) {
+      if (seq[i] === seq[i - 1]) {
+        const j = seq.findIndex((v, x) => x > i && v !== seq[i]);
+        if (j > i) [seq[i], seq[j]] = [seq[j], seq[i]];
+      }
+    }
+  }
+  return seq;
+}
+
+/**
+ * 문 세트(25문)의 모든 4지선다 step 보기를 시드 고정으로 섞고 정답 위치를 균등 배치한다.
+ * 반환: 새 객체 배열(원본 불변). 평면 문항(옛 저장본, steps 없음)도 choices만 바꿔 돌려준다.
+ */
+export function spreadEscapeQuestionSet(questionSet, seed = 1) {
+  const list = Array.isArray(questionSet) ? questionSet : [];
+  if (!list.length) return list;
+  const out = list.map((q) => {
+    if (!q || typeof q !== "object") return q;
+    if (Array.isArray(q.steps) && q.steps.length) {
+      return { ...q, steps: q.steps.map((step) => (step ? { ...step, choices: [...(step.choices || [])] } : step)) };
+    }
+    return { ...q, choices: Array.isArray(q.choices) ? [...q.choices] : q.choices };
+  });
+  const targets = [];
+  out.forEach((q) => {
+    if (!q || typeof q !== "object") return;
+    const stepArr = Array.isArray(q.steps) && q.steps.length ? q.steps : [q];
+    stepArr.forEach((step) => {
+      if (!step || (step.kind && step.kind !== "choice")) return;
+      const choices = Array.isArray(step.choices) ? step.choices : [];
+      if (choices.length < 2) return;
+      if (choices.some(isPositionalChoice)) return; // 위치 참조형 보기는 고정
+      if (!choices.includes(String(step.answer ?? ""))) return;
+      targets.push({ step, choices });
+    });
+  });
+  if (!targets.length) return out;
+  const rng = seededRandom(hash32(`escape-choice-spread:${seed}`));
+  const maxSlots = Math.min(4, Math.max(...targets.map((t) => t.choices.length)));
+  const positions = balancedChoicePositions(targets.length, maxSlots, rng, 4);
+  targets.forEach(({ step, choices }, n) => {
+    const answer = String(step.answer ?? "");
+    const shuffled = shuffleEscapeChoices(choices, rng);
+    const target = Math.min(positions[n], shuffled.length - 1);
+    const ai = shuffled.indexOf(answer);
+    if (ai >= 0 && ai !== target) [shuffled[ai], shuffled[target]] = [shuffled[target], shuffled[ai]];
+    step.choices = shuffled;
+  });
+  out.forEach((q) => {
+    if (!q || typeof q !== "object") return;
+    if (Array.isArray(q.steps) && q.steps.length) q.choices = q.steps[0]?.choices || q.choices || [];
+  });
+  return out;
+}
+
 /** 저장된 선택을 실제 문항(정답 포함) 25개로 편다 — 미션 하나씩. */
 export function resolveEscapeQuestionSet(pool, selection, tierCounts = DEFAULT_TIER_COUNTS, seed = 1) {
   const { counts } = normalizeTierCounts(tierCounts);
@@ -363,7 +472,8 @@ export function resolveEscapeQuestionSet(pool, selection, tierCounts = DEFAULT_T
     });
   }
 
-  return out;
+  // 보기 순서 셔플 + 정답 위치 균등 배치(시드 고정 → 선수·중계 같은 순서).
+  return spreadEscapeQuestionSet(out, seed);
 }
 
 /**
@@ -375,11 +485,15 @@ export function hydrateDoorQuestions(questions, { pool = [], seed = 1, language 
   // 문 순서와 배열 위치가 1:1로 맞아야 하므로 null 자리도 그대로 둔다(문과 문항 정렬 유지).
   const list = Array.isArray(questions) ? questions : [];
   if (!list.length) return [];
-  if (list.some((question) => Array.isArray(question?.steps) && question.steps.length)) return list;
+  // 이미 steps 가 있어도 예전에 저장된 방(보기 순서가 문제은행 그대로 = 정답 ① 쏠림)을 위해
+  // 같은 seed 로 보기 순서를 다시 맞춘다 — 선수 화면·중계가 같은 함수를 쓰므로 순서가 일치한다.
+  if (list.some((question) => Array.isArray(question?.steps) && question.steps.length)) {
+    return spreadEscapeQuestionSet(list, seed);
+  }
   const sourcePool = pool?.length ? pool : escapePoolFor(language);
   const used = new Set(list.map((question) => question?.key).filter(Boolean));
   let bossIndex = 0;
-  return list.map((question) => {
+  const hydrated = list.map((question) => {
     if (!question || question.tier !== "boss") return question;
     const need = bossNeedAt(bossIndex);
     const pattern = bossPatternFor(need);
@@ -409,6 +523,7 @@ export function hydrateDoorQuestions(questions, { pool = [], seed = 1, language 
       tokens: first?.tokens ?? [],
     };
   });
+  return spreadEscapeQuestionSet(hydrated, seed);
 }
 
 /* ───────────── 대회 모드: 오답 뒤 '다른 새 문제' ─────────────
@@ -475,7 +590,7 @@ export function buildReplacementQuestion(pool, { tier = "", currentQuestion, use
     }
     if (!steps.length) return null;
     const first = steps[0];
-    return {
+    const bossQuestion = {
       tier: targetTier,
       kind: "boss",
       need: steps.length,
@@ -488,6 +603,7 @@ export function buildReplacementQuestion(pool, { tier = "", currentQuestion, use
       game_type: first.game_type,
       explanation: first.explanation,
     };
+    return spreadEscapeQuestionSet([bossQuestion], hash32(`replacement:${missionSignature(bossQuestion)}`))[0];
   }
 
   const kind = current.steps[0]?.kind || current.kind || "choice";
@@ -497,7 +613,7 @@ export function buildReplacementQuestion(pool, { tier = "", currentQuestion, use
   if (!item) item = pickPoolItem(list, new Set(currentSigs), rng, (it) => it.tier === targetTier);
   if (!item) return null;
   const step = stepFromItem(item, kind);
-  return {
+  const nextQuestion = {
     key: item.key,
     tier: targetTier,
     kind: step.kind,
@@ -511,4 +627,5 @@ export function buildReplacementQuestion(pool, { tier = "", currentQuestion, use
     game_type: step.game_type,
     explanation: step.explanation,
   };
+  return spreadEscapeQuestionSet([nextQuestion], hash32(`replacement:${missionSignature(nextQuestion)}`))[0];
 }

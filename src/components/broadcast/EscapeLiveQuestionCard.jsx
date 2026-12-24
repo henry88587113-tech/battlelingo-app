@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { Crown, DoorOpen, Lock, Timer, Trophy } from "lucide-react";
 import { ESCAPE_DOORS, ESCAPE_TIERS, formatEscapeTime } from "@/lib/escapeRoom";
 import { MISSION_BADGES, shuffledTokens } from "@/lib/escapeMissions";
+import { hydrateDoorQuestions } from "@/lib/escapePool";
 
 // 중계 오른쪽 — 선택한 선수가 "지금 실제로 풀고 있는 문제"를 그대로 보여 준다.
 // 방 레코드의 questionSet(25문)과 선수 상태(activeDoor·activeStepIndex·lockedUntil)만으로 그리므로
@@ -85,7 +86,12 @@ function StepBody({ step, ko }) {
 export default function EscapeLiveQuestionCard({ room, player, now = Date.now(), ko = true }) {
   const doorId = player?.activeDoor || "";
   const doorIndex = Number(String(doorId).replace(/[^0-9]/g, "")) - 1;
-  const question = doorIndex >= 0 ? (room?.questionSet || [])[doorIndex] : null;
+  // 선수 화면(EscapeArena → hydrateDoorQuestions)과 같은 보기 순서를 쓰기 위해 같은 함수로 펼친다.
+  const questions = useMemo(
+    () => hydrateDoorQuestions(room?.questionSet || [], { seed: room?.mapSeed || 1, language: room?.language }),
+    [room?.questionSet, room?.mapSeed, room?.language],
+  );
+  const question = doorIndex >= 0 ? questions[doorIndex] : null;
   const mission = useMemo(() => missionOf(question), [question]);
   const stepIndex = Math.max(0, Math.min(Number(player?.activeStepIndex) || 0, (mission?.steps?.length || 1) - 1));
   const step = mission?.steps?.[stepIndex] || null;

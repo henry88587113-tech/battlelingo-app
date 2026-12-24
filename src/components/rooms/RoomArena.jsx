@@ -33,7 +33,7 @@ import {
 } from "@/lib/relay";
 import { translateUi, getLang } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
-import { withTimeout, isPermanentError } from "@/lib/asyncGuard";
+import { withTimeout, withRetry, adaptiveTimeoutMs, isPermanentError } from "@/lib/asyncGuard";
 import { reportUserBlock } from "@/lib/errorReporter";
 import { enqueuePendingScore, flushPendingScores, pendingScoreCount } from "@/lib/pendingScores";
 import { clampRoundScore, liveScoreBoard, playerCumulativeScore, rowsOfPlayer, POINTS_PER_QUESTION } from "@/lib/scoreMath";
@@ -94,7 +94,9 @@ const BOT_FAMILY = {
   "image-click": "choice",
   tikkitaka: "choice",
 };
-const SAVE_TIMEOUT_MS = 7000;
+// 2026-12-24: 7초 고정 타임아웃은 느린 모바일 망(R16-1: iPhone Safari×2 · Android Chrome×1)에서
+// 서버 함수 응답보다 짧았다 → 기본 12초 + 회선 상태에 따라 최대 24초(adaptiveTimeoutMs) + 멱등 재시도 1회.
+const SAVE_TIMEOUT_MS = 12000;
 
 const BOT_ROUND_QUESTIONS = {
   typing: 8,
@@ -1318,23 +1320,29 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         // ① 단일 통로(RTDB) 먼저 — 실패하면 큐에 남겨 재시도한다.
         const liveSaved = await publishLiveScoreNow(item);
         if (!liveSaved) throw new Error("rtdb-live-score-retry");
-        const saved = await withTimeout(
-          submitScore({
-            data: {
-              roomId: item.roomId,
-              gameType: item.gameType,
-              score: item.score,
-              accuracy: item.accuracy,
-              combo: item.combo,
-              roundIndex: item.roundIndex,
-              elapsedMs: item.elapsedMs || 0,
-              submittedAt: item.submittedAt || item.at || Date.now(),
-              total: item.total || 0,
-              idemKey: item.idemKey || `${item.roomId}:${String(user?.email || "").toLowerCase()}:${Number(item.roundIndex) || 1}`,
-            },
-          }),
-          SAVE_TIMEOUT_MS,
-          "submitScore",
+        const saved = await withRetry(
+          () =>
+            submitScore({
+              data: {
+                roomId: item.roomId,
+                gameType: item.gameType,
+                score: item.score,
+                accuracy: item.accuracy,
+                combo: item.combo,
+                roundIndex: item.roundIndex,
+                elapsedMs: item.elapsedMs || 0,
+                submittedAt: item.submittedAt || item.at || Date.now(),
+                total: item.total || 0,
+                idemKey: item.idemKey || `${item.roomId}:${String(user?.email || "").toLowerCase()}:${Number(item.roundIndex) || 1}`,
+              },
+            }),
+          {
+            attempts: 2,
+            baseDelayMs: 900,
+            timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: 24000 }),
+            label: "submitScore",
+            shouldRetry: (e) => !isPermanentError(e),
+          },
         );
         if (saved?.lateExpired) {
           onChanged?.();
@@ -1372,15 +1380,25 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
   }, [room?.id, user?.email, onChanged, publishLiveScoreNow]);
   flushQueueRef.current = flushQueue;
 
-  // 온라인 복귀·방 입장·탭 복귀 시 재시도 큐를 비운다.
-  // (강제 새로고침·앱 종료 후 다시 열어도 localStorage 큐가 남아 있으면 여기서 재전송된다.)
+  // 온라인 복귀·방 입장·탭 복귀 시 재시도 큐를 비우고, 방 상태를 즉시 다시 동기화한다.
+  // (2026-12-24 주은 양 피드백 #2 — 탭을 뒤로 보냤다 돌아오거나 방에 늦게 들어와도
+  //  새로고침 없이 바로 라이브 화면으로 들어간다. Firestore + RTDB 재동기화)
   useEffect(() => {
     flushQueue();
     const onOnline = () => flushQueue();
     const onVisible = () => {
-      if (typeof document === "undefined" || document.visibilityState === "visible") flushQueue();
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        flushQueue();
+        onChanged?.();
+      }
+    };
+    const onPageShow = () => {
+      flushQueue();
+      onChanged?.();
     };
     window.addEventListener("online", onOnline);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("focus", onVisible);
     document.addEventListener("visibilitychange", onVisible);
     // 큐에 남은 항목이 있으면 보이는 동안 8초마다 다시 보낸다(탭을 켜 둔 느린 망 대비).
     const timer = setInterval(() => {
@@ -1388,10 +1406,12 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     }, 8000);
     return () => {
       window.removeEventListener("online", onOnline);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("focus", onVisible);
       document.removeEventListener("visibilitychange", onVisible);
       clearInterval(timer);
     };
-  }, [flushQueue, room?.id, user?.email]);
+  }, [flushQueue, room?.id, user?.email, onChanged]);
 
   // 화면을 떠나면 예약된 재전송 타이머를 정리한다.
   useEffect(
@@ -1487,7 +1507,14 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // 저장은 백그라운드에서 — 반드시 타임아웃을 건다.
     (async () => {
       try {
-        const saved = await withTimeout(submitScore({ data: payload }), SAVE_TIMEOUT_MS, "submitScore");
+        // 멱등 재시도(결정적 idemKey + max) — 느린 망에서 한 번 더 보낸다.
+        const saved = await withRetry(() => submitScore({ data: payload }), {
+          attempts: 2,
+          baseDelayMs: 900,
+          timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: 24000 }),
+          label: "submitScore",
+          shouldRetry: (e) => !isPermanentError(e),
+        });
         if (user?.id && me?.status !== "submitted") bumpSubmitted(room.code).catch(() => {});
         if (saved?.lateReconciled) {
           // 2026-12-22: 방이 이미 확정된 뒤 도착한 점수 — 버리지 않고 조정(reconcile)으로 반영된다.

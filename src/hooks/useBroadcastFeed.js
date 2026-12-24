@@ -54,9 +54,26 @@ export function useTickerLang(defaultLang = "ko") {
   return [lang, setLang];
 }
 
+// 2026-12-24 (R16-1→QF-1 사고): 중계 방·경기가 바뀌면 해설 이벤트와 비교 기준을 통째로 비운다.
+// (예전에는 events 상태가 남아 QF-1 하단 티커에 R16-1 의 "Sulli_설리 선수 2연속 정답!" 이 계속 흘렀다)
+export function matchFeedRoomKey(model) {
+  const r = model?.room || {};
+  return [r.code, r.id, r.bracket_match_id, r.match_key, r.tournament_id].filter(Boolean).join("|") || "demo";
+}
+
 export function useMatchFeed(model, lang) {
   const previous = useRef(new Map());
+  const roomKeyRef = useRef("");
   const [events, setEvents] = useState([]);
+  const roomKey = useMemo(() => matchFeedRoomKey(model), [model]);
+
+  // 방/경기가 바뀌면 이전 경기의 이벤트·점수 비교 기준을 모두 지운다(다른 방 점수 차이로 가짜 정답 이벤트도 막는다).
+  useEffect(() => {
+    if (roomKeyRef.current === roomKey) return;
+    roomKeyRef.current = roomKey;
+    previous.current = new Map();
+    setEvents([]);
+  }, [roomKey]);
 
   const signature = useMemo(() => {
     const players = [...(model?.red?.players || []), ...(model?.blue?.players || [])];
@@ -72,6 +89,8 @@ export function useMatchFeed(model, lang) {
   }, [model]);
 
   useEffect(() => {
+    // 방이 막 바뀐 렌더에서는 이전 방과 점수를 비교하지 않는다(기준은 다음 렌더부터).
+    if (roomKeyRef.current !== roomKey) return;
     const players = [...(model?.red?.players || []), ...(model?.blue?.players || [])];
     const next = new Map();
     const fresh = [];
@@ -91,21 +110,24 @@ export function useMatchFeed(model, lang) {
       if (!before) return;
 
       const delta = now.score - before.score;
-      if (!ended && delta > 0) fresh.push({ kind: "correct", name: player.name || "PLAYER", delta });
+      if (!ended && delta > 0) fresh.push({ kind: "correct", name: player.name || "PLAYER", delta, _roomKey: roomKey });
       if (!ended && now.combo > before.combo && now.combo >= 2) {
-        fresh.push({ kind: "combo", name: player.name || "PLAYER", combo: now.combo });
+        fresh.push({ kind: "combo", name: player.name || "PLAYER", combo: now.combo, _roomKey: roomKey });
       }
       if (!ended && now.result === "wrong" && before.result !== "wrong") {
-        fresh.push({ kind: "wrong", name: player.name || "PLAYER" });
+        fresh.push({ kind: "wrong", name: player.name || "PLAYER", _roomKey: roomKey });
       }
     });
 
     previous.current = next;
     if (!fresh.length) return;
     setEvents((list) => [...fresh.slice(0, 4), ...list].slice(0, MAX_EVENTS));
-  }, [signature, model]);
+  }, [signature, model, roomKey]);
 
-  return useMemo(() => matchLines(model, lang, events), [model, lang, events]);
+  return useMemo(
+    () => matchLines(model, lang, events.filter((event) => !event._roomKey || event._roomKey === roomKey)),
+    [model, lang, events, roomKey],
+  );
 }
 
 export function useEscapeFeed({ rows = [], lang = "ko", eventName = "" }) {

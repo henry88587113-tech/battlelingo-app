@@ -24,7 +24,7 @@ import {
   formatEscapeTime,
   rankEscapePlayers,
 } from "@/lib/escapeRoom";
-import { escapePoolFor, resolveEscapeQuestionSet, unpackEscapeSelection } from "@/lib/escapePool";
+import { escapePoolFor, resolveEscapeQuestionSet, spreadEscapeQuestionSet, unpackEscapeSelection } from "@/lib/escapePool";
 import {
   createEscapeMainTournament,
   escapePlayerOf,
@@ -140,7 +140,12 @@ function EscapeQualifierPage() {
     if (!event || !map) return [];
     // 선생님이 올린 세트로 연 예선 — 문항 본문을 대회 레코드에 함께 저장해 두었으므로 그대로 붙인다.
     const teacherBodies = Array.isArray(event.teacher_questions) ? event.teacher_questions.filter(Boolean) : [];
-    if (teacherBodies.length) return attachQuestionsToDoors(map, teacherBodies).filter(Boolean);
+    if (teacherBodies.length) {
+      return spreadEscapeQuestionSet(
+        attachQuestionsToDoors(map, teacherBodies).filter(Boolean),
+        event.map_seed || 1,
+      );
+    }
     const selection = unpackEscapeSelection(event.selection);
     const pool = escapePoolFor(event.language);
     // 미션 배치·보스 미션 문제 수는 대회 seed로 정해져 참가자 전원이 같은 구성을 받는다.

@@ -210,6 +210,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     });
     if (!verdict.ok) {
       event.preventDefault?.();
+      if (verdict.rollbackTo != null) setValue(verdict.rollbackTo);
       warnBlocked();
       return;
     }
@@ -243,6 +244,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       setFeedback(null);
       setSpacingHint(false);
       setValue("");
+      guardRef.current.reset?.("");
       if (isLast) finish();
       else setIndex((i) => i + 1);
     }, spacingOnly ? 1500 : FEEDBACK_MS);
@@ -381,7 +383,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               // 조합 확정 직후 받아쓰기 버스트(순식간에 통째로 커밋)인지 확인.
               const verdict = guardRef.current.compositionEnd(value, event.target.value);
               if (!verdict.ok) {
-                setValue(value);
+                setValue(verdict.rollbackTo != null ? verdict.rollbackTo : value);
                 warnBlocked();
               }
             }}

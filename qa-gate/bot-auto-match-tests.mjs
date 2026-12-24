@@ -793,3 +793,121 @@ test("사람 vs 봇 방은 사람 인원만 준비하면 시작된다(봇 자리
   const humanStats = readyStatsOf(players, human2v2, Date.now());
   assert.equal(humanStats.allReady, false, "사람끼리 2v2 는 4명이 준비돼야 시작");
 });
+
+/* ── 2026-12-24 QF-1(PM5LEP) 회귀: 사람 vs 봇 조기 완주 → 봇 0점 종료 사고 ─────────
+ *  · 유예(graceDeadline) 전이라도 사람 진영이 5게임을 모두 마치면 스케줄러가 즉시 봇 점수를 계산한다.
+ *  · 방 마감(finalizeRoom → finishRoomFor)이 스케줄러보다 먼저 와도 봇 진영 점수가 기록된 뒤 확정된다.
+ */
+async function setupQf1BeforeGrace(base44) {
+  const admin = base44.asServiceRole;
+  await seedTournament(base44);
+  await tick(base44, 0);
+  let s = await snap(base44);
+  const r1 = byKey(s.matches, "R16-1");
+  const r1Room = await roomOf(base44, r1);
+  // R16-1 사람 4명 입장 — 유예(5분)가 지나도 사람 경기는 몰수되지 않고 진행 중으로 남는다
+  await seatHumans(r1Room.code, [humanEmail("1", "a"), humanEmail("1", "b")], "red");
+  await seatHumans(r1Room.code, [humanEmail("2", "a"), humanEmail("2", "b")], "blue");
+  // R16 봇끼리 7경기 정산(유예 5분 경과) — R16-1 사람 경기는 아직 진행 중
+  await tick(base44, 6);
+  // R16-1 사람끼리 종료 → QF 방 4개 개설
+  await submitHumanRounds(base44, r1Room, [humanEmail("1", "a"), humanEmail("1", "b")], "red", { score: 50 });
+  await submitHumanRounds(base44, r1Room, [humanEmail("2", "a"), humanEmail("2", "b")], "blue", { score: 20 });
+  await reportMatchScoreFor(base44, { email: "system" }, {
+    matchId: r1.id,
+    scoresA: [250, 250],
+    scoresB: [100, 100],
+    winner: "a",
+    reason: "경기방 자동 확정",
+    decided_by: "auto",
+  });
+  s = await snap(base44);
+  // (테스트 시계 보정: 가짜 base44 의 created_date 는 실제 시각이라 유예 기준이 어긋난다)
+  // QF 라운드 예정 시각 = 시작+12분 · 방 열린 시각 = 시작+6분 → 유예 마감 = 시작+17분.
+  for (const m of s.matches.filter((row) => row.stage_key === "QF" && row.room_id)) {
+    await admin.entities.BracketMatch.update(m.id, { scheduled_at: at(12 * 60000) });
+    await admin.entities.MatchRoom.update(m.room_id, { opened_at: at(6 * 60000) });
+  }
+  s = await snap(base44);
+  const qf1 = byKey(s.matches, "QF-1");
+  const qf1Room = await roomOf(base44, qf1);
+  const humanEmails = (qf1Room.red_emails || []).filter((e) => !e.endsWith("@bot.battlelingo.local"));
+  await seatHumans(qf1Room.code, humanEmails, "red");
+  // 사람 2명 × 5게임 완주 — QF-1 유예 마감(개설+5분+유예 5분) 전(6분 시점)
+  await submitHumanRounds(base44, qf1Room, humanEmails, "red", { score: 50 });
+  return { s, qf1, qf1Room, humanEmails };
+}
+
+test("사람 vs 봇 조기 완주 — 유예 전(6분)에도 봇 5게임 점수가 계산되어 0점으로 닫히지 않는다", async () => {
+  const base44 = makeBase44();
+  const admin = base44.asServiceRole;
+  const { qf1, qf1Room } = await setupQf1BeforeGrace(base44);
+  // QF 방은 방금 개설됨 — 유예(마감) 전이다(6분 + 개설 대기 5분 + 유예 5분 = 16분 이후).
+  const res = await tick(base44, 7);
+  const s = await snap(base44);
+  const after = byKey(s.matches, "QF-1");
+  assert.equal(after.status, "finished", "유예 전이라도 사람 완주 → 즉시 정산·종료");
+  assert.equal(after.result, BOT_MATCH_RESULT);
+  assert.equal(after.note, BOT_MATCH_NOTE);
+  assert.equal(after.team_score_a, 500, "사람 2명 × 5게임 × 50점");
+  assert.ok(after.team_score_b > 0, `봇 진영 점수 > 0 (실제 ${after.team_score_b}) — 0점 종료 사고 재발 방지`);
+  assert.ok(after.team_score_a !== after.team_score_b || after.team_score_b > 0);
+  assert.equal(after.winner, HUMAN_A, "500 : 봇점수 — 사람 팀 승");
+  const rows = (await admin.entities.GameScore.filter({ room_id: qf1Room.id }, { limit: 100 })).items || [];
+  assert.equal(rows.filter((r) => r.team === "blue").length, 10, "봇 진영 2명 × 5게임 = 10행");
+  assert.equal(rows.filter((r) => r.team === "red").length, 10, "사람 진영 10행");
+  assert.ok(res.bot >= 1, "스케줄러가 봇 자동 경기로 집계");
+  assert.equal(qf1.room_id, after.room_id);
+  // 같은 틱에서 봇끼리 QF-2~4 는 아직 유예 전이라 그대로 대기 — QF-1 만 조기 완주로 먼저 끝났다.
+  for (const key of ["QF-2", "QF-3", "QF-4"]) {
+    assert.notEqual(byKey(s.matches, key).status, "finished", `${key} 는 아직 유예 전(대기) — QF-1 조기 정산이 유예 게이트보다 먼저 돈 증거`);
+  }
+  // 멱등 — 다시 돌려도 점수가 두 배가 되지 않는다
+  const again = await tick(base44, 7.5);
+  assert.equal(again.bot, 0);
+  const rows2 = (await admin.entities.GameScore.filter({ room_id: qf1Room.id }, { limit: 100 })).items || [];
+  assert.equal(rows2.length, rows.length);
+  const s2 = await snap(base44);
+  assert.equal(byKey(s2.matches, "QF-1").team_score_b, after.team_score_b);
+});
+
+test("방 마감(finalizeRoom)이 스케줄러보다 먼저 와도 사람 vs 봇 봇 점수가 함께 확정된다", async () => {
+  const base44 = makeBase44();
+  const admin = base44.asServiceRole;
+  const { qf1Room } = await setupQf1BeforeGrace(base44);
+  const { finishRoomFor, settleBotScoresForRoom } = {
+    ...(await import("@/lib/arena.server")),
+    ...(await import("@/lib/botSettlement.server")),
+  };
+  // 방을 live 로 두고, 유예 전에 방 마감(60초 선완주 마감 경로와 같은 함수)을 호출한다.
+  await admin.entities.MatchRoom.update(qf1Room.id, { status: "live", red_score: 500, blue_score: 0 });
+  const liveRoom = await admin.entities.MatchRoom.get(qf1Room.id);
+  // 1) 공용 정산 함수 단독: 사람 완주 → 봇 행 기록, 두 번 불러도 같은 값(멱등)
+  const first = await settleBotScoresForRoom(base44, liveRoom);
+  assert.equal(first.finished, true);
+  assert.equal(first.botSide, "b");
+  assert.equal(first.written, 10);
+  const beforeRows = (await admin.entities.GameScore.filter({ room_id: qf1Room.id }, { limit: 100 })).items || [];
+  const blueBefore = beforeRows.filter((r) => r.team === "blue").reduce((sum, r) => sum + Number(r.score || 0), 0);
+  assert.ok(blueBefore > 0, "봇 진영 합계 > 0");
+  const second = await settleBotScoresForRoom(base44, liveRoom);
+  const afterRows = (await admin.entities.GameScore.filter({ room_id: qf1Room.id }, { limit: 100 })).items || [];
+  const blueAfter = afterRows.filter((r) => r.team === "blue").reduce((sum, r) => sum + Number(r.score || 0), 0);
+  assert.equal(second.written, 10);
+  assert.equal(afterRows.length, beforeRows.length, "결정적 문서 ID — 중복 행 0");
+  assert.equal(blueAfter, blueBefore, "같은 시드 → 같은 봇 점수");
+
+  // 2) 방 마감 경로: 봇 행이 아직 없는 새 방으로 같은 finalizeRoom 경로를 탄다.
+  const base2 = makeBase44();
+  const admin2 = base2.asServiceRole;
+  const second2 = await setupQf1BeforeGrace(base2);
+  const { finishRoomFor: finish2 } = await import("@/lib/arena.server");
+  await admin2.entities.MatchRoom.update(second2.qf1Room.id, { status: "live", red_score: 500, blue_score: 0 });
+  const fin = await finish2(base2, { email: "admin@test.battlelingo.app", role: "admin" }, { roomId: second2.qf1Room.id });
+  assert.equal(fin.room.status, "finished");
+  assert.equal(fin.room.red_score, 500);
+  assert.ok(fin.room.blue_score > 0, `finalizeRoom 이 봇 점수를 포함해 확정 (blue=${fin.room.blue_score})`);
+  assert.equal(fin.room.winner, "red");
+  const bm = await admin2.entities.BracketMatch.get(second2.qf1.id);
+  assert.ok(bm.team_score_b > 0, "브래킷에도 봇 점수 기록");
+});

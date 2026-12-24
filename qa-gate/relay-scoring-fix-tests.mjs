@@ -566,10 +566,12 @@ test("⑥-2 받아쓰기(dictation) 버스트 — 키 입력 없이 여러 글�
   assert.equal(res.ok, false);
   assert.equal(res.reason, "dictation");
   assert.equal(res.added, 5);
-  // 자판 제안(한 단어 4글자)은 통과 — 임계값 5글자
+  // 2026-12-24 (주은 양 피드백 #1): 키 입력 없이 2글자 이상이 들어오면 한 단어(4글자)라도 차단한다.
+  // (받아쓰기는 짧은 답·단어를 2~4글자씩 잘게 넣는다 — 상세한 회귀는 live-8pack-fix-tests.mjs)
   assert.equal(DICTATION_BURST_CHARS, 5);
   res = guard.checkInput("", "안녕하세", { inputType: "insertText" });
-  assert.equal(res.ok, true);
+  assert.equal(res.ok, false);
+  assert.equal(res.reason, "dictation");
   // 조합이 순식간(0.1초)에 8글자 이상 커밋돼도 받아쓰기로 차단
   const fast = makeGuard(5000);
   fast.guard.compositionStart();

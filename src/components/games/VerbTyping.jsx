@@ -82,6 +82,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
 
   useEffect(() => {
     setValue("");
+    guardRef.current?.reset?.("");
     setResult(null);
     setSpacingHint(false);
     setTimeLeft(ROUND_TIME);
@@ -108,6 +109,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
     });
     if (!verdict.ok) {
       event.preventDefault?.();
+      if (verdict.rollbackTo != null) setValue(verdict.rollbackTo);
       warnBlocked();
       return;
     }
@@ -258,7 +260,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
           onCompositionEnd={(event) => {
             const verdict = guardRef.current.compositionEnd(value, event.target.value);
             if (!verdict.ok) {
-              setValue(value);
+              setValue(verdict.rollbackTo != null ? verdict.rollbackTo : value);
               warnBlocked();
             }
           }}

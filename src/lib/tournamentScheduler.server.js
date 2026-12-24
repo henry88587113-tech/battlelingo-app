@@ -25,6 +25,7 @@ import {
 } from "@/lib/tournament.server";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
 import { pushRoomFinished, roomPath } from "@/lib/rtdbArena";
+import { mergeScoreRows, rtdbLiveScoreRowsOf } from "@/lib/rtdbLiveScores";
 import { serverNow } from "@/lib/serverClock";
 import {
   BOT_MATCH_NOTE,
@@ -828,7 +829,28 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   // 방이 이미 종료된 것으로 기록됐으면 판정할 것이 없다.
   if (room.status === "finished") return null;
 
-  // 유예 기준: 방에 복사된 유예 → 대회 설정 → 경기 기본값 순으로 읽는다.
+  if (!tournament) tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
+  const botFlags = botFlagsOf(tournament, match, room);
+
+  // ── 2026-12-24 (QF-1 PM5LEP 사고): 사람 vs 봇 — 사람 진영이 5게임을 모두 마치면
+  //    유예(graceDeadline)를 기다리지 않고 바로 봇 진영 점수를 시뮬레이션해 확정한다.
+  //    예전에는 이 검사가 아래 graceDeadline 게이트 뒤에 있어, 사람이 유예 전에 완주하면
+  //    봇 점수가 0점으로 남은 채 방이 닫혔다(390:0).
+  if (botFlags.any && !botFlags.both) {
+    const humanSide = botFlags.a ? "b" : "a";
+    const totalRounds = Math.max(1, relayGamesOf(room || tournament || {}).length || 5);
+    const fsScores =
+      (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200, force: true }).catch(() => ({ items: [] })))
+        .items || [];
+    const liveRows = await rtdbLiveScoreRowsOf(room);
+    const mergedScores = mergeScoreRows(fsScores, liveRows);
+    if (humanSideFinished(mergedScores, room, humanSide, totalRounds)) {
+      const res = await settleBotMatch(base44, tournament, match, room, { botA: botFlags.a, botB: botFlags.b, now });
+      return res?.bot ? { bot: true } : null;
+    }
+  }
+
+  // 유예 기준: 방에 복사한 유예 → 대회 설정 → 경기 기본값 순으로 읽는다.
   // (이전의 이중 유예 walkover_full_since 는 제거 — timing.graceAnchor + 유예 하나만 센다.)
   const graceMinutes = Math.max(
     1,
@@ -836,9 +858,6 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   );
   const graceDeadline = (timing.graceAnchor || timing.scheduled) + graceMinutes * 60000;
   if (now < graceDeadline) return null;
-
-  if (!tournament) tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
-  const botFlags = botFlagsOf(tournament, match, room);
 
   // ── 봇 vs 봇: 유예가 지나면 DOUBLE_FORFEIT 대신 점수를 시뮬레이션해 정상 승부로 끝낸다.
   if (botFlags.both) {
@@ -853,17 +872,6 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   const scores =
     (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 200 }).catch(() => ({ items: [] })))
       .items || [];
-
-  // ── 사람 vs 봇: 사람 진영이 5게임을 모두 마치면 봇 진영 점수를 기록하고 경기를 닫는다.
-  //   (라이브 중에도 판정해야 하므로 방 상태 복구 블록보다 먼저 본다.)
-  if (botFlags.any) {
-    const humanSide = botFlags.a ? "b" : "a";
-    const totalRounds = Math.max(1, relayGamesOf(room || tournament || {}).length || 5);
-    if (humanSideFinished(scores, room, humanSide, totalRounds)) {
-      const res = await settleBotMatch(base44, tournament, match, room, { botA: botFlags.a, botB: botFlags.b, now });
-      return res?.bot ? { bot: true } : null;
-    }
-  }
 
   // C-5: DB room.status 가 live/countdown 이어도 RTDB 실제 phase·시작 기록·점수가 없으면
   // 잘못 붙은 live(8MXEXW 사고)다 → waiting 으로 복구하고 판정을 계속한다.

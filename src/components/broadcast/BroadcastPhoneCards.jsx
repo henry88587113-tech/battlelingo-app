@@ -1,6 +1,7 @@
 import { Check, Flame, X } from "lucide-react";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
+import { gameTitleOf } from "@/lib/games";
 
 const CARD_W = 220;
 const CARD_H = 318;
@@ -146,6 +147,16 @@ function PhoneCard({ player, model, status, index }) {
   const glowing = !finished && result === "correct";
   const warning = !finished && result === "wrong";
   const en = model.language === "en";
+  // 2026-12-24 (R16-1): 카드의 종목 라벨은 그 선수 자신의 스냅샷(liveView.gameId / roundIndex)에서 고른다 —
+  // 전역 model.game(다른 선수의 R1 타이핑)을 쓰면 점수는 R2+R3(100)인데 라벨만 R1 로 뒤처져 보였다.
+  const lineup = (model.room?.relay_games || model.room?.relayGames || []).slice(0, 5);
+  const viewRound = Number(view?.roundIndex ?? player.roundIndex) || 0;
+  const ownGameId = String(view?.gameId || "").trim() || (viewRound > 0 ? lineup[viewRound - 1] || "" : "") || model.gameId;
+  const cardGameName = ownGameId
+    ? gameTitleOf(ownGameId, en ? "en" : "ko") || (en ? model.gameName || model.game.enTitle || model.game.ko : model.game.ko)
+    : en
+      ? model.gameName || model.game.enTitle || model.game.ko
+      : model.game.ko;
   const labelOf = (key) => (en ? LABEL_EN[key] : LABEL[key]) || (en ? "Choosing…" : "선택 중...");
   const answerText = view?.selectedOption
     ? `${en ? "Answer" : "답"}: ${view.selectedOption}`
@@ -202,7 +213,7 @@ function PhoneCard({ player, model, status, index }) {
         )}
         <span className="min-w-0 flex-1 truncate text-[10.5px] text-slate-400">
           <Icon className="mr-1 inline h-3 w-3 align-[-2px]" />
-          {en ? model.gameName || model.game.enTitle || model.game.ko : model.game.ko}
+          {cardGameName}
         </span>
       </div>
 

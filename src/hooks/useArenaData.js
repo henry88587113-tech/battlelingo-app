@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
-import { rtdbSubscribe } from "@/lib/firebase";
+import { rtdbGet, rtdbSubscribe } from "@/lib/firebase";
 import { mergeLiveRoom, roomPath } from "@/lib/rtdbArena";
 import { flattenLiveScoreTree, liveScoresPath, mergeScoreRows } from "@/lib/rtdbLiveScores";
 
@@ -156,7 +156,7 @@ export function useRoom(code) {
       setLoading(false);
       return;
     }
-    const page = await base44.entities.MatchRoom.filter({ code }, { sort: "-created_date", limit: 1 });
+    const page = await base44.entities.MatchRoom.filter({ code }, { sort: "-created_date", limit: 1, force: true });
     if (requestId !== requestRef.current) return;
     const found = page.items?.[0] || null;
     const prevRoomId = roomIdRef.current;
@@ -228,17 +228,17 @@ export function useRoom(code) {
 
   // Live mirror from the Realtime Database; absent (or unreachable) → Base44 record.
   useEffect(() => {
-    if (!code) {
-      setLiveRoom(null);
-      return undefined;
-    }
+    // 2026-12-24: 방 코드가 바뀌면 이전 방의 라이브(티커·문제)를 즉시 버린다 —
+    // 새 방 구독이 첫 값을 보내기 전까지 옛 경기의 티커가 남던 사고(QF-1에 R16-1 티커).
+    setLiveRoom(null);
+    if (!code) return undefined;
     return rtdbSubscribe(roomPath(code), (value) => setLiveRoom(value || null), () => setLiveRoom(null));
   }, [code]);
 
   // RTDB 점수 트리 실시간 구독(경기 중 점수의 단일 진실 소스).
   useEffect(() => {
+    setLiveScoreTree(null);
     if (!code) {
-      setLiveScoreTree(null);
       return undefined;
     }
     return rtdbSubscribe(
@@ -247,6 +247,46 @@ export function useRoom(code) {
       () => setLiveScoreTree(null),
     );
   }, [code]);
+
+  // 2026-12-24 (주은 양 피드백 #2): 탭을 뒤로 보냤다가 돌아오거나(pageshow·visibilitychange·focus)
+  // 방을 늦게 열어도 즉시 Firestore(강제) + RTDB를 다시 읽어 최신 phase/status 로 들어간다.
+  const resync = useCallback(async () => {
+    await load().catch(() => {});
+    const key = String(code || "").trim().toUpperCase();
+    if (!key) return;
+    const [live, tree] = await Promise.all([
+      rtdbGet(roomPath(key)).catch(() => null),
+      rtdbGet(liveScoresPath(key)).catch(() => null),
+    ]);
+    setLiveRoom(live && typeof live === "object" ? live : null);
+    setLiveScoreTree(tree && typeof tree === "object" ? tree : null);
+  }, [load, code]);
+
+  const lastResyncRef = useRef(0);
+  useEffect(() => {
+    if (!code) return undefined;
+    const onWake = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      const now = Date.now();
+      if (now - lastResyncRef.current < 1500) return;
+      lastResyncRef.current = now;
+      resync().catch(() => {});
+    };
+    const onPageShow = () => {
+      lastResyncRef.current = 0;
+      onWake();
+    };
+    document.addEventListener("visibilitychange", onWake);
+    window.addEventListener("focus", onWake);
+    window.addEventListener("pageshow", onPageShow);
+    window.addEventListener("online", onWake);
+    return () => {
+      document.removeEventListener("visibilitychange", onWake);
+      window.removeEventListener("focus", onWake);
+      window.removeEventListener("pageshow", onPageShow);
+      window.removeEventListener("online", onWake);
+    };
+  }, [code, resync]);
 
   const mergedRoom = useMemo(() => mergeLiveRoom(room, liveRoom), [room, liveRoom]);
   const mergedScores = useMemo(() => {
@@ -263,6 +303,7 @@ export function useRoom(code) {
     scoresLoading: Boolean(room) && !scoresReady,
     scoresReady,
     loading,
-    reload: load,
+    reload: resync,
+    resync,
   };
 }

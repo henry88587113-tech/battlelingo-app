@@ -408,10 +408,57 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   // rows = Firestore GameScore + RTDB 점수 트리(arenaV5/live/{code}/scores)의 합친 행.
   // → 개인 카드 합 === 팀 합계 === 참가자 폰 스코어보드 (동일한 식·동일한 데이터).
   const liveBoard = liveScoreBoard({ rows: rowList, players: livePlayersAll, room: source, finished });
-  const liveViewList = livePlayersAll.map((player) => player?.liveView).filter((view) => view && (view.gameId || view.prompt || (view.options || []).length));
-  const liveAny =
-    liveViewList.find((view) => view.prompt || (view.options || []).length) || liveViewList[0] || null;
-  const liveGameId = !finished && liveAny?.gameId ? String(liveAny.gameId) : "";
+  const liveViewList = livePlayersAll
+    .map((player) => ({ player, view: player?.liveView }))
+    .filter(({ view }) => view && (view.gameId || view.prompt || (view.options || []).length));
+  // ── 2026-12-24 (R16-1 사고): 중계 무대의 게임 라벨·문제·보기·문항 번호는
+  //    반드시 "한 선수의 한 스냅샷"에서만 나온다. 예전에는 liveAny.prompt(어떤 선수의 R1 타이핑)와
+  //    live.currentQuestion.options(호스트의 R2 문장 나열)을 섞어 서로 다른 라운드가 한 화면에 붙었다.
+  const stageSnapshot = (() => {
+    if (finished) return null;
+    const withBody = liveViewList.filter(({ view }) => String(view.prompt || "").trim() || (view.options || []).length);
+    const poolList = withBody.length ? withBody : liveViewList;
+    if (!poolList.length) return null;
+    // 가장 높은 라운드(최근에 시작한 문제)의 스냅샷 하나를 고른다 — 같은 라운드면 먼저 들어온 선수.
+    const picked = poolList
+      .map((entry, index) => ({
+        ...entry,
+        order: Number(entry.view.roundIndex ?? entry.player?.roundIndex) || 0,
+        index,
+      }))
+      .sort((a, b) => b.order - a.order || a.index - b.index)[0];
+    return {
+      source: "player",
+      gameId: String(picked.view.gameId || "").trim(),
+      prompt: String(picked.view.prompt || "").trim(),
+      options: Array.isArray(picked.view.options) ? picked.view.options.slice(0, 4) : [],
+      hint: String(picked.view.hint || "").trim(),
+      answer: String(picked.view.answer || "").trim(),
+      questionIndex: Number(picked.view.questionIndex),
+      totalQuestions: Number(picked.view.totalQuestions) || 0,
+    };
+  })();
+  const roomSnapshot = (() => {
+    if (finished) return null;
+    const q = live?.currentQuestion;
+    if (!q) return null;
+    const prompt = String(q.prompt || "").trim();
+    const options = Array.isArray(q.options) ? q.options.slice(0, 4) : [];
+    if (!prompt && !options.length) return null;
+    return {
+      source: "room",
+      gameId: String(q.gameId || "").trim(),
+      prompt,
+      options,
+      hint: String(q.hint || "").trim(),
+      answer: String(q.answer || "").trim(),
+      questionIndex: Number(q.index),
+      totalQuestions: Number(q.total) || 0,
+    };
+  })();
+  // 선수 스냅샷이 하나도 없을 때만 방 스냅샷을 통째로 쓴다 — 두 출처의 필드를 섞지 않는다.
+  const stageSource = stageSnapshot || roomSnapshot;
+  const liveGameId = !finished && stageSource?.gameId ? String(stageSource.gameId) : "";
   const gameId = liveGameId || baseGameId;
   const game = GAME_MAP[gameId] || GAME_MAP.typing;
   const family = familyOf(gameId);
@@ -555,23 +602,23 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   // H-1: 방 언어를 따른다 — 영어 대회면 모든 중계 라벨·종목명·티커가 영어.
   const roomLang = source.language === "en" ? "en" : "ko";
   const en = roomLang === "en";
-  // H-2: 선수 카드의 liveView(지금 푸는 문제)와 힌트·정답·보기·문항 번호를 한 세트로 묶는다.
-  // 예전에는 힌트·정답만 다른 풀 문제(poolQuestion)에서 가져와 프롬프트와 어긋났다.
-  const liveOptions = (liveAny?.options || []).length ? liveAny.options : live?.currentQuestion?.options || [];
-  const liveQuestionPrompt = String(liveAny?.prompt || live?.currentQuestion?.prompt || "").trim();
+  // H-2 + 2026-12-24: 힌트·정답·보기·문항 번호까지 모두 같은 스냅샷(stageSource) 안에서만 가져온다.
+  const liveOptions = stageSource?.options || [];
+  const liveQuestionPrompt = stageSource?.prompt || "";
   const liveHint =
-    String(liveAny?.hint || live?.currentQuestion?.hint || "").trim() ||
+    stageSource?.hint ||
     (liveQuestionPrompt && String(poolQuestion?.prompt || "").trim() === liveQuestionPrompt ? String(poolQuestion?.hint || "").trim() : "");
   const liveAnswer =
-    String(liveAny?.answer || live?.currentQuestion?.answer || "").trim() ||
+    stageSource?.answer ||
     (liveQuestionPrompt && String(poolQuestion?.prompt || "").trim() === liveQuestionPrompt ? String(poolQuestion?.answer || "").trim() : "");
-  const liveQuestionNo = Number(liveAny?.questionIndex ?? live?.currentQuestion?.index);
-  const question = liveQuestionPrompt || liveOptions.length
+  const liveQuestionNo = Number(stageSource?.questionIndex);
+  const question = stageSource && (liveQuestionPrompt || liveOptions.length)
     ? {
-        ...poolQuestion,
         prompt: liveQuestionPrompt || poolQuestion.prompt,
-        options: liveOptions.length ? liveOptions : [],
-        choices: liveOptions.length ? liveOptions : [],
+        prompt_en: poolQuestion?.prompt_en || "",
+        explanation: poolQuestion?.explanation || "",
+        options: liveOptions,
+        choices: liveOptions,
         hint: liveHint,
         answer: liveAnswer,
         ...(familyOf(gameId) === "order"
@@ -752,10 +799,8 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     questionNo:
       Number.isFinite(liveQuestionNo) && (liveQuestionPrompt || liveOptions.length)
         ? liveQuestionNo + 1
-        : Number(live?.currentQuestion?.index) > 0
-          ? Number(live.currentQuestion.index)
-          : displayRound,
-    questionTotal: live?.currentQuestion?.total || total,
+        : displayRound,
+    questionTotal: stageSource?.totalQuestions || live?.currentQuestion?.total || total,
     timerEndsAt: live?.timerEndsAt || 0,
     countdownEndsAt: Number(live?.countdownEndsAt) || Number(source.countdown_ends_at) || 0,
     decision,

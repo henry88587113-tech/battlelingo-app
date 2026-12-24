@@ -63,12 +63,19 @@ function TournamentDetail() {
   useEffect(() => {
     const timer = setInterval(() => load().catch(() => {}), 15000);
     const onFocus = () => load().catch(() => {});
+    // 탭 복귀(visibilitychange·pageshow·focus) 시 즉시 다시 읽는다 — 늦게 열거나 배경 탭에서 돌아와도 새로고침 없이 최신 대진·방 상태.
+    const onVisible = () => {
+      if (typeof document !== "undefined" && document.visibilityState !== "visible") return;
+      load().catch(() => {});
+    };
     window.addEventListener("focus", onFocus);
-    document.addEventListener("visibilitychange", onFocus);
+    window.addEventListener("pageshow", onFocus);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       clearInterval(timer);
       window.removeEventListener("focus", onFocus);
-      document.removeEventListener("visibilitychange", onFocus);
+      window.removeEventListener("pageshow", onFocus);
+      document.removeEventListener("visibilitychange", onVisible);
     };
   }, [load]);
 

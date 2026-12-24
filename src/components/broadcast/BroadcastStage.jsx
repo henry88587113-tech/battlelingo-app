@@ -16,7 +16,7 @@ import { useLang } from "@/lib/utils";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import { fireWinConfetti } from "@/lib/confetti";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
-import { useMatchFeed, useTickerLang } from "@/hooks/useBroadcastFeed";
+import { useMatchFeed, useTickerLang, matchFeedRoomKey } from "@/hooks/useBroadcastFeed";
 import { appUrl } from "@/lib/basePath";
 
 export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false, scoresLoading = false }) {
@@ -44,6 +44,8 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
   );
   const model = useMemo(() => ({ ...baseModel, tickerLang }), [baseModel, tickerLang]);
   const feed = useMatchFeed(model, tickerLang);
+  // 방·경기가 바뀌면 하단 티커를 처음부터 다시 흘려보낸다(이전 경기 문장이 남지 않게).
+  const feedKey = useMemo(() => matchFeedRoomKey(model), [model]);
 
   const [origin, setOrigin] = useState("");
   const [ceremonyOpen, setCeremonyOpen] = useState(false);
@@ -115,7 +117,7 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
         <BroadcastSidebar model={model} siteUrl={siteUrl} />
       </div>
 
-      <BroadcastTicker lines={feed} lang={tickerLang} onLang={setTickerLang} program={program} next={nextLabel} />
+      <BroadcastTicker lines={feed} lang={tickerLang} onLang={setTickerLang} program={program} next={nextLabel} resetKey={feedKey} />
 
       <BroadcastCountdown status={live?.status || room?.status} endsAt={model.countdownEndsAt} en={model.language === "en"} />
 
