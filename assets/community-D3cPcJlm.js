@@ -1,0 +1,1 @@
+import{Us as e,qs as t}from"./index-B9IFbibc.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};
