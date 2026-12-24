@@ -35,6 +35,10 @@ cp dist/index.html dist/404.html
 # 몇 달 전 번들(옛 플로팅 버튼·옛 CSS)을 계속 보여 주고 있었다(2026-12-17 확인).
 # 이제는 매 배포마다 새 index.html 로 갱신한다 — 화면은 늘 최신 배포본과 같아진다.
 cp dist/index.html dist/escape.html
+# /1219 단톡방·전단지용 짧은 주소도 GitHub Pages 가 1219.html 로 응답한다(200).
+# 2026-12-24 이전에는 파일이 없어 404.html 로 열렸고 HTTP 상태가 404 였다
+# (12/24 06:00 로봇: 공개 화면 battlelingo.com/1219 404 + 콘솔 404 2건).
+cp dist/index.html dist/1219.html
 touch dist/.nojekyll
 
 REMOTE_URL="$(git remote get-url "${REMOTE:-origin}")"
