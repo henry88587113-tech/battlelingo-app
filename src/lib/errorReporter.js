@@ -152,11 +152,24 @@ async function writeDoc(collection, data) {
   return { ok: false, error: `${res.status} ${body.slice(0, 120)}` };
 }
 
+/**
+ * 교차 출처(외부) 스크립트에서 난 오류는 브라우저 보안 정책 때문에
+ * 메시지가 정확히 "Script error." / "Script error" 이고 스택이 비어 있다.
+ * 사이트 코드와 무관한 외부 확장·스크립트 소음이므로 runtime_errors 로 보내지 않는다.
+ * (2026-12-21 20:43 /battlelingo-app/mypage "Script error." 1건이 이 패턴이었다 — 12/24 추가)
+ */
+export function isCrossOriginScriptError(message, stack) {
+  const m = String(message || '').trim();
+  const s = String(stack || '').trim();
+  return (m === 'Script error.' || m === 'Script error') && !s;
+}
+
 /** 런타임 오류 1건 기록 (자동 수집) */
 export function reportRuntimeError({ site, message, stack, source = 'auto' }) {
   if (isLocal()) return Promise.resolve({ ok: false, skipped: 'local' });
   const msg = String(message || '').slice(0, 800);
   if (!msg) return Promise.resolve({ ok: false, skipped: 'empty' });
+  if (isCrossOriginScriptError(msg, stack)) return Promise.resolve({ ok: false, skipped: 'cross-origin' });
   const key = `${site}|${routeOf()}|${msg}`;
   if (throttled(key)) return Promise.resolve({ ok: false, skipped: 'duplicate' });
   if (autoCount >= MAX_AUTO_PER_PAGE) return Promise.resolve({ ok: false, skipped: 'limit' });
@@ -198,12 +211,16 @@ export function installErrorCollector({ site }) {
     // 외부 스크립트 로드 실패도 잡되, Firestore/인증 요청 실패는 소음이 커서 건너뛴다.
     const msg = event?.message || (event?.target && `resource load failed: ${event.target.src || event.target.href || ''}`) || '';
     if (/firestore|identitytoolkit|net::ERR|Failed to load resource/i.test(String(msg))) return;
-    reportRuntimeError({ site, message: msg, stack: event?.error?.stack || '' });
+    const stack = event?.error?.stack || '';
+    // 교차 출처 외부 스크립트의 빈 "Script error." 소음은 버린다.
+    if (isCrossOriginScriptError(msg, stack)) return;
+    reportRuntimeError({ site, message: msg, stack });
   });
   window.addEventListener('unhandledrejection', (event) => {
     const reason = event?.reason;
     const msg = typeof reason === 'string' ? reason : (reason?.message || String(reason || ''));
     if (/firestore|identitytoolkit|net::ERR|AbortError/i.test(String(msg))) return;
+    if (isCrossOriginScriptError(msg, reason?.stack || '')) return;
     reportRuntimeError({ site, message: msg || 'unhandledrejection', stack: reason?.stack || '', source: 'promise' });
   });
   // 검수용: 콘솔에서 window.bmnReportError('메시지') 로 1건 보낼 수 있게 한다.
