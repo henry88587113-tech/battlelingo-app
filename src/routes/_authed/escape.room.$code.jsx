@@ -11,6 +11,7 @@ import EscapeFirstFinishCelebration from "@/components/escape/EscapeFirstFinishC
 import { fireWinConfetti } from "@/lib/confetti";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
 import { trackLiveActivity } from "@/lib/liveActivityTracker";
+import { reportUserBlock } from "@/lib/errorReporter";
 import { useAuth } from "@/lib/AuthContext";
 import { ESCAPE_DOORS, ESCAPE_TEAMS, ESCAPE_TIERS, buildEscapeMap, escapeTeamModeOfSize, escapeTeamOf, escapeTeamSizeOfRoom, formatEscapeTime } from "@/lib/escapeRoom";
 import {
@@ -445,6 +446,7 @@ function EscapeRoomLobby({ code, user }) {
     } catch (err) {
       // 정원이 찼으면 그 사실을 그대로 알려 준다(조융한 실패 금지).
       setError(err?.message || "참가하지 못했습니다.");
+      reportUserBlock({ site: "battlelingo", action: "room_join", code: err?.code || (/가득/.test(err?.message || "") ? "room-full" : "room-join-failed"), message: err?.message || "참가하지 못했습니다." });
     }
   };
 

@@ -187,6 +187,93 @@ export function reportRuntimeError({ site, message, stack, source = 'auto' }) {
   }).catch(() => ({ ok: false, error: 'network' }));
 }
 
+/* ── 🚨 사용자 실시간 막힘(조용한 실패) 신고 ─────────────────────────
+ * 빨간 JS 오류 창 없이 조용히 막히는 사용자 실패를 runtime_errors 에 category:'user_block' 1줄로 보낸다.
+ * 관제탑(bmn-monitor) 맨 위 「🚨 사용자 실시간 막힘」 카드에 사이트·기능·코드·기종·시각이 바로 보인다.
+ *  · 개인정보 0 — 이메일·이름·비밀번호·토큰은 절대 보내지 않는다(scrubPii 로 한 번 더 지운다)
+ *  · 같은 실패(action+code+message)는 30초에 1건만
+ *  · localhost / QA(?qa=1·e2e=1·robot=1·exclude=1·me=1, navigator.webdriver, Headless UA, bmn_exclude_visit) 자동 제외
+ *  · 실패해도 게임·로그인 흐름에는 아무 영향 없음(조용히 무시)
+ */
+const BLOCK_DEDUPE_MS = 30 * 1000;
+const BLOCK_MAX_PER_PAGE = 20;
+const blockSent = new Map();
+let blockCount = 0;
+const BLOCK_EXCLUDE_UA_RE = /HeadlessChrome|Playwright|Puppeteer|bot|crawler|spider/i;
+const BLOCK_EXCLUDE_URL_RE = /(?:^|[?&#])(?:qa|e2e|robot|exclude|me)=1(?:&|$)/i;
+
+export function isQaOrLocal() {
+  if (isLocal()) return true;
+  try {
+    if (typeof location !== 'undefined' && BLOCK_EXCLUDE_URL_RE.test(`${location.search || ''}&${location.hash || ''}`)) return true;
+  } catch { /* noop */ }
+  try {
+    if (typeof navigator !== 'undefined') {
+      if (navigator.webdriver === true) return true;
+      if (BLOCK_EXCLUDE_UA_RE.test(navigator.userAgent || '')) return true;
+    }
+  } catch { /* noop */ }
+  try {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('bmn_exclude_visit') === '1') return true;
+  } catch { /* noop */ }
+  return false;
+}
+
+/** 이메일·토큰·비밀번호처럼 보이는 조각은 지운다 — 남는 것은 '어떤 기능이 어떤 코드로 막혔는지' 뿐 */
+export function scrubPii(text) {
+  let s = String(text || '');
+  s = s.replace(/[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/g, '(이메일)');
+  s = s.replace(/Bearer\s+[A-Za-z0-9._~+/=-]+/gi, 'Bearer (토큰)');
+  s = s.replace(/eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g, '(토큰)');
+  s = s.replace(/(password|passwd|pwd|token|secret|idToken|refreshToken)\s*[=:]\s*\S+/gi, '$1=(가림)');
+  return s;
+}
+
+function isMobileDevice() {
+  try {
+    const ua = String(navigator.userAgent || '');
+    if (/iPad|iPhone|iPod|Android|Mobile/i.test(ua)) return true;
+    if (typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 820px)').matches) return true;
+  } catch { /* noop */ }
+  return false;
+}
+
+/**
+ * 사용자 실시간 막힘 신고 — reportUserBlock({ site, action, code, message })
+ *  action: login · signup · game_start · score_save · room_join · room_create · tikitaka · mic · voice · broadcast …
+ */
+export function reportUserBlock({ site, action, code = '', message = '' } = {}) {
+  try {
+    if (isQaOrLocal()) return Promise.resolve({ ok: false, skipped: 'qa-or-local' });
+    const act = String(action || 'unknown').slice(0, 40);
+    const cd = String(code || '').slice(0, 80);
+    const msg = scrubPii(String(message || '')).slice(0, 400);
+    const key = `block|${site}|${act}|${cd}|${msg.slice(0, 120)}`;
+    const now = Date.now();
+    const last = blockSent.get(key) || 0;
+    if (now - last < BLOCK_DEDUPE_MS) return Promise.resolve({ ok: false, skipped: 'duplicate' });
+    if (blockCount >= BLOCK_MAX_PER_PAGE) return Promise.resolve({ ok: false, skipped: 'limit' });
+    blockSent.set(key, now);
+    blockCount += 1;
+    return writeDoc('runtime_errors', {
+      site,
+      site_label: SITE_LABELS[site] || site,
+      category: 'user_block',
+      action: act,
+      code: cd,
+      device: isMobileDevice() ? 'mobile' : 'pc',
+      message: msg || `${act} 실패`,
+      route: routeOf(),
+      source: 'user_block',
+      ts: nowIso(),
+      ua: String((typeof navigator !== 'undefined' && navigator.userAgent) || '').slice(0, 300),
+      status: 'new',
+    }).catch(() => ({ ok: false, error: 'network' }));
+  } catch (e) {
+    return Promise.resolve({ ok: false, error: String((e && e.message) || e) });
+  }
+}
+
 /** 사용자가 남긴 버그 신고 */
 export function reportUserBug({ site, message, contact = '' }) {
   const text = String(message || '').trim().slice(0, 1000);
@@ -225,6 +312,8 @@ export function installErrorCollector({ site }) {
   });
   // 검수용: 콘솔에서 window.bmnReportError('메시지') 로 1건 보낼 수 있게 한다.
   window.bmnReportError = (message) => reportRuntimeError({ site, message, stack: '', source: 'manual' });
+  // 검수용: 콘솔에서 window.bmnReportUserBlock({ action: 'login', code: 'test', message: '…' }) 로 1건 보낼 수 있게 한다.
+  window.bmnReportUserBlock = (opts) => reportUserBlock({ site, ...(opts || {}) });
 }
 
 /* ── React 크래시 경계 ─────────────────────────────────────── */

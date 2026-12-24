@@ -15,6 +15,7 @@
  * 실시간(subscribe)은 Firestore onSnapshot, 로컬 모드는 창 이벤트/ storage 이벤트로 처리한다.
  */
 import { FIREBASE_CONFIG, FIREBASE_ENABLED, OWNER_EMAILS } from "@/config/firebase";
+import { reportUserBlock } from "@/lib/errorReporter";
 import { appPath, appUrl } from "@/lib/basePath";
 import { withTimeout } from "@/lib/asyncGuard";
 import { withTxRetry } from "@/lib/txRetry";
@@ -983,7 +984,10 @@ const auth = {
       try {
         cred = await fb.fns.createUserWithEmailAndPassword(fb.auth, normalized, password);
       } catch (err) {
-        throw fbError(err, "Could not create your account.");
+        const fe = fbError(err, "Could not create your account.");
+        // 🚨 조용한 사용자 막힘 신고(개인정보 0) — 이메일·비번은 보내지 않는다
+        reportUserBlock({ site: "battlelingo", action: "signup", code: err?.code || "signup-failed", message: fe?.message || "Could not create your account." });
+        throw fe;
       }
       if (full_name) {
         try {
@@ -1040,12 +1044,14 @@ const auth = {
     await initStore();
     const fb = fbAuthHandle();
     let firebaseSaid = null;
+    let firebaseCode = "";
     if (fb) {
       try {
         const cred = await fb.fns.signInWithEmailAndPassword(fb.auth, normalized, password);
         const user = await userForFirebaseUser(cred.user);
         return signInUser(user);
       } catch (err) {
+        firebaseCode = err?.code || "";
         firebaseSaid = fbError(err, "Invalid email or password");
       }
     }
@@ -1061,8 +1067,15 @@ const auth = {
       if (!user) user = await createUser({ email: normalized });
       return signInUser(await ensureOwnerRole(user));
     }
-    if (fb) throw firebaseSaid || new Error("Invalid email or password");
-    if (stored) throw new Error("Invalid email or password");
+    if (fb) {
+      reportUserBlock({ site: "battlelingo", action: "login", code: firebaseCode || "invalid-credential", message: (firebaseSaid && firebaseSaid.message) || "Invalid email or password" });
+      throw firebaseSaid || new Error("Invalid email or password");
+    }
+    if (stored) {
+      reportUserBlock({ site: "battlelingo", action: "login", code: "wrong-password", message: "Invalid email or password" });
+      throw new Error("Invalid email or password");
+    }
+    reportUserBlock({ site: "battlelingo", action: "login", code: "user-not-found", message: "No account found for that email" });
     throw new Error("No account found for that email. Create one first.");
   },
 
@@ -1091,10 +1104,17 @@ const auth = {
           /* noop */
         }
         // 이 호출이 페이지를 떠나 Google 로 보낸다. 돌아오면 completeRedirectSignIn() 이 잇는다.
-        await fb.fns.signInWithRedirect(fb.auth, make());
+        try {
+          await fb.fns.signInWithRedirect(fb.auth, make());
+        } catch (e2) {
+          reportUserBlock({ site: "battlelingo", action: "login", code: e2?.code || "redirect-failed", message: "Google redirect sign-in failed" });
+          throw fbError(e2, "Could not sign in with Google.");
+        }
         return { redirecting: true };
       }
-      throw fbError(err, "Could not sign in with Google.");
+      const fe = fbError(err, "Could not sign in with Google.");
+      reportUserBlock({ site: "battlelingo", action: "login", code: err?.code || "provider-failed", message: fe?.message || "Could not sign in with Google." });
+      throw fe;
     }
     const user = await userForFirebaseUser(cred.user);
     const result = await signInUser(user);
@@ -1112,6 +1132,7 @@ const auth = {
       result = await fb.fns.getRedirectResult(fb.auth);
     } catch (err) {
       console.warn("[auth] 리다이렉트 로그인 실패:", err?.code || err?.message);
+      reportUserBlock({ site: "battlelingo", action: "login", code: err?.code || "redirect-result-failed", message: "Redirect sign-in result failed" });
       return null;
     }
     if (!result?.user) return null;

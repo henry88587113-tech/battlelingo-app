@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { joinRoom } from "@/lib/server-fns";
 import { useAuth } from "@/lib/AuthContext";
 import { publishJoin } from "@/lib/rtdbArena";
+import { reportUserBlock } from "@/lib/errorReporter";
 
 export default function JoinRoomForm({ basePath = "/rooms" }) {
   const navigate = useNavigate();
@@ -28,6 +29,7 @@ export default function JoinRoomForm({ basePath = "/rooms" }) {
       navigate({ to: `${basePath}/$code`, params: { code: room.code } });
     } catch (err) {
       setError(err?.message || "입장하지 못했습니다.");
+      reportUserBlock({ site: "battlelingo", action: "room_join", code: err?.code || "join-failed", message: err?.message || "입장하지 못했습니다." });
     } finally {
       setBusy(false);
     }

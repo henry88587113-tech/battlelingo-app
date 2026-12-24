@@ -34,6 +34,7 @@ import {
 import { translateUi, getLang } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
 import { withTimeout, isPermanentError } from "@/lib/asyncGuard";
+import { reportUserBlock } from "@/lib/errorReporter";
 import { enqueuePendingScore, flushPendingScores, pendingScoreCount } from "@/lib/pendingScores";
 import { clampRoundScore, liveScoreBoard, playerCumulativeScore, rowsOfPlayer, POINTS_PER_QUESTION } from "@/lib/scoreMath";
 import { appUrl } from "@/lib/basePath";
@@ -1532,6 +1533,13 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
         }
         flushQueue();
       } catch (err) {
+        // 🚨 조용한 점수 저장 실패 신고 — 관제탑 「사용자 실시간 막힘」 카드에 바로 뜬다(개인정보 0)
+        reportUserBlock({
+          site: "battlelingo",
+          action: "score_save",
+          code: err?.code || (isPermanentError(err) ? "save-permanent" : "save-timeout"),
+          message: err?.message || "점수를 저장하지 못했습니다.",
+        });
         if (isPermanentError(err)) {
           setError(err?.message || "점수를 저장하지 못했습니다.");
         } else {

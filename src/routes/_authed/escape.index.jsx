@@ -26,6 +26,7 @@ import {
 } from "@/lib/escapeEvent";
 import { appPath, appUrl } from "@/lib/basePath";
 import { formatKst } from "@/lib/tournament";
+import { reportUserBlock } from "@/lib/errorReporter";
 
 export const Route = createFileRoute("/_authed/escape/")({
   // 교사 세트 코드를 들고 들어오면(#/escape?set=AB12CD) 방 만들기를 열고 그 세트를 먼저 채워 둔다.
@@ -207,8 +208,10 @@ function EscapeHub() {
         return;
       }
       setCodeError("그 코드의 방탈출 대회를 찾지 못했습니다.");
+      reportUserBlock({ site: "battlelingo", action: "room_join", code: "not-found", message: "방탈출 코드로 대회·방을 찾지 못함" });
     } catch (error) {
       setCodeError(error?.message || "코드를 확인하지 못했습니다.");
+      reportUserBlock({ site: "battlelingo", action: "room_join", code: error?.code || "code-lookup-failed", message: error?.message || "코드를 확인하지 못했습니다." });
     } finally {
       setBusy(false);
     }
@@ -229,6 +232,7 @@ function EscapeHub() {
       navigate({ to: "/escape/room/$code", params: { code: room.code } });
     } catch (error) {
       setFormError(error?.message || "방을 만들지 못했습니다.");
+      reportUserBlock({ site: "battlelingo", action: "room_create", code: error?.code || "room-create-failed", message: error?.message || "방을 만들지 못했습니다." });
     } finally {
       setBusy(false);
     }

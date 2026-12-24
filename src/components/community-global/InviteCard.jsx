@@ -5,6 +5,7 @@ import { gameTitleOf } from "@/lib/games";
 import { respondCommunityInvite } from "@/lib/communityHub";
 import { publishJoin } from "@/lib/rtdbArena";
 import { joinRoom } from "@/lib/server-fns";
+import { reportUserBlock } from "@/lib/errorReporter";
 
 const EXPIRE_MS = 10 * 60 * 1000;
 
@@ -37,8 +38,9 @@ export default function InviteCard({ invite, roomId, me, compact = false }) {
       await publishJoin(room, { id: me?.uid, email: me?.email, full_name: me?.name });
       await respondCommunityInvite(invite.id, roomId, "ACCEPTED");
       navigate({ to: "/rooms/$code", params: { code: invite.code } });
-    } catch {
+    } catch (err) {
       setError("정원이 마감되었습니다.");
+      reportUserBlock({ site: "battlelingo", action: "room_join", code: err?.code || "invite-accept-failed", message: err?.message || "초대 수락 입장 실패" });
     } finally {
       setBusy("");
     }
