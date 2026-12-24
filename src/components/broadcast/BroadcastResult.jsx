@@ -107,7 +107,9 @@ export default function BroadcastResult({ model, onShowCeremony }) {
             ? en ? "Draw" : "무승부"
             : noWinner
               ? en ? "No score" : "무득점 종료"
-              : `${en ? "Winner" : "승자"} · ${model.winnerLabel}`}
+              : model.isFinal
+                ? `${en ? "🏆 CHAMPION" : "🏆 최종 우승"} · ${model.winnerLabel}`
+                : `${en ? "Winner" : "승자"} · ${model.winnerLabel}`}
         </span>
         {model.winnerReason !== "manual" && (
           <span className="inline-flex items-center gap-2 rounded-xl border border-amber-200/35 bg-amber-200/10 px-4 py-1.5 font-display text-[15px] text-amber-100">

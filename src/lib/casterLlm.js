@@ -171,6 +171,11 @@ export function buildCasterSituation({ kind = "", data = {}, rows = [], match = 
       if (match.comboTeam) s.match.combo_team = String(match.comboTeam);
     }
     if (typeof match.clockS === "number") s.match.clock = speakMs(match.clockS * 1000, language);
+    // #9: 결승 경기면 LLM 해설도 "결승 중계 · 최종 우승"을 분명히 말한다.
+    if (match.isFinal) s.match.is_final = true;
+    if (match.roundLabel) s.match.stage = String(match.roundLabel);
+    if (match.stageKey) s.match.stage_key = String(match.stageKey);
+    if (match.matchKey) s.match.match_key = String(match.matchKey);
   }
 
   if (data?.name) s.player = String(data.name);
@@ -186,7 +191,22 @@ export function buildCasterSituation({ kind = "", data = {}, rows = [], match = 
   }
   if (kind === "start" && data?.count) s.player_count = num(data.count);
   if (data?.lastLine) s.last_line = String(data.lastLine);
+  const isFinal = Boolean(data?.final) || (match && match.isFinal === true);
+  if (isFinal) s.is_final = true;
+  if (data?.stage) s.stage = String(data.stage);
   if (FOCUS[kind]) s.focus = FOCUS[kind];
+  if (isFinal && kind === "matchStart") {
+    s.focus =
+      language === "en"
+        ? "This is the GRAND FINAL broadcast — say 'grand final' explicitly, then open the match and name both teams."
+        : "이것은 결승 중계입니다 — '결승 중계/결승전'을 분명히 말하고 양 팀 이름과 함께 경기 시작을 알리세요.";
+  }
+  if (isFinal && kind === "victory") {
+    s.focus =
+      language === "en"
+        ? "This is the GRAND FINAL — celebrate the CHAMPIONS (overall winner) explicitly with the final score."
+        : "이것은 결승 중계입니다 — 우승 팀을 '최종 우승'으로 축하하며 최종 스코어를 말하세요.";
+  }
   return s;
 }
 

@@ -78,12 +78,53 @@ const STAGE_EN_LABELS = {
   "16강": "Round of 16",
   "8강": "Quarterfinals",
   "4강": "Semifinals",
+  "3·4위전": "Third Place",
   "결승": "Final",
 };
 
-function stageLabelFor(tournament, lang) {
+// 2026-12-24 (항목 #9): 상단 헤더 단계 배지가 늘 "본선 예선"으로 박혀 있었다 —
+// 실제 경기의 round_label / stage_key / match_key / 방 제목에서 단계를 읽는다.
+const STAGE_KO_BY_KEY = {
+  R64: "64강",
+  R32: "32강",
+  R16: "16강",
+  QF: "8강",
+  SF: "4강",
+  FINAL: "결승",
+  ENTRY: "참가 신청",
+  QUALIFIER: "예선",
+};
+
+export function stageKoOf({ match = null, room = null, tournament = null } = {}) {
+  const label = String(match?.round_label || room?.round_label || "").trim();
+  if (label) return label;
+  const key = String(match?.stage_key || match?.match_key || "").trim().toUpperCase();
+  if (key) {
+    if (/^SF3|3RD|THIRD/.test(key)) return "3·4위전";
+    const prefix = key.split("-")[0].replace(/S$/g, "");
+    if (STAGE_KO_BY_KEY[prefix]) return STAGE_KO_BY_KEY[prefix];
+    if (prefix.startsWith("R")) return `${prefix.slice(1)}강`;
+  }
+  // 방 제목: "… · 16강 R16-1" / "… · 결승 FINAL-1" / "… · 3·4위전 SF3-1"
+  const fromTitle = String(room?.title || "").match(/·\s*(참가 신청|예선|32강 조별리그|32강|16강|8강|4강|3·4위전|결승)(?=\s|$|·)/);
+  if (fromTitle) return fromTitle[1];
+  if (tournament) return tournamentStage(tournament);
+  return "";
+}
+
+// 결승(최종 우승) 경기인가 — stage_key==="FINAL" 또는 match_key가 FINAL… 이거나 round_label="결승".
+export function isFinalStageOf({ match = null, room = null } = {}) {
+  const stageKey = String(match?.stage_key || "").trim().toUpperCase();
+  const matchKey = String(match?.match_key || "").trim().toUpperCase();
+  const label = String(match?.round_label || room?.round_label || "").trim();
+  if (stageKey === "FINAL" || /^FINAL(-|$)/.test(matchKey)) return true;
+  if (label === "결승") return true;
+  return /·\s*결승(?=\s|$|·)/.test(String(room?.title || ""));
+}
+
+function stageLabelFor(tournament, lang, stageKo = "") {
   if (!tournament) return lang === "en" ? "Friendly Match" : "친선 매치";
-  const ko = tournamentStage(tournament);
+  const ko = stageKo || tournamentStage(tournament);
   if (lang !== "en") return `본선 ${ko}`;
   return `Main Bracket · ${STAGE_EN_LABELS[ko] || ko}`;
 }
@@ -357,7 +398,7 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
   return { relay: Boolean(relay), rounds, totals: { red: sumOf("red"), blue: sumOf("blue") }, solo };
 }
 
-export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading = false }) {
+export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading = false, match = null }) {
   const demo = !room;
   // Profile photos from the live profile directory, matched by email then name.
   const photoOf = (email, name) => {
@@ -629,9 +670,13 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
 
   const tournament =
     (tournaments || []).find((item) => item.id === source.tournament_id) ||
+    (match?.tournament_id ? (tournaments || []).find((item) => item.id === match.tournament_id) : null) ||
     (tournaments || []).find((item) => item.status === "live") ||
     null;
-  const stage = stageLabelFor(tournament, roomLang);
+  // #9: 상단 헤더 단계 배지 = 실제 경기(round_label/stage_key/match_key/방 제목)에서 읽는다.
+  const stageKo = tournament ? stageKoOf({ match, room: source, tournament }) : "";
+  const isFinal = isFinalStageOf({ match, room: source });
+  const stage = stageLabelFor(tournament, roomLang, stageKo);
   const gameTitle = gameTitleOf(gameId, roomLang);
   const gameTagline = en ? game.enTagline || game.enSub || game.en || gameTitle : game.tagline || "";
   const gameDesc = en
@@ -812,6 +857,11 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
     sheet: buildScoreSheet({ rows: demo ? [] : rows, lineup, redPlayers, bluePlayers, relay, language: source.language === "en" ? "en" : "ko" }),
     submittedCount,
     stage,
+    stageKo,
+    isFinal,
+    roundLabel: String(match?.round_label || source.round_label || "").trim(),
+    matchKey: String(match?.match_key || "").trim(),
+    stageKey: String(match?.stage_key || "").trim(),
     tournament,
     ticker,
     sponsors: sponsorsOf(config, lang || "ko"),

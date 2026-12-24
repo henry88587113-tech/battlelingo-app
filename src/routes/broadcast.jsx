@@ -39,8 +39,8 @@ import { useRoom, useRooms, useTournaments } from "@/hooks/useArenaData";
 import { useRtdbLobby } from "@/hooks/useRtdbLobby";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { isAudioReady, playTestSound, unlockAudio } from "@/lib/fanfare";
-import { rtdbSubscribe } from "@/lib/firebase";
-import { BROADCAST_ROOT } from "@/lib/rtdbBroadcast";
+import { rtdbGet, rtdbSubscribe } from "@/lib/firebase";
+import { BROADCAST_ROOT, broadcastPath } from "@/lib/rtdbBroadcast";
 import { OPEN_FRESH_MS, normalizeRoomStatus, openRoomsOf } from "@/lib/openRooms";
 import { buildEscapeMap, rankEscapePlayers } from "@/lib/escapeRoom";
 import { dedupeBracketMatches, linkedRoomOf, pickFeaturedTournament, scoreOfRoomAndLive, shouldAutoOpenMobileBoard } from "@/lib/broadcastList";
@@ -49,7 +49,7 @@ import { isEscapeLobbyRoomOpen, subscribeEscapeLobby, subscribeEscapeRoom } from
 import { DEMO_PLAYER_COUNT, escapeRoomStatus, escapeRosterRows, escapeRosterSummary } from "@/lib/escapeRoster";
 import { getBroadcastConfig, getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { SIM_STAGE_LABEL, buildSimLeague, simLeagueOf, simMatchOf } from "@/lib/tournament";
-import { simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
+import { isFinalStageOf, simPlaybackAt, simPlaybackLength } from "@/lib/broadcast";
 import MatchResultBoard from "@/components/tournaments/MatchResultBoard";
 import { appUrl } from "@/lib/basePath";
 import { teamLiveScore } from "@/lib/scoreMath";
@@ -791,6 +791,62 @@ function BroadcastHub({ user, data, search }) {
       : null;
   const stageRoom =
     baseRoom || (selectedItem && liveActive ? roomFromLive(activeCode, liveActive, selectedItem) : null);
+  // #9: 지금 중계 중인 경기의 대진 행 — 상단 단계 배지(16강/8강/4강/3·4위전/결승)·결승 판정에 쓴다.
+  const activeMatch = useMemo(() => {
+    if (selectedItem?.match) return selectedItem.match;
+    if (!activeCode && !stageRoom?.bracket_match_id) return null;
+    return (
+      scopedMatches.find(
+        (m) =>
+          (activeCode && upper(m.room_code) === upper(activeCode)) ||
+          (stageRoom?.bracket_match_id && m.id === stageRoom.bracket_match_id),
+      ) || null
+    );
+  }, [selectedItem, activeCode, stageRoom?.bracket_match_id, scopedMatches]);
+  // #7b: 경기(phase playing)인데 중계 무대에 보여 줄 문제가 비어 있으면 짧은 재시도 루프로
+  // RTDB 중계 스냅샷 + 방 상태를 다시 읽는다 — 새로고침 없이 몇 초 안에 문제가 뜨게.
+  const stageStatusNow = pickStatus(stageRoom?.status, liveActive?.status) || "";
+  const stagePhaseNow = String(stageRoom?.live_phase || "").toLowerCase();
+  const stageActiveNow = (stageStatusNow === "live" || stagePhaseNow === "playing") && selectedItem?.kind !== "escape";
+  const stageQuestionBlank = useMemo(() => {
+    if (!stageActiveNow || !stageRoom) return false;
+    const players = liveActive?.players || [];
+    const hasPlayerQuestion = players.some(
+      (p) => p?.liveView && (String(p.liveView.prompt || "").trim() || (p.liveView.options || []).length),
+    );
+    const q = liveActive?.currentQuestion || {};
+    const hasRoomQuestion = Boolean(String(q.prompt || "").trim() || (q.options || []).length);
+    return !hasPlayerQuestion && !hasRoomQuestion;
+  }, [stageActiveNow, stageRoom, liveActive]);
+  const stageSyncRef = useRef({ key: "", tries: 0 });
+  const [stageSyncTick, setStageSyncTick] = useState(0);
+  useEffect(() => {
+    if (!stageQuestionBlank) {
+      stageSyncRef.current = { key: "", tries: 0 };
+      return undefined;
+    }
+    const key = upper(activeCode);
+    if (!key) return undefined;
+    if (stageSyncRef.current.key !== key) stageSyncRef.current = { key, tries: 0 };
+    if (stageSyncRef.current.tries >= 8) return undefined;
+    const delay = 1000 + stageSyncRef.current.tries * 500;
+    const timer = setTimeout(async () => {
+      stageSyncRef.current.tries += 1;
+      try {
+        const value = await rtdbGet(broadcastPath(key));
+        if (value && typeof value === "object") setLiveByCode((prev) => ({ ...(prev || {}), [key]: value }));
+      } catch {
+        /* 다음 재시도 */
+      }
+      try {
+        reloadRoom?.();
+      } catch {
+        /* noop */
+      }
+      setStageSyncTick((n) => n + 1);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [stageQuestionBlank, activeCode, stageSyncTick, reloadRoom]);
   const stageQuestions = (stageRoom?.language || "ko") === "en" ? data.enQuestions || [] : data.questions || [];
   const stageTournaments = useMemo(() => {
     const list = [...(tournaments || [])];
@@ -906,6 +962,11 @@ function BroadcastHub({ user, data, search }) {
       winner: stageRoom.winner || "",
       redTeam: stageRoom.red_label || (stageRoom.red_names || [])[0] || "RED",
       blueTeam: stageRoom.blue_label || (stageRoom.blue_names || [])[0] || "BLUE",
+      // #9: 결승 중계인지 캐스터가 알 수 있게 대회 단계 정보를 넘긴다.
+      isFinal: isFinalStageOf({ match: activeMatch, room: stageRoom }),
+      stageKey: activeMatch?.stage_key || "",
+      matchKey: activeMatch?.match_key || "",
+      roundLabel: activeMatch?.round_label || stageRoom.round_label || "",
       // 지금 가장 뜨거운 콤보 — LLM 해설이 "4연속 정답"을 말할 수 있게 넘긴다.
       ...casterCombo,
     };
@@ -1078,6 +1139,8 @@ function BroadcastHub({ user, data, search }) {
       <BroadcastBoundary resetKey={`${activeCode}:${liveActive?.status || stageRoom?.status || ""}`}>
         <BroadcastStage
           room={stageRoom}
+          match={activeMatch}
+          questionPending={stageQuestionBlank}
           scores={scores}
           scoresLoading={scoresLoading}
           config={data.config}

@@ -26,17 +26,23 @@ export function nextMatchDetection(prevState, match, modeOn) {
   const prev = { red: det.matchRed || 0, blue: det.matchBlue || 0, leader: det.matchLeader || "" };
   // 2026-12-22: 동점은 점수가 정말 같을 때만(tie). 0:0 은 아직 "동점"이 아니라 시작 전 상황.
   const payload = { team, red, blue, prev, gap, tie: red === blue && red + blue > 0 };
+  // #9: 결승 경기면 오프닝/우승 멘트가 "결승 중계 · 최종 우승"을 콕 집어 말한다.
+  const stageKey = String(m.stageKey || "").trim().toUpperCase();
+  const matchKey = String(m.matchKey || "").trim().toUpperCase();
+  const roundLabel = String(m.roundLabel || "").trim();
+  const isFinal = m.isFinal === true || stageKey === "FINAL" || /^FINAL(-|$)/.test(matchKey) || roundLabel === "결승";
+  const stageInfo = { final: isFinal, stage: roundLabel || stageKey || "" };
 
   // ① 캐스터를 켰을 때(off → on) — 이미 경기 중이면 현재 스코어를 바로 말한다.
   if (modeOn && det.matchMode !== true) {
     if (started && red + blue > 0) events.push({ kind: "matchUpdate", data: payload, opts: { force: true } });
-    else if (started) events.push({ kind: "matchStart", data: {}, opts: { force: true } });
-    else if (status === "countdown") events.push({ kind: "matchStart", data: {}, opts: { force: true } });
+    else if (started) events.push({ kind: "matchStart", data: stageInfo, opts: { force: true } });
+    else if (status === "countdown") events.push({ kind: "matchStart", data: stageInfo, opts: { force: true } });
   }
   det.matchMode = Boolean(modeOn);
 
   // ② 경기 시작
-  if (started && det.matchStatus !== "live") events.push({ kind: "matchStart", data: {} });
+  if (started && det.matchStatus !== "live") events.push({ kind: "matchStart", data: stageInfo });
 
   // ③ 첫 리드(동점 → 우세)와 리드 교체 — side !== 직전 리더
   if (started && side && side !== det.matchSide) {
@@ -61,7 +67,7 @@ export function nextMatchDetection(prevState, match, modeOn) {
   // ⑥ 경기 종료 → 우승 멘트
   if (status === "finished" && det.matchStatus !== "finished") {
     const winner = m.winner || (red === blue ? "" : red > blue ? m.redTeam || "RED" : m.blueTeam || "BLUE");
-    if (winner) events.push({ kind: "victory", data: { team: winner, red, blue, prev } });
+    if (winner) events.push({ kind: "victory", data: { team: winner, red, blue, prev, ...stageInfo } });
   }
 
   if (started && side) det.matchSide = side;

@@ -109,6 +109,12 @@ const KO = {
     "경기가 시작되었습니다! 양 팀의 첫 문제가 열립니다!",
     "자, 대회 경기 시작! 두 팀이 첫 문제부터 정면으로 붙습니다!",
   ],
+  // #9: 결승 중계 오프닝 — "결승 중계"를 분명히 말하고 시작한다.
+  matchStartFinal: [
+    "결승 중계입니다! 지금부터 최종 우승을 가리는 결승전이 시작됩니다!",
+    "자, 결승전 시작입니다! 이기는 팀이 오늘의 최종 우승자가 됩니다!",
+    "결승 중계 시작합니다! 양 팀의 첫 문제가 열리고, 최종 우승의 주인공이 가려집니다!",
+  ],
   matchLead: [
     "{teamLead}이 앞서갑니다! 지금 스코어 {red} 대 {blue}!",
     "흐름이 {teamLead} 쪽으로 넘어갑니다! {red} 대 {blue}!",
@@ -130,6 +136,12 @@ const KO = {
   victory: [
     "경기 종료! {teamLead}의 승리입니다! 최종 스코어 {red} 대 {blue}!",
     "끝났습니다! {teamLead}이 {red} 대 {blue}로 경기를 가져갑니다!",
+  ],
+  // #9: 결승 종료 — 최종 우승 세리머니.
+  victoryFinal: [
+    "결승전 종료! {teamLead}이 최종 우승을 차지합니다! 최종 스코어 {red} 대 {blue}!",
+    "결승 중계, 이렇게 끝납니다! {teamLead}, 최종 우승입니다! {red} 대 {blue}!",
+    "끝났습니다! {teamLead}의 최종 우승! 결승전 최종 스코어 {red} 대 {blue}!",
   ],
 };
 
@@ -187,6 +199,10 @@ const EN = {
     "The match is live! Both teams open their first question!",
     "Here we go — the match starts, and the first question is on the board!",
   ],
+  matchStartFinal: [
+    "This is the GRAND FINAL broadcast! The championship is on the line right now!",
+    "Welcome to the final! Win this match and take the championship!",
+  ],
   matchLead: [
     "{team} pulls ahead! It's {red} to {blue}!",
     "The momentum swings to {team}! {red} to {blue}!",
@@ -208,6 +224,10 @@ const EN = {
   victory: [
     "That's the match! {team} wins it, {red} to {blue}!",
     "Final whistle! {team} takes it {red} to {blue}!",
+  ],
+  victoryFinal: [
+    "The final is over! {team} are the CHAMPIONS! Final score {red} to {blue}!",
+    "That's it — {team} take the championship! The final ends {red} to {blue}!",
   ],
 };
 
@@ -233,6 +253,11 @@ export function buildCasterLine(kind, data = {}, mode = "ko", seed = 0) {
   const hasScore = vars.red != null && vars.blue != null && Number.isFinite(red) && Number.isFinite(blue);
   if (hasScore) vars.gap = Math.abs(red - blue);
   const tie = hasScore ? red === blue : Boolean(vars.tie);
+  // #9: 결승 경기(vars.final)는 오프닝/우승 멘트를 전용 결승 문장으로 낸다.
+  if (vars.final) {
+    if (kind === "matchStart" && table.matchStartFinal) list = table.matchStartFinal;
+    if (kind === "victory" && table.victoryFinal) list = table.victoryFinal;
+  }
   if (kind === "matchUpdate") {
     // 동점은 점수가 정말 같을 때만. 0:0(아직 득점 전)에는 "동점" 진행 멘트를 내지 않는다.
     if (hasScore && red === 0 && blue === 0) return "";

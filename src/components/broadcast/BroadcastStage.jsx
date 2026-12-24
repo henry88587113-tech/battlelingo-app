@@ -19,7 +19,7 @@ import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { useMatchFeed, useTickerLang, matchFeedRoomKey } from "@/hooks/useBroadcastFeed";
 import { appUrl } from "@/lib/basePath";
 
-export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false, scoresLoading = false }) {
+export default function BroadcastStage({ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false, scoresLoading = false, match = null, questionPending = false }) {
   const directory = useProfileDirectory();
 
   const profiles = useMemo(() => {
@@ -39,10 +39,10 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
   const [tickerLang, setTickerLang] = useTickerLang(room?.language === "en" ? "en" : "ko");
 
   const baseModel = useMemo(
-    () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading }),
-    [room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading],
+    () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading, match }),
+    [room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading, match],
   );
-  const model = useMemo(() => ({ ...baseModel, tickerLang }), [baseModel, tickerLang]);
+  const model = useMemo(() => ({ ...baseModel, tickerLang, questionPending }), [baseModel, tickerLang, questionPending]);
   const feed = useMatchFeed(model, tickerLang);
   // 방·경기가 바뀌면 하단 티커를 처음부터 다시 흘려보낸다(이전 경기 문장이 남지 않게).
   const feedKey = useMemo(() => matchFeedRoomKey(model), [model]);

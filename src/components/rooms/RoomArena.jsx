@@ -110,7 +110,7 @@ const BOT_ROUND_QUESTIONS = {
   topik: 10,
 };
 
-export default function RoomArena({ room, scores, questions, user, onChanged, exitTo = "/rooms" }) {
+export default function RoomArena({ room, scores, questions, user, onChanged, onReloadQuestions = null, exitTo = "/rooms" }) {
   const { logout } = useAuth();
   const lang = getLang();
   const tUi = useCallback((key, vars) => roomText(lang, key, vars), [lang]);
@@ -822,6 +822,37 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [relayPools, raceGameId, playGameId, roomQuestions, room.difficulty, room.questions_per_game],
   );
+
+  // ── 2026-12-24 (주은 양 피드백 #2b): 경기 중 문제가 비어 보이면 자동 재동기화 ──
+  // "경기가 시작됐는데 문제가 안 보이고, 새로고침하면 다시 나온다" — 방 라이브 스냅샷이 늦거나
+  // 문제 목록 재조회가 빠졌을 때 새로고침 없이 몇 초 안에 문제가 뜨게 짧은 재시도 루프를 돈다.
+  const playingPhase = status === "live" || String(room.live_phase || "") === "playing";
+  const missingLiveGame = playingPhase && Boolean(mySide || me) && !playGameId && !raceDone;
+  const missingLiveQuestion =
+    playingPhase &&
+    Boolean(mySide || me) &&
+    Boolean(playGameId) &&
+    hiddenGame !== playGameId &&
+    !(activeQuestions && activeQuestions.length > 0);
+  const questionRetryRef = useRef({ key: "", tries: 0 });
+  const [questionRetryTick, setQuestionRetryTick] = useState(0);
+  const questionRetryKey = `${room.id}|${playGameId || ""}|${playingPhase ? "1" : "0"}`;
+  useEffect(() => {
+    if (!missingLiveGame && !missingLiveQuestion) {
+      questionRetryRef.current = { key: "", tries: 0 };
+      return undefined;
+    }
+    if (questionRetryRef.current.key !== questionRetryKey) questionRetryRef.current = { key: questionRetryKey, tries: 0 };
+    if (questionRetryRef.current.tries >= 8) return undefined;
+    const delay = 900 + questionRetryRef.current.tries * 500;
+    const timer = setTimeout(() => {
+      questionRetryRef.current.tries += 1;
+      onReloadQuestions?.();
+      onChanged?.();
+      setQuestionRetryTick((n) => n + 1);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [missingLiveGame, missingLiveQuestion, questionRetryKey, questionRetryTick, onReloadQuestions, onChanged]);
 
   // 대회 릴레이: 이미 제출한 게임 수 다음 게임부터 이어서 시작한다(새로고침·재접속).
   // 2026-12-23: 예전에는 방 입장 후 한 번만 계산(raceInitRef)해서, 새로고침 직후
@@ -2431,7 +2462,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
             </div>
           )}
 
-          {status === "live" && (mySide || me) && playGameId && hiddenGame !== playGameId && (
+          {status === "live" && (mySide || me) && playGameId && hiddenGame !== playGameId && missingLiveQuestion && (
+            <div className="panel space-y-2 px-4 py-8 text-center" data-testid="room-question-resync">
+              <span className="inline-flex items-center gap-2 text-sm font-semibold text-cyan-200">
+                <Loader2 className="h-4 w-4 animate-spin" /> 문제를 불러오는 중…
+              </span>
+              <p className="text-xs text-slate-400">자동으로 다시 불러오고 있습니다. 잠시만 기다려 주세요.</p>
+            </div>
+          )}
+
+          {status === "live" && (mySide || me) && playGameId && hiddenGame !== playGameId && !missingLiveQuestion && (
             <SaveStatusProvider saving={saving} matchFlow={matchFlow}>
               <GamePlayer
                 key={`${playGameId}-${runKey}`}
@@ -2492,8 +2532,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, ex
           )}
 
           {status === "live" && !playGameId && !raceDone && (
-            <p className="panel px-4 py-6 text-center text-xs text-slate-500">
-              라운드를 준비하는 중입니다. 잠시만 기다려 주세요.
+            <p className="panel px-4 py-6 text-center text-xs text-slate-500" data-testid="room-game-resync">
+              <Loader2 className="mr-1.5 inline h-3.5 w-3.5 animate-spin" /> 라운드를 준비하는 중입니다. 잠시만 기다려 주세요.
             </p>
           )}
 

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { base44 } from "@/api/base44Client";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
@@ -8,6 +8,7 @@ import { useRoom } from "@/hooks/useArenaData";
 import { useAuth } from "@/lib/AuthContext";
 import { getEnglishQuestions, getQuestions } from "@/lib/server-fns";
 import { TOPIK_BANK } from "@/lib/questionBank";
+import { withTimeout } from "@/lib/asyncGuard";
 
 export const Route = createFileRoute("/_authed/rooms/$code")({
   head: () => ({ meta: [{ title: "매치룸 · BATTLE LINGO" }] }),
@@ -22,9 +23,30 @@ export const Route = createFileRoute("/_authed/rooms/$code")({
 
 function RoomRoute() {
   const { code } = Route.useParams();
-  const { questions, enQuestions } = Route.useLoaderData();
+  const loaderData = Route.useLoaderData();
   const { user } = useAuth();
   const { room, scores, loading, reload } = useRoom(code.toUpperCase());
+  // 2026-12-24 (주은 양 피드백 #2b): 경기 중 문제가 비어 보일 때 방에서 자동으로 문제 목록을 다시 읽는다.
+  const [questionBank, setQuestionBank] = useState({ questions: loaderData.questions, enQuestions: loaderData.enQuestions });
+  useEffect(() => {
+    setQuestionBank({ questions: loaderData.questions, enQuestions: loaderData.enQuestions });
+  }, [loaderData]);
+  const reloadQuestions = useCallback(async () => {
+    try {
+      const [ko, en] = await Promise.all([
+        withTimeout(getQuestions(), 12000, "getQuestions").catch(() => null),
+        withTimeout(getEnglishQuestions(), 12000, "getEnglishQuestions").catch(() => null),
+      ]);
+      setQuestionBank((prev) => ({
+        questions: Array.isArray(ko) && ko.length ? ko : prev.questions,
+        enQuestions: Array.isArray(en) && en.length ? en : prev.enQuestions,
+      }));
+    } catch {
+      /* 다음 재시도에서 다시 */
+    }
+  }, []);
+  const questions = questionBank.questions || [];
+  const enQuestions = questionBank.enQuestions || [];
   const navigate = useNavigate();
   const hadRoomRef = useRef(false);
   const [gone, setGone] = useState(false);
@@ -99,6 +121,7 @@ function RoomRoute() {
       questions={pool}
       user={user}
       onChanged={reload}
+      onReloadQuestions={reloadQuestions}
     />
   );
 }

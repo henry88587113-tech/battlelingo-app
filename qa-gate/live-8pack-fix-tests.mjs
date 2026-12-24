@@ -485,3 +485,164 @@ test("②-2 index.html 부팅 화면 — 인앱 안내 + 크롬 열기/링크 �
   // 같은 정규식이 lib 에도 있고 WhatsApp/카톡을 포함한다
   assert.match(src("lib/inAppBrowser.js"), /WhatsApp\|KAKAOTALK/);
 });
+
+/* ── ⑨ 중계 상단 단계 배지(16강/8강/4강/3·4위전/결승) + 결승 최종 우승 헤드라인·캐스터 ── */
+const { stageKoOf, isFinalStageOf } = await import("@/lib/broadcast");
+const { buildCasterLine } = await import("@/lib/casterLines");
+const { nextMatchDetection } = await import("@/lib/casterEvents");
+const { buildCasterSituation } = await import("@/lib/casterLlm");
+
+const stageTournament = { id: "t-37cf", name: "[12/24 실전] 한국어 16강", status: "finished", champion: "한국어 1팀", current_round: 1, bracket: [{ round: 1, round_label: "16강" }] };
+
+test("⑨-1 단계 배지 — 실제 대진(round_label/stage_key/match_key/방 제목)에서 16강·8강·4강·3·4위전·결승을 읽는다", () => {
+  assert.equal(stageKoOf({ match: { round_label: "16강", stage_key: "R16", match_key: "R16-1" } }), "16강");
+  assert.equal(stageKoOf({ match: { stage_key: "QF", match_key: "QF-1" } }), "8강");
+  assert.equal(stageKoOf({ match: { stage_key: "SF", match_key: "SF-1" } }), "4강");
+  assert.equal(stageKoOf({ match: { stage_key: "SF3", match_key: "SF3-1", round_label: "3·4위전" } }), "3·4위전");
+  assert.equal(stageKoOf({ match: { stage_key: "SF3", match_key: "SF3-1" } }), "3·4위전");
+  assert.equal(stageKoOf({ match: { stage_key: "FINAL", match_key: "FINAL-1", round_label: "결승" } }), "결승");
+  assert.equal(stageKoOf({ match: { match_key: "FINAL-1" } }), "결승");
+  // 대진 행이 없이 방만 있어도 round_label·방 제목으로 읽는다
+  assert.equal(stageKoOf({ room: { round_label: "4강", title: "… · 4강 SF-1" } }), "4강");
+  assert.equal(stageKoOf({ room: { title: "[12/24 실전] 한국어 16강 · 8강 QF-2" } }), "8강");
+  assert.equal(stageKoOf({ room: { title: "… · 3·4위전 SF3-1" } }), "3·4위전");
+});
+
+test("⑨-2 상단 헤더 배지 — '본선 예선' 고정이 아니라 경기 단계(본선 8강/4강/3·4위전/결승) · EN 도 번역", () => {
+  const qfRoom = { ...liveRoom, code: "QFROOM", tournament_id: "t-37cf", round_label: "8강", title: "[12/24 실전] · 8강 QF-1" };
+  const qfMatch = { id: "m-qf", match_key: "QF-1", stage_key: "QF", round_label: "8강", tournament_id: "t-37cf" };
+  const qf = buildBroadcastModel({
+    room: qfRoom, match: qfMatch, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "ko",
+  });
+  assert.equal(qf.stageKo, "8강");
+  assert.equal(qf.stage, "본선 8강");
+  assert.notEqual(qf.stage, "본선 예선");
+  assert.equal(qf.isFinal, false);
+  const qfEn = buildBroadcastModel({
+    room: { ...qfRoom, language: "en" }, match: qfMatch, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "en",
+  });
+  assert.equal(qfEn.stage, "Main Bracket · Quarterfinals");
+
+  const sfRoom = { ...liveRoom, code: "SFROOM", tournament_id: "t-37cf", round_label: "4강", title: "… · 4강 SF-1" };
+  const sf = buildBroadcastModel({ room: sfRoom, match: { match_key: "SF-1", stage_key: "SF", round_label: "4강", tournament_id: "t-37cf" }, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "ko" });
+  assert.equal(sf.stage, "본선 4강");
+  assert.equal(sf.isFinal, false);
+
+  const thirdRoom = { ...liveRoom, code: "THIRD", tournament_id: "t-37cf", round_label: "3·4위전", title: "… · 3·4위전 SF3-1" };
+  const third = buildBroadcastModel({ room: thirdRoom, match: { match_key: "SF3-1", stage_key: "SF3", round_label: "3·4위전", tournament_id: "t-37cf" }, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "ko" });
+  assert.equal(third.stage, "본선 3·4위전");
+  assert.equal(third.isFinal, false);
+  const thirdEn = buildBroadcastModel({ room: { ...thirdRoom, language: "en" }, match: { match_key: "SF3-1", stage_key: "SF3", round_label: "3·4위전", tournament_id: "t-37cf" }, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "en" });
+  assert.equal(thirdEn.stage, "Main Bracket · Third Place");
+
+  const finalRoom = { ...liveRoom, code: "FINROOM", tournament_id: "t-37cf", round_label: "결승", title: "… · 결승 FINAL-1", status: "finished", winner: "red", winner_reason: "score", red_score: 430, blue_score: 0, red_label: "한국어 1팀" };
+  const finalMatch = { id: "m-final", match_key: "FINAL-1", stage_key: "FINAL", round_label: "결승", tournament_id: "t-37cf" };
+  const fin = buildBroadcastModel({ room: finalRoom, match: finalMatch, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "ko", scoresLoading: false });
+  assert.equal(fin.stage, "본선 결승");
+  assert.equal(fin.isFinal, true);
+  const finEn = buildBroadcastModel({ room: { ...finalRoom, language: "en" }, match: finalMatch, scores: [], config: null, questions: [], tournaments: [stageTournament], live: null, profiles: {}, lang: "en", scoresLoading: false });
+  assert.equal(finEn.stage, "Main Bracket · Final");
+  // match_key 만 FINAL-1 이어도 결승
+  assert.equal(isFinalStageOf({ match: { match_key: "FINAL-1" } }), true);
+  assert.equal(isFinalStageOf({ match: { stage_key: "SF", match_key: "SF-1", round_label: "4강" } }), false);
+  // 배선: 헤더 배지 data-testid · BroadcastStage 가 match 를 model 로 넘김 · 라우트가 activeMatch 를 넘김
+  assert.match(src("components/broadcast/BroadcastHeader.jsx"), /data-testid="broadcast-stage-badge"/);
+  assert.match(src("components/broadcast/BroadcastStage.jsx"), /\{ room, scores, config, questions, tournaments, live, soundOn = true, hideCeremony = false, scoresLoading = false, match = null, questionPending = false \}/);
+  assert.match(src("components/broadcast/BroadcastStage.jsx"), /buildBroadcastModel\(\{ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading, match \}\)/);
+  const route = src("routes/broadcast.jsx");
+  assert.match(route, /const activeMatch = useMemo\(\(\) => \{/);
+  assert.match(route, /match=\{activeMatch\}/);
+});
+
+test("⑨-3 결승 우승 헤드라인 — 일반 '{winner} 승리!' 대신 '🏆 최종 우승! {winner}' (EN 🏆 CHAMPIONS!)", () => {
+  const overlay = src("components/broadcast/BroadcastVictoryOverlay.jsx");
+  assert.match(overlay, /model\.isFinal/);
+  assert.match(overlay, /🏆 최종 우승! \$\{model\.winnerName\}/);
+  assert.match(overlay, /🏆 CHAMPIONS! \$\{model\.winnerName\}/);
+  const result = src("components/broadcast/BroadcastResult.jsx");
+  assert.match(result, /model\.isFinal/);
+  assert.match(result, /🏆 최종 우승/);
+});
+
+test("⑨-4 캐스터 오프닝·클로징 — 결승이면 '결승 중계'로 열고 '최종 우승'으로 마무리한다(템플릿 + 이벤트 + LLM 지시)", () => {
+  const openKo = buildCasterLine("matchStart", { final: true, stage: "결승" }, "ko", 1);
+  assert.match(openKo, /결승/);
+  assert.match(openKo, /결승전|결승 중계/);
+  const closeKo = buildCasterLine("victory", { team: "한국어 1팀", red: 430, blue: 0, final: true, stage: "결승" }, "ko", 1);
+  assert.match(closeKo, /최종 우승/);
+  assert.match(closeKo, /430 대 0/);
+  assert.match(closeKo, /결승/);
+  const openEn = buildCasterLine("matchStart", { final: true }, "en", 2);
+  assert.match(openEn, /GRAND FINAL/i);
+  const closeEn = buildCasterLine("victory", { team: "한국어 1팀", red: 430, blue: 0, final: true }, "en", 2);
+  assert.match(closeEn, /CHAMPIONS/);
+  assert.match(closeEn, /430 to 0/);
+  // 일반 경기는 기존 문장 유지(결승 문구가 새지 않는다)
+  const normalClose = buildCasterLine("victory", { team: "한국어 1팀", red: 500, blue: 300 }, "ko", 0);
+  assert.doesNotMatch(normalClose, /최종 우승/);
+
+  // 이벤트 감지: 결승(FINAL-1)은 matchStart·victory data 에 final:true 를 싣는다
+  const finalMatch = { status: "countdown", red: 0, blue: 0, redTeam: "한국어 1팀", blueTeam: "🤖 봇 7팀", stageKey: "FINAL", matchKey: "FINAL-1", roundLabel: "결승", isFinal: true };
+  const first = nextMatchDetection({}, finalMatch, true);
+  assert.equal(first.events[0].kind, "matchStart");
+  assert.equal(first.events[0].data.final, true);
+  assert.equal(first.events[0].data.stage, "결승");
+  const liveDet = nextMatchDetection(first.detection, { ...finalMatch, status: "live", red: 100, blue: 20 }, true);
+  const doneDet = nextMatchDetection(liveDet.detection, { ...finalMatch, status: "finished", red: 430, blue: 0, winner: "한국어 1팀" }, true);
+  const vict = doneDet.events.find((e) => e.kind === "victory");
+  assert.ok(vict, "종료 이벤트 victory");
+  assert.equal(vict.data.final, true);
+  assert.equal(vict.data.team, "한국어 1팀");
+  // 4강 등 일반 경기는 final:false
+  const sfDet = nextMatchDetection({}, { status: "countdown", red: 0, blue: 0, redTeam: "A", blueTeam: "B", stageKey: "SF", matchKey: "SF-1", roundLabel: "4강" }, true);
+  assert.equal(sfDet.events[0].data.final, false);
+  assert.equal(sfDet.events[0].data.stage, "4강");
+
+  // LLM 해설 지시문에도 결승 맥락
+  const sit = buildCasterSituation({ kind: "victory", data: { team: "한국어 1팀", red: 430, blue: 0, final: true, stage: "결승" }, match: { ...finalMatch, red: 430, blue: 0 }, language: "ko" });
+  assert.equal(sit.is_final, true);
+  assert.match(sit.focus, /최종 우승/);
+  const sitStart = buildCasterSituation({ kind: "matchStart", data: { final: true, stage: "결승" }, match: { ...finalMatch, red: 0, blue: 0 }, language: "ko" });
+  assert.match(sitStart.focus, /결승 중계/);
+});
+
+test("⑦-2 경기 중 문제가 비어 보이면 자동 재동기화 — 방(문제 재조회+방 재동기화) · 중계(문제 빈칸 시 RTDB 재조회) 짧은 재시도 루프", () => {
+  const arena = src("components/rooms/RoomArena.jsx");
+  // 방: phase 가 playing/live 인데 게임 ID 가 없거나 문제 목록이 비면 자동 재시도
+  assert.match(arena, /const playingPhase = status === "live" \|\| String\(room\.live_phase \|\| ""\) === "playing";/);
+  assert.match(arena, /const missingLiveGame = playingPhase && Boolean\(mySide \|\| me\) && !playGameId && !raceDone;/);
+  assert.match(arena, /const missingLiveQuestion =/);
+  assert.match(arena, /!\(activeQuestions && activeQuestions\.length > 0\)/);
+  assert.match(arena, /if \(questionRetryRef\.current\.tries >= 8\) return undefined;/);
+  assert.match(arena, /const delay = 900 \+ questionRetryRef\.current\.tries \* 500;/);
+  assert.match(arena, /onReloadQuestions\?\.\(\);\s*\n\s*onChanged\?\.\(\);\s*\n\s*setQuestionRetryTick\(\(n\) => n \+ 1\);/);
+  // 빈 문제로 GamePlayer 를 그리지 않고 "문제를 불러오는 중…" 패널 + 자동 재시도
+  assert.match(arena, /data-testid="room-question-resync"/);
+  assert.match(arena, /문제를 불러오는 중…/);
+  assert.match(arena, /hiddenGame !== playGameId && !missingLiveQuestion && \(/);
+  assert.match(arena, /data-testid="room-game-resync"/);
+  // 라우트: 서버 함수로 문제 목록을 다시 읽어 상태에 반영(타임아웃 보호)
+  const route = src("routes/_authed/rooms.$code.jsx");
+  assert.match(route, /const reloadQuestions = useCallback\(async \(\) => \{/);
+  assert.match(route, /withTimeout\(getQuestions\(\), 12000, "getQuestions"\)/);
+  assert.match(route, /setQuestionBank\(\(prev\) => \(\{/);
+  assert.match(route, /onReloadQuestions=\{reloadQuestions\}/);
+
+  // 중계: live 인데 무대 문제·보기가 비어 있으면 단계 배지·티커 그대로, RTDB+방 재조회 루프
+  const bc = src("routes/broadcast.jsx");
+  assert.match(bc, /const stageQuestionBlank = useMemo\(\(\) => \{/);
+  assert.match(bc, /const hasPlayerQuestion = players\.some\(/);
+  assert.match(bc, /return !hasPlayerQuestion && !hasRoomQuestion;/);
+  assert.match(bc, /const delay = 1000 \+ stageSyncRef\.current\.tries \* 500;/);
+  assert.match(bc, /if \(stageSyncRef\.current\.tries >= 8\) return undefined;/);
+  assert.match(bc, /const value = await rtdbGet\(broadcastPath\(key\)\);/);
+  assert.match(bc, /setLiveByCode\(\(prev\) => \(\{ \.\.\.\(prev \|\| \{\}\), \[key\]: value \}\)\);/);
+  assert.match(bc, /reloadRoom\?\.\(\);/);
+  assert.match(bc, /questionPending=\{stageQuestionBlank\}/);
+  // 무대: 대기 문구가 "불러오는 중… 자동 재시도" 로 바뀐다
+  assert.match(src("components/broadcast/BroadcastStage.jsx"), /questionPending = false/);
+  assert.match(src("components/broadcast/BroadcastStage.jsx"), /\{ \.\.\.baseModel, tickerLang, questionPending \}/);
+  const q = src("components/broadcast/BroadcastQuestion.jsx");
+  assert.match(q, /model\.questionPending/);
+  assert.match(q, /문제를 불러오는 중… 자동으로 다시 시도하고 있습니다\./);
+});

@@ -28,7 +28,14 @@ export default function BroadcastHeader({ model }) {
       <div className="ml-2 flex min-w-0 items-center gap-3 rounded-full border border-amber-200/25 bg-black/35 px-5 py-2 shadow-[inset_0_1px_0_rgba(255,241,196,0.12)]">
         <span className="font-display text-[14px] font-semibold text-slate-300">{model.mode.replace("v", ":")}</span>
         <span className="h-4 w-px bg-amber-200/25" />
-        <span className="min-w-0 truncate font-display text-[14px] font-semibold text-slate-300">{model.stage}</span>
+        <span
+          data-testid="broadcast-stage-badge"
+          data-stage={model.stageKo || ""}
+          data-final={model.isFinal ? "1" : "0"}
+          className="min-w-0 truncate font-display text-[14px] font-semibold text-slate-300"
+        >
+          {model.stage}
+        </span>
         <span className="h-4 w-px bg-amber-200/25" />
         {model.relay && !model.finished && (model.roundDistribution || []).some((item) => item.count > 0) ? (
           // 2026-12-21 KHUN92: 레이스는 선수마다 라운드가 다르다 — 전역 "GAME 3/5" 대신

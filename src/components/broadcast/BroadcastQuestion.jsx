@@ -28,7 +28,16 @@ export default function BroadcastQuestion({ model }) {
   const options = (model.question?.options || (model.demo ? model.question?.choices : []) || []).slice(0, 4);
   const tokens = model.question?.tokens || [];
   const isInput = options.length === 0 && (model.family === "type" || model.gameId === "listening-dictation");
-  const promptText = model.question?.prompt || (en ? "Preparing the question…" : "문제를 준비 중입니다.");
+  // 2026-12-24 (#7b): 경기 중 문제가 비어 있으면 "준비 중" + 자동 재시도 중임을 보여 준다.
+  const promptText =
+    model.question?.prompt ||
+    (model.questionPending
+      ? en
+        ? "Loading the question… retrying automatically."
+        : "문제를 불러오는 중… 자동으로 다시 시도하고 있습니다."
+      : en
+        ? "Preparing the question…"
+        : "문제를 준비 중입니다.");
   const statusText = listen
     ? en
       ? "Now playing the question…"
