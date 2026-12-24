@@ -24,50 +24,185 @@
     <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
     <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-512.png" />
-    <style>html,body{color:#e2e8f0;background:#070c1c;margin:0}#boot-splash{z-index:5;background:radial-gradient(circle at 50% 30%,#12214a 0%,#070c1c 72%);flex-direction:column;justify-content:center;align-items:center;gap:14px;font-family:Noto Sans KR,system-ui,-apple-system,sans-serif;display:flex;position:fixed;inset:0}#boot-splash .boot-spin{border:3px solid #67e8f938;border-top-color:#67e8f9;border-radius:9999px;width:42px;height:42px;animation:.8s linear infinite boot-spin}#boot-splash .boot-title{letter-spacing:.14em;color:#e2e8f0;font-size:15px;font-weight:700}#boot-splash .boot-sub{color:#94a3b8;font-size:12px}@keyframes boot-spin{to{transform:rotate(360deg)}}</style>
-    <script type="module" crossorigin src="/assets/index-B9IFbibc.js"></script>
+    <style>html,body{color:#e2e8f0;background:#070c1c;margin:0}#boot-splash{z-index:5;text-align:center;background:radial-gradient(circle at 50% 30%,#12214a 0%,#070c1c 72%);flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;font-family:Noto Sans KR,system-ui,-apple-system,sans-serif;display:flex;position:fixed;inset:0}#boot-splash .boot-spin{border:3px solid #67e8f938;border-top-color:#67e8f9;border-radius:9999px;width:42px;height:42px;animation:.8s linear infinite boot-spin}#boot-splash .boot-title{letter-spacing:.14em;color:#e2e8f0;font-size:15px;font-weight:700}#boot-splash .boot-sub{color:#94a3b8;font-size:12px}#boot-splash .boot-inapp{color:#fde68a;background:#fbbf241f;border:1px solid #fbbf248c;border-radius:14px;max-width:310px;margin-top:10px;padding:12px 14px;font-size:12px;line-height:1.55;display:none}#boot-splash .boot-inapp b{color:#fff}#boot-splash .boot-inapp button{color:#04101a;cursor:pointer;background:#38bdf8;border:0;border-radius:12px;width:100%;margin-top:8px;padding:12px 16px;font-size:15px;font-weight:800;display:block}#boot-splash .boot-inapp button.copy{color:#e2e8f0;background:#ffffff1f;margin-top:6px;font-size:13px;font-weight:700}@keyframes boot-spin{to{transform:rotate(360deg)}}</style>
+    <script type="module" crossorigin src="/assets/index-BjiZRyjd.js"></script>
     <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BLXQ4ufn.js">
-    <link rel="stylesheet" crossorigin href="/assets/index-D4B5RDW0.css">
+    <link rel="stylesheet" crossorigin href="/assets/index-BCebS-SU.css">
   </head>
   <body data-react-root="true">
     <div id="root">
       <div id="boot-splash" role="status" aria-live="polite">
         <div class="boot-spin" aria-hidden="true"></div>
         <div class="boot-title">배틀링고</div>
-        <div class="boot-sub">불러오는 중…</div>
+        <div class="boot-sub" id="boot-sub">불러오는 중…</div>
+        <div class="boot-inapp" id="boot-inapp"></div>
       </div>
     </div>
-    <!-- M-9: 전역 로딩 타임아웃(12초) + 큰 [다시 시도] 버튼. 새 조각(chunk)을 못 받아
-         멈춘 휴대폰에서 흰 화면·"Loading..."만 남지 않게 한다. -->
+    <!-- M-9 + 2026-12-24 주은 양 피드백 #1(왓츠앱 인앱 브라우저):
+         · 전역 로딩 타임아웃 + 큰 [다시 시도] 버튼. 새 조각(chunk)을 못 받아 멈춘 휴대폰에서
+           흰 화면·"Loading..."만 남지 않게 한다.
+         · 인앱 브라우저(WhatsApp·카카오톡·인스타·라인·텔레그램 등)를 감지해 처음부터
+           "크롬으로 열기(Android intent:// · iOS googlechromes://) / 링크 복사" 버튼을 보여 준다.
+         · 12초 안에 화면이 안 뜨면(2.8MB 번들을 느린 인앱 브라우저가 아직 내려받는 중)
+           한 번 자동으로 다시 불러오고(20초 쿨다운), 그래도 안 되면 실패 화면 + 크롬 열기 버튼. -->
     <script>
       (function () {
+        var ua = navigator.userAgent || "";
+        var isAndroid = /Android/i.test(ua);
+        var isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+        var appMatch = ua.match(/WhatsApp|KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(|DaumApps|Telegram|MicroMessenger|TikTok|musical_ly|Snapchat|Twitter/i);
+        var appName = appMatch
+          ? /WhatsApp/i.test(appMatch[0]) ? "WhatsApp"
+            : /KAKAOTALK/i.test(appMatch[0]) ? "카카오톡"
+            : /Instagram/i.test(appMatch[0]) ? "Instagram"
+            : /Line/i.test(appMatch[0]) ? "LINE"
+            : /Telegram/i.test(appMatch[0]) ? "Telegram"
+            : /MicroMessenger/i.test(appMatch[0]) ? "WeChat"
+            : /NAVER|Daum/i.test(appMatch[0]) ? "네이버/다음"
+            : /TikTok|musical_ly/i.test(appMatch[0]) ? "TikTok"
+            : appMatch[0]
+          : "";
+        var inApp = Boolean(appMatch);
+        var RETRY_KEY = "bl_boot_autoretry_at";
         var FAILED = false;
+        var slowStage = 0;
+
+        function copyLink(btn) {
+          var url = location.href;
+          var done = function () { if (btn) btn.textContent = "✓ 링크가 복사되었습니다"; };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done, fallbackCopy);
+          } else fallbackCopy();
+          function fallbackCopy() {
+            try {
+              var ta = document.createElement("textarea");
+              ta.value = url; ta.style.position = "fixed"; ta.style.opacity = "0";
+              document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+              done();
+            } catch (e) { prompt("아래 주소를 복사해 크롬에 붙여넣어 주세요", url); }
+          }
+        }
+
+        function openInChrome() {
+          var url = location.href;
+          try {
+            if (isAndroid) {
+              var u = new URL(url);
+              location.href = "intent://" + u.host + u.pathname + u.search +
+                "#Intent;scheme=" + u.protocol.replace(":", "") + ";package=com.android.chrome;S.browser_fallback_url=" +
+                encodeURIComponent(url) + ";end";
+              return;
+            }
+            if (isIOS) {
+              var v = new URL(url);
+              location.href = "googlechromes://" + v.host + v.pathname + v.search;
+              return;
+            }
+            window.open(url, "_blank");
+          } catch (e) {
+            copyLink(null);
+          }
+        }
+
+        // 인앱 브라우저 안내 카드 — 처음 뜨는 로딩 화면과 실패 화면 모두에서 같은 버튼을 쓴다.
+        function inAppCardHtml() {
+          if (!inApp && !isAndroid && !isIOS) return "";
+          var dest = isAndroid ? "Chrome" : isIOS ? "Chrome 앱" : "브라우저";
+          return (
+            (inApp
+              ? "<div>지금 <b>" + appName + " 안의 브라우저</b>로 열려 있어요.<br/>앱 안 브라우저는 느리거나 멈출 수 있어요.</div>"
+              : "<div>화면이 계속 안 뜨면 다른 브라우저(" + dest + ")로 열어 보세요.</div>") +
+            "<button type=\"button\" id=\"boot-open-chrome\">🌐 " + dest + "(으)로 열기</button>" +
+            "<button type=\"button\" class=\"copy\" id=\"boot-copy-link\">🔗 링크 복사</button>"
+          );
+        }
+
+        function bindCard(node) {
+          if (!node) return;
+          var a = node.querySelector("#boot-open-chrome");
+          var b = node.querySelector("#boot-copy-link");
+          if (a) a.onclick = openInChrome;
+          if (b) b.onclick = function () { copyLink(b); };
+        }
+
+        function paintSplashCard() {
+          var box = document.getElementById("boot-inapp");
+          if (!box) return;
+          var html = inAppCardHtml();
+          if (!html) return;
+          box.innerHTML = html;
+          box.style.display = "block";
+          bindCard(box);
+        }
+
         function showRetry(reason) {
           if (FAILED) return;
           FAILED = true;
-          var root = document.getElementById('root');
+          var root = document.getElementById("root");
           if (!root) return;
           root.innerHTML =
-            '<div id="boot-splash" role="alert" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;background:radial-gradient(circle at 50% 30%, #12214a 0%, #070c1c 72%);font-family:\'Noto Sans KR\',system-ui,sans-serif;padding:24px;text-align:center">' +
+            '<div id="boot-splash" role="alert" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:radial-gradient(circle at 50% 30%, #12214a 0%, #070c1c 72%);font-family:\'Noto Sans KR\',system-ui,sans-serif;padding:24px;text-align:center">' +
             '<div style="font-size:46px">📡</div>' +
             '<div style="font-size:20px;font-weight:800;color:#fde68a">화면을 불러오지 못했어요</div>' +
             '<div style="font-size:14px;color:#cbd5e1;max-width:30ch;line-height:1.5">인터넷이 잠깐 끊겼거나 휴대폰이 바빴어요.<br/>아래 큰 버튼을 눌러 다시 시도해 주세요.</div>' +
             '<button type="button" id="boot-retry" style="margin-top:6px;padding:18px 42px;border-radius:18px;border:0;background:#fbbf24;color:#1a1204;font-size:22px;font-weight:900;box-shadow:0 0 40px rgba(251,191,36,.6);cursor:pointer">👉 다시 시도</button>' +
-            (reason ? '<div style="font-size:11px;color:#64748b;margin-top:4px">' + String(reason).slice(0, 120) + '</div>' : '');
-          var btn = document.getElementById('boot-retry');
-          if (btn) btn.onclick = function () { location.reload(); };
+            (reason ? '<div style="font-size:11px;color:#64748b;margin-top:4px">' + String(reason).slice(0, 120) + '</div>' : '') +
+            (inAppCardHtml()
+              ? '<div style="max-width:310px;width:100%;margin-top:8px;padding:12px 14px;border-radius:14px;border:1px solid rgba(56,189,248,.45);background:rgba(56,189,248,.1);color:#e0f2fe;font-size:12px;line-height:1.55">' +
+                inAppCardHtml().replace(/class="copy" id="boot-copy-link"/g, 'class="copy" id="boot-copy-link" style="display:block;width:100%;margin-top:6px;padding:11px 14px;border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#e2e8f0;font-size:13px;font-weight:700;cursor:pointer"').replace(/id="boot-open-chrome"/g, 'id="boot-open-chrome" style="display:block;width:100%;margin-top:8px;padding:12px 16px;border-radius:12px;border:0;background:#38bdf8;color:#04101a;font-size:15px;font-weight:800;cursor:pointer"') +
+                '</div>'
+              : '');
+          var btn = document.getElementById("boot-retry");
+          if (btn) btn.onclick = function () { try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {} location.reload(); };
+          bindCard(root);
         }
         window.__blShowRetry = showRetry;
+        window.__blInApp = inApp;
+        window.__blOpenInChrome = openInChrome;
+
+        paintSplashCard();
+
+        // 6초·10초: 아직 번들을 내려받는 중이면 문구로 안심시킨다(실패 화면은 12초 뒤).
         setTimeout(function () {
-          var splash = document.getElementById('boot-splash');
-          if (splash) showRetry('12초 동안 화면이 준비되지 않았습니다');
+          var sub = document.getElementById("boot-sub");
+          if (sub && document.getElementById("boot-splash")) sub.textContent = "불러오는 중… 조금만 더 기다려 주세요";
+        }, 6000);
+        setTimeout(function () {
+          var sub = document.getElementById("boot-sub");
+          if (sub && document.getElementById("boot-splash")) sub.textContent = "느린 연결이에요 · 거의 다 됐어요";
+        }, 10000);
+
+        // 12초 타임아웃 — 자동 재시도 1회(20초 쿨다운) 후 실패 화면.
+        setTimeout(function () {
+          var splash = document.getElementById("boot-splash");
+          if (!splash || FAILED) return;
+          var last = 0;
+          try { last = Number(sessionStorage.getItem(RETRY_KEY) || 0) || 0; } catch (e) { last = 0; }
+          var now = Date.now();
+          if (!last || now - last > 20000) {
+            try { sessionStorage.setItem(RETRY_KEY, String(now)); } catch (e) {}
+            var sub = document.getElementById("boot-sub");
+            if (sub) sub.textContent = "연결이 느려 자동으로 다시 불러오는 중…";
+            location.reload();
+            return;
+          }
+          showRetry("12초 동안 화면이 준비되지 않았습니다");
         }, 12000);
-        window.addEventListener('unhandledrejection', function (event) {
-          var msg = String((event && event.reason && (event.reason.message || event.reason)) || '');
+
+        window.addEventListener("online", function () {
+          if (document.getElementById("boot-splash") && !FAILED) location.reload();
+        });
+        window.addEventListener("unhandledrejection", function (event) {
+          var msg = String((event && event.reason && (event.reason.message || event.reason)) || "");
           if (/dynamically imported module|Importing a module script failed|Failed to fetch/i.test(msg)) showRetry(msg);
         });
-        window.addEventListener('error', function (event) {
-          var msg = String((event && event.message) || '');
+        window.addEventListener("error", function (event) {
+          var target = event && event.target;
+          if (target && target.tagName === "SCRIPT") {
+            showRetry("스크립트를 불러오지 못했습니다 (" + String(target.src || "").split("/").pop().slice(0, 60) + ")");
+            return;
+          }
+          var msg = String((event && event.message) || "");
           if (/ChunkLoadError|Loading chunk|dynamically imported module|Importing a module script failed/i.test(msg)) showRetry(msg);
         }, true);
       })();
