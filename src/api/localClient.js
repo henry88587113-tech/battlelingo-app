@@ -225,7 +225,7 @@ function whereClauseOf(field, cond) {
  * (예: GameScore {room_id}, MatchRoom {code}) 복합 인덱스가 없어 실패하면
  * 전체 조회로 안전하게 내려가 같은 결과를 돌려준다.
  */
-async function fetchFiltered(name, query, { force = false } = {}) {
+async function fetchFiltered(name, query, { force = false, maxAge = 0 } = {}) {
   await initStore();
   if (mode !== "firestore" || !query || typeof query !== "object") {
     const items = await loadCollection(name, { force });
@@ -255,7 +255,9 @@ async function fetchFiltered(name, query, { force = false } = {}) {
   // 2026-12-21 KHUN92: 서버 함수(=각 클라이언트 브라우저에서 실행)의 필독 판정은
   // 다른 기기가 쓴 점수 행을 봐야 한다. { force: true } 질의는 캐시를 건너뛴다.
   if (!force) {
-    const cached = cacheGet(cacheKey);
+    // 2026-12-25: 호출자가 maxAge(ms) 를 주면 그 동안은 캐시를 신뢰한다(대회 300명 명단처럼
+    // 큰 결과를 15초마다 다시 읽지 않게 — 읽기 요금 절약). 기본은 기존 2.5초.
+    const cached = cacheGet(cacheKey, maxAge > 0 ? maxAge : CACHE_TTL);
     if (cached) return cached;
     const pending = inflightGet(cacheKey);
     if (pending) return pending;
@@ -563,7 +565,10 @@ function createEntityApi(name) {
       const [sort, limit, skip] = args;
       // 2026-12-21 KHUN92: 전체 컬렉션 getDocs 대신 where(...) 서버 질의를 쓴다.
       const options = sort && typeof sort === "object" && !Array.isArray(sort) ? sort : null;
-      const items = await fetchFiltered(name, query, { force: Boolean(options?.force) });
+      const items = await fetchFiltered(name, query, {
+        force: Boolean(options?.force),
+        maxAge: Number(options?.maxAge) || 0,
+      });
       if (sort && typeof sort === "object") return pageOf(items, sort);
       return pageOf(items, { sort, limit, skip }).items;
     },

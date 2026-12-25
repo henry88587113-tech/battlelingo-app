@@ -44,7 +44,7 @@ function TournamentDetail() {
       // 비로그인 게스트: 대진표·순위·일정만 읽기 전용으로 보여 준다.
       try {
         const result = await getPublicTournament({ data: { tournamentId } });
-        setData({ ...result, roster: { list: [], applied: 0, approved: 0, pending: 0, countries: 0 }, myEntry: null, myTeam: null, myReservations: [], reservations: [], groups: [], standings: [], guide: null, canManage: false, entries: [] });
+        setData({ ...result, roster: { list: [], applied: 0, approved: 0, pending: 0, countries: 0 }, myEntry: null, myTeam: null, myReservations: [], reservations: [], groups: [], standings: result?.standings || [], guide: null, canManage: false, entries: [] });
       } catch (publicError) {
         console.error("[tournament] public view failed", authError?.message, publicError?.message, publicError);
         setData(null);

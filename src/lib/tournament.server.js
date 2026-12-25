@@ -254,7 +254,10 @@ export async function ensureStages(base44, tournament) {
   // 라운드 경기가 모두 끝나면 관리자가 '단계 확정'을 누르지 않아도 그 라운드는
   // CONFIRMED 가 되고 다음 라운드가 잠금 해제된다. 모든 단계가 확정된 대회는
   // 경기 조회를 하지 않는다(끝난 대회 비용 0).
-  if (tournament.pipeline !== "open" && ordered.some((row) => row.status !== "CONFIRMED")) {
+  // 2026-12-25: 오픈 챔피언십(개인전)도 본선 라운드를 경기 결과에서 파생한다 — 예전에는
+  // open 파이프라인을 이 계산에서 빼 두어 16강이 끝나도 확정·다음 라운드 개설이 멈췄다.
+  // (예선 확정 전에는 브래킷 경기가 없어 stageStatusFromMatches 가 null → 아무 변화 없음)
+  if (ordered.some((row) => row.status !== "CONFIRMED")) {
     const matchPage = await admin.entities.BracketMatch.filter(
       { tournament_id: tournament.id },
       { sort: "round", limit: 300 },
@@ -461,6 +464,47 @@ export async function registerEntryFor(base44, user, input) {
   return { entry, code };
 }
 
+// 2026-12-25: 운영진이 대회 문서에 auto_approve: true 를 둔 테스트 대회는 이메일 인증 즉시
+// 승인하고, 예선 예약 1건과 대회 로스터(대진표 좌석)를 붙인다 — 참가자가 기다리지 않고
+// 바로 예선 대기실로 들어갈 수 있다. 이 플래그가 없는 대회는 예전처럼 관리자 승인 대기.
+async function prepareInstantQualifier(base44, tournament, entry) {
+  const admin = base44.asServiceRole;
+  const email = String(entry.email || "").trim().toLowerCase();
+  const nickname = String(entry.nickname || "").trim() || email.split("@")[0];
+  if (!email) return;
+  try {
+    const existing = (
+      await admin.entities.TournamentReservation.filter(
+        { tournament_id: tournament.id, stage_key: "QUALIFIER", email },
+        { limit: 1 },
+      )
+    ).items?.[0];
+    if (!existing) {
+      await admin.entities.TournamentReservation.create({
+        tournament_id: tournament.id,
+        stage_key: "QUALIFIER",
+        email,
+        nickname,
+        slot_at: new Date().toISOString(),
+        status: "RESERVED",
+        auto_assigned: true,
+        change_count: 0,
+      });
+    }
+    const roster = Array.isArray(tournament.team_rosters) ? tournament.team_rosters : [];
+    if (!roster.some((row) => String(row?.label || "").trim() === nickname)) {
+      await admin.entities.Tournament.update(tournament.id, {
+        team_rosters: [
+          ...roster,
+          { label: nickname, ko: nickname, members: [{ name: nickname, email, joined: true }] },
+        ],
+      });
+    }
+  } catch (error) {
+    console.warn("[tournament] instant qualifier setup failed:", error?.message || error);
+  }
+}
+
 export async function verifyEntryFor(base44, user, { entryId, code }) {
   const admin = base44.asServiceRole;
   const entry = await admin.entities.TournamentEntry.get(entryId);
@@ -468,11 +512,14 @@ export async function verifyEntryFor(base44, user, { entryId, code }) {
     throw fail("본인 신청만 인증할 수 있습니다.", 403);
   }
   if (String(entry.verify_code || "") !== String(code || "")) throw fail("인증 코드가 올바르지 않습니다.");
+  const tournament = await admin.entities.Tournament.get(entry.tournament_id).catch(() => null);
+  const instant = tournament?.auto_approve === true;
   const updated = await admin.entities.TournamentEntry.update(entry.id, {
-    status: entry.status === "APPROVED" ? "APPROVED" : "VERIFIED",
+    status: instant || entry.status === "APPROVED" ? "APPROVED" : "VERIFIED",
     verified: true,
     verify_code: "",
   });
+  if (instant) await prepareInstantQualifier(base44, tournament, updated);
   await logAudit(base44, user, {
     action: "entry.verify",
     target: entry.nickname,
@@ -2529,7 +2576,12 @@ export async function pipelineFor(base44, user, tournamentId) {
   const stages = await ensureStages(base44, tournament);
 
   const [entryPage, reservationPage, matchPage, roomPage, teamPage] = await Promise.all([
-    admin.entities.TournamentEntry.filter({ tournament_id: tournamentId }, { limit: 500 }),
+    // 2026-12-25: 오픈 챔피언십(개인전 300명 등)은 참가 Entry 가 많다. 15초 폴링마다 300건을
+    // 다시 읽지 않도록 비관리자 화면은 Entry 조회 결과를 60초 캐시한다(쓰기 직후·관리자는 항상 새로 읽음).
+    admin.entities.TournamentEntry.filter(
+      { tournament_id: tournamentId },
+      tournament.pipeline === "open" && user?.role !== "admin" ? { limit: 500, maxAge: 60000 } : { limit: 500 },
+    ),
     admin.entities.TournamentReservation.filter({ tournament_id: tournamentId }, { limit: 500 }),
     admin.entities.BracketMatch.filter({ tournament_id: tournamentId }, { sort: "round", limit: 200 }),
     admin.entities.MatchRoom.filter({ tournament_id: tournamentId }, { limit: 200 }),
@@ -2628,7 +2680,10 @@ export async function publicTournamentFor(base44, tournamentId) {
   const stages = await ensureStages(base44, tournament);
   const [matchPage, entryPage] = await Promise.all([
     admin.entities.BracketMatch.filter({ tournament_id: tournamentId }, { sort: "round", limit: 200 }),
-    admin.entities.TournamentEntry.filter({ tournament_id: tournamentId }, { limit: 500 }),
+    admin.entities.TournamentEntry.filter(
+      { tournament_id: tournamentId },
+      tournament.pipeline === "open" ? { limit: 500, maxAge: 60000 } : { limit: 500 },
+    ),
   ]);
   const matches = dedupeMatchesByKey(matchPage.items || [])
     .sort((a, b) => (a.round || 0) - (b.round || 0) || String(a.match_key).localeCompare(String(b.match_key)))
@@ -2670,6 +2725,21 @@ export async function publicTournamentFor(base44, tournamentId) {
     matches,
     rooms: [],
     teamStandings: teamStandingsFor(tournament, entries),
+    // 2026-12-25: 오픈 챔피언십은 로그인 없이도 예선 순위(TOP100)를 볼 수 있게 공개한다.
+    standings:
+      tournament.pipeline === "open"
+        ? [...entries]
+            .filter((entry) => (entry.rank || 0) > 0)
+            .sort((a, b) => a.rank - b.rank)
+            .slice(0, 100)
+            .map((entry) => ({
+              rank: entry.rank,
+              nickname: entry.nickname,
+              country: entry.country,
+              total_score: entry.total_score || 0,
+              accuracy: entry.accuracy || 0,
+            }))
+        : [],
     anonymous: true,
   };
 }
@@ -2683,7 +2753,10 @@ export async function publicTournamentListFor(base44) {
   for (const tournament of tournaments) {
     const stages = await ensureStages(base44, tournament);
     const [entries, matches] = await Promise.all([
-      admin.entities.TournamentEntry.filter({ tournament_id: tournament.id }, { limit: 500 }).catch(() => ({ items: [] })),
+      admin.entities.TournamentEntry.filter(
+        { tournament_id: tournament.id },
+        tournament.pipeline === "open" ? { limit: 500, maxAge: 60000 } : { limit: 500 },
+      ).catch(() => ({ items: [] })),
       admin.entities.BracketMatch.count({ tournament_id: tournament.id }).catch(() => 0),
     ]);
     const list = entries.items || [];

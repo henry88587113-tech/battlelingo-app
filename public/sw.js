@@ -4,7 +4,8 @@
 //  · push: 원격 웹 푸시(VAPID · younggo-voice-api /api/push)가 오면 앱이 완전히 꺼져 있어도 OS 알림을 띄운다.
 // 2026-12-23 원격 웹 푸시(VAPID) 수신 + 앱 꺼진 상태 알림 — 워커 내용이 바뀌어 기존 설치 기기도 새 워커로 갱신된다.
 // 2026-12-24 사용자 실시간 막힘(user_block) 신고 연동 — 앱이 아니라 오류수집기만 바뀌어도 설치 기기 SW 를 갱신한다.
-const SW_VERSION = "2026-12-25-partA1";
+// 2026-12-25 1:1·300명 오픈 예선→16강 — auto_approve 즉시 승인 / 오픈 파이프라인 라운드 자동 확정 / 300명 명단 60초 캐시
+const SW_VERSION = "2026-12-25-open300.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
