@@ -19,7 +19,7 @@ import { reportUserBlock } from "@/lib/errorReporter";
 import { appPath, appUrl } from "@/lib/basePath";
 import { withTimeout } from "@/lib/asyncGuard";
 import { withTxRetry } from "@/lib/txRetry";
-import { cacheGet, cacheSet, invalidate, applySnapshot, inflightGet, inflightSet, inflightDelete } from "./queryCache";
+import { cacheGet, cacheSet, invalidate, applySnapshot, inflightGet, inflightSet, inflightDelete, CACHE_TTL } from "./queryCache";
 
 // 기존 import 호환 — 캐시 기본 연산은 queryCache.js 에 그대로 다시 내보낸다.
 export { cacheGet, cacheSet, invalidate, applySnapshot } from "./queryCache";
