@@ -30,9 +30,12 @@ const NET_TIMEOUT_MS = 8000;
 // 2026-12-23: 동시 쓰기 트랜잭션 충돌 재시도 예산.
 //   한 번의 시도 = SDK 내부 재시도 2회 포함, 4초 상한. 충돌이 이어지면 지수 백오프로
 //   최대 4번까지, 전체 9초 안에서 다시 시도한다(txRetry.js).
-const TX_ATTEMPTS = 4;
-const TX_ATTEMPT_TIMEOUT_MS = 4000;
-const TX_DEADLINE_MS = 9000;
+// 2026-12-25(⚡ fastscore): 느린 망에서 재시도 예산(4초×4=9초)이 submitScore 15초 타임아웃을
+//   통째로 먹었다 → 시도 2회 · 시도 상한 2.5초 · 전체 4초로 줄인다(CAS 는 실패해도 아래
+//   호출자가 최신 문서로 계속 진행하므로 안전하다).
+const TX_ATTEMPTS = 2;
+const TX_ATTEMPT_TIMEOUT_MS = 2500;
+const TX_DEADLINE_MS = 4000;
 const TX_SDK_MAX_ATTEMPTS = 2;
 
 // 운영진 체험 계정 시드용 — 값은 빌드 환경변수로만 받는다(소스에 값이 남지 않게).
@@ -739,60 +742,95 @@ function createEntityApi(name) {
     },
 
     subscribe(callback) {
-      let stop = () => {};
-      let cancelled = false;
-      initStore().then(() => {
-        if (cancelled) return;
-        if (mode === "firestore") {
-          const { collection, onSnapshot } = fbFns;
-          stop = onSnapshot(
-            collection(fbDb, name),
-            (snap) => {
-              const items = snap.docs.map((d) => normalizeRecord({ ...d.data(), id: d.id }));
-              applySnapshot(name, items);
-              try {
-                callback({ type: "update", data: null, timestamp: nowIso() });
-              } catch (error) {
-                console.error("[localClient] subscriber error", error);
-              }
-            },
-            (error) => console.warn(`[localClient] ${name} 구독 오류:`, error?.message || error),
-          );
-        } else {
-          const fn = (event) => {
-            const detail = event?.detail || event;
-            try {
-              callback({ type: detail?.type || "update", data: detail?.data, timestamp: nowIso() });
-            } catch (error) {
-              console.error("[localClient] subscriber error", error);
-            }
-          };
-          const set = localListeners.get(name) || new Set();
-          set.add(fn);
-          localListeners.set(name, set);
-          const storageFn = (event) => {
-            if (event.key === DB_KEY) fn({ type: "update" });
-          };
-          window.addEventListener("storage", storageFn);
-          stop = () => {
-            set.delete(fn);
-            window.removeEventListener("storage", storageFn);
-          };
-          // 구독 직후 한 번 최신 상태를 알려 준다.
-          callback({ type: "update", data: null, timestamp: nowIso() });
-        }
-      });
-      return () => {
-        cancelled = true;
-        try {
-          stop();
-        } catch {
-          /* noop */
-        }
-      };
+      return subscribeEntity(name, null, callback);
+    },
+
+    // 2026-12-25(⚡ fastscore): 조건에 맞는 문서만 구독한다 — 방 화면이 GameScore 전체(1,195건)와
+    // MatchRoom 전체(133건)를 내려받고 전 세계 점수 변경마다 깨어나던 것을 막는다.
+    // 지원하지 않는 조건이면 예전처럼 전체 컬렉션을 구독한다(안전한 폴백).
+    subscribeWhere(query, callback) {
+      return subscribeEntity(name, query && typeof query === "object" ? query : null, callback);
     },
   };
   return api;
+}
+
+// subscribe(callback) / subscribeWhere(query, callback) 공통 구현.
+// 조건 구독의 onSnapshot 스냅샷에는 조건에 맞는 문서만 담긴다.
+function filteredSubscriptionTarget(name, query) {
+  if (!query || typeof query !== "object" || !Object.keys(query).length) return null;
+  const { collection, query: buildQuery } = fbFns;
+  const constraints = [];
+  for (const [key, cond] of Object.entries(query)) {
+    if (key === "$and" || key === "$or" || key.includes(".")) return null;
+    const clause = whereClauseOf(key, cond);
+    if (!clause) return null;
+    constraints.push(clause);
+  }
+  const base = collection(fbDb, name);
+  return constraints.length ? buildQuery(base, ...constraints) : base;
+}
+
+function subscribeEntity(name, query, callback) {
+  let stop = () => {};
+  let cancelled = false;
+  initStore().then(() => {
+    if (cancelled) return;
+    if (mode === "firestore") {
+      const { collection, onSnapshot } = fbFns;
+      const filtered = Boolean(query);
+      const target = (filtered && filteredSubscriptionTarget(name, query)) || collection(fbDb, name);
+      stop = onSnapshot(
+        target,
+        (snap) => {
+          const items = snap.docs.map((d) => normalizeRecord({ ...d.data(), id: d.id }));
+          if (filtered) {
+            // 조건 구독의 스냅샷은 일부 문서만 담는다 — 기본 컬렉션 캐시에 부분 목록을 심지 않고
+            // 캐시만 버린다(다음 filter 조회가 Firestore 에서 최신 값을 읽는다).
+            invalidate(name);
+          } else {
+            applySnapshot(name, items);
+          }
+          try {
+            callback({ type: "update", data: null, timestamp: nowIso() });
+          } catch (error) {
+            console.error("[localClient] subscriber error", error);
+          }
+        },
+        (error) => console.warn(`[localClient] ${name} 구독 오류:`, error?.message || error),
+      );
+    } else {
+      const fn = (event) => {
+        const detail = event?.detail || event;
+        try {
+          callback({ type: detail?.type || "update", data: detail?.data, timestamp: nowIso() });
+        } catch (error) {
+          console.error("[localClient] subscriber error", error);
+        }
+      };
+      const set = localListeners.get(name) || new Set();
+      set.add(fn);
+      localListeners.set(name, set);
+      const storageFn = (event) => {
+        if (event.key === DB_KEY) fn({ type: "update" });
+      };
+      window.addEventListener("storage", storageFn);
+      stop = () => {
+        set.delete(fn);
+        window.removeEventListener("storage", storageFn);
+      };
+      // 구독 직후 한 번 최신 상태를 알려 준다.
+      callback({ type: "update", data: null, timestamp: nowIso() });
+    }
+  });
+  return () => {
+    cancelled = true;
+    try {
+      stop();
+    } catch {
+      /* noop */
+    }
+  };
 }
 
 function createEntitiesProxy() {
@@ -877,6 +915,25 @@ async function findUserByEmail(email) {
   return items.find((u) => String(u.email || "").toLowerCase() === String(email || "").toLowerCase()) || null;
 }
 
+// 2026-12-25(⚡ fastscore): auth.me() 용 단건 사용자 조회.
+// 예전에는 매번 User 컬렉션 전체(약 88문서)를 force 로 읽었다 — 서버 함수 한 번마다
+// 수십 건 읽기 + 큰 응답이 붙었다. 이제 세션의 userId 문서 하나만 읽는다(1읽기·1왕복).
+async function fetchUserById(id) {
+  if (!id) return null;
+  await initStore();
+  if (mode === "firestore") {
+    const { doc, getDoc } = fbFns;
+    const snap = await withTimeout(
+      getDoc(doc(fbDb, "User", String(id))),
+      NET_TIMEOUT_MS,
+      `Firestore User 읽기`,
+    );
+    return snap.exists() ? normalizeRecord({ ...snap.data(), id: snap.id }) : null;
+  }
+  const record = readLocalDb().User?.[id];
+  return record ? normalizeRecord(record) : null;
+}
+
 async function createUser({ email, full_name, role }) {
   return insertOne("User", {
     email: String(email).toLowerCase(),
@@ -950,7 +1007,8 @@ const auth = {
     if (!session?.token) throw Object.assign(new Error("Unauthorized"), { status: 401 });
     let user = null;
     try {
-      user = await loadCollection("User", { force: true }).then((items) => items.find((u) => u.id === session.userId) || null);
+      // 2026-12-25(⚡ fastscore): 컬렉션 전체 대신 세션 userId 문서 하나만 읽는다(권한·검증 동일).
+      user = await fetchUserById(session.userId);
     } catch {
       user = null;
     }

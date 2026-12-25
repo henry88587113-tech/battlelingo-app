@@ -192,8 +192,9 @@ test("소스 가드 — localClient.updateIf 와 firebase.rtdbTransaction 이 wi
   const upd = lc.slice(lc.indexOf("async updateIf("), lc.indexOf("// Base44 SDK 와 같은 이름"));
   assert.match(upd, /withTxRetry\(/);
   assert.match(upd, /\{ maxAttempts: TX_SDK_MAX_ATTEMPTS \}/);
-  assert.match(lc, /const TX_ATTEMPTS = 4;/);
-  assert.match(lc, /const TX_DEADLINE_MS = 9000;/);
+  assert.match(lc, /const TX_ATTEMPTS = 2;/);
+  assert.match(lc, /const TX_ATTEMPT_TIMEOUT_MS = 2500;/);
+  assert.match(lc, /const TX_DEADLINE_MS = 4000;/);
   const fb = readFileSync(new URL("../src/lib/firebase.js", import.meta.url), "utf8");
   const tx = fb.slice(fb.indexOf("export async function rtdbTransaction"), fb.indexOf("// RTDB 의 onDisconnect"));
   assert.match(tx, /withTxRetry\(/);

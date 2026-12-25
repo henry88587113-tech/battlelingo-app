@@ -205,26 +205,27 @@ export function useRoom(code) {
 
   useEffect(() => {
     load();
-    const unsubscribeRoom = base44.entities.MatchRoom.subscribe((event) => {
-      const data = event?.data;
-      const mine = roomIdRef.current;
-      // 다른 방의 변경은 내 화면을 건드리지 않는다. 삭제(데이터 없음)는 내 방 유무 확인.
-      if (data?.id && (!mine || data.id !== mine)) return;
+    // 2026-12-25(⚡ fastscore): 전체 컬렉션 구독 제거 — 이 방 문서(code)만 구독한다.
+    // (예전엔 MatchRoom 133건 전체 onSnapshot → 어느 방이 바뀌어도 깨어나고 문서 전체를 내려받았다)
+    const unsubscribeRoom = base44.entities.MatchRoom.subscribeWhere({ code }, () => {
       schedule("full");
-    });
-    const unsubscribeScore = base44.entities.GameScore.subscribe((event) => {
-      const data = event?.data;
-      const mine = roomIdRef.current;
-      if (!mine) return;
-      if (data?.room_id && data.room_id !== mine) return;
-      schedule("scores");
     });
     return () => {
       unsubscribeRoom();
-      unsubscribeScore();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, [load, schedule]);
+  }, [code, load, schedule]);
+
+  // 2026-12-25(⚡ fastscore): 이 방의 점수 행(room_id)만 구독한다 — 예전에는 GameScore 컬렉션
+  // 전체(1,195건+)를 내려받고 전 세계 어느 방의 점수 변경에도 깨어났다(Spark 읽기 한도·재연결 폭주).
+  const scoreRoomId = room?.id || "";
+  useEffect(() => {
+    if (!scoreRoomId) return undefined;
+    const unsubscribeScore = base44.entities.GameScore.subscribeWhere({ room_id: scoreRoomId }, () => {
+      schedule("scores");
+    });
+    return () => unsubscribeScore();
+  }, [scoreRoomId, schedule]);
 
   // Live mirror from the Realtime Database; absent (or unreachable) → Base44 record.
   useEffect(() => {

@@ -255,6 +255,22 @@ export async function publishPlayer(code, uid, patch, base = null) {
   });
 }
 
+// 2026-12-25(⚡ fastscore): 진행 표시용 가벼운 플레이어 갱신.
+// publishPlayer 의 rtdbTransaction 은 (firestoreRead + tx.get + tx.set = 3왕복×재시도) 라
+// 문제를 풀며 1초마다 부르기엔 무겁다. 진행 표시(score·liveView·questionIndex…)는
+// 단순 머지(rtdbUpdate → 문서 필드 병렬 setDoc, 1왕복)로 충분하다.
+// 최종 완료(handleComplete)는 기존 publishPlayer(rev 스냅샷 트랜잭션)를 그대로 쓴다.
+export function publishPlayerLight(code, uid, patch) {
+  if (!code || !uid) return Promise.resolve(null);
+  const path = `${roomPath(code)}/players/${uid}`;
+  const now = Date.now();
+  const clean = {};
+  for (const [key, value] of Object.entries(patch || {})) {
+    if (value !== undefined) clean[key] = value;
+  }
+  return rtdbUpdate(path, { ...clean, updatedAt: now });
+}
+
 // A player leaving: drop their live record and refresh the lobby head count.
 // Scores already written stay untouched.
 export async function publishLeave(code, room, uid) {

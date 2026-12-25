@@ -445,7 +445,12 @@ test("③-2 withRetry — 타임아웃 뒤 같은 요청을 재시도하고, 영
   // 실제 배선 확인
   const arena = src("components/rooms/RoomArena.jsx");
   assert.match(arena, /const SAVE_TIMEOUT_MS = 12000;/);
-  assert.match(arena, /adaptiveTimeoutMs\(SAVE_TIMEOUT_MS, \{ maxMs: 24000 \}\)/);
+  // 2026-12-25(⚡ fastscore): 안쪽 상한 14초 < 바깥 start-shim 20초 — 역전(15초가 먼저 끊김) 제거.
+  assert.match(arena, /adaptiveTimeoutMs\(SAVE_TIMEOUT_MS, \{ maxMs: SAVE_TIMEOUT_MAX_MS \}\)/);
+  assert.match(arena, /const SAVE_TIMEOUT_MAX_MS = 14000;/);
+  const shim = src("local/start-shim.jsx");
+  assert.match(shim, /const SERVER_FN_TIMEOUT_MS = 20000;/);
+  assert.ok(Number(/SAVE_TIMEOUT_MAX_MS = (\d+)/.exec(arena)?.[1]) < Number(/SERVER_FN_TIMEOUT_MS = (\d+)/.exec(shim)?.[1]), "안쪽 상한 < 바깥 상한");
   assert.match(arena, /withRetry\(\(\) => submitScore\(\{ data: payload \}\)/);
   assert.match(arena, /attempts: 2/);
   assert.match(arena, /shouldRetry: \(e\) => !isPermanentError\(e\)/);

@@ -7,7 +7,7 @@ import { logAudit, recordMatchResultFor, reconcilePromotionFor } from "@/lib/tou
 import { roomSideForSlot, resolveWinnerTeam } from "@/lib/bracketPromotion";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import { rtdbGet } from "@/lib/firebase";
-import { rtdbLiveScoreRowsOf, mergeScoreRows, publishLiveScore } from "@/lib/rtdbLiveScores";
+import { rtdbLiveScoreRowsOf, mergeScoreRows } from "@/lib/rtdbLiveScores";
 import { recordUnifiedSession } from "@/lib/unifiedHistory";
 import { serverNow } from "@/lib/serverClock";
 import { settleBotScoresForRoom } from "@/lib/botSettlement.server";
@@ -793,7 +793,13 @@ async function submitLateScore(base44, room, user, data) {
 
 export async function submitRoomScore(base44, user, data) {
   const admin = base44.asServiceRole;
-  const room = await admin.entities.MatchRoom.get(data.roomId);
+  // ── 2026-12-25(⚡ fastscore): 직렬 왕복 8 → 4~5 ─────────────────────────
+  // 방 조회와 "이 방의 점수 행" 조회는 서로 의존이 없다 → 병렬 1왕복으로 합친다.
+  // (예전: MatchRoom.get → GameScore.get(단건, 신규면 404) → setMerge → filter → rtdbGet → updateIf(tx) → get)
+  const [room, preexistingPage] = await Promise.all([
+    admin.entities.MatchRoom.get(data.roomId),
+    admin.entities.GameScore.filter({ room_id: data.roomId }, { limit: 500, force: true }).catch(() => null),
+  ]);
   // 2026-12-22: 확정된 방에 늦게 도착한 점수도 버리지 않는다(느린 국제망 1~4분 지연).
   // 구제 창 안이면 GameScore 에 late_reconciled 로 기록하고 방·브래킷을 다시 맞춘다.
   if (String(room.status || "") === "finished") {
@@ -810,26 +816,9 @@ export async function submitRoomScore(base44, user, data) {
   const roundIndex = data.roundIndex || room.round_index || 1;
   const elapsedMs = Math.max(0, Math.round(Number(data.elapsedMs) || 0));
 
-  // RTDB 단일 통로(arenaV5/live/{code}/scores/{email}/R{n})에도 같은 점수를 남긴다(멱등·max).
-  // 경기 중 주 저장소는 RTDB 이고, 이 Firestore 행은 호환성·폴백 백업이다.
-  // 2026-12-24: 클라이언트가 이미 RTDB 단일 통로에 먼저 썼다 — 이 보조 미러 쓰기를 기다리지 않는다
-  // (느린 망에서 RTDB 보조 쓰기까지 순서대로 기다리다 submitScore 가 7초를 넘겼다).
-  publishLiveScore({
-    code: room.code,
-    email,
-    roundIndex,
-    score: data.score,
-    accuracy: data.accuracy,
-    combo: data.combo,
-    elapsedMs,
-    total: data.total,
-    correct: Math.max(0, Math.round((Number(data.total) || 0) * ((Number(data.accuracy) || 0) / 100))),
-    submittedAt: Number(data.submittedAt) || serverNow(),
-    idemKey: data.idemKey || `${room.id}:${emailKeyOf(email)}:${roundIndex}`,
-    gameType: data.gameType || room.game_type || "",
-    team,
-    name: user.full_name || email,
-  }).catch(() => null);
+  // 2026-12-25(⚡ fastscore): 여기서 publishLiveScore 로 RTDB 미러를 또 쓰지 않는다.
+  // 클라이언트(RoomArena publishLiveScoreNow)가 이미 같은 경로에 먼저 썼고, 중복 쓰기는
+  // 왕복 2번과 _rt 문서 쓰기만 늘렸다.
 
   const patch = {
     room_code: room.code,
@@ -853,14 +842,26 @@ export async function submitRoomScore(base44, user, data) {
   // 점수 문서 자체가 고아가 됐다. 이제 점수는 최우선으로 저장된다.
   // 같은 (방, 선수, 라운드) 행은 결정적 문서 ID 로 수렴하며 점수는 max 로 유지한다.
   const scoreId = `gs_${room.id}_${String(email).toLowerCase().replace(/[^a-z0-9]/g, "_")}_${roundIndex}`;
-  let existing = null;
-  try {
-    existing = await admin.entities.GameScore.get(scoreId);
-  } catch {
-    existing = null;
+  // 2026-12-25(⚡ fastscore): 단건 GameScore.get(scoreId) 을 하지 않고 이미 읽은 이 방 점수 행에서
+  // 찾아 재사용한다(신규 제출이면 예전엔 404 왕복이 1번 더 들었다). 500건으로 잘린 페이지에서
+  // 못 찾은 경우에만 단건 조회로 안전하게 내려간다.
+  const preRows = preexistingPage?.items || [];
+  const emailKey = emailKeyOf(email);
+  const sameRoundRows = preRows.filter(
+    (row) => emailKeyOf(row?.player_email) === emailKey && Number(row?.round_index || 1) === Number(roundIndex),
+  );
+  let existing = preRows.find((row) => row?.id === scoreId) || sameRoundRows[0] || null;
+  // 페이지 조회가 실패했거나 500건으로 잘렸는데 못 찾았을 때만 단건 조회로 보완한다.
+  if (!existing && (!preexistingPage || preRows.length >= 500)) {
+    try {
+      existing = await admin.entities.GameScore.get(scoreId);
+    } catch {
+      existing = null;
+    }
   }
-  const nextScore = existing ? Math.max(Number(existing.score) || 0, Math.round(data.score)) : Math.round(data.score);
-  await admin.entities.GameScore.setMerge(scoreId, {
+  const prevBest = Math.max(Number(existing?.score) || 0, ...sameRoundRows.map((row) => Number(row?.score) || 0));
+  const nextScore = existing || sameRoundRows.length ? Math.max(prevBest, Math.round(data.score)) : Math.round(data.score);
+  const mergedRow = {
     ...patch,
     room_id: room.id,
     player_email: email,
@@ -868,7 +869,12 @@ export async function submitRoomScore(base44, user, data) {
     score: nextScore,
     // 같은 (방, 선수, 라운드) 재전송은 같은 키로 수렴한다(이중 합산 없음).
     idempotency_key: `${room.id}:${emailKeyOf(email)}:${roundIndex}`,
-  });
+  };
+  // 점수 행 저장(setMerge)과 RTDB 라이브 점수 트리 읽기는 서로 무관 → 병렬 1왕복.
+  const [, liveRows] = await Promise.all([
+    admin.entities.GameScore.setMerge(scoreId, mergedRow),
+    rtdbLiveScoreRowsOf(room),
+  ]);
 
   // 📊 통합 학습 관리 — 이번 라운드 기록도 4개 사이트 공용 기록에 남긴다(best-effort)
   try {
@@ -887,9 +893,9 @@ export async function submitRoomScore(base44, user, data) {
   // Team totals stay a room-wide sum: every round, every team member.
   // 2026-12-23: RTDB 단일 통로(arenaV5/live/{code}/scores)에만 도착한 점수도 합산·진도 판정에 넣는다.
   // (Firestore 제출이 느리게 유실된 선수도 RTDB 트리에 있으면 제출 완료로 본다 — 무대기 직진 오판 방지)
-  const allPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true });
-  const fsRows = allPage.items || [];
-  const liveRows = await rtdbLiveScoreRowsOf(room);
+  // 2026-12-25(⚡ fastscore): 점수 행 조회를 setMerge 보다 먼저(병렬) 했으므로, 방금 쓴 행을
+  // 목록 끝에 직접 반영해 합계·진도 판정이 예전과 똑같이 이번 점수를 포함하게 한다.
+  const fsRows = [...preRows.filter((row) => row?.id !== scoreId), { ...mergedRow, id: scoreId }];
   const allRows = mergeScoreRows(fsRows, liveRows);
   const red = sumScoresByTeam(allRows, "red");
   const blue = sumScoresByTeam(allRows, "blue");

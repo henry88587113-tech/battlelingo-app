@@ -581,9 +581,10 @@ test("⑥-4 네 입력형 게임 모두 IME 핫픽스 규칙과 DOM 롤백 동�
   assert.match(tb, /event\.nativeEvent\?\.isComposing \|\| event\.keyCode === 229/);
 });
 
-test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드를 가리킨다", () => {
+test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드(imefix.2) 이상을 가리킨다", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const SW_VERSION = "2026-12-25-imefix\.2";/);
+  // 2026-12-25 ⚡ fastscore.1 은 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
+  assert.match(sw, /const SW_VERSION = "2026-12-25-(imefix\.[2-9]|fastscore\.\d+)";/);
 });
 
 test("⑥-6 주은 양 23:15 피드백 — 마이크 거부 뒤 스페이스 두 번(`.`)으로 마침표를 넣어도 음성 입력 경고가 또 뜨지 않는다", () => {

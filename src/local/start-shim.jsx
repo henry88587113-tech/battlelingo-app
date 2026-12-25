@@ -78,8 +78,10 @@ function normalizeData(schema, data) {
 }
 
 // 2026-12-21 KHUN92: 어떤 서버 함수든 Promise 가 영원히 붙잡히지 않게 상한을 둔다.
-// (호출부에서 더 짧은 상한(저장 7초)을 따로 씌울 수도 있다.)
-const SERVER_FN_TIMEOUT_MS = 15000;
+// (호출부에서 더 짧은 상한(저장 타임아웃)을 따로 씌울 수도 있다.)
+// 2026-12-25(⚡ fastscore): 15초 → 20초. 호출부 adaptiveTimeoutMs 상한(14초)보다 반드시
+// 길어야 안쪽 submitScore 타임아웃·재시도가 먼저 일관되게 동작한다(예전엔 15초가 먼저 끊어 라벨 불일치).
+const SERVER_FN_TIMEOUT_MS = 20000;
 
 function withServerTimeout(promise, ms, label) {
   let timer = null;

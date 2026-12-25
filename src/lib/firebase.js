@@ -153,6 +153,8 @@ async function firestoreRemove(path) {
   for (const d of kids) await deleteDoc(d.ref);
 }
 
+// 2026-12-25(⚡ fastscore): `_rt` 문서 묶음 → 경로의 값(트리). firestoreRead 와 rtdbSubscribe 가
+// 같은 규칙으로 만들도록 한 곳에 모은다.
 // 2026-12-22: 선수 노드처럼 "한 문서 스냅샷(rev 포함)"으로 통째로 쓰는 노드는,
 // 그보다 오래된 자식 필드 문서(옛 방식의 분산 쓰기 잔재)를 합치지 않는다.
 // 예전에는 자식 문서가 항상 own 위에 덮여, 새 스냅샷을 써도 옛 세대 필드(roundScore 0 등)가
@@ -167,26 +169,19 @@ function isSnapshotValue(value) {
   );
 }
 
-async function firestoreRead(path) {
-  const h = await handles();
-  const { collection, getDocs, query, where } = h.fns;
-  const prefix = enc(path);
-  const q = query(
-    collection(h.db, RT_COLLECTION),
-    where("p", ">=", prefix),
-    where("p", "<=", prefix + "\uf8ff"),
-  );
-  const snap = await getDocs(q);
-  const self = snap.docs.find((d) => d.id === prefix);
+function rtdbValueFromDocs(path, docs) {
+  const npath = norm(path);
+  const prefix = enc(npath);
+  const self = docs.find((d) => d.id === prefix);
   const ownData = self ? self.data() : null;
   const own = ownData ? ownData.v ?? null : null;
   const ownSnapshot = isSnapshotValue(own);
   const ownUpdated = Date.parse(ownData?.updated || "") || 0;
   const tree = {};
-  for (const d of snap.docs) {
+  for (const d of docs) {
     if (d.id === prefix) continue; // 노드 자신의 값은 아래에서 따로 처리
     const data = d.data();
-    const rel = norm(data.path || "").slice(norm(path).length).replace(/^\//, "");
+    const rel = norm(data.path || "").slice(npath.length).replace(/^\//, "");
     if (!rel) continue;
     if (ownSnapshot) {
       const childUpdated = Date.parse(data.updated || "") || 0;
@@ -199,6 +194,19 @@ async function firestoreRead(path) {
   if (Object.keys(tree).length === 0) return null;
   if (own === null) return tree;
   return tree;
+}
+
+async function firestoreRead(path) {
+  const h = await handles();
+  const { collection, getDocs, query, where } = h.fns;
+  const prefix = enc(path);
+  const q = query(
+    collection(h.db, RT_COLLECTION),
+    where("p", ">=", prefix),
+    where("p", "<=", prefix + "\uf8ff"),
+  );
+  const snap = await getDocs(q);
+  return rtdbValueFromDocs(path, snap.docs);
 }
 
 /* ----------------------------- 공개 API ----------------------------- */
@@ -241,9 +249,11 @@ export function rtdbSubscribe(path, callback, onError) {
       );
       stop = onSnapshot(
         q,
-        async () => {
+        (snap) => {
+          // 2026-12-25(⚡ fastscore): 스냅샷마다 firestoreRead(범위 질의)를 다시 날리지 않는다 —
+          // 방금 받은 스냅샷 문서로 바로 값을 만든다(구독 1회에 읽기 2배 → 1배).
           try {
-            callback(await firestoreRead(p));
+            callback(rtdbValueFromDocs(p, snap.docs));
           } catch (error) {
             onError?.(error);
           }

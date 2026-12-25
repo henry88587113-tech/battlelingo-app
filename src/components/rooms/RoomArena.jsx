@@ -60,6 +60,7 @@ import {
   publishLobbyCount,
   publishLobbyHeartbeat,
   publishPlayer,
+  publishPlayerLight,
   publishPresence,
   publishState,
   removePlayer,
@@ -95,8 +96,14 @@ const BOT_FAMILY = {
   tikkitaka: "choice",
 };
 // 2026-12-24: 7초 고정 타임아웃은 느린 모바일 망(R16-1: iPhone Safari×2 · Android Chrome×1)에서
-// 서버 함수 응답보다 짧았다 → 기본 12초 + 회선 상태에 따라 최대 24초(adaptiveTimeoutMs) + 멱등 재시도 1회.
+// 서버 함수 응답보다 짧았다 → 기본 12초 + 회선 상태에 따라 최대 14초(adaptiveTimeoutMs) + 멱등 재시도 1회.
+// 2026-12-25(⚡ fastscore): 예전 상한 24초는 바깥 start-shim 타임아웃(15초)을 넘겨서,
+// 느린 망에서는 안쪽 submitScore 타임아웃 대신 바깥 “서버 함수 응답 시간 초과 (15초)”가 먼저 끊겼다.
+// 이제 안쪽 상한 14초 < 바깥 20초 로 정렬한다(재시도·오류 라벨 일관).
 const SAVE_TIMEOUT_MS = 12000;
+const SAVE_TIMEOUT_MAX_MS = 14000;
+// 진행 상황 RTDB 전송 스로틀(2026-12-25 ⚡ fastscore: 120ms → 1,000ms + 문제 전환 시 즉시).
+const PROGRESS_THROTTLE_MS = 1000;
 
 const BOT_ROUND_QUESTIONS = {
   typing: 8,
@@ -153,6 +160,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   const progressSentAtRef = useRef(0);
   const progressTimerRef = useRef(0);
   const progressPendingRef = useRef(null);
+  const progressSentIndexRef = useRef(-1);
   const playersRef = useRef([]);
   const simRef = useRef(null);
   const simKeyRef = useRef("");
@@ -884,7 +892,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     if (!pending || !user?.id || !room?.code) return;
     progressPendingRef.current = null;
     progressSentAtRef.current = Date.now();
-    publishPlayer(room.code, user.id, {
+    progressSentIndexRef.current = Number(pending.questionIndex ?? -1);
+    // 2026-12-25(⚡ fastscore): 진행 표시는 가벼운 머지로 — 트랜잭션(3왕복×재시도)을 1초마다 쓰지 않는다.
+    publishPlayerLight(room.code, user.id, {
       score: pending.score,
       roundScore: pending.roundScore,
       roundIndex: pending.roundIndex,
@@ -940,9 +950,11 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     };
     setLiveProgress(next);
     progressPendingRef.current = next;
-    // 점수는 120ms 안에 RTDB로 나간다(leading + trailing). 마지막 점수는 반드시 도착한다.
+    // 2026-12-25(⚡ fastscore): 점수는 1,000ms 스로틀(leading + trailing), 문제가 바뀔 때(index)는 즉시.
+    // 예전에는 120ms 마다 RTDB 트랜잭션을 쐈다 — 트랜잭션 충돌·재시도·읽기 폭주의 원인이었다.
     const elapsed = Date.now() - progressSentAtRef.current;
-    if (elapsed >= 120) {
+    const indexChanged = Number(next.questionIndex ?? -1) !== Number(progressSentIndexRef.current);
+    if (elapsed >= PROGRESS_THROTTLE_MS || indexChanged) {
       if (progressTimerRef.current) {
         clearTimeout(progressTimerRef.current);
         progressTimerRef.current = 0;
@@ -952,7 +964,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
       progressTimerRef.current = setTimeout(() => {
         progressTimerRef.current = 0;
         flushProgress();
-      }, 120 - elapsed);
+      }, PROGRESS_THROTTLE_MS - elapsed);
     }
   };
 
@@ -1370,7 +1382,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
           {
             attempts: 2,
             baseDelayMs: 900,
-            timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: 24000 }),
+            timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: SAVE_TIMEOUT_MAX_MS }),
             label: "submitScore",
             shouldRetry: (e) => !isPermanentError(e),
           },
@@ -1542,7 +1554,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         const saved = await withRetry(() => submitScore({ data: payload }), {
           attempts: 2,
           baseDelayMs: 900,
-          timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: 24000 }),
+          timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: SAVE_TIMEOUT_MAX_MS }),
           label: "submitScore",
           shouldRetry: (e) => !isPermanentError(e),
         });
