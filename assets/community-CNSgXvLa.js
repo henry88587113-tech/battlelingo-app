@@ -1,0 +1,1 @@
+import{Qs as e,nc as t}from"./index-BUTIeg3D.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

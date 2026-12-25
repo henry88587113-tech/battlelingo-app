@@ -1,0 +1,1 @@
+import{t as e}from"./RoomsBoard-BvKGUhay.js";import{nc as t}from"./index-BUTIeg3D.js";var n=t();function r(){return n.jsx(e,{language:`ko`})}export{r as component};
