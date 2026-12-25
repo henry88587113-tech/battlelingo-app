@@ -3,6 +3,7 @@ import { CheckCircle2, Volume2, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
@@ -47,7 +48,10 @@ export default function ListeningDictation({ questions, count, language, session
   const guardTimerRef = useRef(0);
   const current = pool[index];
   const en = language === "en" || current?.language === "en";
-  const { supported, speaking, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
+  const { supported, speaking, failed, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
+  // 2026-12-26 🎧 듣기 음성 실패 대비 — 미지원·재생 오류·무음이면 문장 텍스트 폴백을 띄운다(막다른 길 금지).
+  const speechFallback = supported === false || failed;
+  const hintText = hintFor(current, en);
 
   useEffect(() => {
     onProgress?.({
@@ -243,7 +247,9 @@ export default function ListeningDictation({ questions, count, language, session
         progress={((index + (ROUND_TIME - timeLeft) / ROUND_TIME) / pool.length) * 100}
       />
 
-      <div className="panel p-5 sm:p-7">
+      <div className="panel relative p-5 sm:p-7">
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={result === "correct"} combo={combo} />
         {guardWarn && (
           <div
             data-testid="typing-guard-warning"
@@ -265,10 +271,21 @@ export default function ListeningDictation({ questions, count, language, session
           </button>
         </div>
 
-        {supported === false && (
-          <p className="mt-3 rounded-xl border border-amber-400/30 bg-amber-400/10 px-3 py-2 text-[11px] text-amber-200">
-            이 브라우저에서는 음성 재생을 지원하지 않습니다. 아래 문장을 보고 입력해 보세요.
-          </p>
+        {/* 2026-12-26 🎧 음성을 못 불러왔을 때 — 안내 + 받아쓰기 문장을 글로 보여 준다(답 입력 전에도). */}
+        {speechFallback && (
+          <div
+            data-testid="listening-fallback"
+            role="status"
+            className="mt-3 rounded-xl border border-amber-400/45 bg-amber-400/10 px-3 py-2.5"
+          >
+            <p className="text-[12px] font-semibold text-amber-200">
+              {roomText(getLang(), "음성을 불러오지 못했어요 — 문장을 보고 풀어 주세요")}
+            </p>
+            <p className="mt-1 font-display text-[9px] uppercase tracking-[0.16em] text-amber-200/70">
+              {roomText(getLang(), "듣기 문장")}
+            </p>
+            <p className="mt-0.5 break-keep break-words text-sm font-semibold text-white">{current.prompt}</p>
+          </div>
         )}
         {/* 정답 입력 전에는 들려준 문장을 노출하지 않는다(2026-12-14 수정). */}
         {result !== null && <p className="mt-2 text-lg font-semibold text-white">{current.prompt}</p>}
@@ -314,7 +331,7 @@ export default function ListeningDictation({ questions, count, language, session
           autoCapitalize="none"
           spellCheck={false}
           enterKeyHint="send"
-          className="mt-4 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-cyan-400/60 focus-visible:ring-cyan-400/20"
+          className={`mt-4 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-cyan-400/60 focus-visible:ring-cyan-400/20 ${result === "correct" ? "bl-hit" : ""}`}
         />
 
         <div className="mt-3 flex items-center justify-between">
@@ -340,7 +357,8 @@ export default function ListeningDictation({ questions, count, language, session
 
         <p className="mt-3 text-[11px] text-slate-500">
           띄어쓰기와 문장부호는 채점에서 제외됩니다. 정답은 하나만 인정됩니다.
-          {hintFor(current, en) && <span className="ml-1 text-slate-600">({hintFor(current, en)})</span>}
+          {/* 🃏 TOP5 #4 — 한국어 문제의 뜻(영문 번역)은 답을 낸 뒤에 공개. 영어 문제의 구조 힌트는 답 전에 보여 준다. */}
+          {hintText && (en || result !== null) && <span className="ml-1 text-slate-600">({hintText})</span>}
         </p>
       </div>
     </div>

@@ -3,6 +3,7 @@ import { Check, CornerDownLeft, X } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
@@ -356,7 +357,9 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
         progress={((totalSeconds - timeLeft) / totalSeconds) * 100}
       />
 
-      <div className="panel p-5 sm:p-7">
+      <div className="panel relative p-5 sm:p-7">
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10) — 타자 배틀은 콤보를 쓰지 않는다(기존 방침 유지). */}
+        <ScorePop show={feedback === "correct"} combo={0} />
         {/* 2026-12-22: 이 판의 시간 규칙을 문제 바로 위에 분명하게 — "{n}초 타임어택 · 답한 만큼 점수" */}
         <div className="mb-3 flex items-stretch gap-2">
           <p
@@ -384,7 +387,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
           </p>
         </div>
 
-        <div className="mt-4 rounded-xl border border-white/10 bg-black/30 p-4">
+        <div className={`mt-4 rounded-xl border border-white/10 bg-black/30 p-4 ${feedback === "correct" ? "bl-hit" : ""}`}>
           <p className="font-heading text-xl leading-relaxed sm:text-2xl">
             {marks.map(({ char, i, tone }) => (
               <span key={`${char}-${i}`} className={tone}>

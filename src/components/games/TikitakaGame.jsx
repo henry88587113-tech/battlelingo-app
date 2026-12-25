@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Languages, Timer } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import TikitakaThread from "./TikitakaThread";
 import TikitakaReview from "./TikitakaReview";
 import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
@@ -214,6 +215,8 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
 
       <div className="panel relative overflow-hidden p-5 sm:p-7">
         <div className="pointer-events-none absolute -right-12 -top-16 h-40 w-40 rounded-full bg-violet-500/20 blur-3xl" />
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={revealed && Boolean(lastTurn?.correct)} combo={combo} />
 
         <div className="relative flex items-center justify-between gap-2">
           <p className="eyebrow text-[9px]">
@@ -260,7 +263,7 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
           <div
             className={`mt-4 rounded-xl border px-4 py-3 text-xs leading-relaxed ${
               lastTurn?.correct
-                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200"
+                ? "border-emerald-400/30 bg-emerald-400/10 text-emerald-200 bl-hit"
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"
             }`}
           >

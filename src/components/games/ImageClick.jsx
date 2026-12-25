@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
@@ -158,6 +159,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
 
   const revealed = picked !== null;
   const cardMode = cards.length > 0;
+  const hintText = hintFor(current, en);
 
   return (
     <div className="space-y-3">
@@ -170,7 +172,9 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
         accent="text-amber-300"
       />
 
-      <div className="panel p-5 sm:p-7">
+      <div className="panel relative p-5 sm:p-7">
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={picked === current.answer} combo={combo} />
         <p className="eyebrow text-[9px]">
           {cardMode
             ? en ? "Pick the picture that matches the word" : "단어에 맞는 그림을 고르세요"
@@ -182,7 +186,8 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
         ) : (
           <div className="mt-3 flex flex-col items-center gap-1" data-tutorial="image-prompt">
             <span className="text-6xl leading-none sm:text-7xl">{current.image}</span>
-            <p className="text-xs text-slate-500">{hintFor(current, en)}</p>
+            {/* 🃏 TOP5 #4 — 그림의 뜻(번역)은 답을 고른 뒤에 공개. 영어 문제의 구조 힌트만 답 전에 보여 준다. */}
+            {hintText && (en || revealed) && <p className="text-xs text-slate-500">{hintText}</p>}
           </div>
         )}
 
@@ -200,7 +205,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
                   type="button"
                   onClick={() => answer(card.label)}
                   disabled={revealed}
-                  className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-4 transition-all duration-200 ${tone}`}
+                  className={`flex flex-col items-center gap-1.5 rounded-2xl border px-2 py-4 transition-all duration-200 ${tone} ${revealed && isAnswer && picked === current.answer ? "bl-hit" : ""}`}
                 >
                   <span className="text-4xl leading-none sm:text-5xl">{card.emoji}</span>
                   <span className="text-[11px] text-slate-300">{card.label}</span>
@@ -222,7 +227,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
                   type="button"
                   onClick={() => answer(choice)}
                   disabled={revealed}
-                  className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3.5 text-left text-base transition ${tone}`}
+                  className={`flex items-center justify-between gap-2 rounded-xl border px-4 py-3.5 text-left text-base transition ${tone} ${revealed && isAnswer && picked === current.answer ? "bl-hit" : ""}`}
                 >
                   <span>{choice}</span>
                   {revealed && isAnswer && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />}
@@ -241,7 +246,8 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"
             }`}
           >
-            {picked === current.answer ? (en ? "Correct!" : "정답입니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+            {picked === current.answer ? (en ? "Correct! +10" : "정답입니다! +10") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+            {!cardMode && !en && hintText && revealed && <span className="ml-1 text-slate-300">· {hintText}</span>}
           </div>
         )}
       </div>

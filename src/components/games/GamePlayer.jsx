@@ -10,11 +10,13 @@ import ImageClick from "./ImageClick";
 import TikitakaGame from "./TikitakaGame";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import QuestionReportButton from "./QuestionReportButton";
 import GameTutorialOverlay from "@/components/tutorial/GameTutorialOverlay";
 import { TutorialContext } from "@/components/tutorial/TutorialContext";
 import { getGameTutorial, shouldAutoShowTutorial, tutorialUi } from "@/lib/gameTutorials";
-import { useLang } from "@/lib/utils";
+import { useLang, getLang } from "@/lib/utils";
+import { roomText } from "@/lib/roomText";
 import { useGameplayMode } from "@/lib/gameplayMode";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, shuffle } from "@/lib/gameUtils";
@@ -83,7 +85,9 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   const startedAt = useRef(Date.now() - (Number(resume?.elapsedMs) || 0));
   const current = pool[index];
   const band = topikBandOf(current?.difficulty);
-  const { supported, speaking, speak } = useKoreanSpeech("ko-KR");
+  const { supported, speaking, failed, speak } = useKoreanSpeech("ko-KR");
+  // 2026-12-26 🎧 듣기 음성 실패 대비 — 미지원·재생 오류·무음이면 대본을 글로 보여 준다(막다른 길 금지).
+  const speechFallback = supported === false || failed;
   // 보기 순서 섞기 — 한 판(10문항)에서 정답이 ①②③④에 고르게 퍼지도록 위치를 먼저 계획한다.
   // (초급 TOPIK 은 보기 첫 번째가 늘 정답이던 문제를 2026-12-17 수정.)
   const choiceSlots = useMemo(() => {
@@ -245,6 +249,8 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
 
       <div className="panel relative overflow-hidden p-5 sm:p-7">
         <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-violet-500/20 blur-3xl" />
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={revealed && isCorrectPick} combo={combo} />
 
         <div className="relative flex flex-wrap items-center gap-1.5">
           <span className="rounded-md border border-violet-400/45 bg-violet-500/15 px-2 py-0.5 text-[10px] font-semibold text-violet-100">
@@ -278,8 +284,24 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
             </button>
             {supported === false && (
               <p className="mt-3 text-[11px] text-amber-300">
-                이 브라우저에서는 음성 재생을 지원하지 않아 대본을 정답 확인 뒤에 보여 줍니다.
+                이 브라우저에서는 음성 재생을 지원하지 않습니다.
               </p>
+            )}
+            {/* 2026-12-26 🎧 음성을 못 불러왔을 때 — 안내 + 대본을 글로 보여 준다(답을 고르기 전에도). */}
+            {speechFallback && (
+              <div
+                data-testid="listening-fallback"
+                role="status"
+                className="mt-3 rounded-xl border border-amber-400/45 bg-amber-400/10 px-3 py-2.5"
+              >
+                <p className="text-[12px] font-semibold text-amber-200">
+                  {roomText(getLang(), "음성을 불러오지 못했어요 — 대본을 보고 풀어 주세요")}
+                </p>
+                <p className="mt-1 font-display text-[9px] uppercase tracking-[0.16em] text-amber-200/70">
+                  {roomText(getLang(), "듣기 대본")}
+                </p>
+                <p className="mt-0.5 whitespace-pre-line break-keep break-words text-sm font-semibold leading-6 text-white">{current.audio}</p>
+              </div>
             )}
             {/* 정답을 고르기 전에는 대본을 노출하지 않는다(2026-12-14 수정). */}
             {revealed && (
@@ -309,7 +331,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
                 type="button"
                 onClick={() => answer(choice)}
                 disabled={revealed}
-                className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left text-sm transition-all duration-200 ${tone}`}
+                className={`flex items-start gap-3 rounded-xl border px-4 py-3.5 text-left text-sm transition-all duration-200 ${tone} ${revealed && isAnswer && isCorrectPick ? "bl-hit" : ""}`}
               >
                 <span
                   className={`mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full border text-[11px] ${

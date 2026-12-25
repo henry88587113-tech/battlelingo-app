@@ -46,6 +46,7 @@ export default function ShareButton({
   size = "md",
   className = "",
   iconOnly = false,
+  dataTestId,
   onShared,
 }) {
   const [copied, setCopied] = useState(false);
@@ -90,6 +91,7 @@ export default function ShareButton({
     <button
       type="button"
       onClick={share}
+      data-testid={dataTestId}
       aria-label={label}
       title={label}
       className={cn(

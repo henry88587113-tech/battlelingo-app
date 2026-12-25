@@ -13,6 +13,7 @@ import { QUESTION_BANK, TOPIK_BANDS, topikBandOf, topikCounts, topikPool } from 
 import { findTeacherSetByCode } from "@/lib/teacherSetData";
 import { teacherGameQuestions, teacherGameReady } from "@/lib/teacherBankCore";
 import { useLang } from "@/lib/utils";
+import { readLastPlay, writeLastPlay } from "@/lib/lastPlay";
 
 export const Route = createFileRoute("/_authed/korean-battle/$gameId")({
   // ?set=세트코드 — 선생님이 올린 문제 세트로 이 게임을 플레이한다.
@@ -36,7 +37,15 @@ function KoreanGameRoute() {
   const navigate = useNavigate();
   const [uiLang] = useLang();
   const ko = uiLang !== "en";
-  const [difficulty, setDifficulty] = useState(level || "beginner");
+  // 2026-12-26 🃏 탭=즉시 시작 — 주소에 난이도(level)가 없으면 마지막으로 고른 난이도를 그대로 쓴다.
+  const remembered = readLastPlay();
+  const [difficulty, setDifficulty] = useState(
+    level || (remembered.lang === "ko" && ["beginner", "intermediate", "advanced"].includes(remembered.difficulty) ? remembered.difficulty : "beginner"),
+  );
+  // 이 게임·난이도를 '마지막 선택'으로 기억한다(홈 [▶ 바로 한 판] 이 바로 열 주소).
+  useEffect(() => {
+    writeLastPlay({ lang: "ko", gameId, difficulty });
+  }, [gameId, difficulty]);
   const [round, setRound] = useState(0);
   const [saving, setSaving] = useState(false);
   // 👩‍🏫 교사 문제 세트 — 주소의 세트 코드로 불러와 이 게임 문항으로 바꿔 쓴다.

@@ -583,10 +583,10 @@ test("⑥-4 네 입력형 게임 모두 IME 핫픽스 규칙과 DOM 롤백 동�
 
 test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드(imefix.2) 이상을 가리킨다", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  // 2026-12-25 ⚡ fastscore.1 · 2026-12-26 🎮 tutorial.1 은 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
+  // 2026-12-25 ⚡ fastscore.1 · 2026-12-26 🎮 tutorial.1 · 🃏 gostop.1 은 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
   assert.match(
     sw,
-    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-tutorial\.\d+)";/,
+    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop)\.\d+)";/,
   );
 });
 

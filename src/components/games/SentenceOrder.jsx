@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import { accuracyOf, hintFor, isCorrectChoice, shuffle, usableSentenceOrderQuestions } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
@@ -200,7 +201,9 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
         accent="text-emerald-300"
       />
 
-      <div className="panel p-5 sm:p-7" data-testid="sentence-order-card">
+      <div className="panel relative p-5 sm:p-7" data-testid="sentence-order-card">
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={result === "correct"} combo={combo} />
         <div className="flex items-center justify-between gap-2">
           <p className="eyebrow shrink-0 text-[9px]" data-testid="sentence-order-guide">{en ? "Tap the words in order" : "단어를 순서대로 탭하세요"}</p>
           <p
@@ -211,7 +214,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
           </p>
         </div>
 
-        <div className="mt-4 min-h-[74px] rounded-xl border border-white/10 bg-black/30 p-3" data-tutorial="placed-area">
+        <div className={`mt-4 min-h-[74px] rounded-xl border border-white/10 bg-black/30 p-3 ${result === "correct" ? "bl-hit" : ""}`} data-tutorial="placed-area">
           {placed.length === 0 ? (
             <p className="py-3 text-center text-xs text-slate-600">
               {en ? "Tap the word chips below to build the sentence." : "아래 단어 칩을 눌러 문장을 만드세요."}
@@ -256,7 +259,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
           {result && (
             <span className={`inline-flex items-center gap-1.5 text-xs ${result === "correct" ? "text-emerald-300" : "text-amber-300"}`}>
               {result === "correct" ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-              {result === "correct" ? (en ? "Perfect sentence!" : "완벽한 문장입니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+              {result === "correct" ? (en ? "Perfect sentence! +10" : "완벽한 문장입니다! +10") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
             </span>
           )}
         </div>

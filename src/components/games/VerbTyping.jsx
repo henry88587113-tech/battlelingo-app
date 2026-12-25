@@ -3,6 +3,7 @@ import { CheckCircle2, XCircle } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
@@ -249,7 +250,9 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
         accent="text-violet-300"
       />
 
-      <div className="panel p-5 sm:p-7">
+      <div className="panel relative p-5 sm:p-7">
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={result === "correct"} combo={combo} />
         <p className="eyebrow text-[9px]">{en ? "Type the correct form" : "활용형을 입력하세요"}</p>
         <h3 className="mt-3 font-heading text-2xl font-semibold text-white" data-tutorial="verb-prompt">{current.prompt}</h3>
         {hintFor(current, en) && <p className="mt-1.5 text-xs text-slate-500">{hintFor(current, en)}</p>}
@@ -297,7 +300,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
           autoCorrect="off"
           autoCapitalize="none"
           spellCheck={false}
-          className="mt-5 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-violet-400/60 focus-visible:ring-violet-400/20"
+          className={`mt-5 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-violet-400/60 focus-visible:ring-violet-400/20 ${result === "correct" ? "bl-hit" : ""}`}
         />
 
         <div className="mt-3 flex items-center justify-between">
@@ -313,7 +316,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
           {result && (
             <span className={`inline-flex items-center gap-1.5 text-xs ${result === "correct" ? "text-emerald-300" : "text-amber-300"}`}>
               {result === "correct" ? <CheckCircle2 className="h-3.5 w-3.5" /> : <XCircle className="h-3.5 w-3.5" />}
-              {result === "correct" ? (en ? "Correct!" : "정확합니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+              {result === "correct" ? (en ? "Correct! +10" : "정확합니다! +10") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
             </span>
           )}
           {result === "wrong" && spacingHint && (

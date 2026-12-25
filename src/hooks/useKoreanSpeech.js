@@ -1,46 +1,70 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { createSpeechController, speechSupported } from "@/lib/speechPlayback";
 
 // Browser speech synthesis wrapper for the listening games.
 // Defaults to Korean; pass "en-US" for English battle questions.
+// 2026-12-26 🎧 음성이 실패(미지원·onerror·onstart 시간 초과)하면 failed=true 를 돌려준다 —
+//   듣기 게임은 그때 문장 텍스트 폴백을 띄워 막다른 길이 되지 않게 한다.
 export function useKoreanSpeech(lang = "ko-KR") {
   const [supported, setSupported] = useState(null);
   const [speaking, setSpeaking] = useState(false);
-  const voiceRef = useRef(null);
-  const prefix = String(lang).slice(0, 2);
+  const [failed, setFailed] = useState(false);
+  const controllerRef = useRef(null);
 
   useEffect(() => {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+    if (typeof window === "undefined" || !speechSupported(window)) {
       setSupported(false);
+      setFailed(true);
       return undefined;
     }
     setSupported(true);
-    const pick = () => {
-      const voices = window.speechSynthesis.getVoices() || [];
-      voiceRef.current =
-        voices.find((voice) => voice.lang === lang) ||
-        voices.find((voice) => voice.lang?.replace("_", "-").startsWith(prefix)) ||
-        null;
+    const controller = createSpeechController({
+      synth: window.speechSynthesis,
+      Utterance: window.SpeechSynthesisUtterance,
+      lang,
+      onState: (patch) => {
+        if (patch.speaking !== undefined) setSpeaking(patch.speaking);
+        if (patch.failed !== undefined) setFailed(patch.failed);
+      },
+    });
+    controllerRef.current = controller;
+    return () => {
+      controller.dispose();
+      if (controllerRef.current === controller) controllerRef.current = null;
     };
-    pick();
-    window.speechSynthesis.addEventListener("voiceschanged", pick);
-    return () => window.speechSynthesis.removeEventListener("voiceschanged", pick);
-  }, [lang, prefix]);
+  }, [lang]);
+
+  const ensureController = useCallback(() => {
+    if (controllerRef.current) return controllerRef.current;
+    if (typeof window === "undefined" || !speechSupported(window)) return null;
+    const controller = createSpeechController({
+      synth: window.speechSynthesis,
+      Utterance: window.SpeechSynthesisUtterance,
+      lang,
+      onState: (patch) => {
+        if (patch.speaking !== undefined) setSpeaking(patch.speaking);
+        if (patch.failed !== undefined) setFailed(patch.failed);
+      },
+    });
+    controllerRef.current = controller;
+    return controller;
+  }, [lang]);
 
   const speak = useCallback(
     (text) => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window) || !text) return;
-      window.speechSynthesis.cancel();
-      const utterance = new window.SpeechSynthesisUtterance(text);
-      utterance.lang = lang;
-      utterance.rate = 0.9;
-      if (voiceRef.current) utterance.voice = voiceRef.current;
-      utterance.onstart = () => setSpeaking(true);
-      utterance.onend = () => setSpeaking(false);
-      utterance.onerror = () => setSpeaking(false);
-      window.speechSynthesis.speak(utterance);
+      if (typeof window === "undefined" || !speechSupported(window)) {
+        setFailed(true);
+        return false;
+      }
+      const controller = ensureController();
+      if (!controller) {
+        setFailed(true);
+        return false;
+      }
+      return controller.speak(text);
     },
-    [lang],
+    [ensureController],
   );
 
-  return { supported, speaking, speak };
+  return { supported, speaking, failed, speak };
 }

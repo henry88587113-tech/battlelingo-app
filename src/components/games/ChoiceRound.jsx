@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Volume2, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
+import ScorePop from "./ScorePop";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, hintFor, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
+import { roomText } from "@/lib/roomText";
+import { getLang } from "@/lib/utils";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
 export default function ChoiceRound({
@@ -51,7 +54,10 @@ export default function ChoiceRound({
   const timers = useRef([]);
   const current = pool[index];
   const en = language === "en" || current?.language === "en";
-  const { supported, speaking, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
+  const { supported, speaking, failed, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
+  // 2026-12-26 🎧 듣기 음성 실패 대비 — 미지원·재생 오류·무음이면 문장 텍스트 폴백을 띄운다(막다른 길 금지).
+  const speechFallback = speakMode && (supported === false || failed);
+  const uiLang = getLang();
   const choices = useMemo(() => shuffle(current?.choices || []), [current]);
 
   useEffect(() => {
@@ -180,6 +186,7 @@ export default function ChoiceRound({
 
   const revealed = picked !== null;
   const isCorrectPick = picked === current.answer;
+  const hintText = hintFor(current, en);
 
   return (
     <div className="space-y-3">
@@ -193,6 +200,8 @@ export default function ChoiceRound({
 
       <div className="panel relative overflow-hidden p-5 sm:p-7" data-tutorial="question-card">
         <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-violet-500/20 blur-3xl" />
+        {/* 🃏 정답 순간 탁 붙는 점수 팝업(+10 · 연속 콤보) */}
+        <ScorePop show={revealed && isCorrectPick} combo={combo} />
         <p className="eyebrow text-[9px]">{en && promptLabelEn ? promptLabelEn : promptLabel}</p>
 
         {speakMode ? (
@@ -205,10 +214,21 @@ export default function ChoiceRound({
             >
               <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> {en ? "Replay" : "다시 듣기 · REPLAY"}
             </button>
-            {supported === false && (
-              <p className="text-[11px] text-amber-300">
-                이 브라우저에서는 음성 재생을 지원하지 않아 문장을 글로 보여 줍니다.
-              </p>
+            {/* 2026-12-26 🎧 음성을 못 불러왔을 때 — 안내 + 들려줄 문장을 글로 보여 준다(답을 고르기 전에도). */}
+            {speechFallback && (
+              <div
+                data-testid="listening-fallback"
+                role="status"
+                className="rounded-xl border border-amber-400/45 bg-amber-400/10 px-3 py-2.5"
+              >
+                <p className="text-[12px] font-semibold text-amber-200">
+                  {roomText(uiLang, "음성을 불러오지 못했어요 — 문장을 보고 풀어 주세요")}
+                </p>
+                <p className="mt-1 font-display text-[9px] uppercase tracking-[0.16em] text-amber-200/70">
+                  {roomText(uiLang, "듣기 문장")}
+                </p>
+                <p className="mt-0.5 break-keep break-words text-sm font-semibold text-white">{current.prompt}</p>
+              </div>
             )}
             {/* 정답을 고르기 전에는 대본(정답 문장)을 노출하지 않는다(2026-12-14 수정). */}
             {revealed && <p className="text-sm text-slate-300">{current.prompt}</p>}
@@ -216,7 +236,8 @@ export default function ChoiceRound({
         ) : (
           <h3 className="mt-3 text-xl font-semibold leading-snug text-white sm:text-2xl">{current.prompt}</h3>
         )}
-        {!speakMode && hintFor(current, en) && <p className="mt-2 text-xs text-slate-500">{hintFor(current, en)}</p>}
+        {/* 🃏 TOP5 #4 — 뜻(번역)은 답을 고른 뒤에 공개. 영어 문제의 구조 힌트(글자 수)만 답 전에 보여 준다. */}
+        {!speakMode && hintText && en && <p className="mt-2 text-xs text-slate-500">{hintText}</p>}
 
         <div className="mt-6 grid gap-2" data-tutorial="choices">
           {choices.map((choice) => {
@@ -231,7 +252,7 @@ export default function ChoiceRound({
                 type="button"
                 onClick={() => answer(choice)}
                 disabled={revealed}
-                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left text-sm transition-all duration-200 ${tone}`}
+                className={`flex items-center justify-between gap-3 rounded-xl border px-4 py-3.5 text-left text-sm transition-all duration-200 ${tone} ${revealed && isAnswer && isCorrectPick ? "bl-hit" : ""}`}
               >
                 <span>{choice}</span>
                 {revealed && isAnswer && <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />}
@@ -249,7 +270,8 @@ export default function ChoiceRound({
                 : "border-amber-400/30 bg-amber-400/10 text-amber-200"
             }`}
           >
-            {isCorrectPick ? (en ? "Correct!" : "정답입니다!") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+            {isCorrectPick ? (en ? "Correct! +10" : "정답입니다! +10") : `${en ? "Answer:" : "정답:"} ${current.answer}`}
+            {!speakMode && !en && hintText && <span className="ml-1 text-slate-300">· {hintText}</span>}
             {current.explanation && <span className="ml-1 text-slate-300">{current.explanation}</span>}
           </div>
         )}

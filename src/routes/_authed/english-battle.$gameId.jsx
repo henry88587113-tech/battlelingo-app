@@ -9,6 +9,7 @@ import { DIFFICULTY_MAP } from "@/lib/categories";
 import { getEnglishQuestions, saveSolo } from "@/lib/server-fns";
 import { useAuth } from "@/lib/AuthContext";
 import { ENGLISH_BANK } from "@/lib/englishBank";
+import { readLastPlay, writeLastPlay } from "@/lib/lastPlay";
 
 export const Route = createFileRoute("/_authed/english-battle/$gameId")({
   validateSearch: (search) => ({ level: search.level }),
@@ -28,11 +29,20 @@ function EnglishGameRoute() {
   const { questions } = Route.useLoaderData();
   const { user } = useAuth();
   const navigate = useNavigate();
-  const [difficulty, setDifficulty] = useState(level || "beginner");
+  // 2026-12-26 🃏 탭=즉시 시작 — 주소에 난이도(level)가 없으면 마지막으로 고른 영어 난이도를 그대로 쓴다.
+  const remembered = readLastPlay();
+  const [difficulty, setDifficulty] = useState(
+    level || (remembered.lang === "en" && ["beginner", "intermediate", "advanced"].includes(remembered.difficulty) ? remembered.difficulty : "beginner"),
+  );
   const [round, setRound] = useState(0);
   const [saving, setSaving] = useState(false);
   const playerRef = useRef(null);
   const game = GAME_MAP[gameId];
+
+  // 이 게임·난이도를 '마지막 선택'으로 기억한다(홈 [▶ 바로 한 판] 이 바로 열 주소).
+  useEffect(() => {
+    writeLastPlay({ lang: "en", gameId, difficulty });
+  }, [gameId, difficulty]);
 
   // 게임이 화면에 들어와야 타이머가 시작되도록 입장 시 게임 영역을 올린다.
   useEffect(() => {
