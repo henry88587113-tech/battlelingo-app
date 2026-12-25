@@ -17,7 +17,9 @@
 // 2026-12-25 🚨 IME 핫픽스(GTPXPC 2:2 대회 모바일 한글 자판 멈춤) — insertReplacementText beforeinput 무조건 차단 제거
 //            (6글자+ 추가 교체만) · keydown 없는 모바일 한글 조합/2~4글자 단어 확정을 받아쓰기로 오판하던 누적 5글자 ·
 //            비조합 2글자 차단 제거 → 한 이벤트 공백 제외 8글자+ 버스트만 차단 · 차단 시 입력창(DOM) 롤백 동기화
-const SW_VERSION = "2026-12-25-imefix.1";
+// 2026-12-25 imefix.2 "마침표없이 가자"(나이지리아팀 피드백) — 문장부호(. ? ! ,)는 무시하고 띄어쓰기만 엄격 채점
+//            · 안내 문구(8개 언어) 갱신 · 더블스페이스 마침표(insertReplacementText) 음성 경고 오탐 회귀 테스트
+const SW_VERSION = "2026-12-25-imefix.2";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

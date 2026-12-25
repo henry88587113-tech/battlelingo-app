@@ -495,13 +495,19 @@ test("④-2 TypingBattle: 경고 배너·비프음(토글 존중)·7개국어 �
 });
 
 /* ── ⑤ 띄어쓰기 엄격 채점 ───────────────────────────────────────────── */
-test("⑤-1 앞뒤 공백·연속 공백만 정리 — 단어 사이 띄어쓰기는 원문과 정확히 일치해야 정답", () => {
+test("⑤-1 앞뒤 공백·연속 공백만 정리 + 문장부호 무시 — 단어 사이 띄어쓰기는 원문과 정확히 일치해야 정답", () => {
   const target = "저는 한국어를 공부하고 있어요.";
-  assert.equal(normalizeTypingText("  저는   한국어를  공부하고 있어요.  "), "저는 한국어를 공부하고 있어요.");
+  assert.equal(normalizeTypingText("  저는   한국어를  공부하고 있어요.  "), "저는 한국어를 공부하고 있어요");
   assert.equal(isStrictTypingAnswer("저는 한국어를 공부하고 있어요.", target), true);
   assert.equal(isStrictTypingAnswer("  저는  한국어를  공부하고 있어요. ", target), true, "앞뒤·연속 공백은 정리");
+  // 2026-12-25 23:18 성헌님 결정("마침표없이 가자"): 문장부호(. ? ! ,)는 없어도 정답
+  assert.equal(isStrictTypingAnswer("저는 한국어를 공부하고 있어요", target), true, "마침표 누락 → 정답");
+  assert.equal(isStrictTypingAnswer("저는 한국어를 공부하고 있어요!", target), true, "느낌표 → 정답");
+  assert.equal(normalizeTypingText("안녕하세요? 반가워요!"), "안녕하세요 반가워요");
+  assert.equal(normalizeTypingText("사과, 배, 감."), "사과 배 감");
   assert.equal(isStrictTypingAnswer("저는한국어를공부하고있어요.", target), false, "띄어쓰기 무시한 정답 금지");
   assert.equal(isStrictTypingAnswer("저는 한국어를공부하고 있어요.", target), false, "한 군데라도 띄어쓰기가 다르면 오답");
+  assert.equal(isStrictTypingAnswer("저는 한국어를 공부 하고 있어요", target), false, "띄어쓰기 위치가 다르면 오답");
   assert.equal(isSpacingOnlyMismatch("저는 한국어를공부하고 있어요.", [target]), true);
   assert.equal(isSpacingOnlyMismatch("저는 중국어를 공부하고 있어요.", [target]), false);
 });

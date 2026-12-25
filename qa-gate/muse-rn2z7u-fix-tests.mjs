@@ -342,22 +342,23 @@ test("문구: src 어디에도 '띄어쓰기는 채점에 영향 없음' 옛 문
   }
 });
 
-test("문구: 타자 배틀 게임 목록 설명은 띄어쓰기 엄격 채점을 정확히 안내한다 (8개 언어)", () => {
+test("문구: 타자 배틀 게임 목록 설명은 띄어쓰기 엄격 · 문장부호 무시 규칙을 정확히 안내한다 (8개 언어)", () => {
   const typing = GAMES.find((g) => g.id === "typing");
   assert.ok(typing?.desc);
-  assert.match(typing.desc, /띄어쓰기와 문장부호\(\.\)까지 원문과 정확히 같아야/);
+  // 2026-12-25 23:18 성헌님 결정("마침표없이 가자"): 띄어쓰기만 원문과 같으면 정답, 마침표·문장부호는 없어도 된다
+  assert.match(typing.desc, /띄어쓰기만 원문과 정확히 같으면 정답입니다\. 마침표·문장부호는 없어도 됩니다\./);
   assert.doesNotMatch(typing.desc, /영향을 주지 않/);
   const en = translateUi(typing.desc, "en");
-  assert.equal(en, "Type the sentence and press Enter (or Submit) to score. Spaces and punctuation (.) must match the original exactly to be graded correct.");
+  assert.equal(en, "Type the sentence and press Enter (or Submit) to score. Spaces must match the original exactly — periods and punctuation are optional.");
   assert.doesNotMatch(en, /does not affect/i);
   const expected = {
-    en: /Spaces and punctuation \(\.\) must match the original exactly/,
-    id: /Spasi dan tanda baca \(\.\) harus sama persis dengan aslinya/,
-    ar: /يجب أن تتطابق المسافات وعلامات الترقيم \(\.\) مع النص الأصلي تمامًا/,
-    ja: /分かち書きと句読点（\.）も原文と完全に一致しなければ正解になりません/,
-    zh: /空格和标点（\.）也必须和原文完全一致才算答对/,
-    my: /စာလုံးကြား နေရာလွတ်နှင့် သင်္ကေတ \(\.\) ကိုလည်း မူရင်းနှင့် တိကျစွာ တူညီရမည်/,
-    vi: /Dấu cách và dấu câu \(\.\) cũng phải khớp chính xác với câu gốc mới được tính là đúng/,
+    en: /Spaces must match the original exactly — periods and punctuation are optional/,
+    id: /Spasi harus sama persis dengan aslinya — titik dan tanda baca boleh dihilangkan/,
+    ar: /يجب أن تتطابق المسافات مع النص الأصلي تمامًا — النقاط وعلامات الترقيم اختيارية/,
+    ja: /分かち書き（スペース）だけ原文と完全に一致すれば正解です。ピリオドなどの句読点は省略できます/,
+    zh: /只要空格与原文完全一致就算答对，句号等标点可以省略/,
+    my: /စာလုံးကြား နေရာလွတ်သာ မူရင်းနှင့် တိကျစွာ တူညီလျှင် အဖြေမှန်ဖြစ်သည်။ အစက်နှင့် သတ်ပုံသင်္ကေတများ မထည့်လည်း ရသည်။/,
+    vi: /Chỉ cần dấu cách khớp chính xác với câu gốc là được tính đúng — dấu chấm và dấu câu có thể bỏ qua/,
   };
   for (const [lang, re] of Object.entries(expected)) {
     const text = translateUi(typing.desc, lang);

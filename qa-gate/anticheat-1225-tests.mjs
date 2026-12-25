@@ -449,8 +449,11 @@ test("⑥-1 안드로이드 Gboard 한글 — keydown 0회 · 조합 update → 
   assert.equal(h.state.rollbacks, 0, "롤백 0회");
   assert.equal(h.state.warnings, 0, "차단 경고 0회");
   assert.equal(h.state.dom, GTPXPC_TARGET, "입력창에 문장 전체가 정확히 들어왔다");
-  assert.equal(isStrictTypingAnswer(h.state.dom, GTPXPC_TARGET), true, "마침표까지 정확히 일치 → 정답 처리");
-  assert.equal(isStrictTypingAnswer("오늘 날씨가 정말 좋네요", GTPXPC_TARGET), false, "마침표 누락은 오답(엄격 규칙 유지)");
+  assert.equal(isStrictTypingAnswer(h.state.dom, GTPXPC_TARGET), true, "문장 전체 일치 → 정답 처리");
+  // 2026-12-25 23:18 성헌님 결정("마침표없이 가자"): 마침표가 없어도 정답, 띄어쓰기가 틀리면 오답
+  assert.equal(isStrictTypingAnswer("오늘 날씨가 정말 좋네요", GTPXPC_TARGET), true, "마침표 누락 → 정답");
+  assert.equal(isStrictTypingAnswer("오늘 날씨가 정말 좋네요!", GTPXPC_TARGET), true, "느낌표만 다름 → 정답");
+  assert.equal(isStrictTypingAnswer("오늘날씨가 정말 좋네요", GTPXPC_TARGET), false, "띄어쓰기 누락 → 오답");
 });
 
 test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 단어 확정과 5글자 넘는 조합 누적도 100% 통과", () => {
@@ -563,9 +566,12 @@ test("⑥-4 네 입력형 게임 모두 IME 핫픽스 규칙과 DOM 롤백 동�
     assert.match(code, /event\.target\.value = verdict\.rollbackTo/, `${file}: handleChange DOM 롤백`);
     assert.match(code, /event\.target\.value = rollback/, `${file}: compositionEnd DOM 롤백`);
   }
-  // TypingBattle — 마침표 포함 엄격 채점은 그대로(문장부호(. )를 지우지 않는다)
+  // TypingBattle — 띄어쓰기만 엄격, 문장부호는 무시(2026-12-25 23:18 "마침표없이 가자") 안내 문구 확인
   const tb = src("components/games/TypingBattle.jsx");
   assert.match(tb, /isStrictTypingAnswer\(value, target\)/);
+  assert.match(tb, /띄어쓰기만 원문과 정확히 같으면 정답입니다\. 마침표·문장부호는 없어도 괜찮아요\./);
+  assert.match(tb, /Spaces must match the original exactly — periods and punctuation are optional\./);
+  assert.doesNotMatch(tb, /문장부호\(\.\)까지 원문과 정확히 같아야/);
   // compositionEnd 시점에 자동 제출하지 않는다(조합 확정 → 사용자가 Enter/제출 버튼 → submit)
   const compAt = tb.indexOf("onCompositionEnd");
   assert.ok(compAt > 0, "onCompositionEnd 존재");
@@ -577,5 +583,71 @@ test("⑥-4 네 입력형 게임 모두 IME 핫픽스 규칙과 DOM 롤백 동�
 
 test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드를 가리킨다", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const SW_VERSION = "2026-12-25-imefix\.1";/);
+  assert.match(sw, /const SW_VERSION = "2026-12-25-imefix\.2";/);
+});
+
+test("⑥-6 주은 양 23:15 피드백 — 마이크 거부 뒤 스페이스 두 번(`.`)으로 마침표를 넣어도 음성 입력 경고가 또 뜨지 않는다", () => {
+  // Gboard 한글: 스페이스 두 번 → 직전 스페이스를 ". " 로 바꾸는 insertReplacementText(또는 insertText ".")
+  // 예전 규칙은 insertReplacementText beforeinput 을 무조건 차단해 → 바로 그 음성 경고 문구가 또 떴다.
+  const h = makeMobileHarness();
+  h.guard.reset("");
+  let text = "";
+  // 직접 타이핑(keydown 0회) — 1글자씩 insertText
+  for (const ch of "오늘 날씨가 정말 좋네요") {
+    h.advance(60);
+    text += ch;
+    assert.equal(h.type(text, { inputType: "insertText" }), true, `타자 "${ch}" 통과`);
+    h.sync();
+  }
+  // 스페이스 한 번 → "좋네요 "
+  h.advance(60);
+  text += " ";
+  assert.equal(h.type(text, { inputType: "insertText" }), true, "스페이스 통과");
+  h.sync();
+
+  // (1) 스페이스 두 번 → Gboard 가 직전 스페이스를 ". " 로 치환 (insertReplacementText, 추가 1글자 ".")
+  h.advance(80);
+  const periodReplaced = "오늘 날씨가 정말 좋네요. ";
+  assert.equal(h.guard.checkBeforeInput("insertReplacementText").ok, true, "insertReplacementText beforeinput 통과");
+  assert.equal(h.type(periodReplaced, { inputType: "insertReplacementText" }), true, "더블스페이스 → '.' 치환 통과");
+  h.sync();
+  assert.equal(h.state.warnings, 0, "음성 입력 경고 0회");
+  assert.equal(h.state.rollbacks, 0, "롤백 0회");
+  assert.equal(isStrictTypingAnswer(h.state.dom, GTPXPC_TARGET), true, "마침표가 들어가 완성 → 정답");
+
+  // (2) 다른 자판: 스페이스 두 번 → insertText "." 추가
+  const h2 = makeMobileHarness();
+  h2.guard.reset("");
+  let t2 = "";
+  for (const ch of "오늘 날씨가 정말 좋네요 ") {
+    h2.advance(70);
+    t2 += ch;
+    assert.equal(h2.type(t2, { inputType: "insertText" }), true);
+    h2.sync();
+  }
+  h2.advance(70);
+  assert.equal(h2.type("오늘 날씨가 정말 좋네요.", { inputType: "insertText" }), true, "'.' insertText 추가 통과");
+  assert.equal(h2.state.warnings, 0, "경고 0회");
+  assert.equal(h2.state.rollbacks, 0, "롤백 0회");
+  assert.equal(h2.state.dom, GTPXPC_TARGET);
+
+  // (3) 조합(composition) 중 더블스페이스 → compositionEnd 후 ". " 치환도 통과
+  const h3 = makeMobileHarness();
+  h3.guard.reset("");
+  h3.guard.compositionStart();
+  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"]) {
+    h3.advance(250);
+    assert.equal(h3.type(next, { inputType: "insertCompositionText", isComposing: true }), true, `조합 update "${next}"`);
+    h3.sync();
+  }
+  h3.advance(60);
+  assert.equal(h3.endComposition("오늘 날씨가 정말 좋네요"), true);
+  h3.sync();
+  h3.advance(60);
+  assert.equal(h3.type("오늘 날씨가 정말 좋네요 ", { inputType: "insertText" }), true, "스페이스");
+  h3.sync();
+  h3.advance(80);
+  assert.equal(h3.type("오늘 날씨가 정말 좋네요. ", { inputType: "insertReplacementText" }), true, "더블스페이스 치환");
+  assert.equal(h3.state.warnings, 0, "경고 0회");
+  assert.equal(h3.state.rollbacks, 0, "롤백 0회");
 });

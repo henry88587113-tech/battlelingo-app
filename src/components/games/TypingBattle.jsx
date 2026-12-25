@@ -233,8 +233,8 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }
 
   // 엔터 또는 제출 버튼: 맞든 틀리든 채점하고(+10점 / 0점) 바로 다음 문장으로 넘어간다.
-  // 2026-12-23 주은 양 피드백: 띄어쓰기 엄격 채점 — 앞뒤 공백·연속 공백만 정리하고
-  // 단어 사이 띄어쓰기(와 문장부호)는 원문과 정확히 같아야 정답.
+  // 2026-12-23 주은 양 피드백: 띄어쓰기 엄격 채점 — 앞뒤 공백·연속 공백만 정리하고 단어 사이 띄어쓰기는 원문과 정확히.
+  // 2026-12-25 23:18 성헌님 결정("마침표없이 가자"): 문장부호(. ? ! ,)는 무시하고 띄어쓰기만 본다(normalizeTypingText).
   function submit() {
     if (done || !current || locked.current) return;
     if (normalizeTypingText(value).length === 0) return; // 빈 제출로 문제를 넘기지 못한다.
@@ -309,12 +309,19 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }
 
   const canSubmit = normalizeTypingText(value).length > 0 && !feedback;
-  // 글자별 색상도 엄격 채점(normalizeTypingText: 앞뒤/연속 공백만 정리 — 띄어쓰기는 원문 그대로)과 같은 규칙으로 칠한다.
+  // 글자별 색상도 normalizeTypingText 와 같은 규칙으로 칠한다 — 문장부호(. ? ! ,)는 무시(중립), 띄어쓰기는 엄격.
   const typedNorm = normalizeTypingText(value);
+  let typedCursor = 0;
   const marks = Array.from(shown).map((char, i) => {
     let tone = "text-slate-500";
-    if (i < typedNorm.length) tone = typedNorm[i] === char.toLowerCase() ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
-    else if (i === typedNorm.length) tone = "rounded bg-cyan-400/20 text-white";
+    // 문장부호는 채점에서 무시되므로 입력 여부와 관계없이 중립 색으로 둔다.
+    if (/\p{P}/u.test(char)) return { char, i, tone };
+    if (typedCursor < typedNorm.length) {
+      tone = typedNorm[typedCursor] === char.toLowerCase() ? "text-cyan-300" : "text-rose-400 underline decoration-rose-500/70";
+    } else if (typedCursor === typedNorm.length) {
+      tone = "rounded bg-cyan-400/20 text-white";
+    }
+    typedCursor += 1;
     return { char, i, tone };
   });
 
@@ -440,7 +447,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               <span className="min-w-0 truncate text-[12px] text-rose-100/80">{en ? "Answer:" : "정답:"} {target}</span>
               {spacingHint && (
                 <span data-testid="typing-spacing-hint" className="shrink-0 rounded-md border border-amber-300/50 bg-amber-300/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                  {roomText(getLang(), "띄어쓰기·문장부호를 확인해 보세요!")}
+                  {roomText(getLang(), "띄어쓰기도 확인해 보세요!")}
                 </span>
               )}
               <span className="ml-auto shrink-0 text-[11px] text-rose-300/70">{en ? "Next sentence…" : "다음 문장으로…"}</span>
@@ -450,11 +457,11 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               <span>
                 {en ? (
                   <>
-                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spaces and punctuation (.) must match the original exactly.
+                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spaces must match the original exactly — periods and punctuation are optional.
                   </>
                 ) : (
                   <>
-                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. {roomText(getLang(), "띄어쓰기와 문장부호(.)까지 원문과 정확히 같아야 정답입니다.")}
+                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. {roomText(getLang(), "띄어쓰기만 원문과 정확히 같으면 정답입니다. 마침표·문장부호는 없어도 괜찮아요.")}
                   </>
                 )}
               </span>

@@ -789,9 +789,9 @@ test("⑥-3 N7 대회 상세 라운드 상태는 실제 BracketMatch.status 기�
   assert.equal(hub.includes('{STAGE_META[qualifier?.key || focusStageKey]?.ko || focusLabel} · {qualifier?.status'), false, "옛 시각 추정 pill 제거");
 });
 
-/* ───────────────────────── ⑦ N8 — 문장부호 엄격 채점 안내 ───────────────────────── */
-test("⑦ N8 마침표까지 원문과 정확히 같아야 정답 — 안내 문구(KO/EN) + 엄격 비교", async () => {
-  const key = "띄어쓰기와 문장부호(.)까지 원문과 정확히 같아야 정답입니다.";
+/* ──────────── ⑦ 2026-12-25 23:18 "마침표없이 가자" — 문장부호 무시 · 띄어쓰기 엄격 ──────────── */
+test("⑦ 문장부호(. ? ! ,)는 없어도 정답 — 띄어쓰기만 엄격 · 안내 문구(KO/EN 등 8개 언어) + 비교", async () => {
+  const key = "띄어쓰기만 원문과 정확히 같으면 정답입니다. 마침표·문장부호는 없어도 괜찮아요.";
   const langs = ["ko", "en", "id", "ar", "ja", "zh", "my", "vi"];
   const texts = langs.map((code) => roomText(code, key));
   assert.equal(texts[0], key);
@@ -800,17 +800,24 @@ test("⑦ N8 마침표까지 원문과 정확히 같아야 정답 — 안내 문
     assert.ok(texts[i] && texts[i] !== key, `${langs[i]} 번역 존재`);
     assert.ok(!HANGUL.test(texts[i]), `${langs[i]} 한글 누수 0: ${texts[i]}`);
   }
-  assert.match(texts[1], /punctuation \(\.\)/);
+  assert.match(texts[1], /Periods and punctuation are optional/);
   const typing = src("components/games/TypingBattle.jsx");
-  assert.match(typing, /띄어쓰기와 문장부호\(\.\)까지 원문과 정확히 같아야 정답입니다\./);
-  assert.match(typing, /Spaces and punctuation \(\.\) must match the original exactly\./);
-  // 엄격 비교: 마침표가 없으면 오답, 있으면 정답
-  assert.equal(isStrictTypingAnswer("안녕하세요 만나서 반갑습니다", "안녕하세요. 만나서 반갑습니다."), false, "마침표 누락 → 오답");
+  assert.match(typing, /띄어쓰기만 원문과 정확히 같으면 정답입니다\. 마침표·문장부호는 없어도 괜찮아요\./);
+  assert.match(typing, /Spaces must match the original exactly — periods and punctuation are optional\./);
+  assert.doesNotMatch(typing, /문장부호\(\.\)까지 원문과 정확히 같아야/);
+  // 문장부호 무시: 마침표·물음표·느낌표·쉼표가 없어도/달라도 정답
+  assert.equal(isStrictTypingAnswer("안녕하세요 만나서 반갑습니다", "안녕하세요. 만나서 반갑습니다."), true, "마침표 누락 → 정답");
   assert.equal(isStrictTypingAnswer("안녕하세요. 만나서 반갑습니다.", "안녕하세요. 만나서 반갑습니다."), true);
-  assert.equal(isStrictTypingAnswer("저는 커피보다 차를 더 좋아해요", "저는 커피보다 차를 더 좋아해요."), false);
-  // 게임 목록 설명(8개 언어)에도 문장부호 안내
+  assert.equal(isStrictTypingAnswer("저는 커피보다 차를 더 좋아해요", "저는 커피보다 차를 더 좋아해요."), true);
+  assert.equal(isStrictTypingAnswer("정말 좋아요?", "정말 좋아요!"), true, "물음표↔느낌표 무시");
+  assert.equal(isStrictTypingAnswer("사과, 배, 감", "사과 배 감"), true, "쉼표 무시");
+  // 띄어쓰기는 그대로 엄격
+  assert.equal(isStrictTypingAnswer("안녕하세요만나서 반갑습니다", "안녕하세요. 만나서 반갑습니다."), false, "띄어쓰기 틀리면 오답");
+  // 게임 목록 설명(8개 언어)에도 새 규칙 안내
   const { GAMES } = await import("@/lib/games");
   const desc = GAMES.find((g) => g.id === "typing")?.desc || "";
-  assert.match(desc, /띄어쓰기와 문장부호\(\.\)까지/);
+  assert.match(desc, /띄어쓰기만 원문과 정확히 같으면 정답입니다/);
+  assert.match(desc, /마침표·문장부호는 없어도 됩니다/);
   assert.ok(!HANGUL.test(translateUi(desc, "en")), "desc EN 번역");
+  assert.match(translateUi(desc, "en"), /periods and punctuation are optional/i);
 });
