@@ -16,7 +16,7 @@ globalThis.localStorage = {
   removeItem: (key) => localStore.delete(key),
 };
 
-const { stageStatusFromMatches, verifyEntryFor } = await import("@/lib/tournament.server");
+const { stageStatusFromMatches, verifyEntryFor, stageGate } = await import("@/lib/tournament.server");
 
 const OPEN_PLAN = ["ENTRY", "QUALIFIER", "TOP100", "TOP32", "GROUP", "R16", "QF", "SF", "FINAL"];
 const stages = OPEN_PLAN.map((key) => ({
@@ -45,6 +45,21 @@ test("① open 파이프라인: 16강 진행 중 → QF 는 잠김, 16강 확정
   assert.equal(after.get("R16"), "CONFIRMED");
   assert.equal(after.get("QF"), "IN_PROGRESS");
   assert.equal(after.get("SF"), "LOCKED");
+});
+
+test("①-b rolling: true 인 예선은 참가 신청(ENTRY)이 열려 있어도 잠기지 않는다", () => {
+  const rows = [
+    { key: "ENTRY", status: "OPEN" },
+    { key: "QUALIFIER", status: "IN_PROGRESS", rolling: true },
+    { key: "R16", status: "LOCKED" },
+  ];
+  const g = stageGate(rows, "QUALIFIER");
+  assert.equal(g.locked, false);
+  assert.equal(g.open, true);
+  // rolling 표시가 없으면 기존처럼 잠금
+  assert.equal(stageGate([{ key: "ENTRY", status: "OPEN" }, { key: "QUALIFIER", status: "IN_PROGRESS" }], "QUALIFIER").locked, true);
+  // 앞 단계가 없는 R16 은 그대로 잠금
+  assert.equal(stageGate(rows, "R16").locked, true);
 });
 
 test("② auto_approve 대회: 인증 즉시 APPROVED + 예선 예약 + 로스터 등록", async () => {

@@ -112,7 +112,14 @@ export function stageGate(stages, key) {
   const index = stages.findIndex((stage) => stage.key === key);
   const stage = stages[index] || null;
   const previous = index > 0 ? stages[index - 1] : null;
-  const locked = Boolean(previous && previous.status !== "CONFIRMED");
+  // 2026-12-25: '지금 바로 응시' 운영 — 이 단계 문서에 rolling: true 가 있으면
+  // 바로 앞 단계가 참가 신청(ENTRY)이고 아직 열려(OPEN/IN_PROGRESS) 있어도 이 단계를 잠그지 않는다.
+  // (참가 신청을 받는 동안에도 예선을 먼저 치를 수 있게. 표시가 없으면 기존 잠금 규칙 그대로)
+  const rollingOpen =
+    stage?.rolling === true &&
+    previous?.key === "ENTRY" &&
+    ["OPEN", "IN_PROGRESS"].includes(String(previous?.status || ""));
+  const locked = Boolean(previous && previous.status !== "CONFIRMED" && !rollingOpen);
   return {
     stage,
     previous,
