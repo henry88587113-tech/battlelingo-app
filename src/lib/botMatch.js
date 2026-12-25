@@ -6,6 +6,7 @@
 // 시뮬레이션해 사람 팀과 같은 규칙(점수 우위 승)으로 경기를 끝낸다.
 // 사람 팀끼리의 기권·무효 규칙은 손대지 않는다.
 import { isBotEmail } from "@/lib/bots";
+import { roomSideForSlot } from "@/lib/bracketPromotion";
 import {
   normalizeQuestionsPerGame,
   relayGamesOf,
@@ -72,7 +73,10 @@ export function isBotSide({ tournament, match, room, side } = {}) {
   const label = isA ? match?.team_a : match?.team_b;
   const rosterMembers = teamMembersFromRoster(tournament, label);
   if (rosterMembers.some((member) => member.isBot)) return true;
-  const roomEmails = (isA ? room?.red_emails : room?.blue_emails) || [];
+  // 2026-12-25: 방 진영(red/blue)과 대진표 슬롯(a/b)을 이름으로 맞춰 읽는다 —
+  // red === team_a 라고 가정하지 않는다(방 라벨이 뒤집혀도 올바른 좌석을 본다).
+  const roomSide = roomSideForSlot(room, match, isA ? "a" : "b");
+  const roomEmails = (roomSide === "red" ? room?.red_emails : room?.blue_emails) || [];
   if (roomEmails.some((email) => isBotEmail(email))) return true;
   return false;
 }
@@ -83,8 +87,10 @@ export function teamMembersForSide({ tournament, match, room, side } = {}) {
   const label = isA ? match?.team_a : match?.team_b;
   const roster = teamMembersFromRoster(tournament, label);
   const rosterByEmail = new Map(roster.map((member) => [member.email, member]));
-  const emails = (isA ? room?.red_emails : room?.blue_emails) || [];
-  const names = (isA ? room?.red_names : room?.blue_names) || [];
+  // 방 진영은 라벨(red_label/blue_label ↔ team_a/team_b) 이름으로 고른다.
+  const roomSide = roomSideForSlot(room, match, isA ? "a" : "b");
+  const emails = (roomSide === "red" ? room?.red_emails : room?.blue_emails) || [];
+  const names = (roomSide === "red" ? room?.red_names : room?.blue_names) || [];
   const bracketNames = (isA ? match?.players_a : match?.players_b) || [];
   const out = [];
   const seen = new Set();
@@ -277,9 +283,10 @@ export function simulateBotMatch({
 
 // 사람 진영이 릴레이 5게임을 모두 마쳤는지 — 방에 점수가 기록된(=실제로 들어온) 선수만 본다.
 // RoomArena 의 레이스 규칙(sideDone: 점수 행이 있는 선수 전원이 1..N 라운드 제출)과 같은 기준.
-export function humanSideFinished(scores, room, side, totalRounds = 5) {
-  const sideKey = side === "a" ? "red" : "blue";
-  const emails = ((side === "a" ? room?.red_emails : room?.blue_emails) || [])
+export function humanSideFinished(scores, room, side, totalRounds = 5, match = null) {
+  // match 가 있으면 방 라벨 ↔ 대진표 팀 이름으로 진영을 고른다(없으면 기존 기본값 a=red).
+  const sideKey = match ? roomSideForSlot(room, match, side === "a" ? "a" : "b") : side === "a" ? "red" : "blue";
+  const emails = ((sideKey === "red" ? room?.red_emails : room?.blue_emails) || [])
     .map((email) => String(email || "").trim().toLowerCase())
     .filter(Boolean);
   const rows = (scores || []).filter(

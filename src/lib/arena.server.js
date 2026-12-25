@@ -3,7 +3,8 @@ import { ENGLISH_BANK } from "@/lib/englishBank";
 import { botIdentity, isBotEmail, isBotRoom } from "@/lib/bots";
 import { relayGamesOf, roomDifficultyOf, normalizeQuestionsPerGame, TOURNAMENT_QUESTIONS_PER_GAME, DEFAULT_QUESTIONS_PER_GAME, RELAY_FINISH_GRACE_MS } from "@/lib/relay";
 import { answerStatsFromScores, decideWinner } from "@/lib/winner";
-import { logAudit, recordMatchResultFor } from "@/lib/tournament.server";
+import { logAudit, recordMatchResultFor, reconcilePromotionFor } from "@/lib/tournament.server";
+import { roomSideForSlot, resolveWinnerTeam } from "@/lib/bracketPromotion";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import { rtdbGet } from "@/lib/firebase";
 import { rtdbLiveScoreRowsOf, mergeScoreRows, publishLiveScore } from "@/lib/rtdbLiveScores";
@@ -566,24 +567,35 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
   let scoresA = null;
   let scoresB = null;
   let bracketWinner = "";
+  let winnerFlipped = false;
   if (room.tournament_id && room.bracket_match_id) {
     bracketMatch = await admin.entities.BracketMatch.get(room.bracket_match_id).catch(() => null);
     if (bracketMatch) {
-      scoresA = scoresForEmails(rows, room.red_emails);
-      scoresB = scoresForEmails(rows, room.blue_emails);
-      // 승자: 점수 우위 팀 라벨. 동점이면 기존 winner 유지.
-      bracketWinner =
-        red > blue ? bracketMatch.team_a || "" : blue > red ? bracketMatch.team_b || "" : bracketMatch.winner || "";
+      // 2026-12-25: 방 진영(red/blue) ↔ 대진표 슬롯(team_a/team_b)을 이름으로 맞춘다 —
+      // red === team_a 라고 가정하지 않는다(방 라벨이 뒤집혀 있으면 점수·승자가 반대로 기록된다).
+      const aIsRed = roomSideForSlot(room, bracketMatch, "a") === "red";
+      const emailsA = aIsRed ? room.red_emails : room.blue_emails;
+      const emailsB = aIsRed ? room.blue_emails : room.red_emails;
+      const teamScoreA = aIsRed ? red : blue;
+      const teamScoreB = aIsRed ? blue : red;
+      scoresA = scoresForEmails(rows, emailsA);
+      scoresB = scoresForEmails(rows, emailsB);
+      // 승자: 점수 우위 진영의 실제 라벨을 대진표 팀 이름으로 물린다. 동점이면 기존 winner 유지.
+      const winSide = red > blue ? "red" : blue > red ? "blue" : "";
+      bracketWinner = winSide
+        ? resolveWinnerTeam({ match: bracketMatch, room, winnerRoomSide: winSide }) || bracketMatch.winner || ""
+        : bracketMatch.winner || "";
       // 자동 확정 경기의 결과 코드 기본값은 NORMAL — 예전 자동 확정은 result 가 빈값이었다.
       const resultCode = String(bracketMatch.result || "") || "NORMAL";
       const sameArrays =
         JSON.stringify(bracketMatch.scores_a || []) === JSON.stringify(scoresA) &&
         JSON.stringify(bracketMatch.scores_b || []) === JSON.stringify(scoresB);
-      const winnerDiffers = Boolean(bracketWinner) && bracketMatch.winner !== bracketWinner;
+      const prevWinner = String(bracketMatch.winner || "").trim();
+      const winnerDiffers = Boolean(bracketWinner) && prevWinner !== bracketWinner;
       const resultDiffers = String(bracketMatch.result || "") !== resultCode;
       if (
-        Number(bracketMatch.team_score_a || 0) !== red ||
-        Number(bracketMatch.team_score_b || 0) !== blue ||
+        Number(bracketMatch.team_score_a || 0) !== teamScoreA ||
+        Number(bracketMatch.team_score_b || 0) !== teamScoreB ||
         !sameArrays ||
         winnerDiffers ||
         resultDiffers
@@ -591,17 +603,25 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
         bracketMatch = await admin.entities.BracketMatch.update(bracketMatch.id, {
           scores_a: scoresA,
           scores_b: scoresB,
-          team_score_a: red,
-          team_score_b: blue,
+          team_score_a: teamScoreA,
+          team_score_b: teamScoreB,
           ...(bracketWinner ? { winner: bracketWinner } : {}),
           result: resultCode,
         });
         bracketChanged = true;
+        winnerFlipped = winnerDiffers;
       }
     }
   }
   // (N1) 지연 구제(late_reconciled: true)는 합계가 그대로여도 감사 로그를 남긴다 — 단,
   // 같은 지연 행 구성으로는 한 번만(재시도·중복 틱이 같은 로그를 쌓지 않게 시그니처를 방에 저장).
+  // 2026-12-25: 늦은 점수로 승자가 뒤집혔으면 진출팀도 바로 고친다 —
+  // 잘못 올라가 있던 패자를 실제 승자로 바꾸고, 4강이면 3·4위전 패자 슬롯도 맞춘다.
+  if (winnerFlipped && bracketMatch?.id) {
+    await reconcilePromotionFor(base44, bracketMatch, {
+      reason: note || "지연 점수로 승자가 뒤집혀 진출팀 정정",
+    }).catch(() => null);
+  }
   const latePending = lateRows.length > 0 && String(room.late_reconcile_sig || "") !== lateSig;
   if (changed || bracketChanged || latePending) {
     // 실시간 중계·방 미러(RTDB)에도 보정 점수를 민다 — 승리 오버레이·티커가 단일 최종값으로 갱신된다.
@@ -1042,7 +1062,9 @@ async function advanceBracket(base44, tournamentId, matchId, winnerSide, room) {
   const match = bracket.find((m) => m.id === matchId);
   if (!match) return tournament;
 
-  const winnerTeam = winnerSide === "red" ? match.team_a : match.team_b;
+  const winnerTeam =
+    (winnerSide === "red" ? room?.red_label : room?.blue_label) ||
+    (winnerSide === "red" ? match.team_a : match.team_b);
   match.winner = winnerTeam;
   match.status = "finished";
   if (room) {
@@ -1195,6 +1217,10 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   if (room.tournament_id && room.bracket_match_id) {
     // 경기 결과를 BracketMatch 에 기록하고 다음 라운드를 자동으로 채운다.
     // (관리자 수동 입력과 같은 경로 — 당일 수동 보정도 그대로 가능)
+    // 2026-12-25: 방 진영(red/blue)을 team_a/team_b 라고 가정하지 않는다 — 방 라벨 ↔ 대진표 팀 이름으로
+    // 슬롯을 맞추고, 승자 팀 이름(room 라벨)을 그대로 넘긴다.
+    const bracketMatch = await admin.entities.BracketMatch.get(room.bracket_match_id).catch(() => null);
+    const aIsRed = !bracketMatch || roomSideForSlot(room, bracketMatch, "a") === "red";
     const rows = scoreRows;
     const scoresFor = (emails) =>
       (emails || []).map((email) =>
@@ -1204,17 +1230,26 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
             .reduce((sum, row) => sum + (Number(row.score) || 0), 0),
         ),
       );
+    const emailsA = aIsRed ? room.red_emails : room.blue_emails;
+    const emailsB = aIsRed ? room.blue_emails : room.red_emails;
+    const winnerTeam = bracketMatch
+      ? resolveWinnerTeam({ match: bracketMatch, room: updated || room, winnerRoomSide: winner })
+      : winner === "red"
+        ? room.red_label || ""
+        : room.blue_label || "";
     await recordMatchResultFor(
       base44,
       { email: "system" },
       {
         matchId: room.bracket_match_id,
-        // recordMatchResultFor 는 a/b 슬롯을 받는다(승자는 red/blue 로 계산됨).
+        // 슬롯(a/b) 폴백 — 이름이 안 맞을 때만 쓴다.
         winner: winner === "red" ? "a" : "b",
-        scoresA: scoresFor(room.red_emails),
-        scoresB: scoresFor(room.blue_emails),
-        teamScoreA: finalRed,
-        teamScoreB: finalBlue,
+        // 이름 기준 승자(방 라벨) — 방 진영이 뒤집혀 있어도 올바른 팀이 올라간다.
+        winnerTeam,
+        scoresA: scoresFor(emailsA),
+        scoresB: scoresFor(emailsB),
+        teamScoreA: aIsRed ? finalRed : finalBlue,
+        teamScoreB: aIsRed ? finalBlue : finalRed,
         // 2026-12-23: 자동 확정 결과 코드 — 예전엔 빈값("")으로 남았다(봇 경기는 NORMAL).
         result: "NORMAL",
         note: winner_reason === "manual" ? "경기방 수동 확정" : winner_reason === "lottery" ? `공개 추첨으로 결정됨 · ${decision.detail}` : winner_reason === "answered" || winner_reason === "sudden" ? `동점 ${winner_reason === "answered" ? "제출 시각" : "서든데스"} 판정 · ${decision.detail}` : "경기방 자동 확정",

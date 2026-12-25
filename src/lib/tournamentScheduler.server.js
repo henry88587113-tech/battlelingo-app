@@ -25,6 +25,7 @@ import {
   syncTournamentProgressFor,
 } from "@/lib/tournament.server";
 import { LATE_SCORE_GRACE_MS, reconcileRoom } from "@/lib/arena.server";
+import { roomSideForSlot, sameTeam } from "@/lib/bracketPromotion";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
 import { pushRoomFinished, roomPath } from "@/lib/rtdbArena";
 import { mergeScoreRows, rtdbLiveScoreRowsOf } from "@/lib/rtdbLiveScores";
@@ -582,11 +583,44 @@ async function propagateByes(base44, matches) {
       let filledWinner = false;
       for (const slot of ["a", "b"]) {
         const occupied = slot === "a" ? hasA : hasB;
-        if (occupied) continue;
         const feed = feeders.find((item) => String(item.next_slot || "a") === slot);
         const feedWinner = String(feed?.winner || "").trim();
-        if (!feed || !isMatchSettled(feed) || !feedWinner) continue;
-        const feedPlayers = feedWinner === feed.team_a ? feed.players_a || [] : feed.players_b || [];
+        // 2026-12-25: 슬롯이 이미 찼어도, 그 자리가 '이 피더의 패자'가 잘못 올라가 있으면
+        // 실제 승자로 고친다(지연 점수로 승자가 뒤집힌 뒤 진출팀이 패자로 남은 경우).
+        if (occupied) {
+          if (!feed || !isMatchSettled(feed) || !feedWinner) continue;
+          const occupant = String((slot === "a" ? row.team_a : row.team_b) || "").trim();
+          const feedLoser = sameTeam(feedWinner, feed.team_a) ? feed.team_b : feed.team_a;
+          if (!feedLoser || sameTeam(occupant, feedWinner) || !sameTeam(occupant, feedLoser)) continue;
+          const feedPlayers = sameTeam(feedWinner, feed.team_a) ? feed.players_a || [] : feed.players_b || [];
+          try {
+            const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
+            const freshSlot = slot === "a" ? fresh?.team_a : fresh?.team_b;
+            if (fresh && !isMatchSettled(fresh) && sameTeam(freshSlot, feedLoser)) {
+              const otherFilled = slot === "a" ? Boolean(fresh.team_b || "") : Boolean(fresh.team_a || "");
+              const patch =
+                slot === "a"
+                  ? { team_a: feedWinner, players_a: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) }
+                  : { team_b: feedWinner, players_b: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) };
+              await admin.entities.BracketMatch.update(fresh.id, patch);
+            }
+            if (slot === "a") {
+              row.team_a = feedWinner;
+              row.players_a = feedPlayers;
+            } else {
+              row.team_b = feedWinner;
+              row.players_b = feedPlayers;
+            }
+            passChanged += 1;
+          } catch {
+            /* 다음 틱에 다시 */
+          }
+          continue;
+        }
+        if (occupied) continue;
+        const feedWinnerNow = feedWinner;
+        if (!feed || !isMatchSettled(feed) || !feedWinnerNow) continue;
+        const feedPlayers = feedWinnerNow === feed.team_a ? feed.players_a || [] : feed.players_b || [];
         try {
           const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
           const freshSlot = slot === "a" ? fresh?.team_a : fresh?.team_b;
@@ -594,15 +628,15 @@ async function propagateByes(base44, matches) {
             const otherFilled = slot === "a" ? Boolean(fresh.team_b || "") : Boolean(fresh.team_a || "");
             const patch =
               slot === "a"
-                ? { team_a: feedWinner, players_a: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) }
-                : { team_b: feedWinner, players_b: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) };
+                ? { team_a: feedWinnerNow, players_a: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) }
+                : { team_b: feedWinnerNow, players_b: feedPlayers, ...(otherFilled ? { status: "scheduled" } : {}) };
             await admin.entities.BracketMatch.update(fresh.id, patch);
           }
           if (slot === "a") {
-            row.team_a = feedWinner;
+            row.team_a = feedWinnerNow;
             row.players_a = feedPlayers;
           } else {
-            row.team_b = feedWinner;
+            row.team_b = feedWinnerNow;
             row.players_b = feedPlayers;
           }
           filledWinner = true;
@@ -703,6 +737,10 @@ function botFlagsOf(tournament, match, room) {
 async function settleBotMatch(base44, tournament, match, room, { botA, botB, now }) {
   const admin = base44.asServiceRole;
   if (!room?.id || !room?.code) return { bot: false };
+  // 2026-12-25: 대진표 슬롯 a/b 가 방의 어느 진영(red/blue)인지 이름으로 먼저 고정한다.
+  // (방 라벨이 뒤집혀 있어도 봇/사람 진영과 점수 합산이 올바르게 맞는다)
+  const sideKeyA = roomSideForSlot(room, match, "a");
+  const sideKeyB = sideKeyA === "red" ? "blue" : "red";
   const membersA = teamMembersForSide({ tournament, match, room, side: "a" });
   const membersB = teamMembersForSide({ tournament, match, room, side: "b" });
   const relayGames = relayGamesOf(room || tournament || {});
@@ -737,7 +775,7 @@ async function settleBotMatch(base44, tournament, match, room, { botA, botB, now
       tournament_id: match.tournament_id || room.tournament_id || "",
       player_email: email,
       player_name: row.player_name,
-      team: row.team,
+      team: row.side === "a" ? sideKeyA : sideKeyB,
       game_type: row.game_type,
       accuracy: row.accuracy,
       combo_max: row.combo_max,
@@ -751,10 +789,16 @@ async function settleBotMatch(base44, tournament, match, room, { botA, botB, now
     }).catch(() => null);
   }
 
-  const rows =
+  const fsRows =
     (
       await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }))
     ).items || [];
+  // 2026-12-25 R16-7(DGWJYL) 사고: 완주 판정은 RTDB 라이브 행까지 합친 merged 로 하는데
+  // 점수 합산은 Firestore 행만 읽어서 — 라이브에만 5게임이 있고 Firestore 가 뒤처진 순간
+  // 사람 점수를 30점(일부)으로 잘못 세고 봇 승리(200:30)로 확정했다.
+  // 이제 같은 merged 행으로 합산한다(라이브 점수가 Firestore 보다 늦든 빠르든 같은 숫자).
+  const liveRows = await rtdbLiveScoreRowsOf(room);
+  const rows = mergeScoreRows(fsRows, liveRows);
   const lower = (value) => String(value || "").trim().toLowerCase();
   // 진영별 선수 이메일 — 로스터(방 좌석) + 혹시 명단 밖 이메일로 남은 행까지.
   const emailsOf = (members, teamKey) => {
@@ -766,8 +810,8 @@ async function settleBotMatch(base44, tournament, match, room, { botA, botB, now
     });
     return list;
   };
-  const emailsA = emailsOf(membersA, "red");
-  const emailsB = emailsOf(membersB, "blue");
+  const emailsA = emailsOf(membersA, sideKeyA);
+  const emailsB = emailsOf(membersB, sideKeyB);
   const sumOf = (emails, teamKey, key) =>
     Math.round(
       rows
@@ -777,14 +821,14 @@ async function settleBotMatch(base44, tournament, match, room, { botA, botB, now
   const scoresA = emailsA.map((email) =>
     Math.round(
       rows
-        .filter((row) => lower(row?.player_email) === email && String(row?.team || "") === "red")
+        .filter((row) => lower(row?.player_email) === email && String(row?.team || "") === sideKeyA)
         .reduce((sum, row) => sum + (Number(row?.score) || 0), 0),
     ),
   );
   const scoresB = emailsB.map((email) =>
     Math.round(
       rows
-        .filter((row) => lower(row?.player_email) === email && String(row?.team || "") === "blue")
+        .filter((row) => lower(row?.player_email) === email && String(row?.team || "") === sideKeyB)
         .reduce((sum, row) => sum + (Number(row?.score) || 0), 0),
     ),
   );
@@ -793,8 +837,8 @@ async function settleBotMatch(base44, tournament, match, room, { botA, botB, now
   let winnerSide = teamA > teamB ? "a" : teamB > teamA ? "b" : "";
   if (!winnerSide) {
     // 동점이면 소요 시간이 짧은 팀이 이긴다(같으면 시드 고정 시뮬레이션 승자 — 추첨 없음).
-    const elapsedA = sumOf(emailsA, "red", "elapsed_ms");
-    const elapsedB = sumOf(emailsB, "blue", "elapsed_ms");
+    const elapsedA = sumOf(emailsA, sideKeyA, "elapsed_ms");
+    const elapsedB = sumOf(emailsB, sideKeyB, "elapsed_ms");
     winnerSide = elapsedA !== elapsedB ? (elapsedA < elapsedB ? "a" : "b") : sim.winner;
   }
 
@@ -896,7 +940,7 @@ async function handleMatchRow(base44, row, now, tournament = null) {
         .items || [];
     const liveRows = await rtdbLiveScoreRowsOf(room);
     const mergedScores = mergeScoreRows(fsScores, liveRows);
-    if (humanSideFinished(mergedScores, room, humanSide, totalRounds)) {
+    if (humanSideFinished(mergedScores, room, humanSide, totalRounds, match)) {
       const res = await settleBotMatch(base44, tournament, match, room, { botA: botFlags.a, botB: botFlags.b, now });
       return res?.bot ? { bot: true } : null;
     }

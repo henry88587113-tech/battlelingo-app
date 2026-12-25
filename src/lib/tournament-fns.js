@@ -285,9 +285,11 @@ export const adminReportMatch = createServerFn({ method: "POST" })
 
 // 마이페이지 맨 위 "내 경기 바로 입장" 히어로(지금 할 일 딱 하나 + 단계 불빛 막대 데이터).
 // 로그인한 사람의 참가 행만 이메일 조건으로 읽는다(300명 명단 통째 읽기 금지).
+// fresh: true → 대진표·단계 캐시를 건너뛰고 방금 읽는다(경기방에서 막 나온 직후).
 export const getMyTournamentHero = createServerFn({ method: "GET" })
   .middleware([requireUser])
-  .handler(async ({ context }) => myTournamentHeroFor(context.getBase44(), context.user));
+  .validator(z.object({ fresh: z.boolean().optional() }).optional())
+  .handler(async ({ data, context }) => myTournamentHeroFor(context.getBase44(), context.user, { fresh: Boolean(data?.fresh) }));
 
 // 게스트(비로그인)용 대회 상세: 대진표·예선 순위·일정 읽기 전용.
 export const getPublicTournament = createServerFn({ method: "GET" })

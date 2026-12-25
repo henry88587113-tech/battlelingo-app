@@ -4,7 +4,7 @@ import { ArrowLeft, CheckCircle2, Loader2, Radio, ShieldCheck, Users } from "luc
 import BracketView from "@/components/tournaments/BracketView";
 import ChampionBanner from "@/components/tournaments/ChampionBanner";
 import EscapeEventLink from "@/components/escape/EscapeEventLink";
-import { nickOfUser } from "@/lib/escapeEvent";
+import { nickOfUser, showEscapeEventBannerFor } from "@/lib/escapeEvent";
 import EntryDialog from "@/components/tournaments/EntryDialog";
 import GuideStepper from "@/components/tournaments/GuideStepper";
 import GroupTables from "@/components/tournaments/GroupTables";
@@ -238,8 +238,11 @@ function TournamentDetail() {
 
       <ChampionBanner champion={tournament.champion} prize={tournament.prize} />
 
-      {/* 🎮 스페셜 이벤트 — 경기(예선·본선)를 마친 참가자를 3:3 방탈출 팀전으로 한 번에 이어 준다. */}
-      <EscapeEventLink variant="panel" nick={nickOfUser(user)} from="1219" />
+      {/* 🎮 스페셜 이벤트 — 경기(예선·본선)를 마친 참가자를 3:3 방탈출 팀전으로 한 번에 이어 준다.
+          2026-12-25: 3:3 대회에서만 보여 준다(1:1·2:2 대회에서는 숨김 — 다른 팀전 배너로 혼란 방지). */}
+      {showEscapeEventBannerFor(tournament) && (
+        <EscapeEventLink variant="panel" nick={nickOfUser(user)} from="1219" />
+      )}
 
       <section className="panel p-3">
         <div className="mb-2 flex items-center justify-between">

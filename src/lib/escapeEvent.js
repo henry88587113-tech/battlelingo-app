@@ -6,6 +6,7 @@
 //   /escape?nick=민지&team=blue&from=match     → 입구(열린 3:3 방이 있으면 바로 입장)
 //   /escape/room/ABC123?nick=민지&team=red      → 대기실 닉네임 자동 입력 + 팀 자동 배정
 import { appPath } from "@/lib/basePath";
+import { teamSizeOfTournament } from "@/lib/teamMode";
 
 export const ESCAPE_EVENT_TEAMS = ["blue", "red"];
 export const ESCAPE_EVENT_TEAM_LABEL = { blue: "🔵 블루", red: "🔴 레드" };
@@ -14,6 +15,14 @@ export const ESCAPE_EVENT_TEAM_MODE = "team3v3";
 export const ESCAPE_EVENT_TEAM_SIZE = 3;
 export const ESCAPE_EVENT_ROOM_PLAYERS = 6;
 export const ESCAPE_EVENT_LABEL = "👉 [스페셜 이벤트] 신규 3:3 방탈출 팀전 바로 입장하기";
+
+// 2026-12-25: 대회 상세 페이지의 노란 "3:3 방탈출 팀전" 배너는 3:3 대회에서만 보여 준다.
+// 1:1·2:2 대회에서 팀전 배너가 뜨면 참가자가 다른 대회인 줄 알 수 있다.
+// (팀 정원은 대회 모드 1v1/2v2/3v3 → team_size → 기본 3:3 순으로 해석한다)
+export function showEscapeEventBannerFor(tournament) {
+  if (!tournament) return false;
+  return teamSizeOfTournament(tournament) === 3;
+}
 
 export function normalizeEscapeEventTeam(team) {
   const value = String(team || "").trim().toLowerCase();

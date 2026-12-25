@@ -175,7 +175,7 @@ test("③ 예선 완료·대진표 전: [✅ 예선 완료 (210점 · 예상 #9�
   oneGlow(hero);
 });
 
-test("④ 16강 이기고 8강 대기: [✅ 다음 라운드 진출! · 8강 14:20 시작], 16강 ✅·8강 금빛", () => {
+test("④ 16강 이기고 8강 대기: [✅ 16강 승리 (210 : 120) · 8강 14:20 시작], 16강 ✅·8강 금빛", () => {
   const hero = buildTournamentHero({
     email: "hana@example.com",
     tournament: openTournament(),
@@ -200,7 +200,7 @@ test("④ 16강 이기고 8강 대기: [✅ 다음 라운드 진출! · 8강 14:
     now: NOW,
   });
   assert.equal(hero.phase, "next-round");
-  assert.equal(hero.title, "✅ 다음 라운드 진출! · 8강 14:20 시작");
+  assert.equal(hero.title, "✅ 16강 승리 (210 : 120) · 8강 14:20 시작");
   assert.equal(hero.cta, null);
   assert.equal(hero.currentStepKey, "QF");
   assert.deepEqual(

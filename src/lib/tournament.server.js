@@ -34,6 +34,16 @@ import {
   waveIndexFor,
   waveSizeOf,
 } from "@/lib/bracket";
+import {
+  sameTeam,
+  slotOfTeamName,
+  slotForRoomSide,
+  roomSideForTeam,
+  roomSideForSlot,
+  resolveWinnerTeam,
+  promotionPatch,
+  thirdPlacePatch,
+} from "@/lib/bracketPromotion";
 
 // 대진표 순수 함수는 화면에서도 쓰므로 bracket.js 가 원본이다. 기존 import 경로 유지.
 export { bracketShapeFor, roundKeysFor, roundLabelOf, bracketPlanFor } from "@/lib/bracket";
@@ -1529,19 +1539,24 @@ export async function reportMatchScoreFor(base44, actor, payload) {
   }
   const updated = cas.current || { ...match, ...outcome, winner, status: "finished", team_score_a: teamA, team_score_b: teamB };
 
+  // 2026-12-25: 방 진영(red/blue) ↔ 대진표 슬롯(team_a/team_b)을 이름으로 맞춰 쓴다 —
+  // red === team_a 라고 가정하지 않는다. 방 라벨이 뒤집혀 있으면 red_score/blue_score·winner 를 뒤집어야 한다.
+  const room = match.room_id ? await admin.entities.MatchRoom.get(match.room_id).catch(() => null) : null;
+  const aIsRed = !room || roomSideForSlot(room, match, "a") === "red";
+  const winnerRoomSide = roomSideForTeam(room, winner) || (winner === match.team_a ? "red" : "blue");
   if (match.room_id) {
     await admin.entities.MatchRoom.update(match.room_id, {
-      red_score: teamA,
-      blue_score: teamB,
+      red_score: aIsRed ? teamA : teamB,
+      blue_score: aIsRed ? teamB : teamA,
       status: "finished",
       // 몰수·부전승처럼 0:0 으로 기록되는 경기도 승자 방향을 정확히 남긴다.
-      winner: winner === match.team_a ? "red" : "blue",
+      winner: winnerRoomSide,
       // NORMAL = 봇 자동 경기 등 정상 점수 승부 — 점수 우위 승(score)으로 남긴다.
       winner_reason: payload.result === "FORFEIT" ? "forfeit" : payload.result === "BYE" ? "bye" : payload.result === "DOUBLE_FORFEIT" ? "double_forfeit" : payload.result === "NORMAL" ? "score" : "manual",
     }).catch(() => null);
   }
   // M-4: 확정 즉시 RTDB 방을 finished 로 밀어 준다(클라이언트가 계속 플레이하지 않게).
-  if (match.room_code) await pushRoomFinished(match.room_code, { winner: winner === match.team_a ? "red" : "blue" }).catch(() => null);
+  if (match.room_code) await pushRoomFinished(match.room_code, { winner: winnerRoomSide }).catch(() => null);
 
   await advanceWinnerOfMatch(base44, match, winner, { scheduledAt: match.scheduled_at });
 
@@ -1602,6 +1617,10 @@ export async function settleBotThirdPlaceIfReady(base44, tournament = null, thir
   const difficulty = ["beginner", "intermediate", "advanced"].includes(room.difficulty)
     ? room.difficulty
     : "intermediate";
+  // 2026-12-25: 시뮬레이션 행의 team(red/blue)은 대진표 슬롯 a/b 기준이다 —
+  // 방 라벨이 뒤집혀 있으면 방의 실제 진영으로 바꿔 써야 점수 합산이 어긋나지 않는다.
+  const sideKeyA = roomSideForSlot(room, fresh, "a");
+  const sideKeyB = sideKeyA === "red" ? "blue" : "red";
   for (const row of sim.rows) {
     const email = String(row.player_email || "").trim().toLowerCase();
     if (!email) continue;
@@ -1613,7 +1632,7 @@ export async function settleBotThirdPlaceIfReady(base44, tournament = null, thir
         tournament_id: fresh.tournament_id || room.tournament_id || "",
         player_email: email,
         player_name: row.player_name,
-        team: row.team,
+        team: row.side === "a" ? sideKeyA : sideKeyB,
         game_type: row.game_type,
         accuracy: row.accuracy,
         combo_max: row.combo_max,
@@ -1664,9 +1683,12 @@ export async function settleBotThirdPlaceIfReady(base44, tournament = null, thir
 // 전부 같은 승자로 맞춰(중복 시에도 진출이 갈라지지 않게) 순서대로 갱신한다.
 export async function advanceWinnerOfMatch(base44, match, winner, { scheduledAt = "" } = {}) {
   const admin = base44.asServiceRole;
-  const winnerPlayers = winner === match.team_a ? match.players_a || [] : match.players_b || [];
-  const loser = winner === match.team_a ? match.team_b : match.team_a;
-  const loserPlayers = winner === match.team_a ? match.players_b || [] : match.players_a || [];
+  // 2026-12-25: 이름 비교는 공백·대소문자 무시(sameTeam). 승자가 대진표 팀 이름과 일치하면
+  // 그 슬롯의 선수 명단을 그대로 옮긴다.
+  const winnerSlot = slotOfTeamName(match, winner) || (winner === match.team_a ? "a" : "b");
+  const winnerPlayers = (winnerSlot === "a" ? match.players_a : match.players_b) || [];
+  const loser = winnerSlot === "a" ? match.team_b : match.team_a;
+  const loserPlayers = (winnerSlot === "a" ? match.players_b : match.players_a) || [];
 
   if (match.next_match_key) {
     const page = await admin.entities.BracketMatch.filter(
@@ -1677,7 +1699,8 @@ export async function advanceWinnerOfMatch(base44, match, winner, { scheduledAt 
       if (!next || ["finished", "void"].includes(next.status)) continue;
       const slot = match.next_slot === "a" ? "a" : "b";
       const already = slot === "a" ? next.team_a : next.team_b;
-      if (already && already !== winner) continue;
+      // 2026-12-25: 빈 슬롯·이미 같은 승자뿐 아니라, 잘못 올라가 있던 '패자'도 승자로 바꾼다.
+      if (already && !sameTeam(already, winner) && !sameTeam(already, loser)) continue;
       const patch =
         slot === "a"
           ? { team_a: winner, players_a: winnerPlayers }
@@ -1717,13 +1740,111 @@ export async function advanceWinnerOfMatch(base44, match, winner, { scheduledAt 
   }
 }
 
+// 2026-12-25: 다음 라운드 방이 이미 열려 있는데 팀이 바뀌었으면(늦은 점수로 승자 뒤집힘)
+// 방 라벨·좌석을 대진표(team_a/team_b)에 맞춘다. 진행 중(live/countdown)·종료된 방은 건드리지 않는다.
+export async function syncRoomTeamsForMatch(base44, tournament, match) {
+  const admin = base44.asServiceRole;
+  if (!match?.id || !match?.room_id) return false;
+  const room = await admin.entities.MatchRoom.get(match.room_id).catch(() => null);
+  if (!room) return false;
+  const status = String(room.status || "").toLowerCase();
+  if (!["", "waiting", "ready"].includes(status)) return false;
+  const teamA = String(match.team_a || "").trim();
+  const teamB = String(match.team_b || "").trim();
+  if (!teamA || !teamB) return false;
+  const patch = {};
+  if (room.red_label !== teamA) patch.red_label = teamA;
+  if (room.blue_label !== teamB) patch.blue_label = teamB;
+  const redEmails = rosterEmailsFor(tournament, teamA);
+  const blueEmails = rosterEmailsFor(tournament, teamB);
+  if (redEmails.length && JSON.stringify(room.red_emails || []) !== JSON.stringify(redEmails)) patch.red_emails = redEmails;
+  if (blueEmails.length && JSON.stringify(room.blue_emails || []) !== JSON.stringify(blueEmails)) patch.blue_emails = blueEmails;
+  const redNames = rosterNamesFor(tournament, teamA, match.players_a);
+  const blueNames = rosterNamesFor(tournament, teamB, match.players_b);
+  if (redNames.length && JSON.stringify(room.red_names || []) !== JSON.stringify(redNames)) patch.red_names = redNames;
+  if (blueNames.length && JSON.stringify(room.blue_names || []) !== JSON.stringify(blueNames)) patch.blue_names = blueNames;
+  if (!Object.keys(patch).length) return false;
+  await admin.entities.MatchRoom.update(room.id, patch);
+  return true;
+}
+
+// 2026-12-25 R16-7(DGWJYL) 사고 후속: 이미 확정된 경기의 승자가 뒤집혔거나(지연 점수 구제)
+// 슬롯에 패자가 잘못 올라가 있을 때 — 실제 승자(다음 라운드)·패자(3·4위전)로 슬롯을 고친다.
+//  · 빈 슬롯 → 승자(또는 패자)로 채운다.
+//  · 잘못 올라간 패자(또는 뒤집힌 이전 패자) → 실제 승자(패자)로 바꿔 준다.
+//  · 낯선 팀(운영진 수동 배정) → 건드리지 않는다.
+export async function reconcilePromotionFor(base44, match, { reason = "" } = {}) {
+  const admin = base44.asServiceRole;
+  if (!match?.id || !String(match.winner || "").trim()) return { changed: 0 };
+  const winnerSlot = slotOfTeamName(match, match.winner);
+  if (!winnerSlot) return { changed: 0 };
+  const winnerTeam = winnerSlot === "a" ? match.team_a : match.team_b;
+  const loserTeam = winnerSlot === "a" ? match.team_b : match.team_a;
+  let changed = 0;
+  let tournament = null;
+  const getTournament = async () => {
+    if (!tournament) tournament = await admin.entities.Tournament.get(match.tournament_id).catch(() => null);
+    return tournament;
+  };
+
+  if (match.next_match_key) {
+    const page = await admin.entities.BracketMatch.filter(
+      { tournament_id: match.tournament_id, match_key: match.next_match_key },
+      { limit: 8 },
+    ).catch(() => ({ items: [] }));
+    for (const next of page.items || []) {
+      const plan = promotionPatch({ match, nextMatch: next, winnerTeam, loserTeam });
+      let fresh = next;
+      if (plan) {
+        await admin.entities.BracketMatch.update(next.id, plan.patch);
+        changed += 1;
+        fresh = { ...next, ...plan.patch };
+      }
+      if (fresh?.room_id && !["finished", "void"].includes(String(fresh.status || ""))) {
+        const t = await getTournament();
+        if (t) await syncRoomTeamsForMatch(base44, t, fresh).catch(() => null);
+      }
+    }
+  }
+
+  if (match.stage_key === "SF" && /^SF-\d+$/.test(String(match.match_key || ""))) {
+    const page = await admin.entities.BracketMatch.filter(
+      { tournament_id: match.tournament_id, match_key: THIRD_PLACE_KEY },
+      { limit: 8 },
+    ).catch(() => ({ items: [] }));
+    for (const third of page.items || []) {
+      const plan = thirdPlacePatch({ match, thirdMatch: third, winnerTeam, loserTeam });
+      if (!plan) continue;
+      await admin.entities.BracketMatch.update(third.id, plan.patch);
+      changed += 1;
+      const merged = { ...third, ...plan.patch };
+      if (merged.room_id) {
+        const t = await getTournament();
+        if (t) await syncRoomTeamsForMatch(base44, t, merged).catch(() => null);
+      }
+    }
+  }
+
+  if (changed) {
+    await logAudit(base44, { email: "system" }, {
+      action: "match.promotion_fix",
+      target: match.match_key,
+      reason: reason || "진출팀 정정 — 실제 승자/패자로 슬롯 교체",
+      after: { winner: winnerTeam, loser: loserTeam, changed },
+      tournamentId: match.tournament_id,
+    }).catch(() => null);
+  }
+  return { changed };
+}
+
 // 방이 끝났을 때(BracketMatch 자동 진출). 관리자 수동 입력과 같은 경로를 쓴다.
 export async function recordMatchResultFor(base44, actor, payload) {
   const admin = base44.asServiceRole;
   const match = await admin.entities.BracketMatch.get(payload.matchId);
   if (!match) throw fail("경기를 찾을 수 없습니다.", 404);
   if (["finished", "void"].includes(match.status)) return { match, skipped: true };
-  const winner = payload.winner === "a" ? match.team_a : payload.winner === "b" ? match.team_b : "";
+  // 2026-12-25: 이름(winnerTeam)을 우선 신뢰한다 — 방 진영(red/blue)과 슬롯(a/b)을 같다고 가정하지 않는다.
+  const winner = resolveWinnerTeam({ match, winnerTeam: payload.winnerTeam, winnerSlot: payload.winner });
   if (!winner) throw fail("승자를 정할 수 없습니다.");
   const scoresA = (payload.scoresA || []).map((value) => Math.round(Number(value) || 0));
   const scoresB = (payload.scoresB || []).map((value) => Math.round(Number(value) || 0));
@@ -1758,8 +1879,12 @@ export async function recordMatchResultFor(base44, actor, payload) {
     const finalStage = stages.find((row) => row.key === "FINAL");
     if (finalStage) await admin.entities.TournamentStage.update(finalStage.id, { status: "CONFIRMED" });
   }
-  // M-4: 확정 즉시 RTDB 방 finished
-  if (match.room_code) await pushRoomFinished(match.room_code, { winner: payload.winner === "b" ? "blue" : "red" }).catch(() => null);
+  // M-4: 확정 즉시 RTDB 방 finished — 방 진영(red/blue)은 방 라벨↔승자 팀 이름으로 결정한다.
+  if (match.room_code || match.room_id) {
+    const room = match.room_id ? await admin.entities.MatchRoom.get(match.room_id).catch(() => null) : null;
+    const winSide = roomSideForTeam(room, winner) || (sameTeam(winner, match.team_a) ? "red" : "blue");
+    if (match.room_code) await pushRoomFinished(match.room_code, { winner: winSide }).catch(() => null);
+  }
   await settleRound(base44, tournament, match.stage_key);
   await syncTournamentProgressFor(base44, tournament, { champion: match.stage_key === "FINAL" ? winner : "" }).catch(() => null);
   await logAudit(base44, actor, {
@@ -1798,16 +1923,19 @@ export async function forfeitMatchFor(base44, actor, { matchId, side, reason = "
     decided_by: "admin",
     note,
   });
+  // 2026-12-25: 방 진영은 방 라벨↔승자 팀 이름으로 결정한다(red === team_a 가정 금지).
+  const room = match.room_id ? await admin.entities.MatchRoom.get(match.room_id).catch(() => null) : null;
+  const winSide = roomSideForTeam(room, winner) || (winnerSide === "a" ? "red" : "blue");
   if (match.room_id) {
     await admin.entities.MatchRoom.update(match.room_id, {
       status: "finished",
-      winner: winnerSide === "a" ? "red" : "blue",
+      winner: winSide,
       winner_reason: "forfeit",
       result: "FORFEIT",
     }).catch(() => null);
   }
   // M-4: 몰수 확정 즉시 RTDB 방을 finished 로
-  if (match.room_code) await pushRoomFinished(match.room_code, { winner: winnerSide === "a" ? "red" : "blue" }).catch(() => null);
+  if (match.room_code) await pushRoomFinished(match.room_code, { winner: winSide }).catch(() => null);
   await advanceWinnerOfMatch(base44, match, winner, { scheduledAt: match.scheduled_at });
   const tournament = await admin.entities.Tournament.get(match.tournament_id);
   await settleRound(base44, tournament, match.stage_key);
@@ -2851,7 +2979,40 @@ export async function purgeTournamentFor(base44, actor, tournamentId) {
 //  · 내 참가 행은 이메일 조건으로만 읽는다 — 300명 명단을 통째로 읽지 않는다.
 //  · TournamentEntry 조회는 기존 60초 캐시(maxAge)를 그대로 따른다(읽기 요금 보호).
 //  · 진행 중(종료·우승 확정 전)인 내 대회가 없으면 null → 기존 마이페이지를 그대로 보여 준다.
-export async function myTournamentHeroFor(base44, user) {
+//  · 2026-12-25: { fresh: true } 면 BracketMatch·Stage 캐시를 건너뛰고 방금 읽는다
+//    (경기방에서 막 나와 마이페이지를 열었을 때 15초 낡은 대진표로 '또 게임' 버튼이 뜨지 않게).
+//  · 경기방(MatchRoom)이 이미 finished 인데 대진표가 아직 안 끝났으면 방 결과로 대진표를 맞춰
+//    끝난 경기의 입장 버튼을 다시 띄우지 않는다.
+async function heroWithFinishedRoomGuard(base44, { email, entry, tournament, stages, matches, now }) {
+  const admin = base44.asServiceRole;
+  const hero = buildTournamentHero({ email, tournament, entry, stages, matches, now });
+  if (!hero || hero.phase !== "match" || !hero.activeMatch?.roomCode) return hero;
+  const code = String(hero.activeMatch.roomCode || "").trim().toUpperCase();
+  if (!code) return hero;
+  const roomEntity = admin?.entities?.MatchRoom;
+  if (!roomEntity || typeof roomEntity.filter !== "function") return hero;
+  const page = await roomEntity.filter({ code }, { limit: 1, force: true }).catch(() => ({ items: [] }));
+  const room = (page.items || [])[0];
+  if (!room || String(room.status || "") !== "finished") return hero;
+  const winnerSide = ["red", "blue"].includes(String(room.winner || "")) ? String(room.winner) : "";
+  const winnerLabel = winnerSide === "red" ? room.red_label || "" : winnerSide === "blue" ? room.blue_label || "" : "";
+  const fixed = (matches || []).map((m) => {
+    if (!m || String(m.room_code || "").trim().toUpperCase() !== code) return m;
+    const aIsRed = slotForRoomSide(room, m, "red") === "a";
+    const redScore = Number(room.red_score) || 0;
+    const blueScore = Number(room.blue_score) || 0;
+    return {
+      ...m,
+      status: winnerSide ? "finished" : "void",
+      winner: winnerLabel,
+      team_score_a: aIsRed ? redScore : blueScore,
+      team_score_b: aIsRed ? blueScore : redScore,
+    };
+  });
+  return buildTournamentHero({ email, tournament, entry, stages, matches: fixed, now });
+}
+
+export async function myTournamentHeroFor(base44, user, { fresh = false } = {}) {
   const admin = base44.asServiceRole;
   const email = String(user?.email || "").trim().toLowerCase();
   if (!email) return null;
@@ -2887,17 +3048,17 @@ export async function myTournamentHeroFor(base44, user) {
     const [stagePage, matchPage] = await Promise.all([
       admin.entities.TournamentStage.filter(
         { tournament_id: tournament.id },
-        { limit: 60, maxAge: 30000 },
+        { limit: 60, ...(fresh ? { force: true } : { maxAge: 30000 }) },
       ).catch(() => ({ items: [] })),
       admin.entities.BracketMatch.filter(
         { tournament_id: tournament.id },
-        { sort: "round", limit: 200, maxAge: 15000 },
+        { sort: "round", limit: 200, ...(fresh ? { force: true } : { maxAge: 15000 }) },
       ).catch(() => ({ items: [] })),
     ]);
-    const hero = buildTournamentHero({
+    const hero = await heroWithFinishedRoomGuard(base44, {
       email,
-      tournament,
       entry,
+      tournament,
       stages: stagePage.items || [],
       matches: dedupeMatchesByKey(matchPage.items || []),
       now,

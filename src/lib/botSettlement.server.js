@@ -15,6 +15,7 @@ import {
   simulateBotMatch,
   teamMembersForSide,
 } from "@/lib/botMatch";
+import { roomSideForSlot } from "@/lib/bracketPromotion";
 import { normalizeQuestionsPerGame, relayGamesOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
 import { serverNow } from "@/lib/serverClock";
 
@@ -54,7 +55,7 @@ export async function settleBotScoresForRoom(
       (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] })))
         .items ||
       [];
-    if (!humanSideFinished(knownRows, room, humanSide, totalRounds)) {
+    if (!humanSideFinished(knownRows, room, humanSide, totalRounds, m)) {
       return { botSide, finished: false, written: 0 };
     }
   }
@@ -80,6 +81,10 @@ export async function settleBotScoresForRoom(
   const answeredAt = new Date(now).toISOString();
 
   let written = 0;
+  // 2026-12-25: 시뮬레이션 행의 team(red/blue)은 슬롯 a/b 기준 — 방 라벨이 뒤집혀 있으면
+  // 방의 실제 진영으로 바꿔 써야 합산이 맞는다.
+  const sideKeyA = roomSideForSlot(room, m, "a");
+  const sideKeyB = sideKeyA === "red" ? "blue" : "red";
   for (const row of sim.rows) {
     const isBotRow = row.side === "a" ? flags.a : flags.b;
     if (!isBotRow) continue;
@@ -92,7 +97,7 @@ export async function settleBotScoresForRoom(
       tournament_id: room.tournament_id || "",
       player_email: email,
       player_name: row.player_name,
-      team: row.team,
+      team: row.side === "a" ? sideKeyA : sideKeyB,
       game_type: row.game_type,
       accuracy: row.accuracy,
       combo_max: row.combo_max,

@@ -184,6 +184,9 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
   let eliminated = false;
   let eliminatedAt = null;
   let finalWon = false;
+  // 2026-12-25: 가장 최근에 이긴 본선 경기 결과 — "16강 승리 (210 : 200)" 같이 보여 준다.
+  // 다음 라운드 대기·대진 미반영 순간에도 "예선 완료"로 되돌아가지 않게 하는 근거.
+  let lastWin = null;
   const roundStates = new Map();
 
   for (const key of planRoundKeys) {
@@ -197,6 +200,12 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
       } else if (isSettledMatch(match)) {
         if (winnerIsMine(match, ids)) {
           step.state = "done";
+          lastWin = {
+            key,
+            label: step.label,
+            scoreText: scoreTextOf(match, ids),
+            opponent: opponentOf(match, ids),
+          };
           if (key === "FINAL") finalWon = true;
         } else {
           step.state = "lost";
@@ -356,7 +365,10 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
         sub = `vs ${opponent || "상대 미정"}`;
         cta = { label: "▶ 3·4위전 화면 가기", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
       } else {
-        title = `✅ ${advanced ? "다음 라운드 진출!" : "본선 진출!"} · ${roundLabel} ${startHHMM || "시간 공지"} 시작`;
+        // 2026-12-25: 직전 라운드를 이겼으면 그 결과와 점수를 함께 보여 준다.
+        //   예) ✅ 16강 승리 (210 : 200) · 8강 15:31 시작 / 8강 대기 중
+        const wonText = lastWin ? `${lastWin.label} 승리 (${lastWin.scoreText})` : advanced ? "다음 라운드 진출!" : "본선 진출!";
+        title = `✅ ${wonText} · ${roundLabel} ${startHHMM ? `${startHHMM} 시작` : "대기 중"}`;
         sub = `vs ${opponent || "상대 미정"}`;
         secondary = tournamentLink;
       }
@@ -431,12 +443,32 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
       if (qualifierStage?.open_at) timingTarget = qualifierStage.open_at;
       secondary = tournamentLink;
     }
-  } else if (qualifierMissed) {
+  } else if (pipeline === "open" && qualifierMissed) {
     phase = "qualifier-missed";
     tone = "rose";
     priority = 1;
     title = "예선 시간이 끝났어요";
     sub = "예선 응시 기록이 없어 이번 대회는 여기까지예요";
+  } else if (lastWin) {
+    // 2026-12-25: 본선 경기를 이미 이겼는데 다음 라운드 대진이 아직 내 이름을 안 들고 있는 순간
+    // (슬롯 반영 전·캐시 공백)에도 "예선 완료"로 되돌아가지 않는다.
+    // → 가장 최근에 이긴 라운드 결과 + 다음 라운드 대기 상태를 보여 준다.
+    phase = "round-won-waiting";
+    tone = "cyan";
+    priority = 2;
+    // currentKey 는 이 시점에 이미 '다음 라운드' 키로 계산돼 있다(아래에서 state 를 바꾼 뒤).
+    const nextStep = roundStates.get(currentKey) || null;
+    const nextLabel = nextStep ? HERO_ROUND_LABELS[nextStep.key] || nextStep.label || nextStep.key : "";
+    const startAt = nextStep ? stageByKey.get(nextStep.key)?.open_at || "" : firstRoundStart(stageByKey, planRoundKeys);
+    const startHHMM = kstHHMM(startAt || "");
+    title = nextStep
+      ? `✅ ${lastWin.label} 승리 (${lastWin.scoreText}) · ${nextLabel} 대기 중`
+      : `✅ ${lastWin.label} 승리 (${lastWin.scoreText})`;
+    sub = nextStep
+      ? `다음 라운드 대기 중${startHHMM ? ` (${startHHMM} 시작)` : ""}`
+      : "수고하셨어요! 결과를 확인해 보세요";
+    if (startAt) timingTarget = startAt;
+    secondary = tournamentLink;
   } else if (pipeline === "open") {
     phase = "wait-bracket";
     tone = "cyan";

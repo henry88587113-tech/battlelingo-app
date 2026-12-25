@@ -101,8 +101,11 @@ export default function TournamentHeroCard() {
       return undefined;
     }
     let alive = true;
-    const load = () =>
-      getMyTournamentHero()
+    // 2026-12-25: 경기방에서 막 나와 마이페이지를 열었을 때 15초 낡은 대진표로
+    // 끝난 경기의 '입장' 버튼이 다시 뜨지 않게 — 첫 로드·탭 복귀·focus 는 캐시를 건너뛰고
+    // 방금 읽는다(fresh). 15초 폴링만 기존 캐시(maxAge)를 그대로 쓴다(읽기 요금 보호).
+    const load = (fresh = false) =>
+      getMyTournamentHero({ data: fresh ? { fresh: true } : {} })
         .then((result) => {
           if (!alive) return;
           heroRef.current = result || null;
@@ -111,12 +114,12 @@ export default function TournamentHeroCard() {
         .catch(() => {
           /* 다음 폴링에서 다시 시도 — 이미 보여 주던 카드는 그대로 둔다 */
         });
-    load();
-    const poll = setInterval(load, 15000);
+    load(true);
+    const poll = setInterval(() => load(false), 15000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
-    const onFocus = () => load();
+    const onFocus = () => load(true);
     const onVisible = () => {
-      if (typeof document !== "undefined" && document.visibilityState === "visible") load();
+      if (typeof document !== "undefined" && document.visibilityState === "visible") load(true);
     };
     window.addEventListener("focus", onFocus);
     window.addEventListener("pageshow", onFocus);
