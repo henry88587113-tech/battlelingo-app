@@ -80,3 +80,18 @@ export function englishHintFor(question) {
 export function hintFor(question, en) {
   return en ? englishHintFor(question) : question?.prompt_en || "";
 }
+
+// 2026-12-25 (N6): 문장 배열 출제 전 데이터 검증.
+//  · prompt 가 비어 있으면 단어(tokens)를 이어 붙여 보완하고,
+//  · 토큰이 2개 미만이거나 프롬프트가 끝내 비면 출제에서 제외한다.
+//  (결승 G2 1·2번에서 프롬프트 없이 “단어 칩만” 나오던 문제를 출제 전에 막는다.)
+export function usableSentenceOrderQuestions(questions = []) {
+  return (questions || [])
+    .filter((q) => q && q.game_type === "sentence-order" && Array.isArray(q.tokens) && q.tokens.length > 1)
+    .map((q) => {
+      const tokens = q.tokens.map((token) => String(token ?? "")).filter((token) => token.trim());
+      const prompt = (String(q.prompt || "").trim() || tokens.join(" ")).trim();
+      return { ...q, tokens, prompt };
+    })
+    .filter((q) => q.tokens.length > 1 && Boolean(q.prompt));
+}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { buildCasterLine, normalizeCasterMode } from "@/lib/casterLines";
-import { nextMatchDetection } from "@/lib/casterEvents";
+import { dropProgressCasterItems, isProgressCasterKind, nextMatchDetection } from "@/lib/casterEvents";
 import { speakCasterLine, stopCasterSpeech, unlockCasterAudio, isCasterAudioUnlocked } from "@/lib/casterVoice";
 import { canUseCasterLlm, casterLlmStats, requestCasterLine } from "@/lib/casterLlm";
 
@@ -115,6 +115,7 @@ const rowsSignature = (list) =>
  */
 export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = "", match = null, debug = false, demo = false } = {}) {
   const [caption, setCaption] = useState("");
+  const [captionKind, setCaptionKind] = useState("");
   const [speaking, setSpeaking] = useState(false);
 
   // 검증용 입력(실데이터 대신) — debug 일 때만 쓰인다
@@ -201,6 +202,11 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
       if (queueRef.current.length && modeRef.current !== "off") setTimeout(() => pumpRef.current?.(), 60);
       return;
     }
+    // 2026-12-25 (N5): 경기가 이미 끝났으면 진행 중 멘트는 말하기 직전에 또 한 번 막는다.
+    if (item.kind && isProgressCasterKind(item.kind) && String(snapshotRef.current.match?.status || "") === "finished") {
+      if (queueRef.current.length && modeRef.current !== "off") setTimeout(() => pumpRef.current?.(), 60);
+      return;
+    }
     busyRef.current = true;
     headRef.current = item;
     let made = { text: "", origin: "template" };
@@ -222,6 +228,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     }
     setSpeaking(true);
     setCaption(text);
+    setCaptionKind(item.kind || "");
     setLlm(made.origin === "llm");
     statsRef.current.lastLine = text;
     statsRef.current.lastKind = item.kind;
@@ -305,6 +312,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     setSpeaking(false);
     if (next === "off") {
       setCaption("");
+      setCaptionKind("");
       setSource("");
       setLlm(false);
       firstModeRef.current = false;
@@ -468,9 +476,30 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
 
   useEffect(() => {
     if (!caption) return undefined;
-    const timer = setTimeout(() => setCaption(""), 12000);
+    const timer = setTimeout(() => {
+      setCaption("");
+      setCaptionKind("");
+    }, 12000);
     return () => clearTimeout(timer);
   }, [caption]);
+
+  // 2026-12-25 (N5): 경기가 종료되면 대기 중인 '진행 중' 멘트를 모두 버리고,
+  // 지금 떠 있는 진행 자막도 즉시 지운다 — 우승 오버레이 위에 "경기 계속됩니다!"가 남던 문제.
+  const matchStatus = String(effectiveMatch?.status || "");
+  useEffect(() => {
+    if (matchStatus !== "finished") return;
+    queueRef.current = dropProgressCasterItems(queueRef.current, "finished");
+    const head = headRef.current;
+    if (head && isProgressCasterKind(head.kind)) {
+      stopCasterSpeech();
+      setSpeaking(false);
+    }
+    if (isProgressCasterKind(captionKind)) {
+      setCaption("");
+      setCaptionKind("");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [matchStatus, captionKind]);
 
   /* ------------------- 소리 막힘 안내 → 다시 켜기 ------------------- */
 
@@ -557,5 +586,7 @@ export function useAiCaster({ mode = "off", roomKey = "", rows = [], status = ""
     };
   }, [debug, emit, roomKey, caption, llm]);
 
-  return { caption, speaking, emit, retry, source, llm, errors: statsRef.current.errors, needsTap };
+  // 종료된 경기에서는 진행 자막을 내보내지 않는다(이중 안전장치).
+  const visibleCaption = matchStatus === "finished" && isProgressCasterKind(captionKind) ? "" : caption;
+  return { caption: visibleCaption, speaking, emit, retry, source, llm, errors: statsRef.current.errors, needsTap };
 }

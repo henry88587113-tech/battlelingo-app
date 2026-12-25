@@ -1821,6 +1821,60 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   }, [room?.code, isHost, status, liveTotals.red, liveTotals.blue]);
 
   const raceStartRef = useRef("");
+  const gamePaneRef = useRef(null);
+
+  // ── 2026-12-25 (N4): 방이 바뀌면 이전 방의 모든 일시 상태를 비운다 ─────────────────
+  // 같은 라우트(/rooms/$code)에서 다음 경기 방으로 이동하면 컴포넌트가 재마운트되지 않아
+  // 이전 방의 “60초 마감…”·“5게임 완료…” 문구, 티커, 마감 시각, 점수 하한이 새 방에
+  // 잔상으로 남았다(8강 첫 화면 “5게임 완료”, 결승 첫 화면 “60초 마감” 배너).
+  // rooms.$code.jsx 의 key={room.id} 로도 새로 마운트되고, 여기서는 이중 안전장치로 지운다.
+  const lastRoomIdRef = useRef(room.id);
+  useEffect(() => {
+    if (!room?.id || lastRoomIdRef.current === room.id) return;
+    lastRoomIdRef.current = room.id;
+    if (messageTimerRef.current) clearTimeout(messageTimerRef.current);
+    messageTimerRef.current = 0;
+    setMessage("");
+    setError("");
+    setLiveProgress(null);
+    setHiddenGame("");
+    setMyRaceRound(1);
+    setRunKey((key) => key + 1);
+    setConfirmWinner("");
+    setClosed("");
+    setJoiningCue(false);
+    setLeaving(false);
+    setBracketInfo({ tournament: null, bracketMatch: null, nextMatch: null });
+    tickerRef.current = [];
+    autoJoinedRef.current = "";
+    autoJoinRef.current = "";
+    seatSyncRef.current = "";
+    flippedRef.current = "";
+    autoRoundRef.current = "";
+    raceStartRef.current = "";
+    advanceGuardRef.current = "";
+    deadlineAnchorRef.current = { roomId: room.id, at: 0 };
+    scoreFloorRef.current = { key: "", bySide: { red: {}, blue: {} } };
+    playerFloorRef.current = { key: "", byEmail: {} };
+    simBaseRef.current = { red: 0, blue: 0 };
+  }, [room?.id]);
+
+  // ── 2026-12-25 (N6): 새 게임/라운드가 시작되면 게임 패널 맨 위로 스크롤을 되돌려 ─────
+  // 모바일에서 이전 라운드 입력창 포커스로 내려간 스크롤 위치탓에 문제 프롬프트·진행바가
+  // 고정 점수바 위에 가려지던 결승 G2 1·2번(단어 칩만 보이던 순간)을 막는다.
+  useEffect(() => {
+    if (status !== "live" || !playGameId) return undefined;
+    const node = gamePaneRef.current;
+    if (!node || typeof node.scrollIntoView !== "function") return undefined;
+    const timer = setTimeout(() => {
+      try {
+        node.scrollIntoView({ block: "start", behavior: "auto" });
+      } catch {
+        /* noop */
+      }
+    }, 60);
+    return () => clearTimeout(timer);
+  }, [status, playGameId, runKey, myRaceRound]);
 
   // 2026-12-21 KHUN92: 대회 릴레이에서 runStartRef 는 "내가 이 라운드를 실제로 시작한
   // 순간(serverNow)"으로 라운드마다 새로 잡는다 — room.started_at(방 시작 시각)을 쓰지 않는다.
@@ -1883,21 +1937,23 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   }, [room?.tournament_id, room?.code, room?.bracket_match_id, status]);
 
   // H-5: 상대 팀이 먼저 5게임을 마쳐 60초 마감이 걸린 순간 — 큰 배너로 알린다.
+  // 2026-12-25 (N7): 먼저 완주한 본인 팀 화면에는 “상대 팀 완주!”가 아니라 “내 팀 완주!”를 보여 준다.
   const opponentDoneBanner = isRace && status === "live" && deadlineAt > 0 && deadlineLeft > 0 && (
     <div
       className={`rounded-2xl border-2 px-4 py-3 text-center max-sm:px-3 max-sm:py-1.5 ${
         raceDone ? "border-emerald-400/60 bg-emerald-400/15" : "animate-pulse border-rose-400/70 bg-rose-500/20"
       }`}
       data-testid="race-deadline-banner"
+      data-race-done={raceDone ? "mine" : "opponent"}
     >
       <p className={`font-display text-[20px] font-black tracking-[0.04em] max-sm:text-[13px] ${raceDone ? "text-emerald-100" : "text-rose-100"}`}>
         {raceDone
-          ? `상대 팀 완주! ${deadlineLeft}초 뒤 마감됩니다`
-          : `상대 완주! ${deadlineLeft}초 남음 — 최대한 빨리 제출하세요!`}
+          ? `내 팀 완주! 상대 팀을 기다리는 중 · ${deadlineLeft}초 뒤 마감됩니다`
+          : `상대 팀 완주! ${deadlineLeft}초 남음 — 최대한 빨리 제출하세요!`}
       </p>
       <p className="mt-1 text-[12px] text-slate-200 max-sm:hidden">
         {raceDone
-          ? "그 시점 점수로 경기가 종료됩니다."
+          ? "상대 팀이 마치지 않으면 그 시점 점수로 경기가 종료됩니다."
           : "60초가 지나면 그 시점 점수로 경기가 끝나요. 지금 점수도 계속 반영됩니다."}
       </p>
     </div>
@@ -2472,18 +2528,20 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
           )}
 
           {status === "live" && (mySide || me) && playGameId && hiddenGame !== playGameId && !missingLiveQuestion && (
-            <SaveStatusProvider saving={saving} matchFlow={matchFlow}>
-              <GamePlayer
-                key={`${playGameId}-${runKey}`}
-                gameId={playGameId}
-                questions={activeQuestions}
-                count={perGameCount || undefined}
-                onComplete={handleComplete}
-                onProgress={handleProgress}
-                onRestart={() => setRunKey((key) => key + 1)}
-                onExit={() => setHiddenGame(playGameId)}
-              />
-            </SaveStatusProvider>
+            <div ref={gamePaneRef} className="scroll-mt-36" data-testid="game-pane">
+              <SaveStatusProvider saving={saving} matchFlow={matchFlow}>
+                <GamePlayer
+                  key={`${playGameId}-${runKey}`}
+                  gameId={playGameId}
+                  questions={activeQuestions}
+                  count={perGameCount || undefined}
+                  onComplete={handleComplete}
+                  onProgress={handleProgress}
+                  onRestart={() => setRunKey((key) => key + 1)}
+                  onExit={() => setHiddenGame(playGameId)}
+                />
+              </SaveStatusProvider>
+            </div>
           )}
 
           {isRace && raceDone && status === "live" && (
@@ -2494,7 +2552,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
               <p className="text-xs text-slate-400">
                 {deadlineAt > 0
                   ? deadlineLeft > 0
-                    ? `상대 팀 완주! ${deadlineLeft}초 뒤 마감 · 그 시점 점수로 경기가 종료됩니다.`
+                    ? `내 팀 완주! 상대 팀을 기다리는 중 · ${deadlineLeft}초 뒤 마감 · 그 시점 점수로 경기가 종료됩니다.`
                     : "마감 시각이 지났습니다 — 그 시점 점수로 경기를 확정합니다."
                   : "상대 팀이 5게임을 마치면 바로 마감됩니다."}
               </p>

@@ -289,10 +289,13 @@ export function useRoom(code) {
   }, [code, resync]);
 
   const mergedRoom = useMemo(() => mergeLiveRoom(room, liveRoom), [room, liveRoom]);
+  // 2026-12-25 (N1): RTDB 점수 미러는 '라이브 표시'용이다. 경기가 확정(finished)된 뒤에는
+  // 합쳐 보지 않고 Firestore GameScore 만 쓴다 — 공식 기록지·결과 합산에 라이브 미러를 섞지 않는다.
+  const roomFinished = String(mergedRoom?.status || "") === "finished";
   const mergedScores = useMemo(() => {
-    if (!liveScoreTree) return scores;
+    if (!liveScoreTree || roomFinished) return scores;
     return mergeScoreRows(scores, flattenLiveScoreTree(liveScoreTree, mergedRoom || room));
-  }, [scores, liveScoreTree, mergedRoom, room]);
+  }, [scores, liveScoreTree, mergedRoom, room, roomFinished]);
 
   // 이 방의 점수를 실제로 다 읽기 전에는 scoresLoading=true — 중계가 빈 배열로
   // 결과지(0:0 무승부)를 그리지 않고 "집계 중…"을 보여 주게 한다.

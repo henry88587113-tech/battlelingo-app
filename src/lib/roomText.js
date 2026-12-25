@@ -194,6 +194,38 @@ const TABLE = {
     "စာလုံးကြား နေရာလွတ်ကိုလည်း မူရင်းနှင့် တိကျစွာ တူညီရမည်။",
     "Dấu cách cũng phải khớp chính xác với câu gốc mới được tính là đúng.",
   ],
+  // 2026-12-25 (N8): 마침표까지 원문과 정확히 같아야 정답 — 문장부호 안내를 분명히 적는다.
+  "띄어쓰기와 문장부호(.)까지 원문과 정확히 같아야 정답입니다.": [
+    "띄어쓰기와 문장부호(.)까지 원문과 정확히 같아야 정답입니다.",
+    "Spaces and punctuation (.) must match the original exactly to be graded correct.",
+    "Spasi dan tanda baca (.) harus sama persis dengan aslinya agar dianggap benar.",
+    "يجب أن تتطابق المسافات وعلامات الترقيم (.) مع النص الأصلي تمامًا لتُحتسب الإجابة صحيحة.",
+    "分かち書きと句読点（.）も原文と完全に一致しなければ正解になりません。",
+    "空格和标点（.）也必须和原文完全一致才算答对。",
+    "စာလုံးကြား နေရာလွတ်နှင့် သင်္ကေတ (.) လည်း မူရင်းနှင့် တိကျစွာ တူညီရမည်။",
+    "Dấu cách và dấu câu (.) cũng phải khớp chính xác với câu gốc mới được tính là đúng.",
+  ],
+  // N7: 먼저 완주한 본인 팀 화면 문구
+  "내 팀 완주! 상대 팀을 기다리는 중": [
+    "내 팀 완주! 상대 팀을 기다리는 중",
+    "Our team finished! Waiting for the other team",
+    "Tim kita selesai! Menunggu tim lawan",
+    "فريقنا أنهى! بانتظار الفريق الآخر",
+    "自チームが完了！相手チームを待っています",
+    "我方已完成！等待对方队伍",
+    "ကျွန်ုပ်တို့အသင်း ပြီးဆုံးပြီ! ပြိုင်ဘက်အသင်းကို စောင့်နေသည်",
+    "Đội mình đã xong! Đang chờ đội đối thủ",
+  ],
+  "띄어쓰기·문장부호를 확인해 보세요!": [
+    "띄어쓰기·문장부호를 확인해 보세요!",
+    "Check your spaces and punctuation!",
+    "Periksa spasi dan tanda baca!",
+    "تحقق من المسافات وعلامات الترقيم!",
+    "分かち書きと句読点を確認してください！",
+    "请检查空格和标点！",
+    "စာလုံးကြား နေရာလွတ်နှင့် သင်္ကေတကို စစ်ပါ!",
+    "Hãy kiểm tra dấu cách và dấu câu!",
+  ],
 };
 
 const langKey = (lang) => {

@@ -78,6 +78,17 @@ const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const GAMES = ['typing', 'sentence-order', 'verb-typing', 'fill-blank', 'listening', 'listening-dictation', 'image-click', 'tikkitaka'];
 const DIFFS = ['beginner', 'intermediate', 'advanced'];
 
+// 2026-12-25 (N2): 동사 활용 문제의 동사 ↔ 영문 힌트 기본 매핑.
+// 문제 "듣다 · 과거 · 해요체" 에 힌트 "help"(돕다)가 붙는 오역을 전수 차단한다.
+const KO_VERB_GLOSS = {
+  가다: 'go', 가르치다: 'teach', 공부하다: 'study', 기다리다: 'wait', 누르다: 'press',
+  돕다: 'help', 듣다: 'listen', 마시다: 'drink', 만나다: 'meet', 만들다: 'make',
+  먹다: 'eat', 모르다: 'not know', 바쁘다: 'be busy', 배우다: 'learn', 보다: 'see',
+  사다: 'buy', 살다: 'live', 쓰다: 'write', 아니다: 'not be', 앉다: 'sit',
+  어렵다: 'be difficult', 오다: 'come', 웃다: 'laugh', 읽다: 'read', 있다: 'be there',
+  자다: 'sleep', 크다: 'be big', 팔다: 'sell', 하다: 'do', 흐르다: 'flow',
+};
+
 function checkBank(bank, label, guard) {
   for (const q of bank) {
     const where = `${label} ${q.game_type} "${String(q.prompt || '').slice(0, 18)}"`;
@@ -103,6 +114,23 @@ function checkBank(bank, label, guard) {
       if (!Array.isArray(q.tokens) || q.tokens.length < 2) r.fail(where, 'tokens 부족');
       else if (norm(q.tokens.join(' ')).replace(/\s/g, '') !== norm(q.answer).replace(/\s/g, '')) {
         r.fail(where, 'tokens 조합이 정답과 다름');
+      }
+      // 2026-12-25 (N6): 프롬프트가 비어 "단어 칩만" 보이는 문항을 출제 전에 차단한다.
+      if (!q.prompt || !norm(q.prompt)) r.fail(where, '문장 배열 프롬프트(prompt) 비어 있음');
+      if (!q.prompt_en || !norm(q.prompt_en)) r.fail(where, '문장 배열 영문 힌트(prompt_en) 비어 있음');
+      if ((q.tokens || []).some((token) => !String(token || '').trim())) r.fail(where, '문장 배열에 빈 단어 칩 있음');
+    }
+    // 2026-12-25 (N2): 한국어 동사 활용 문제 — 동사 ↔ 영문 힌트 기본 매핑 전수 대조.
+    if (q.game_type === 'verb-typing' && (q.language || 'ko') === 'ko') {
+      const verb = String(q.prompt || '').split('·')[0].trim();
+      const gloss = String(q.prompt_en || '').split('/')[0].trim().toLowerCase();
+      const expected = KO_VERB_GLOSS[verb];
+      if (!expected) r.fail(where, `동사 힌트 매핑 사전에 없는 동사: "${verb}"`);
+      else if (gloss !== expected) r.fail(where, `영문 힌트 오역: ${verb} → "${gloss}" (기대 "${expected}")`);
+      const parts = String(q.prompt || '').split('·').map((part) => part.trim()).filter(Boolean);
+      if (parts.length < 3) r.fail(where, `동사 활용 조건(동사 · 시제 · 높임/부정)이 부족: "${q.prompt}"`);
+      if (!/^[^/]+\s*\/\s*[^/]+\s*\/\s*[^/]+$/.test(String(q.prompt_en || '').trim())) {
+        r.fail(where, `영문 힌트 형식(동사 / 시제 / 높임): "${q.prompt_en}"`);
       }
     }
     if (q.game_type === 'image-click') {

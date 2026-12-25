@@ -424,7 +424,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               <span className="min-w-0 truncate text-[12px] text-rose-100/80">{en ? "Answer:" : "정답:"} {target}</span>
               {spacingHint && (
                 <span data-testid="typing-spacing-hint" className="shrink-0 rounded-md border border-amber-300/50 bg-amber-300/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-                  {roomText(getLang(), "띄어쓰기도 확인해 보세요!")}
+                  {roomText(getLang(), "띄어쓰기·문장부호를 확인해 보세요!")}
                 </span>
               )}
               <span className="ml-auto shrink-0 text-[11px] text-rose-300/70">{en ? "Next sentence…" : "다음 문장으로…"}</span>
@@ -434,11 +434,11 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
               <span>
                 {en ? (
                   <>
-                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spacing must match the original exactly.
+                    Press <b className="font-semibold text-slate-300">Enter ↵</b> or the submit button when done. Spaces and punctuation (.) must match the original exactly.
                   </>
                 ) : (
                   <>
-                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. {roomText(getLang(), "띄어쓰기도 원문과 정확히 같아야 정답입니다.")}
+                    다 입력했으면 <b className="font-semibold text-slate-300">Enter ↵</b> 또는 제출 버튼을 누르세요. {roomText(getLang(), "띄어쓰기와 문장부호(.)까지 원문과 정확히 같아야 정답입니다.")}
                   </>
                 )}
               </span>

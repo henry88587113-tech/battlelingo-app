@@ -114,7 +114,9 @@ export default function RoomResultPanel({
     bracketMatch,
     nextMatch,
   });
-  const { draw, won, champion, redScore, blueScore } = outcome;
+  const { draw, won, champion, redScore, blueScore, isFinal } = outcome;
+  // 2026-12-25 (N1): 확정 후 지연 구제(late_reconciled)로 합산된 라운드 표시.
+  const lateLabel = lang === "en" ? "Late added" : "사후 반영";
 
   const redLabel = displayNameOf(room, players, "red");
   const blueLabel = displayNameOf(room, players, "blue");
@@ -207,7 +209,7 @@ export default function RoomResultPanel({
         {/* 승자: 다음 라운드 가기 / 패자: 관전하기 + 결과 공유 */}
         {!draw && won && (
           <div className="mt-5 flex flex-col items-center gap-2">
-            {tournament?.id && !champion && (
+            {tournament?.id && !champion && !isFinal && (
               <button
                 type="button"
                 data-testid="btn-next-round"
@@ -217,8 +219,18 @@ export default function RoomResultPanel({
                 {t("다음 라운드 가기 →")}
               </button>
             )}
-            {tournament?.id && !champion && !nextMatch?.room_code && (
+            {tournament?.id && !champion && !isFinal && !nextMatch?.room_code && (
               <p className="max-w-md text-[11px] text-slate-400">{t("다음 라운드 상대가 정해지면 이 버튼으로 이동해요.")}</p>
+            )}
+            {tournament?.id && isFinal && !champion && (
+              <Link
+                to="/tournaments/$tournamentId"
+                params={{ tournamentId: tournament.id }}
+                data-testid="btn-final-result"
+                className="rounded-2xl border border-amber-300/60 bg-amber-400/15 px-7 py-3.5 font-display text-base font-black text-amber-100 shadow-[0_0_36px_-8px_rgba(251,191,36,0.8)] transition hover:bg-amber-400/25"
+              >
+                {lang === "en" ? "🏆 View final results →" : "🏆 최종 결과 보기 →"}
+              </Link>
             )}
             <div className="flex flex-wrap justify-center gap-2">
               {champion && tournament?.id && (
@@ -308,7 +320,7 @@ export default function RoomResultPanel({
                         <span className="min-w-0 truncate text-slate-100">{player.name || "선수"}</span>
                       </span>
                     </td>
-                    <td className="px-2 py-2 text-right font-display tabular-nums text-white">{player.score.toLocaleString("en-US")}</td>
+                    <td className="px-2 py-2 text-right font-display tabular-nums text-white">{player.score.toLocaleString("en-US")}{player.late && <span data-testid="late-badge-solo" className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>}</td>
                     <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{player.played ? formatSeconds(player.ms, lang) : "—"}</td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-slate-300">{accuracyText(player.accuracy)}</td>
                   </tr>
@@ -345,10 +357,16 @@ export default function RoomResultPanel({
                   <td className="px-2 py-2 text-slate-200">{item.title || "—"}</td>
                   <td data-testid={`round-red-${item.roundIndex}`} className="px-2 py-2 text-right font-display tabular-nums text-white">
                     {item.red.count ? item.red.score.toLocaleString("en-US") : "—"}
+                    {item.red.late && (
+                      <span data-testid={`late-red-${item.roundIndex}`} className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>
+                    )}
                   </td>
                   <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.red.ms ? formatSeconds(item.red.ms, lang) : "—"}</td>
                   <td data-testid={`round-blue-${item.roundIndex}`} className="px-2 py-2 text-right font-display tabular-nums text-white">
                     {item.blue.count ? item.blue.score.toLocaleString("en-US") : "—"}
+                    {item.blue.late && (
+                      <span data-testid={`late-blue-${item.roundIndex}`} className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>
+                    )}
                   </td>
                   <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.blue.ms ? formatSeconds(item.blue.ms, lang) : "—"}</td>
                 </tr>
@@ -356,6 +374,9 @@ export default function RoomResultPanel({
               <tr className="border-t-2 border-white/25 bg-white/[0.06] font-bold">
                 <td className="px-2 py-2.5 font-display text-[10px] text-amber-200" colSpan={2}>
                   {lang === "en" ? "FINAL TOTAL" : "최종 합계"}
+                  {sheet.hasLate && (
+                    <span data-testid="late-badge-total" className="ml-1.5 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>
+                  )}
                 </td>
                 <td data-testid="sheet-total-red" className="px-2 py-2.5 text-right font-display text-[13px] tabular-nums text-rose-200">
                   {redScore.toLocaleString("en-US")}

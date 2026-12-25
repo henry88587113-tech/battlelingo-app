@@ -17,7 +17,7 @@ import ReservationPanel from "@/components/tournaments/ReservationPanel";
 import RosterPanel from "@/components/tournaments/RosterPanel";
 import TournamentFaq from "@/components/faq/TournamentFaq";
 import { matchCalendarFor, tournamentCalendarFor } from "@/lib/matchSchedule";
-import { AGE_LABELS, ENTRY_STATUS, STAGE_META, formatBoth } from "@/lib/tournament";
+import { AGE_LABELS, ENTRY_STATUS, STAGE_META, bracketRoundStatus, formatBoth } from "@/lib/tournament";
 import { RELAY_LABELS, relayGamesOf, roomDifficultyLabel, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
 import { teamSizeOfTournament } from "@/lib/teamMode";
 import { getPublicTournament, getTournament } from "@/lib/tournament-fns";
@@ -138,11 +138,16 @@ function TournamentDetail() {
   const activeStageOpenMs = Date.parse(activeStage?.open_at || "");
   const activeStageBeforeStart =
     activeStage?.status === "IN_PROGRESS" && Number.isFinite(activeStageOpenMs) && activeStageOpenMs > Date.now();
+  // 2026-12-25 (N7): 라운드 상태 문구는 시각 추정(open_at 이 미래라 "시작 전") 말고
+  // 실제 BracketMatch.status 로 정한다 — QF-1 을 막 마친 23:15 에 "8강 시작 전"으로 보이던 문제.
+  const roundStatus = bracketRoundStatus(matches, stages);
   const bracketState = tournament.champion
     ? "종료"
-    : activeStage
-      ? `${STAGE_META[activeStage.key]?.ko || activeStage.key} ${activeStageBeforeStart ? "시작 전" : "진행 중"}`
-      : "대기";
+    : roundStatus
+      ? roundStatus.text
+      : activeStage
+        ? `${STAGE_META[activeStage.key]?.ko || activeStage.key} 대기`
+        : "대기";
   const language = tournament.language === "en" ? "en" : "ko";
   const tournamentCalendar = tournamentCalendarFor(tournament);
   const nextCalendar = nextMatch ? matchCalendarFor(nextMatch, tournament) : null;

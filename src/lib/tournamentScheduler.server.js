@@ -18,11 +18,13 @@ import {
   openRoomAtomically,
   reportMatchScoreFor,
   roomOpenGateFor,
+  settleBotThirdPlaceIfReady,
   settleRound,
   skipsQualifier,
   stagePlanFor,
   syncTournamentProgressFor,
 } from "@/lib/tournament.server";
+import { LATE_SCORE_GRACE_MS, reconcileRoom } from "@/lib/arena.server";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
 import { pushRoomFinished, roomPath } from "@/lib/rtdbArena";
 import { mergeScoreRows, rtdbLiveScoreRowsOf } from "@/lib/rtdbLiveScores";
@@ -433,7 +435,57 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
     // 부전승 처리 실패가 다른 경기 진행을 막지 않는다.
   }
 
+  // ── 2026-12-25 (N1): 지연 구제 자동 재집계 ───────────────────────
+  // 확정 후 5분 구제 창 안에 늦게 도착한 GameScore 행(오프라인 큐 플러시 등)이 방 기록과
+  // 다르면, 탭이 살아 있는 동안 GameScore 합계로 다시 맞춘다(멱등 · 감사로그 1회).
+  try {
+    summary.reconciled = await reconcileLateFinishedRooms(base44, now);
+  } catch {
+    /* 재집계 실패는 다른 경기 진행을 막지 않는다 */
+  }
+
   return summary;
+}
+
+// 확정 후 구제 창(5분) 안에 끝난 대회 방만 본다 — GameScore 합계가 방 기록과 다르거나
+// late_reconciled 행이 아직 감사되지 않았으면 reconcileRoom 을 부른다.
+async function reconcileLateFinishedRooms(base44, now) {
+  const admin = base44.asServiceRole;
+  const since = new Date(now - (LATE_SCORE_GRACE_MS + 120000)).toISOString();
+  const page = await admin.entities.MatchRoom.filter(
+    { finished_at: { $gte: since } },
+    { limit: 40, force: true },
+  ).catch(() => ({ items: [] }));
+  let count = 0;
+  for (const room of page.items || []) {
+    if (String(room?.status || "") !== "finished" || !room?.tournament_id) continue;
+    const rows =
+      (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] })))
+        .items || [];
+    if (!rows.length) continue;
+    const sum = (side) =>
+      Math.round(rows.filter((row) => row.team === side).reduce((total, row) => total + (Number(row.score) || 0), 0));
+    const red = sum("red");
+    const blue = sum("blue");
+    const lateRows = rows.filter((row) => row?.late_reconciled === true);
+    const lateSig = lateRows.length
+      ? `${lateRows.length}:${lateRows
+          .map((row) => `${String(row.player_email || "").toLowerCase()}|${Number(row.round_index) || 1}|${Number(row.score) || 0}`)
+          .sort()
+          .join(",")}`
+      : "";
+    const sumDiffers = red !== (Number(room.red_score) || 0) || blue !== (Number(room.blue_score) || 0);
+    const latePending = lateRows.length > 0 && String(room.late_reconcile_sig || "") !== lateSig;
+    if (!sumDiffers && !latePending) continue;
+    const res = await reconcileRoom(
+      base44,
+      room.id,
+      { email: "system" },
+      `확정 후 자동 재집계 · GameScore 합계 ${red}:${blue}`,
+    ).catch(() => null);
+    if (res?.changed || res?.lateReconciled) count += 1;
+  }
+  return count;
 }
 
 // 한쪽 슬롯이 비어 있고, 그 슬롯을 채울 이전 경기가 모두 끝났는데도 아무도
@@ -851,6 +903,13 @@ async function handleMatchRow(base44, row, now, tournament = null) {
   }
 
   // 유예 기준: 방에 복사한 유예 → 대회 설정 → 경기 기본값 순으로 읽는다.
+  // ── 2026-12-25 (N3): 3·4위전(SF3-1) 봇끼리 경기는 준결승 확정 순간 정산이 원칙 ──
+  //   사건을 놓쳤거나 옛 상태로 남은 경우에도 유예(시각)를 기다리지 않고 다음 틱에서 바로 정산한다.
+  if (botFlags.both && String(match.match_key || "") === "SF3-1") {
+    const res = await settleBotThirdPlaceIfReady(base44, tournament, match);
+    return res?.settled ? { bot: true } : null;
+  }
+
   // (이전의 이중 유예 walkover_full_since 는 제거 — timing.graceAnchor + 유예 하나만 센다.)
   const graceMinutes = Math.max(
     1,

@@ -298,7 +298,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
           )}
           {result === "wrong" && spacingHint && (
             <span data-testid="typing-spacing-hint" className="rounded-md border border-amber-300/50 bg-amber-300/15 px-2 py-0.5 text-[11px] font-semibold text-amber-200">
-              {roomText(getLang(), "띄어쓰기도 확인해 보세요!")}
+              {roomText(getLang(), "띄어쓰기·문장부호를 확인해 보세요!")}
             </span>
           )}
         </div>

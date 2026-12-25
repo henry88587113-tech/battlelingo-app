@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, RotateCcw, XCircle } from "lucide-react";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
-import { accuracyOf, hintFor, isCorrectChoice, shuffle } from "@/lib/gameUtils";
+import { accuracyOf, hintFor, isCorrectChoice, shuffle, usableSentenceOrderQuestions } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
@@ -15,16 +15,13 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
   const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
   // Shuffle once per question set, not on every new array reference.
   const questionSignature = useMemo(() => (questions || []).map((q) => q.id).join("|"), [questions]);
-  const pool = useMemo(
-    () => orderPoolByIds(
-      (questions || []).filter((q) => q.game_type === "sentence-order" && (q.tokens || []).length > 1),
-      resume?.ids,
-      limit,
-      shuffle,
-    ),
+  const pool = useMemo(() => {
+    // 2026-12-25 (N6): 문장 배열 데이터 검증 — 프롬프트(prompt)나 단어(tokens)가 비어 있는 문항은
+    // 출제 전에 보완(단어를 이어 붙임)하거나 제외한다. 프롬프트 없는 문항이 나와 "단어 칩만" 보이던 문제 방지.
+    const usable = usableSentenceOrderQuestions(questions);
+    return orderPoolByIds(usable, resume?.ids, limit, shuffle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [questionSignature, limit],
-  );
+  }, [questionSignature, limit]);
   const [index, setIndex] = useState(() => restoreIndex(resume, pool.length));
   const [placed, setPlaced] = useState([]);
   const [bank, setBank] = useState([]);
@@ -202,10 +199,13 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
         accent="text-emerald-300"
       />
 
-      <div className="panel p-5 sm:p-7">
-        <div className="flex items-center justify-between">
-          <p className="eyebrow shrink-0 text-[9px]">{en ? "Tap the words in order" : "단어를 순서대로 탭하세요"}</p>
-          <p className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500">
+      <div className="panel p-5 sm:p-7" data-testid="sentence-order-card">
+        <div className="flex items-center justify-between gap-2">
+          <p className="eyebrow shrink-0 text-[9px]" data-testid="sentence-order-guide">{en ? "Tap the words in order" : "단어를 순서대로 탭하세요"}</p>
+          <p
+            className="min-w-0 flex-1 break-words text-right text-[11px] leading-snug text-slate-500"
+            data-testid="sentence-order-prompt"
+          >
             {hintFor(current, en)}
           </p>
         </div>

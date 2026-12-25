@@ -354,13 +354,16 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
   const gameList = games.length ? games : [""];
   const rowsOf = (side, roundIndex) =>
     (rows || []).filter((row) => Number(row.round_index || 1) === Number(roundIndex) && row.team === side);
+  // 2026-12-25 (N1): 확정 후 지연 구제(late_reconciled)로 합산된 행 — 기록지에 "사후 반영" 배지.
+  const lateOf = (list) => (list || []).some((row) => row?.late_reconciled === true);
   const pack = (list) => {
-    if (!list.length) return { score: 0, ms: null, accuracy: null, count: 0 };
+    if (!list.length) return { score: 0, ms: null, accuracy: null, count: 0, late: false };
     return {
       score: list.reduce((sum, row) => sum + (Number(row.score) || 0), 0),
       ms: list.reduce((sum, row) => sum + (Number(row.elapsed_ms) || 0), 0),
       accuracy: Math.round(list.reduce((sum, row) => sum + (Number(row.accuracy) || 0), 0) / list.length),
       count: list.length,
+      late: lateOf(list),
     };
   };
   const rounds = gameList.map((gameId, index) => {
@@ -378,6 +381,7 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
       accuracy: played.length
         ? Math.round(played.reduce((sum, item) => sum + (item.accuracy || 0), 0) / played.length)
         : null,
+      late: lateOf(rows.filter((row) => row.team === side)),
     };
   };
   const solo = [...(redPlayers || []).map((player) => ({ ...player, side: "red" })), ...(bluePlayers || []).map((player) => ({ ...player, side: "blue" }))]
@@ -393,9 +397,10 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
         ms: Number(row?.elapsed_ms) || 0,
         accuracy: row && row.accuracy != null ? Math.round(Number(row.accuracy) || 0) : null,
         played: Boolean(row),
+        late: row?.late_reconciled === true,
       };
     });
-  return { relay: Boolean(relay), rounds, totals: { red: sumOf("red"), blue: sumOf("blue") }, solo };
+  return { relay: Boolean(relay), rounds, totals: { red: sumOf("red"), blue: sumOf("blue") }, solo, hasLate: lateOf(rows) };
 }
 
 export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading = false, match = null }) {

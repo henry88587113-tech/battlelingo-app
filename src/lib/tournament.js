@@ -22,6 +22,48 @@ export const STAGE_STATUS = {
   CONFIRMED: { label: "확정", tone: "border-emerald-400/40 bg-emerald-400/10 text-emerald-200" },
 };
 
+// ── 2026-12-25 (N7): 대회 상세 페이지의 라운드 상태는 '시각 추정'이 아니라
+//    실제 BracketMatch.status 에서 정한다. (8강 QF-1 을 막 마친 23:15 에 "8강 시작 전·
+//    16강 시작 미정"으로 보이던 문제)
+//  · 3·4위전(SF3-1)은 결승 진출과 무관하므로 진행 상태에서 뺀다.
+//  · state: "live"(경기 중) | "running"(일부 종료·나머지 대기) | "upcoming"(시작 전) | "done"(모든 라운드 종료)
+export const BRACKET_STAGE_ORDER = ["R64", "R32", "R16", "QF", "SF", "FINAL"];
+export function bracketRoundStatus(matches = [], stages = []) {
+  const rows = (matches || []).filter(
+    (m) => m && m.match_key && String(m.match_key) !== "SF3-1" && String(m.stage_key || "") !== "QUALIFIER" && !/^SF3/i.test(String(m.match_key)),
+  );
+  if (!rows.length) return null;
+  const keys = BRACKET_STAGE_ORDER.filter((key) => rows.some((m) => String(m.stage_key || "") === key));
+  if (!keys.length) return null;
+  const settled = (m) => ["finished", "void", "bye"].includes(String(m.status || ""));
+  const live = (m) => ["live"].includes(String(m.status || ""));
+  const summaryOf = (key) => {
+    const list = rows.filter((m) => String(m.stage_key || "") === key);
+    return {
+      key,
+      label: STAGE_META[key]?.ko || key,
+      total: list.length,
+      done: list.filter(settled).length,
+      live: list.filter(live).length,
+      started: list.some((m) => settled(m) || live(m) || m.room_id || ["ready", "live"].includes(String(m.status || ""))),
+    };
+  };
+  const current = keys.map(summaryOf).find((s) => s.done < s.total) || null;
+  if (!current) {
+    const last = summaryOf(keys[keys.length - 1]);
+    return { ...last, state: "done", text: `${last.label} 종료`, next: null };
+  }
+  const index = keys.indexOf(current.key);
+  const nextKey = keys[index + 1] || "";
+  const next = nextKey ? summaryOf(nextKey) : null;
+  const state = current.live > 0 || current.started ? "running" : "upcoming";
+  let text;
+  if (state === "upcoming") text = `${current.label} 시작 전`;
+  else if (next && current.done > 0 && current.done < current.total) text = `${current.label} 진행 중 (${current.done}/${current.total})`;
+  else text = `${current.label} 진행 중`;
+  return { ...current, state, text, next };
+}
+
 export const ENTRY_STATUS = {
   PENDING: { label: "인증 대기", tone: "border-slate-500/40 bg-slate-500/10 text-slate-300" },
   VERIFIED: { label: "인증 완료", tone: "border-cyan-400/40 bg-cyan-400/10 text-cyan-200" },

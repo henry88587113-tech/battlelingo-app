@@ -116,6 +116,9 @@ function RoomRoute() {
 
   return (
     <RoomArena
+      // 2026-12-25 (N4): 방이 바뀌면 새로 마운트한다 — 이전 방의 마감 배너·안내 문구·티커가
+      // 새 방 화면에 잔상으로 남지 않게.
+      key={room.id}
       room={room}
       scores={scores}
       questions={pool}

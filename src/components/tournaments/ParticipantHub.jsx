@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { CalendarDays, Clock, ListOrdered, Trophy, Users } from "lucide-react";
-import { STAGE_META, formatBoth, stageDayLabels } from "@/lib/tournament";
+import { STAGE_META, bracketRoundStatus, formatBoth, stageDayLabels } from "@/lib/tournament";
 import { RELAY_LABELS, relayGamesOf, questionsPerGameOf, TOURNAMENT_QUESTIONS_PER_GAME } from "@/lib/relay";
 import { teamSizeOfTournament } from "@/lib/teamMode";
 import { ParticipantLightGuide } from "@/components/tournaments/LightGuide";
@@ -78,10 +78,31 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
   //        시작 시각(open_at) 전에는 상태와 관계없이 "시작까지"를 센다.
   const stageOpenMs = validMs(qualifier?.open_at);
   const stageBeforeStart = Boolean(qualifier && qualifier.status !== "CONFIRMED" && stageOpenMs !== null && stageOpenMs > now);
+  // 2026-12-25 (N7): 라운드 상태는 시각 추정이 아니라 실제 BracketMatch.status 로.
+  const roundStatus = bracketRoundStatus(matches, stages);
   let countdownTitle = "";
   let countdownTarget = null;
   let countdownNote = "";
-  if (stageBeforeStart) {
+  let pillLabel = STAGE_META[qualifier?.key || focusStageKey]?.ko || focusLabel;
+  let pillState = qualifier?.status === "CONFIRMED" ? "확정" : stageBeforeStart ? "시작 전" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기";
+  if (skipQualifier && roundStatus) {
+    pillLabel = roundStatus.label;
+    pillState =
+      roundStatus.state === "done" ? "종료" : roundStatus.state === "running" ? "진행 중" : "시작 전";
+    if (roundStatus.state === "done") {
+      countdownTitle = tournament?.champion ? "대회 종료" : "본선 종료";
+      countdownNote = tournament?.champion ? `우승 · ${tournament.champion}` : "모든 경기가 끝났습니다.";
+    } else if (roundStatus.state === "running") {
+      countdownTitle = `${roundStatus.label} 진행 중 (${roundStatus.done}/${roundStatus.total} 경기 완료)`;
+      countdownNote = "대진표에서 내 경기를 확인하고 경기 방으로 들어가 주세요.";
+    } else {
+      countdownTitle = `${roundStatus.label} 시작까지`;
+      countdownTarget = qualifier?.open_at || tournament?.starts_at || "";
+      countdownNote = countdownTarget
+        ? `${formatBoth(countdownTarget)} 시작 · 10분 전 방 열림`
+        : `${roundStatus.label} 시각은 운영진이 공지합니다.`;
+    }
+  } else if (stageBeforeStart) {
     countdownTitle = `${focusLabel} 시작까지`;
     countdownTarget = qualifier.open_at;
     countdownNote = `${formatBoth(qualifier.open_at)} 시작 · 10분 전 방 열림`;
@@ -109,6 +130,13 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
         : `${focusLabel} 시각은 운영진이 공지합니다.`;
   }
   const countdown = countdownParts(countdownTarget, now);
+  const countdownFallback = roundStatus
+    ? roundStatus.state === "running"
+      ? `${roundStatus.label} ${roundStatus.done}/${roundStatus.total} 경기 완료`
+      : roundStatus.state === "done"
+        ? "대회 종료"
+        : `${roundStatus.label} 시각 미정`
+    : `${focusLabel} 시각 미정`;
 
   // 참가자 3단계 불빛 가이드 상태 (내 경기 일정 기준)
   const myNext = myMatches.find((match) => !["finished", "void"].includes(match.status));
@@ -123,8 +151,11 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
         : `경기 방 ${myNext.room_code}에 들어가 [준비] 버튼을 누르세요.`;
     } else {
       guideStep = 2;
+      const runningNow = roundStatus && roundStatus.state !== "upcoming";
       guideNote = myNext.scheduled_at
-        ? `${formatBoth(myNext.scheduled_at)} 경기 · 시간이 되면 방이 열려요.`
+        ? runningNow
+          ? `경기 방이 열리면 [준비]를 눌러 주세요 · ${formatBoth(myNext.scheduled_at)} 예정`
+          : `${formatBoth(myNext.scheduled_at)} 경기 · 시간이 되면 방이 열려요.`
         : "경기 시간이 정해지면 방이 열려요.";
     }
   } else {
@@ -160,7 +191,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
               </span>
             )}
             <span className="rounded-full border border-white/10 bg-white/[0.04] px-2.5 py-1 font-display text-[10px] text-slate-300">
-              {STAGE_META[qualifier?.key || focusStageKey]?.ko || focusLabel} · {qualifier?.status === "CONFIRMED" ? "확정" : stageBeforeStart ? "시작 전" : qualifier?.status === "IN_PROGRESS" ? "진행 중" : "대기"}
+              {pillLabel} · {pillState}
             </span>
           </div>
         </div>
@@ -174,7 +205,7 @@ export default function ParticipantHub({ tournament, stages = [], matches = [], 
               {countdown.over && <span className="ml-1 text-[11px] font-semibold text-rose-200">시간이 지났습니다</span>}
             </div>
           ) : (
-            <p className="text-[12px] text-slate-300">{focusLabel} 시각 미정</p>
+            <p className="text-[12px] text-slate-300">{countdownFallback}</p>
           )}
           <p className="max-w-[46ch] text-[10px] leading-relaxed text-slate-400">{countdownNote}</p>
         </div>

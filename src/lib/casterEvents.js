@@ -77,3 +77,17 @@ export function nextMatchDetection(prevState, match, modeOn) {
   det.matchStatus = status || det.matchStatus;
   return { detection: det, events };
 }
+
+// 2026-12-25 (N5): 종료된 경기(status === "finished")에서는 진행 중 멘트
+// ("경기 계속됩니다! 지금 스코어 320 대 70 …")가 자막·토스트·음성으로 절대 나오면 안 된다.
+export const MATCH_PROGRESS_KINDS = ["matchStart", "matchLead", "matchUpdate", "matchRound"];
+
+export function isProgressCasterKind(kind) {
+  return MATCH_PROGRESS_KINDS.includes(String(kind || ""));
+}
+
+// 종료 상태면 대기 큐에서 진행 멘트를 모두 버린다(우승·결승 멘트는 남긴다).
+export function dropProgressCasterItems(items, matchStatus) {
+  if (String(matchStatus || "") !== "finished") return items || [];
+  return (items || []).filter((item) => !isProgressCasterKind(item?.kind));
+}

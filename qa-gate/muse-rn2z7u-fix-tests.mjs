@@ -345,19 +345,19 @@ test("문구: src 어디에도 '띄어쓰기는 채점에 영향 없음' 옛 문
 test("문구: 타자 배틀 게임 목록 설명은 띄어쓰기 엄격 채점을 정확히 안내한다 (8개 언어)", () => {
   const typing = GAMES.find((g) => g.id === "typing");
   assert.ok(typing?.desc);
-  assert.match(typing.desc, /띄어쓰기도 원문과 정확히 같아야/);
+  assert.match(typing.desc, /띄어쓰기와 문장부호\(\.\)까지 원문과 정확히 같아야/);
   assert.doesNotMatch(typing.desc, /영향을 주지 않/);
   const en = translateUi(typing.desc, "en");
-  assert.equal(en, "Type the sentence and press Enter (or Submit) to score. Spaces must match the original exactly to be graded correct.");
+  assert.equal(en, "Type the sentence and press Enter (or Submit) to score. Spaces and punctuation (.) must match the original exactly to be graded correct.");
   assert.doesNotMatch(en, /does not affect/i);
   const expected = {
-    en: /Spaces must match the original exactly/,
-    id: /Spasi harus sama persis dengan aslinya/,
-    ar: /يجب أن تتطابق المسافات مع النص الأصلي تمامًا/,
-    ja: /分かち書き（スペース）も原文と完全に一致しなければ正解になりません/,
-    zh: /空格也必须和原文完全一致才算答对/,
-    my: /စာလုံးကြား နေရာလွတ်ကိုလည်း မူရင်းနှင့် တိကျစွာ တူညီရမည်/,
-    vi: /Dấu cách cũng phải khớp chính xác với câu gốc mới được tính là đúng/,
+    en: /Spaces and punctuation \(\.\) must match the original exactly/,
+    id: /Spasi dan tanda baca \(\.\) harus sama persis dengan aslinya/,
+    ar: /يجب أن تتطابق المسافات وعلامات الترقيم \(\.\) مع النص الأصلي تمامًا/,
+    ja: /分かち書きと句読点（\.）も原文と完全に一致しなければ正解になりません/,
+    zh: /空格和标点（\.）也必须和原文完全一致才算答对/,
+    my: /စာလုံးကြား နေရာလွတ်နှင့် သင်္ကေတ \(\.\) ကိုလည်း မူရင်းနှင့် တိကျစွာ တူညီရမည်/,
+    vi: /Dấu cách và dấu câu \(\.\) cũng phải khớp chính xác với câu gốc mới được tính là đúng/,
   };
   for (const [lang, re] of Object.entries(expected)) {
     const text = translateUi(typing.desc, lang);

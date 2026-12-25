@@ -529,8 +529,14 @@ test("16팀(사람 2 + 봇 14) 대회가 R16 → QF → SF → FINAL → 우승�
   assert.equal(sf1After.result, BOT_MATCH_RESULT);
   assert.equal(sf1After.winner, HUMAN_A);
   assert.equal(s.stages.find((x) => x.key === "SF").status, "CONFIRMED");
-  // 3·4위전: 4강 패자 2팀(둘 다 봇)이 채워진다
+  // 3·4위전: 4강 패자 2팀(둘 다 봇)이 채워진다 — 그리고 (N3) 준결승이 확정된 이 순간
+  // 사건 기반으로 바로 정산된다(예정 시각·유예·스케줄러 틱을 기다리지 않는다).
   assert.ok(byKey(s.matches, "SF3-1").team_a && byKey(s.matches, "SF3-1").team_b, "3·4위전 양 팀(4강 패자) 채워짐");
+  const sf3Now = byKey(s.matches, "SF3-1");
+  assert.equal(sf3Now.status, "finished", "3·4위전은 준결승 확정 순간 즉시 정산(사건 기반)");
+  assert.equal(sf3Now.result, BOT_MATCH_RESULT);
+  assert.ok(sf3Now.team_score_a > 0 && sf3Now.team_score_b > 0 && sf3Now.team_score_a !== sf3Now.team_score_b);
+  assert.ok(sf3Now.room_id && sf3Now.room_code, "3·4위전 방도 그 순간 열린다");
   const fin = byKey(s.matches, "FINAL-1");
   assert.equal(fin.team_a, HUMAN_A);
   assert.equal(isBotSide({ tournament: s.tournament, match: fin, side: "b" }), true, "결승 상대는 SF-2 승자 봇");
@@ -544,14 +550,14 @@ test("16팀(사람 2 + 봇 14) 대회가 R16 → QF → SF → FINAL → 우승�
   s = await snap(base44);
   assert.equal(t6.bot, 0, "사람이 완주하기 전에는 결승(사람 vs 봇)이 끝나지 않는다");
   assert.equal(byKey(s.matches, "FINAL-1").status, "ready");
-  // 3·4위전 방도 열린다(두 팀 모두 봇 → 다음 틱에 봇끼리 자동 종료)
-  assert.ok(byKey(s.matches, "SF3-1").room_id && byKey(s.matches, "SF3-1").room_code, "3·4위전 방 개설");
+  // 3·4위전은 이미 SF-1 확정 순간 정산됐다 — 방도 그때 열렸다(유예 틱을 기다리지 않음).
+  assert.equal(byKey(s.matches, "SF3-1").status, "finished", "3·4위전은 추가 틱 없이도 이미 종료");
 
   // ── 결승: 사람 팀 완주 → 봇 점수 기록 → 우승·대회 종료
   await submitHumanRounds(base44, finRoom, finHumanEmails, "red", { score: 50 });
   const t7 = await tick(base44, 27);
   s = await snap(base44);
-  assert.equal(t7.bot, 2, "결승(사람 vs 봇) + 3·4위전(봇 vs 봇) 자동 종료");
+  assert.equal(t7.bot, 1, "결승(사람 vs 봇) 자동 종료 — 3·4위전은 이미 사건 기반으로 정산됨");
   const finalRow = byKey(s.matches, "FINAL-1");
   assert.equal(finalRow.status, "finished");
   assert.equal(finalRow.result, BOT_MATCH_RESULT, "결승도 BYE 가 아니라 실제 승부");

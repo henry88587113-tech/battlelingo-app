@@ -647,8 +647,10 @@ test("④ 단일 통로 배선: 폰은 RTDB에 먼저 쓰고 · useRoom/중계�
 
   const server = src("lib/arena.server.js");
   assert.match(server, /const liveRows = await rtdbLiveScoreRowsOf\(room\);/);
-  assert.match(server, /(const|let) scoreRows = mergeScoreRows\(dbRows, liveRows\);/);
-  assert.match(server, /persistMergedScoreRows\(admin, room, scoreRows, dbRows\)/);
+  // 2026-12-25 (N1): 공식 집계 원본은 GameScore 하나 — RTDB 미러는 승격만 하고 합계는 GameScore 로.
+  assert.match(server, /promoteLiveScoresAndReadGameScore\(admin, room, dbRows, liveRows\)/);
+  assert.match(server, /persistMergedScoreRows\(admin, room, mergeScoreRows\(base, liveRows\), base\)/);
+  assert.match(server, /let scoreRows = gameScoreRows;/);
   assert.match(server, /async function finalizeRoomWithRetry/);
   assert.match(server, /finalize_idem/);
   assert.match(server, /finalizeRoomWithRetry\(base44, room, \{/);

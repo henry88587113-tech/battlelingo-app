@@ -52,6 +52,13 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
   const sheet = model.sheet || { relay: false, rounds: [], totals: { red: {}, blue: {} }, solo: [] };
   const relay = Boolean(sheet.relay);
   const rounds = sheet.rounds || [];
+  // 2026-12-25 (N1): 확정 후 지연 구제(late_reconciled)로 합산된 라운드 — "사후 반영" 배지.
+  const lateLabel = en ? "Late added" : "사후 반영";
+  const lateTag = (key) => (
+    <span data-testid={`late-badge-${key}`} className="ml-1.5 rounded bg-amber-300/20 px-1.5 py-0.5 font-display text-[10px] font-semibold text-amber-200">
+      {lateLabel}
+    </span>
+  );
   const redName = model.red?.label || "RED";
   const blueName = model.blue?.label || "BLUE";
   // 기록지의 라운드별 소요 시간 합을 우선한다.
@@ -151,12 +158,14 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                     <td className="truncate px-3 py-2 text-slate-100">{item.title || "—"}</td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-white">
                       {item.red?.count ? num(item.red.score).toLocaleString("en-US") : "—"}
+                      {item.red?.late && lateTag(`red-${item.roundIndex}`)}
                     </td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-amber-200">
                       {item.red?.ms ? formatSeconds(item.red.ms) : "—"}
                     </td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-white">
                       {item.blue?.count ? num(item.blue.score).toLocaleString("en-US") : "—"}
+                      {item.blue?.late && lateTag(`blue-${item.roundIndex}`)}
                     </td>
                     <td className="px-4 py-2 text-right font-display tabular-nums text-amber-200">
                       {item.blue?.ms ? formatSeconds(item.blue.ms) : "—"}
@@ -166,6 +175,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                 <tr className="border-t-2 border-amber-300/40 bg-amber-400/[0.07] font-bold">
                   <td className="px-4 py-3 font-display text-[12px] text-amber-200" colSpan={2}>
                     {en ? "TOTAL" : "최종 합계"}
+                    {sheet.hasLate && lateTag("total")}
                   </td>
                   <td className="px-3 py-3 text-right font-display text-[20px] tabular-nums text-rose-200">
                     {num(model.red.score).toLocaleString("en-US")}
@@ -216,6 +226,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                       </td>
                       <td className="px-3 py-2.5 text-right font-display text-[18px] tabular-nums text-white">
                         {num(player.score).toLocaleString("en-US")}
+                        {player.late && lateTag(`solo-${index}`)}
                       </td>
                       <td className="px-3 py-2.5 text-right font-display tabular-nums text-amber-200">
                         {player.played ? formatSeconds(player.ms) : "—"}

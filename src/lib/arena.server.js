@@ -383,6 +383,22 @@ const emailKeyOf = (email) => String(email || "").trim().toLowerCase();
 const scoreDocIdOf = (roomId, email, roundIndex) =>
   `gs_${roomId}_${String(email || "").toLowerCase().replace(/[^a-z0-9]/g, "_")}_${Number(roundIndex) || 1}`;
 
+// ── 2026-12-25 (N1): 공식 집계 원본은 GameScore 하나다 ─────────────────────
+//  · arenaV5/live(=_rt 미러) 점수 트리는 경기 중 '라이브 표시'용으로만 쓴다.
+//  · 종료·재집계 시 RTDB 미러에만 있던 점수는 GameScore 로 1회 승격(persistMergedScoreRows)한 뒤
+//    반드시 GameScore 만 다시 읽어 합산한다 — 미러와 저장소를 섞어 더하지 않는다.
+async function gameScoreRowsOf(admin, roomId) {
+  const page = await admin.entities.GameScore.filter({ room_id: roomId }, { limit: 500, force: true }).catch(() => ({ items: [] }));
+  return page.items || [];
+}
+
+async function promoteLiveScoresAndReadGameScore(admin, room, dbRows, liveRows) {
+  const base = dbRows || [];
+  if (!(liveRows || []).length) return base;
+  await persistMergedScoreRows(admin, room, mergeScoreRows(base, liveRows), base).catch(() => 0);
+  return gameScoreRowsOf(admin, room.id);
+}
+
 // 최종 확정 시: RTDB 점수 트리 + 기존 GameScore 행을 합친 rows 중 아직 Firestore 에 없는
 // (또는 더 낮은) 라운드 점수만 1회 일괄 setMerge 로 백업한다. 이미 같은 값이면 쓰지 않는다.
 async function persistMergedScoreRows(admin, room, mergedRows, dbRows) {
@@ -503,11 +519,11 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
   const admin = base44.asServiceRole;
   const room = await admin.entities.MatchRoom.get(roomId).catch(() => null);
   if (!room) return null;
-  const dbRows =
-    (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }))).items || [];
-  // RTDB 단일 통로(arenaV5/live/{code}/scores)에만 늦게 도착한 점수도 재집계에 포함한다.
+  const dbRows = await gameScoreRowsOf(admin, room.id);
+  // RTDB 미러(arenaV5/live)에만 늦게 도착한 점수는 GameScore 로 1회 승격한 뒤
+  // GameScore 합계로만 재집계한다(공식 집계 원본 = GameScore 단일).
   const liveRows = await rtdbLiveScoreRowsOf(room);
-  const rows = mergeScoreRows(dbRows, liveRows);
+  const rows = await promoteLiveScoresAndReadGameScore(admin, room, dbRows, liveRows);
   if (!rows.length) {
     return {
       room,
@@ -518,8 +534,13 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
       skipped: true,
     };
   }
-  // RTDB 에만 있던 행은 GameScore 로 1회 백업한다(자가 치유 — Sulli 0행 재발 방지).
-  if (liveRows.length) await persistMergedScoreRows(admin, room, rows, dbRows).catch(() => 0);
+  const lateRows = rows.filter((row) => row?.late_reconciled === true);
+  const lateSig = lateRows.length
+    ? `${lateRows.length}:${lateRows
+        .map((row) => `${emailKeyOf(row.player_email)}|${Number(row.round_index) || 1}|${Number(row.score) || 0}`)
+        .sort()
+        .join(",")}`
+    : "";
   const red = sumScoresByTeam(rows, "red");
   const blue = sumScoresByTeam(rows, "blue");
   const before = { red_score: Number(room.red_score) || 0, blue_score: Number(room.blue_score) || 0 };
@@ -579,7 +600,10 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
       }
     }
   }
-  if (changed || bracketChanged) {
+  // (N1) 지연 구제(late_reconciled: true)는 합계가 그대로여도 감사 로그를 남긴다 — 단,
+  // 같은 지연 행 구성으로는 한 번만(재시도·중복 틱이 같은 로그를 쌓지 않게 시그니처를 방에 저장).
+  const latePending = lateRows.length > 0 && String(room.late_reconcile_sig || "") !== lateSig;
+  if (changed || bracketChanged || latePending) {
     // 실시간 중계·방 미러(RTDB)에도 보정 점수를 민다 — 승리 오버레이·티커가 단일 최종값으로 갱신된다.
     if (room.code) {
       await pushRoomFinished(room.code, {
@@ -605,11 +629,16 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
         blue_score: blue,
         ...(scoresA ? { scores_a: scoresA, scores_b: scoresB } : {}),
         ...(bracketWinner ? { winner: bracketWinner } : {}),
+        late_reconciled: lateRows.length > 0,
+        late_rows: lateRows.length,
       },
       tournamentId: room.tournament_id || "",
     }).catch(() => null);
+    if (latePending) {
+      updatedRoom = await admin.entities.MatchRoom.update(room.id, { late_reconcile_sig: lateSig }).catch(() => updatedRoom);
+    }
   }
-  return { room: updatedRoom, red, blue, changed: changed || bracketChanged, bracketMatch };
+  return { room: updatedRoom, red, blue, changed: changed || bracketChanged, lateReconciled: lateRows.length > 0, bracketMatch };
 }
 
 // 지연 점수 재집계 — 한 번의 일시 오류(읽기 타임아웃 등)로 포기하지 않는다.
@@ -698,6 +727,17 @@ async function submitLateScore(base44, room, user, data) {
       score: nextScore,
     };
     await admin.entities.GameScore.setMerge(scoreId, row);
+    // (N1) 지연 구제 감사 로그 — 점수가 실제로 새로 반영됐을 때만 남긴다(재전송 중복 로그 방지).
+    if (!existing || Number(existing.score || 0) < nextScore) {
+      await logAudit(base44, { email: "system" }, {
+        action: "score.late_reconciled",
+        target: `${room.title || room.code || room.id} · R${roundIndex}`,
+        reason: `확정 후 ${Math.max(0, Math.round((now - finalizedAt) / 1000))}초 지연 도착 점수 반영 · ${user.full_name || email} ${nextScore}점`,
+        before: { red_score: Number(room.red_score) || 0, blue_score: Number(room.blue_score) || 0 },
+        after: { player_email: email, team, round_index: roundIndex, score: nextScore, late_reconciled: true },
+        tournamentId: room.tournament_id || "",
+      }).catch(() => null);
+    }
   }
   // 저장 직후 재집계 — 방·브래킷(점수·승자·result)을 GameScore 합계로 다시 맞춘다(재시도 포함).
   const reconciled = await reconcileWithRetry(
@@ -900,6 +940,39 @@ export async function submitRoomScore(base44, user, data) {
   );
   const updated = cas?.applied ? cas.current : await admin.entities.MatchRoom.get(room.id);
 
+  // ── N1 (2026-12-25): 경합 구제 — 방을 읽을 때는 진행 중이었는데 이 점수 저장(setMerge)이
+  //    서버에 닿는 사이 방이 확정됐다(느린 망 R16-1 에서 확정 직후 도착한 R5 50점 누락).
+  //    CAS 가 적용되지 않았고 방이 이미 finished 면, 이 행을 late_reconciled 로 표시하고
+  //    GameScore 합계로 방·브래킷을 다시 맞춘다(감사 로그 포함).
+  if (String(updated?.status || "") === "finished") {
+    await admin.entities.GameScore.setMerge(scoreId, { late_reconciled: true, late_received_at: new Date().toISOString() }).catch(() => null);
+    await logAudit(base44, { email: "system" }, {
+      action: "score.late_reconciled",
+      target: `${updated.title || updated.code || updated.id} · R${roundIndex}`,
+      reason: `확정 직후 도착(경합) · ${user.full_name || email} ${nextScore}점 — GameScore 합계로 재집계`,
+      after: { player_email: email, team, round_index: roundIndex, score: nextScore, late_reconciled: true },
+      tournamentId: updated.tournament_id || "",
+    }).catch(() => null);
+    const reconciled = await reconcileWithRetry(
+      base44,
+      room.id,
+      { email: "system" },
+      `경합 지연 점수 반영 · ${user.full_name || email} R${roundIndex} ${nextScore}점`,
+    ).catch(() => null);
+    return {
+      room: reconciled?.room || updated,
+      red: reconciled?.red ?? red,
+      blue: reconciled?.blue ?? blue,
+      roundComplete: false,
+      expectedPlayers: 0,
+      submittedPlayers: 0,
+      autoFinished: false,
+      decision: null,
+      lateReconciled: true,
+      lateExpired: false,
+    };
+  }
+
   // 마지막 라운드에서 전원 제출 → 서버가 스스로 경기를 확정한다.
   let autoFinished = false;
   let decision = null;
@@ -1034,22 +1107,19 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   const rowsPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }));
   const dbRows = rowsPage.items || [];
   // ── 2026-12-23 RTDB 단일 통로 → Firestore 1회 일괄 확정 ──
-  // 경기 중 RTDB 점수 트리(arenaV5/live/{code}/scores)에 모인 전원·전 라운드 최종 점수를
-  // 읽어 GameScore 과 합친다(같은 (선수, 라운드)는 max). RTDB 에만 있던 라운드 점수는
-  // 이 순간 GameScore 에 1회 일괄 백업된다 — 느린 망에서 서버 저장이 늦어도 0행 유실 0건.
+  // (2026-12-25 N1) 공식 집계 원본은 GameScore 하나다 — RTDB 라이브 트리(arenaV5/live/{code}/scores)에만
+  //   있던 점수는 확정 전에 GameScore 로 1회 승격(persistMergedScoreRows)하고,
+  //   합계는 반드시 GameScore 만 다시 읽어 낸다(라이브 미러를 공식 합산에 섞지 않는다).
   const liveRows = await rtdbLiveScoreRowsOf(room);
-  let scoreRows = mergeScoreRows(dbRows, liveRows);
-  if (liveRows.length) await persistMergedScoreRows(admin, room, scoreRows, dbRows).catch(() => 0);
+  const gameScoreRows = await promoteLiveScoresAndReadGameScore(admin, room, dbRows, liveRows);
+  let scoreRows = gameScoreRows;
   // ── 2026-12-24 (QF-1 PM5LEP 사고): 사람 vs 봇 대회 경기 — 사람 진영이 5게임을 모두 마쳤으면
   //    방을 닫기 전에 봇 진영의 5게임 점수를 시드 고정 시뮬레이션으로 먼저 기록한다.
   //    (방 마감은 유예 종료보다 먼저 올 수 있다 — 이 기록이 없으면 봇이 0점으로 굳는다.)
   try {
     const botSettle = await settleBotScoresForRoom(base44, room, { rows: scoreRows, now: serverNow() });
     if (botSettle.written > 0) {
-      const refreshed =
-        (await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] })))
-          .items || [];
-      scoreRows = mergeScoreRows(refreshed, liveRows);
+      scoreRows = await gameScoreRowsOf(admin, room.id);
     }
   } catch {
     /* 봇 정산 실패해도 경기 확정은 계속한다(스케줄러가 다시 정산) */
@@ -1232,11 +1302,8 @@ export async function finishRoomFor(base44, user, data) {
   // 2026-12-23: RTDB 단일 통로에만 있는 점수(느린 망에서 Firestore 제출이 유실된 선수)도
   // 확정 전에 먼저 합쳐 — "아직 제출된 점수가 없습니다" 오거부 0건.
   const initialLiveRows = await rtdbLiveScoreRowsOf(room);
-  let initialRows = initialFsRows;
-  if (initialLiveRows.length) {
-    initialRows = mergeScoreRows(initialFsRows, initialLiveRows);
-    await persistMergedScoreRows(admin, room, initialRows, initialFsRows).catch(() => 0);
-  }
+  // (N1) RTDB 미러에만 있던 점수는 GameScore 로 1회 승격한 뒤, 공식 합계는 GameScore 만 쓴다.
+  const initialRows = await promoteLiveScoresAndReadGameScore(admin, room, initialFsRows, initialLiveRows);
   const scoreRows = await waitForRtbPendingScores(base44, room, initialRows);
   if (!scoreRows.length) {
     throw Object.assign(new Error("아직 제출된 점수가 없습니다. 경기를 시작하고 점수가 기록된 뒤에만 확정할 수 있습니다."), { status: 400 });

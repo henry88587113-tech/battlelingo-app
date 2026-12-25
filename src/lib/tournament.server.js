@@ -14,6 +14,14 @@ import { isPlaceholderName } from "@/lib/roomMerge";
 import { teamSizeOfTournament } from "@/lib/teamMode";
 import { pushRoomFinished } from "@/lib/rtdbArena";
 import {
+  BOT_MATCH_NOTE,
+  BOT_MATCH_RESULT,
+  botSeedOf,
+  isBotSide,
+  simulateBotMatch,
+  teamMembersForSide,
+} from "@/lib/botMatch";
+import {
   BRACKET_ROUNDS,
   MAX_BRACKET_TEAMS,
   WAVE_GAP_MS,
@@ -1495,6 +1503,106 @@ export async function reportMatchScoreFor(base44, actor, payload) {
   return { match: updated, winner, teamA, teamB };
 }
 
+// ── 2026-12-25 (N3): 3·4위전(SF3-1) 사건 기반 정산 ─────────────────────────
+// 12/24 대회: SF-1·SF-2 가 23:54 확정 → SF3-1 방은 열렸지만, 봇끼리 경기의 정산은
+// "예정 시각 + 유예 5분(00:05)" 뒤에 돌아가는 브라우저 탭 스케줄러에만 맡겨져 06:09 에야
+// 처리됐다(영상 6 — 9분 대기). 이제 준결승 확정으로 SF3-1 양쪽 슬롯이 모두 봇이면
+// 그 순간 방을 열고(없으면) 봇 점수를 시드 고정 시뮬레이션해 바로 정산한다 —
+// 시각·탭에 의존하지 않는 사건 기반.
+export async function settleBotThirdPlaceIfReady(base44, tournament = null, thirdMatch = null) {
+  const admin = base44.asServiceRole;
+  let third = thirdMatch;
+  if (!third?.id || String(third.match_key || "") !== THIRD_PLACE_KEY) return { settled: false };
+  if (!third.team_a || !third.team_b || isMatchSettled(third)) return { settled: false };
+  let t = tournament;
+  if (!t && third.tournament_id) t = await admin.entities.Tournament.get(third.tournament_id).catch(() => null);
+  if (!t) return { settled: false };
+  let room = third.room_id ? await admin.entities.MatchRoom.get(third.room_id).catch(() => null) : null;
+  const botA = isBotSide({ tournament: t, match: third, room, side: "a" });
+  const botB = isBotSide({ tournament: t, match: third, room, side: "b" });
+  if (!(botA && botB)) return { settled: false, reason: "not-bots" };
+  if (!room?.id || !room?.code) {
+    const opened = await openRoomAtomically(base44, t, third).catch(() => null);
+    if (!opened?.room_id) return { settled: false, reason: "no-room" };
+    third = (await admin.entities.BracketMatch.get(third.id).catch(() => null)) || third;
+    room = await admin.entities.MatchRoom.get(opened.room_id).catch(() => null);
+  }
+  const fresh = await admin.entities.BracketMatch.get(third.id).catch(() => null);
+  if (!fresh || isMatchSettled(fresh) || !room?.id || !room?.code) return { settled: false };
+  const membersA = teamMembersForSide({ tournament: t, match: fresh, room, side: "a" });
+  const membersB = teamMembersForSide({ tournament: t, match: fresh, room, side: "b" });
+  if (!membersA.length || !membersB.length) return { settled: false, reason: "no-members" };
+  const sim = simulateBotMatch({
+    seed: botSeedOf({ tournamentId: fresh.tournament_id, matchKey: fresh.match_key }),
+    questionsPerGame: normalizeQuestionsPerGame(
+      room.questions_per_game ?? t.questions_per_game,
+      TOURNAMENT_QUESTIONS_PER_GAME,
+    ),
+    relayGames: relayGamesOf(room || t),
+    teamA: membersA,
+    teamB: membersB,
+  });
+  const answeredAt = new Date().toISOString();
+  const language = room.language === "en" ? "en" : "ko";
+  const difficulty = ["beginner", "intermediate", "advanced"].includes(room.difficulty)
+    ? room.difficulty
+    : "intermediate";
+  for (const row of sim.rows) {
+    const email = String(row.player_email || "").trim().toLowerCase();
+    if (!email) continue;
+    await admin.entities.GameScore.setMerge(
+      `gs_${room.id}_${email.replace(/[^a-z0-9]/g, "_")}_${row.round_index}`,
+      {
+        room_id: room.id,
+        room_code: room.code,
+        tournament_id: fresh.tournament_id || room.tournament_id || "",
+        player_email: email,
+        player_name: row.player_name,
+        team: row.team,
+        game_type: row.game_type,
+        accuracy: row.accuracy,
+        combo_max: row.combo_max,
+        elapsed_ms: row.elapsed_ms,
+        answered_at: answeredAt,
+        language,
+        difficulty,
+        mode: "tournament",
+        round_index: row.round_index,
+        score: row.score,
+      },
+    ).catch(() => null);
+  }
+  const teamA = sim.teamScoreA;
+  const teamB = sim.teamScoreB;
+  const winnerSide = teamA > teamB ? "a" : teamB > teamA ? "b" : sim.winner;
+  try {
+    await reportMatchScoreFor(base44, { email: "system" }, {
+      matchId: fresh.id,
+      scoresA: sim.scoresA,
+      scoresB: sim.scoresB,
+      winner: winnerSide,
+      reason: `${BOT_MATCH_NOTE} · 3·4위전`,
+      result: BOT_MATCH_RESULT,
+      decided_by: "auto",
+    });
+  } catch {
+    return { settled: false, reason: "report-failed" };
+  }
+  await logAudit(base44, { email: "system" }, {
+    action: "match.bot_auto",
+    target: fresh.match_key,
+    reason: `${BOT_MATCH_NOTE} · 3·4위전 준결승 확정 즉시 정산 (${teamA}:${teamB})`,
+    after: {
+      winner: winnerSide === "a" ? fresh.team_a : fresh.team_b,
+      team_score_a: teamA,
+      team_score_b: teamB,
+      event_driven: true,
+    },
+    tournamentId: fresh.tournament_id,
+  }).catch(() => null);
+  return { settled: true, teamA, teamB, winnerSide, roomCode: room.code };
+}
+
 // 승자를 다음 라운드에 올리고, 4강이면 3·4위전에 패자를 채운다.
 // 브래킷은 생성 시 전 라운드가 미리 만들어져 있으므로 여기서는 패치만 한다.
 // C-7: 예전에는 limit 1 로 먼저 나온 1건에만 썻다 — 같은 match_key 행이 여러 개면
@@ -1535,6 +1643,7 @@ export async function advanceWinnerOfMatch(base44, match, winner, { scheduledAt 
       { tournament_id: match.tournament_id, match_key: THIRD_PLACE_KEY },
       { limit: 8 },
     );
+    let readyThird = null;
     for (const third of page.items || []) {
       if (!third || ["finished", "void"].includes(third.status)) continue;
       const patch =
@@ -1544,6 +1653,11 @@ export async function advanceWinnerOfMatch(base44, match, winner, { scheduledAt 
       const merged = { ...third, ...patch };
       if (merged.team_a && merged.team_b) patch.status = "scheduled";
       await admin.entities.BracketMatch.update(third.id, patch);
+      // (N3) 양쪽 슬롯이 모두 채워졌고 둘 다 봇이면 — 준결승이 확정된 이 순간 바로 정산한다.
+      if (patch.status === "scheduled") readyThird = merged;
+    }
+    if (readyThird) {
+      await settleBotThirdPlaceIfReady(base44, null, readyThird).catch(() => null);
     }
   }
 }
