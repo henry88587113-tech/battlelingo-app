@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CheckCircle2, Headphones, Volume2, XCircle } from "lucide-react";
 import TypingBattle from "./TypingBattle";
 import SentenceOrder from "./SentenceOrder";
@@ -11,6 +11,10 @@ import TikitakaGame from "./TikitakaGame";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import QuestionReportButton from "./QuestionReportButton";
+import GameTutorialOverlay from "@/components/tutorial/GameTutorialOverlay";
+import { TutorialContext } from "@/components/tutorial/TutorialContext";
+import { getGameTutorial, shouldAutoShowTutorial, tutorialUi } from "@/lib/gameTutorials";
+import { useLang } from "@/lib/utils";
 import { useGameplayMode } from "@/lib/gameplayMode";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, shuffle } from "@/lib/gameUtils";
@@ -343,9 +347,32 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   );
 }
 
-export default function GamePlayer({ gameId, questions, count, language, sessionKey = "", requireVisible = false, roomCode = "", onComplete, onProgress, onRestart, onExit }) {
+export default function GamePlayer({
+  gameId,
+  questions,
+  count,
+  language,
+  sessionKey = "",
+  requireVisible = false,
+  roomCode = "",
+  // 2026-12-26 🎮 인터랙티브 튜토리얼 —
+  //  · tutorialAuto=false : 공식 예선(QualifierRunner)처럼 자동 팝업을 절대 띄우면 안 되는 곳
+  //  · liveMatch=true      : 실시간 공식 대회 방(MatchRoom · 타이머 도는 본선 경기) — 자동도, 타이머 일시정지도 하지 않는다
+  tutorialAuto = true,
+  liveMatch = false,
+  onComplete,
+  onProgress,
+  onRestart,
+  onExit,
+}) {
   // 게임 중에는 우하단 💬·🐛 플로팅 버튼을 숨겨 보기 버튼과 겹치지 않게 한다(2026-12-17 검수 #6).
   useGameplayMode();
+  const [uiLang] = useLang();
+  const hasTutorial = Boolean(getGameTutorial(gameId));
+  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const autoTriedRef = useRef("");
+  // 연습·자유 플레이에서만 튜토리얼이 열린 동안 게임 타이머를 멈춘다(첫 문제 시간을 뺏기지 않게).
+  const tutorialPaused = tutorialOpen && tutorialAuto && !liveMatch;
   const [ask, setAsk] = useState({ prompt: "", answer: "" });
   // 각 게임이 문제를 바꿀 때마다 부르는 onProgress 신호에서 "지금 문제"만 붙잡아 둔다.
   // 키 입력마다 setState하지 않도록 문장이 바뀔 때만 갱신한다(1초 문항 신고용).
@@ -400,32 +427,60 @@ export default function GamePlayer({ gameId, questions, count, language, session
   }, [requireVisible]);
 
   const Game = REGISTRY[gameId];
+
+  // 2026-12-26 🎮 처음 1번만 자동 실행 — 게임이 화면에 보이기 시작하면 튜토리얼을 연다.
+  //  · 실시간 대회 방(liveMatch)·공식 예선(tutorialAuto=false)·이미 본 게임(localStorage bl.tutorial.v1.{gameId})은 열지 않는다.
+  //  · 튜토리얼이 열려 있는 동안(paused)에는 게임 타이머가 돌지 않는다.
+  useEffect(() => {
+    if (!hasTutorial || !visible) return;
+    if (autoTriedRef.current === gameId) return;
+    autoTriedRef.current = gameId;
+    if (shouldAutoShowTutorial({ gameKey: gameId, liveMatch, auto: tutorialAuto })) {
+      setTutorialOpen(true);
+    }
+  }, [hasTutorial, visible, gameId, liveMatch, tutorialAuto]);
+
+  const openTutorial = useCallback(() => {
+    if (hasTutorial) setTutorialOpen(true);
+  }, [hasTutorial]);
+
+  const tutorialValue = useMemo(
+    () => (hasTutorial ? { hasTutorial, openTutorial, helpLabel: tutorialUi("help", uiLang) } : null),
+    [hasTutorial, openTutorial, uiLang],
+  );
+
   if (!Game) {
     return <div className="panel p-8 text-center text-sm text-slate-400">지원하지 않는 게임입니다.</div>;
   }
   return (
     <div ref={rootRef} translate="no" className="notranslate" data-no-i18n>
-      {visible ? (
-        <Game
-          questions={questions}
-          count={count}
-          language={language}
-          sessionKey={sessionKey}
-          recordKey={gameId ? `${gameId}-${language || "ko"}` : ""}
-          onComplete={onComplete}
-          onProgress={handleProgress}
-          onRestart={onRestart}
-          onExit={onExit}
-        />
-      ) : (
-        <div className="panel flex min-h-[320px] items-center justify-center p-8 text-center text-xs text-slate-400" data-testid="game-wait-visible">
-          <span className="inline-flex items-center gap-2">
-            <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-300/60 border-t-transparent" />
-            게임 화면 준비 중…
-          </span>
-        </div>
-      )}
-      <QuestionReportButton prompt={ask.prompt} answer={ask.answer} gameId={gameId} language={language} roomCode={roomCode} />
+      <TutorialContext.Provider value={tutorialValue}>
+        {visible ? (
+          <Game
+            questions={questions}
+            count={count}
+            language={language}
+            sessionKey={sessionKey}
+            recordKey={gameId ? `${gameId}-${language || "ko"}` : ""}
+            paused={tutorialPaused}
+            onComplete={onComplete}
+            onProgress={handleProgress}
+            onRestart={onRestart}
+            onExit={onExit}
+          />
+        ) : (
+          <div className="panel flex min-h-[320px] items-center justify-center p-8 text-center text-xs text-slate-400" data-testid="game-wait-visible">
+            <span className="inline-flex items-center gap-2">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-cyan-300/60 border-t-transparent" />
+              게임 화면 준비 중…
+            </span>
+          </div>
+        )}
+        <QuestionReportButton prompt={ask.prompt} answer={ask.answer} gameId={gameId} language={language} roomCode={roomCode} />
+        {hasTutorial && tutorialOpen && (
+          <GameTutorialOverlay gameKey={gameId} open={tutorialOpen} onClose={() => setTutorialOpen(false)} />
+        )}
+      </TutorialContext.Provider>
     </div>
   );
 }

@@ -24,6 +24,7 @@ export default function ChoiceRound({
   onProgress,
   onRestart,
   onExit,
+  paused = false,
 }) {
   // 새로고침 이어하기 — 저장된 판이 있으면 같은 문제 순서·문항 번호·점수로 돌아간다.
   const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
@@ -99,9 +100,9 @@ export default function ChoiceRound({
   }, [sessionKey, done, index, score, combo, pool]);
 
   useEffect(() => {
-    if (!speakMode || !current || done) return;
+    if (!speakMode || !current || done || paused) return;
     speak(current.prompt);
-  }, [current, speakMode, done]);
+  }, [current, speakMode, done, paused]);
 
   function finish() {
     setDone(true);
@@ -113,7 +114,7 @@ export default function ChoiceRound({
   }
 
   function answer(choice) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     locked.current = true;
     setPicked(choice || "__timeout__");
     stats.current.total += 1;
@@ -139,7 +140,7 @@ export default function ChoiceRound({
   }
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     setTimeLeft(roundTime);
     const startedAt = Date.now();
     const tick = setInterval(() => {
@@ -151,7 +152,7 @@ export default function ChoiceRound({
       }
     }, 200);
     return () => clearInterval(tick);
-  }, [index, done]);
+  }, [index, done, paused]);
 
   if (!current) {
     return (
@@ -190,7 +191,7 @@ export default function ChoiceRound({
         progress={((index + (roundTime - timeLeft) / roundTime) / pool.length) * 100}
       />
 
-      <div className="panel relative overflow-hidden p-5 sm:p-7">
+      <div className="panel relative overflow-hidden p-5 sm:p-7" data-tutorial="question-card">
         <div className="pointer-events-none absolute -right-10 -top-14 h-36 w-36 rounded-full bg-violet-500/20 blur-3xl" />
         <p className="eyebrow text-[9px]">{en && promptLabelEn ? promptLabelEn : promptLabel}</p>
 
@@ -217,7 +218,7 @@ export default function ChoiceRound({
         )}
         {!speakMode && hintFor(current, en) && <p className="mt-2 text-xs text-slate-500">{hintFor(current, en)}</p>}
 
-        <div className="mt-6 grid gap-2">
+        <div className="mt-6 grid gap-2" data-tutorial="choices">
           {choices.map((choice) => {
             const isAnswer = choice === current.answer;
             const isPicked = choice === picked;

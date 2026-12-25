@@ -8,7 +8,8 @@ import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, resto
 
 const ROUND_TIME = 25;
 
-export default function SentenceOrder({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function SentenceOrder({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit, paused = false }) {
+  // paused: 2026-12-26 인터랙티브 튜토리얼이 열려 있는 동안 타이머·입력을 멈춘다(첫 문제 시간 보호).
   // 방장이 고른 문제 수(없으면 6문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 6;
   // 새로고침 이어하기 — 저장된 문제 순서·문항 번호·점수를 되살린다.
@@ -125,7 +126,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
   }
 
   function place(item) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     const nextPlaced = [...placed, item.token];
     setPlaced(nextPlaced);
     setBank(bank.filter((entry) => entry.id !== item.id));
@@ -135,14 +136,14 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
   }
 
   function undo() {
-    if (locked.current || !placed.length) return;
+    if (paused || locked.current || !placed.length) return;
     const last = placed[placed.length - 1];
     setPlaced(placed.slice(0, -1));
     setBank([...bank, { token: last, id: `${Date.now()}-${last}` }]);
   }
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     const startedAt = Date.now();
     const tick = setInterval(() => {
       const left = ROUND_TIME - Math.floor((Date.now() - startedAt) / 1000);
@@ -162,7 +163,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
       }
     }, 200);
     return () => clearInterval(tick);
-  }, [index, done]);
+  }, [index, done, paused]);
 
   if (!current) {
     return (
@@ -210,7 +211,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
           </p>
         </div>
 
-        <div className="mt-4 min-h-[74px] rounded-xl border border-white/10 bg-black/30 p-3">
+        <div className="mt-4 min-h-[74px] rounded-xl border border-white/10 bg-black/30 p-3" data-tutorial="placed-area">
           {placed.length === 0 ? (
             <p className="py-3 text-center text-xs text-slate-600">
               {en ? "Tap the word chips below to build the sentence." : "아래 단어 칩을 눌러 문장을 만드세요."}
@@ -229,7 +230,7 @@ export default function SentenceOrder({ questions, count, language, sessionKey =
           )}
         </div>
 
-        <div className="mt-3 flex flex-wrap gap-1.5">
+        <div className="mt-3 flex flex-wrap gap-1.5" data-tutorial="word-bank">
           {bank.map((item) => (
             <button
               key={item.id}

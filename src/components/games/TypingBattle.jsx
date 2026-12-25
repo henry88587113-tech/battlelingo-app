@@ -26,7 +26,8 @@ import {
 // 예전에는 60초 고정이라 5문제 중 2문제만 풀고 끝나는 선수가 있었다.
 const FEEDBACK_MS = 800;
 
-export default function TypingBattle({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function TypingBattle({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit, paused = false }) {
+  // paused: 2026-12-26 인터랙티브 튜토리얼이 열려 있는 동안 타이머·입력을 멈춘다(첫 문제 시간 보호).
   // 방장이 고른 문제 수(없으면 제한 없이 60초 동안 이어서 출제).
   const limit = Math.max(0, Math.round(Number(count) || 0));
   // 새로고침 이어하기 — 문제 순서·문항 번호·점수·남은 시간을 되살린다.
@@ -108,8 +109,8 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }, [index, score, value, feedback]);
 
   useEffect(() => {
-    inputRef.current?.focus();
-  }, [index]);
+    if (!paused) inputRef.current?.focus();
+  }, [index, paused]);
 
   // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertFromYank·insertFromDictation.
   // (insertReplacementText 는 모바일 한글 자판 정상 음절 확정·자동교정이라 beforeinput 에서 막지 않는다 — checkInput 에서 6글자+ 교체만)
@@ -170,7 +171,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }
 
   useEffect(() => {
-    if (done) return undefined;
+    if (done || paused) return undefined;
     const timer = setInterval(() => {
       setTimeLeft((v) => {
         if (v <= 1) {
@@ -181,7 +182,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       });
     }, 1000);
     return () => clearInterval(timer);
-  }, [done]);
+  }, [done, paused]);
 
   useEffect(() => {
     if (timeLeft <= 0) finish();
@@ -208,7 +209,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }
 
   function handleChange(event) {
-    if (done || !current || feedback) return;
+    if (done || paused || !current || feedback) return;
     if (soundOnRef.current) unlockTimerSound();
     const next = event.target.value;
     const native = event.nativeEvent || {};
@@ -236,7 +237,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   // 2026-12-23 주은 양 피드백: 띄어쓰기 엄격 채점 — 앞뒤 공백·연속 공백만 정리하고 단어 사이 띄어쓰기는 원문과 정확히.
   // 2026-12-25 23:18 성헌님 결정("마침표없이 가자"): 문장부호(. ? ! ,)는 무시하고 띄어쓰기만 본다(normalizeTypingText).
   function submit() {
-    if (done || !current || locked.current) return;
+    if (done || paused || !current || locked.current) return;
     if (normalizeTypingText(value).length === 0) return; // 빈 제출로 문제를 넘기지 못한다.
     locked.current = true;
     const correct = isStrictTypingAnswer(value, target);
@@ -266,6 +267,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   function handleKeyDown(event) {
     // 어떤 키든 눌렀다 — 받아쓰기 버스트 판정의 '직전 키 입력' 기록(일반 타자 보호).
     guardRef.current.keyDown();
+    if (paused) return;
     if (soundOnRef.current) unlockTimerSound();
     if (event.key !== "Enter") return;
     // 한글 조합을 확정하는 Enter(조합 중)는 제출이 아니다.
@@ -395,6 +397,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
         <div className="mt-3 flex items-stretch gap-2">
           <Input
             ref={inputRef}
+            data-tutorial="answer-input"
             value={value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
@@ -423,6 +426,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
           />
           <button
             type="button"
+            data-tutorial="submit-btn"
             onClick={submit}
             disabled={!canSubmit}
             className="inline-flex h-12 shrink-0 items-center gap-1.5 rounded-xl bg-cyan-400 px-4 font-display text-sm font-semibold tracking-[0.08em] text-[#04101a] transition hover:bg-cyan-300 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-slate-500"

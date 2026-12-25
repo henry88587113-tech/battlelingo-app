@@ -57,6 +57,8 @@ export default function QualifierRunner({ tournament, tournamentId, onDone }) {
         questions={questions}
         lineup={relayGamesOf(tournament)}
         count={questionsPerGameOf(tournament) || TOURNAMENT_QUESTIONS_PER_GAME}
+        // 2026-12-26: 공식 예선 기록 제출 중에는 튜토리얼을 자동으로 띄우지 않는다(첫 문제 시간 보호).
+        tutorialAuto={false}
         onFinish={finish}
         onExit={() => onDone?.()}
         backTo="/tournaments"

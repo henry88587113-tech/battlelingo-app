@@ -22,7 +22,9 @@
 // 2026-12-25 ⚡ fastscore — submitScore 직렬 8→4~5왕복(병렬 조회·단건 404 제거·중복 라이브 미러 제거·auth.me 단건 조회·tx 재시도 축소)
 //            · 진행 쓰기 120ms→1,000ms + 문제 전환 즉시 · 진행 표시 가벼운 머지(publishPlayerLight) · GameScore(room_id)/MatchRoom(code) 조건 구독만
 //            · rtdbSubscribe 스냅샷 재질의 제거 · 타임아웃 정합(안쪽 14초 < 바깥 20초)
-const SW_VERSION = "2026-12-25-fastscore.1";
+// 2026-12-26 🎮 인터랙티브 튜토리얼(5게임) — 캐릭터+말풍선+스포트라이트+노란 화살표 · 처음 1번만 자동(bl.tutorial.v1.{game}) · [?] 다시보기
+//            · 실시간 대회 방(liveMatch)·공식 예선에서는 자동 미표시 · 튜토리얼 보는 동안 게임 타이머 일시정지 · 8개 언어
+const SW_VERSION = "2026-12-26-tutorial.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

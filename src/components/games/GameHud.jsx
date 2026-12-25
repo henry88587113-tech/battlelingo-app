@@ -1,4 +1,8 @@
+import { useTutorial } from "@/components/tutorial/TutorialContext";
+
 export default function GameHud({ label, score, combo, showCombo = true, timeLeft, progress, accent = "text-cyan-300" }) {
+  // 2026-12-26: 튜토리얼이 있는 5게임 — HUD 오른쪽 끝의 작은 [?] 로 게임 방법을 다시 볼 수 있다.
+  const tutorial = useTutorial();
   // 2026-12-22: 휴대폰에서는 문제 카드를 첫 화면 맨 위에 두기 위해 HUD 를 1줄(~35px)로 압축한다.
   // 점수·콤보·시간·진행 막대는 그대로 보이고, 데스크톱(sm+) 레이아웃은 기존과 같다.
   return (
@@ -29,6 +33,18 @@ export default function GameHud({ label, score, combo, showCombo = true, timeLef
           {Math.max(0, Math.ceil(timeLeft))}s
         </p>
       </div>
+      {tutorial?.hasTutorial && (
+        <button
+          type="button"
+          onClick={() => tutorial.openTutorial()}
+          data-testid="tutorial-help-btn"
+          aria-label={tutorial.helpLabel}
+          title={tutorial.helpLabel}
+          className="ml-auto grid h-7 w-7 shrink-0 place-items-center rounded-full border border-amber-300/70 bg-amber-400/15 font-display text-[13px] font-bold text-amber-200 transition hover:bg-amber-400/30 max-sm:h-6 max-sm:w-6 max-sm:text-[11px]"
+        >
+          ?
+        </button>
+      )}
       <div className="w-full max-sm:absolute max-sm:inset-x-0 max-sm:bottom-0 max-sm:w-full">
         <div className="h-1 overflow-hidden rounded-full bg-white/10 max-sm:h-[3px] max-sm:rounded-none">
           <div

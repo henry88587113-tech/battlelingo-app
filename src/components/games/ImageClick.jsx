@@ -8,7 +8,8 @@ import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, resto
 
 const ROUND_TIME = 15;
 
-export default function ImageClick({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function ImageClick({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit, paused = false }) {
+  // paused: 2026-12-26 인터랙티브 튜토리얼이 열려 있는 동안 타이머·입력을 멈춘다(첫 문제 시간 보호).
   // 방장이 고른 문제 수(없으면 8문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 8;
   // 새로고침 이어하기 — 저장된 문제 순서·문항 번호·점수를 되살린다.
@@ -95,7 +96,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
   }
 
   function answer(value) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     locked.current = true;
     setPicked(value || "__timeout__");
     stats.current.total += 1;
@@ -121,7 +122,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
   }
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     setTimeLeft(ROUND_TIME);
     const startedAt = Date.now();
     const tick = setInterval(() => {
@@ -133,7 +134,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
       }
     }, 200);
     return () => clearInterval(tick);
-  }, [index, done]);
+  }, [index, done, paused]);
 
   if (!current) {
     return <div className="panel p-8 text-center text-sm text-slate-400">{en ? "Could not load image questions." : "이미지 문제를 불러오지 못했습니다."}</div>;
@@ -177,16 +178,16 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
         </p>
 
         {cardMode ? (
-          <h3 className="mt-3 text-center font-heading text-3xl font-bold text-white sm:text-4xl">{current.prompt}</h3>
+          <h3 className="mt-3 text-center font-heading text-3xl font-bold text-white sm:text-4xl" data-tutorial="image-prompt">{current.prompt}</h3>
         ) : (
-          <div className="mt-3 flex flex-col items-center gap-1">
+          <div className="mt-3 flex flex-col items-center gap-1" data-tutorial="image-prompt">
             <span className="text-6xl leading-none sm:text-7xl">{current.image}</span>
             <p className="text-xs text-slate-500">{hintFor(current, en)}</p>
           </div>
         )}
 
         {cardMode ? (
-          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3">
+          <div className="mt-5 grid grid-cols-2 gap-2 sm:grid-cols-3" data-tutorial="image-choices">
             {cards.map((card) => {
               const isAnswer = card.label === current.answer;
               const isPicked = card.label === picked;
@@ -208,7 +209,7 @@ export default function ImageClick({ questions, count, language, sessionKey = ""
             })}
           </div>
         ) : (
-          <div className="mt-5 grid gap-2 sm:grid-cols-2">
+          <div className="mt-5 grid gap-2 sm:grid-cols-2" data-tutorial="image-choices">
             {choices.map((choice) => {
               const isAnswer = choice === current.answer;
               const isPicked = choice === picked;

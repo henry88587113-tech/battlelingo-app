@@ -2547,6 +2547,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
                   gameId={playGameId}
                   questions={activeQuestions}
                   count={perGameCount || undefined}
+                  liveMatch
                   onComplete={handleComplete}
                   onProgress={handleProgress}
                   onRestart={() => setRunKey((key) => key + 1)}

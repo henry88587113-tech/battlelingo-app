@@ -17,7 +17,8 @@ import {
 
 const ROUND_TIME = 18;
 
-export default function VerbTyping({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function VerbTyping({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit, paused = false }) {
+  // paused: 2026-12-26 인터랙티브 튜토리얼이 열려 있는 동안 타이머·입력을 멈춘다(첫 문제 시간 보호).
   // 방장이 고른 문제 수(없으면 8문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 8;
   // 새로고침 이어하기 — 저장된 문제 순서·문항 번호·점수를 되살린다.
@@ -124,7 +125,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
   // 2026-12-22: 입력창을 disabled 로 꺼 꾐 모바일 키보드가 문제마다 내려가 버렸다.
   // — 채점 표시 중에도 readOnly 로만 두고, 다음 문제로 넘어가면 곧바로 다시 포커스한다.
   useEffect(() => {
-    if (done || result !== null) return undefined;
+    if (done || result !== null || paused) return undefined;
     const focusNow = () => {
       try {
         inputRef.current?.focus({ preventScroll: true });
@@ -139,7 +140,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
       if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
       clearTimeout(timer);
     };
-  }, [index, result, done]);
+  }, [index, result, done, paused]);
 
   // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertFromYank·insertFromDictation.
   // (insertReplacementText 는 모바일 한글 자판 정상 음절 확정·자동교정이라 beforeinput 에서 막지 않는다 — checkInput 에서 6글자+ 교체만)
@@ -175,7 +176,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
   }
 
   function submit(force) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     locked.current = true;
     const typed = force ? "" : value;
     // 정답 하나만 보지 않고 허용 답(accepts)도 정답으로 인정한다 — 예: ‘마실 거예요’ ↔ ‘마시겠어요·마실게요’.
@@ -204,7 +205,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
   }
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     const startedAt = Date.now();
     const tick = setInterval(() => {
       const left = ROUND_TIME - Math.floor((Date.now() - startedAt) / 1000);
@@ -215,7 +216,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
       }
     }, 200);
     return () => clearInterval(tick);
-  }, [index, done]);
+  }, [index, done, paused]);
 
   if (!current) {
     return <div className="panel p-8 text-center text-sm text-slate-400">{en ? "Could not load verb questions." : "동사 활용 문제를 불러오지 못했습니다."}</div>;
@@ -250,7 +251,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
 
       <div className="panel p-5 sm:p-7">
         <p className="eyebrow text-[9px]">{en ? "Type the correct form" : "활용형을 입력하세요"}</p>
-        <h3 className="mt-3 font-heading text-2xl font-semibold text-white">{current.prompt}</h3>
+        <h3 className="mt-3 font-heading text-2xl font-semibold text-white" data-tutorial="verb-prompt">{current.prompt}</h3>
         {hintFor(current, en) && <p className="mt-1.5 text-xs text-slate-500">{hintFor(current, en)}</p>}
         {guardWarn && (
           <div
@@ -264,6 +265,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
 
         <Input
           ref={inputRef}
+          data-tutorial="answer-input"
           value={value}
           onChange={handleChange}
           onKeyDown={(event) => {
@@ -301,6 +303,7 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
         <div className="mt-3 flex items-center justify-between">
           <button
             type="button"
+            data-tutorial="submit-btn"
             onClick={() => submit(false)}
             disabled={!value.trim() || result !== null}
             className="rounded-xl bg-violet-400 px-4 py-2 font-display text-xs font-semibold tracking-[0.1em] text-[#0d0718] transition hover:bg-violet-300 disabled:opacity-50"

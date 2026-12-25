@@ -9,7 +9,7 @@ import { DIFFICULTY_MAP } from "@/lib/categories";
 const LINEUP = ["typing", "sentence-order", "fill-blank", "image-click", "listening"];
 const MIN_POOL = 3;
 
-export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count, language = "ko" }) {
+export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count, language = "ko", tutorialAuto = true }) {
   const en = language === "en";
   const [difficulty, setDifficulty] = useState("beginner");
   const [step, setStep] = useState(0);
@@ -206,6 +206,7 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
             questions={pool}
             count={count || roundSize || undefined}
             language={language}
+            tutorialAuto={tutorialAuto}
             onComplete={handleComplete}
             onRestart={() => setRunKey((value) => value + 1)}
             onExit={onExit}
