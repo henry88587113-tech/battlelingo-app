@@ -88,7 +88,8 @@ export default function ListeningDictation({ questions, count, language, session
 
   useEffect(() => () => clearTimeout(guardTimerRef.current), []);
 
-  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertFromYank·insertFromDictation.
+  // (insertReplacementText 는 모바일 한글 자판 정상 음절 확정·자동교정이라 beforeinput 에서 막지 않는다 — checkInput 에서 6글자+ 교체만)
   useEffect(() => {
     if (done) return undefined;
     return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
@@ -160,7 +161,11 @@ export default function ListeningDictation({ questions, count, language, session
     });
     if (!verdict.ok) {
       event.preventDefault?.();
-      if (verdict.rollbackTo != null) setValue(verdict.rollbackTo);
+      if (verdict.rollbackTo != null) {
+        // React 상태가 이미 rollbackTo 와 같으면 re-render 가 없어 입력창(DOM)이 안 돌아온다 — DOM 도 직접 되돌린다.
+        if (event.target) event.target.value = verdict.rollbackTo;
+        setValue(verdict.rollbackTo);
+      }
       warnBlocked();
       return;
     }
@@ -284,10 +289,12 @@ export default function ListeningDictation({ questions, count, language, session
           }}
           onCompositionStart={() => guardRef.current.compositionStart()}
           onCompositionEnd={(event) => {
-            // 조합 확정 직후 받아쓰기 버스트(순식간에 통째로 커밋)인지 확인.
+            // 조합 확정 직후 받아쓰기 버스트(한 번에 8글자+ 커밋)인지 확인.
             const verdict = guardRef.current.compositionEnd(value, event.target.value);
             if (!verdict.ok) {
-              setValue(verdict.rollbackTo != null ? verdict.rollbackTo : value);
+              const rollback = verdict.rollbackTo != null ? verdict.rollbackTo : value;
+              if (event.target) event.target.value = rollback;
+              setValue(rollback);
               warnBlocked();
             }
           }}

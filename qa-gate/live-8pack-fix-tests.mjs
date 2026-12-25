@@ -314,16 +314,19 @@ test("⑥-1 정상 한글 IME(자모 하나씩 keydown → 조합 update) 와 �
   assert.equal(guard.checkInput("", "가", { inputType: "insertText" }).ok, true);
 });
 
-test("⑥-2 받아쓰기 — 키 입력 없이 2글자 이상 청크(insertText)는 즉시 차단한다 (짧은 답 '갔어요' 포함)", () => {
+test("⑥-2 받아쓰기 — 2026-12-25 IME 핫픽스: 한 이벤트 8글자+ 만 차단하고, 2~7글자 정상 모바일 단어 확정은 통과시킨다", () => {
   const { guard } = makeGuard();
-  const r1 = guard.checkInput("", "갔어요", { inputType: "insertText" });
+  // 한 이벤트에 8글자+ (공백 제외) = 받아쓰기 버스트 → 차단
+  const r1 = guard.checkInput("", "저는 매일 산책을 해요", { inputType: "insertText" });
   assert.equal(r1.ok, false);
   assert.equal(r1.reason, "dictation");
-  assert.equal(r1.added, 3);
-  // 잘게 나눠 보내도(2~4글자) 첫 청크부터 막힌다
+  assert.equal(r1.added, 9);
+  // 2026-12-25 IME 핫픽스: 2~7글자 비조합 insertText 는 모바일 한글 자판의 정상 단어 확정(예: '갔어요'·'저는'·'매일'·'좋네요.')이다 — 막지 않는다
+  // (예전 규칙 noRecentKey && added >= 2 가 GTPXPC 참가자 "좋네" 뒤 "요." 확정을 막아 rollback 시켰다)
   const g2 = makeGuard();
-  assert.equal(g2.guard.checkInput("", "저는", { inputType: "insertText" }).ok, false);
-  assert.equal(g2.guard.checkInput("", "매일", { inputType: "insertText" }).ok, false);
+  for (const chunk of ["갔어요", "저는", "매일", "좋네요."]) {
+    assert.equal(g2.guard.checkInput("", chunk, { inputType: "insertText" }).ok, true, `정상 단어 확정 "${chunk}" 통과`);
+  }
   // inputType 자체가 dictation 이면 즉시 차단
   assert.equal(guard.checkInput("", "a", { inputType: "insertFromDictation" }).reason, "dictation");
   // 차단 시 되돌릴 안전값(rollbackTo)을 돌려준다
@@ -332,29 +335,33 @@ test("⑥-2 받아쓰기 — 키 입력 없이 2글자 이상 청크(insertText)
   g3.advance(10);
   assert.equal(g3.guard.checkInput("", "저", { inputType: "insertText" }).ok, true);
   g3.advance(400);
-  const bad = g3.guard.checkInput("저", "저는 매일", { inputType: "insertText" });
+  const bad = g3.guard.checkInput("저", "저는 매일 산책을 해요", { inputType: "insertText" });
   assert.equal(bad.ok, false);
+  assert.equal(bad.reason, "dictation");
   assert.equal(bad.rollbackTo, "저");
 });
 
-test("⑥-3 받아쓰기가 조합(composition)으로 커밋돼도 차단 — 키 입력 없이 2글자 이상 update 누적 5글자", () => {
+test("⑥-3 받아쓰기 조합(composition) — 2026-12-25 IME 핫픽스: 한 이벤트 8글자+ 버스트만 차단, 키 입력 없는 정상 조합 누적은 통과", () => {
+  // 키 입력 없이 1~3글자씩 조합 update 가 쌓여 5글자를 넘어도 모바일 한글 자판의 정상 입력 — 차단하지 않는다
   const { guard, advance } = makeGuard();
-  guard.compositionStart(); // keydown 없이 시작(마이크 버튼)
+  guard.compositionStart(); // keydown 없이 시작(모바일 한글 자판 — keydown 이벤트가 오지 않는다)
   advance(300);
   let text = "";
-  let blocked = false;
-  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말"]) {
+  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네요"]) {
     advance(250);
     const v = guard.checkInput(text, next, { inputType: "insertCompositionText", isComposing: true });
-    if (!v.ok) {
-      assert.equal(v.reason, "dictation");
-      blocked = true;
-      break;
-    }
+    assert.equal(v.ok, true, `정상 조합 update "${next}" 통과`);
     text = next;
   }
-  assert.equal(blocked, true, `키 입력 없는 조합 누적 ${DICTATION_ACCUM_CHARS}글자 → 차단`);
-  // 사람이 조합을 아주 빨리(0.1초) 통째로 커밋한 경우(기존 규칙 유지)
+  assert.ok(DICTATION_ACCUM_CHARS >= 8, "누적 차단 기준(5글자)은 폐기");
+  // 조합 update 한 번에 8글자+ → 받아쓰기 버스트 차단
+  const burst = makeGuard(3000);
+  burst.guard.compositionStart();
+  burst.advance(100);
+  const burstVerdict = burst.guard.checkInput("", "오늘 날씨가 정말 좋네요", { inputType: "insertCompositionText", isComposing: true });
+  assert.equal(burstVerdict.ok, false);
+  assert.equal(burstVerdict.reason, "dictation");
+  // 사람이 조합을 아주 빨리(0.06초) 통째로 커밋한 경우
   const fast = makeGuard(5000);
   fast.guard.compositionStart();
   fast.advance(60);

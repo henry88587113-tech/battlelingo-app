@@ -6,12 +6,21 @@
  *     지금: 앞뒤 공백 제거(trim) + 연속 공백 1칸 정리(replace(/\s+/g, ' '))만 하고
  *           단어 사이 띄어쓰기(와 문장부호)는 원문과 정확히 일치해야 정답.
  *
- *  ② 음성 입력(dictation)·붙여넣기(paste)/끌어놓기(drop)/자동완성 치환 감지·차단
+ *  ② 음성 입력(dictation)·붙여넣기(paste)/끌어놓기(drop) 감지·차단
  *     - OS 키보드 자체의 마이크 버튼은 웹에서 숨길 수 없다. 대신 음성 입력 특유의
  *       "한 번에 여러 글자가 급작스럽게 삽입되는 버스트(비조합 input)"와
- *       paste/drop 이벤트, inputType(insertFromPaste·insertFromDrop·insertReplacementText·
- *       insertFromYank·insertFromDictation) 기반 입력을 감지해 차단한다.
- *       2026-12-25: beforeinput(inputType) · insertReplacementText(자동완성·추천 치환)까지 차단 보강.
+ *       paste/drop 이벤트, inputType(insertFromPaste·insertFromDrop·insertFromYank·
+ *       insertFromDictation) 기반 입력을 감지해 차단한다.
+ *     - 2026-12-25 🚨 IME 핫픽스: 23:00 2:2 대회(GTPXPC)에서 모바일 한글 자판 참가자 2명이
+ *       "오늘 날씨가 정말 좋네요."의 "오늘 날씨가 정말 좋네"에서 멈춘 장애를 고친다.
+ *         · insertReplacementText 를 beforeinput 에서 무조건 막지 않는다 — 모바일 한글 자판
+ *           (Gboard·삼성키보드·iOS 한글)의 정상 음절 확정·자동교정이 이 타입으로 들어온다.
+ *           (input 이벤트에서 6글자 이상 추가 교체만 선별 차단)
+ *         · keydown 유무·누적 글자 수(5글자)·비조합 2글자로 막지 않는다 — 모바일 한글 자판은
+ *           keydown 없이 조합 update 가 1~4글자씩 오거나, 단어 확정이 "요." 같은 2~4글자
+ *           비조합 insertText 로 오고, React 값이 한 박자 늦어 added 가 2~3글자로 계산된다.
+ *         · 차단은 사람이 한 번의 입력으로 넣을 수 없는 것만: paste/drop/yank/dictation inputType,
+ *           한 이벤트에 공백 제외 8글자 이상이 한꺼번에 꽂히는 받아쓰기 버스트, 6글자+ 추가 교체.
  *     - 절대 일반 타자를 막지 않는다: 한글 자모 IME 조합(compositionstart~end,
  *       insertCompositionText, 조합 중 input)과 빠른 키 입력(keydown 직후 input)은 통과.
  */
@@ -46,41 +55,39 @@ export function isSpacingOnlyMismatch(typed, answers) {
 }
 
 // ── ② 음성 입력(dictation)·붙여넣기 감지 ────────────────────────────────
-// 한 번의 비조합 입력으로 이만큼(공백 제외)이 들어오고, 직전 키 입력에서 조용했다면 → 받아쓰기 버스트.
-export const DICTATION_BURST_CHARS = 5;
-export const DICTATION_QUIET_MS = 120;
-// 조합(composition)의 시작~끝이 이보다 짧은데 이만큼 들어왔다면 → 받아쓰기가 통째로 커밋된 것.
-export const DICTATION_COMPOSE_MAX_MS = 300;
-export const DICTATION_COMPOSE_CHARS = 8;
-// 2026-12-24 (주은 양 피드백 #1): 모바일 음성 받아쓰기는 긴 문장을 한 번에 넣지 않고
-// 2~4글자씩 잘게 넣거나(insertText), 조합(composition)으로 여러 글자를 한꺼번에 커밋한다.
-//  · 키 입력 없이 2글자 이상이 한 번에 들어오면 그 자체를 받아쓰기로 차단한다.
-//  · 조합 중에도 키 입력 없이 2글자 이상 늘어난 update 가 쌓여 5글자를 넘으면 차단한다.
-//  · 정상 한글 IME(자모 하나씩 keydown → 조합 update 0~1글자)와 정상 영어 타자는 그대로 통과.
-export const DICTATION_NO_KEY_MS = 180;
-export const DICTATION_ACCUM_CHARS = 5;
+// 2026-12-25 IME 핫픽스 규칙 (위 ② 설명 참고):
+//  · 한 이벤트에 공백 제외 8글자 이상이 한꺼번에(조합 update · 조합 확정 · 비조합 insertText 모두) → 받아쓰기 버스트.
+//    사람 손 한글 자모/음절 입력은 update 당 1~3글자를 넘지 않는다 — keydown 유무·누적 글자 수로 막지 않는다.
+//  · insertReplacementText: 정상 한글 자판 음절 확정·자동교정(1~5글자)은 통과, 6글자 이상 추가 교체만 치팅성 치환으로 차단.
+export const DICTATION_BURST_CHARS = 8;          // 비조합 한 이벤트 8글자+ (공백 제외) = 받아쓰기 버스트
+export const DICTATION_QUIET_MS = 120;           // 호환용(더 이상 단독 차단 기준으로 쓰지 않음)
+export const DICTATION_COMPOSE_MAX_MS = 300;     // 호환용(버스트 판정은 시간이 아니라 한 이벤트의 글자 수 기준)
+export const DICTATION_COMPOSE_CHARS = 8;        // 조합 update·조합 확정 한 번에 8글자+ = 받아쓰기 버스트
+export const DICTATION_NO_KEY_MS = 180;          // 호환용(더 이상 단독 차단 기준으로 쓰지 않음)
+export const DICTATION_ACCUM_CHARS = 8;          // 호환용(누적 차단 규칙 제거 — 한 이벤트 8글자 버스트만)
+export const DICTATION_REPLACEMENT_CHARS = 6;    // insertReplacementText 한 번에 6글자+ 추가 교체 = 치팅성 치환
 
 // beforeinput·input 이벤트의 inputType 중 "입력 자체를 막아야 하는" 종류.
 //  - insertFromPaste · insertFromDrop · insertFromYank · insertFromDictation: 붙여넣기·끌어놓기·음성 받아쓰기
-//  - insertReplacementText: 자동완성·맞춤법·자판 추천이 단어를 통째로 바꿔 넣는 입력(치팅 최소화)
+//  - insertReplacementText 는 beforeinput 에서 100% 막지 않는다 — 모바일 한글 자판(Gboard·삼성키보드·iOS)의
+//    정상 음절 확정·자동교정이 이 타입으로 들어온다. input 이벤트(checkInput)에서 6글자+ 추가 교체만 선별 차단.
 //  (지원 브라우저의 beforeinput 리스너와 onChange 양쪽이 같은 규칙을 쓴다)
 export const BLOCKED_INPUT_TYPES = [
   "insertFromPaste",
   "insertFromDrop",
   "insertFromYank",
   "insertFromDictation",
-  "insertReplacementText",
 ];
-const BLOCKED_INPUT_TYPE = /paste|drop|yank|dictation|replacement/i;
+const BLOCKED_INPUT_TYPE = /paste|drop|yank|dictation/i;
+const REPLACEMENT_TYPE = /replacement/i;
 const COMPOSITION_TYPE = /composition/i;
 
-/** inputType 이 차단 대상이면 reason("paste" | "drop" | "dictation" | "replacement"), 아니면 null. */
+/** inputType 이 차단 대상이면 reason("paste" | "drop" | "dictation"), 아니면 null. */
 export function blockedInputReason(inputType) {
   const type = String(inputType || "");
   if (!BLOCKED_INPUT_TYPE.test(type)) return null;
   if (/drop/i.test(type)) return "drop";
   if (/dictation/i.test(type)) return "dictation";
-  if (/replacement/i.test(type)) return "replacement";
   return "paste"; // paste · yank
 }
 
@@ -104,15 +111,9 @@ export function addedTextLength(prev, next) {
  * 입력 이벤트를 추적하는 순수 가드. (DOM·React 와 분리 — 유닛 테스트 대상)
  * 반환: { ok: true } | { ok: false, reason: "paste" | "drop" | "dictation" | "replacement", added? }
  */
-export function createTypingGuard({ now = () => Date.now() } = {}) {
+export function createTypingGuard() {
   let composing = false;
-  let compositionStartAt = 0;
-  let lastKeyDownAt = -Infinity;
-  let lastCompositionEndAt = -Infinity;
   let lastGoodValue = "";
-  // 조합 세션 상태 — 키 입력이 있었는지(사람 손), 키 입력 없이 늘어난 글자 수.
-  let compHuman = false;
-  let compNoKeyAdded = 0;
 
   return {
     isComposing: () => composing,
@@ -120,53 +121,31 @@ export function createTypingGuard({ now = () => Date.now() } = {}) {
     // 새 문제로 넘어갈 때 — 되돌릴 기준값·조합 상태를 초기화한다.
     reset(initialValue = "") {
       composing = false;
-      compositionStartAt = 0;
-      compHuman = false;
-      compNoKeyAdded = 0;
       lastGoodValue = String(initialValue ?? "");
     },
 
-    // 어떤 키든 눌렀다(조합 확정 Enter 포함) — 일반 타자 보호용 시각 기록.
-    keyDown() {
-      lastKeyDownAt = now();
-      if (composing) compHuman = true;
-    },
+    // 어떤 키든 눌렀다(조합 확정 Enter 포함) — API 호환용.
+    // 2026-12-25 IME 핫픽스: keydown 시각은 더 이상 차단 판정에 쓰지 않는다(모바일 한글 자판은 keydown 없이도 정상 입력).
+    keyDown() {},
 
     compositionStart() {
-      const t = now();
       composing = true;
-      compositionStartAt = t;
-      // 조합을 시작하기 직전(250ms 안)에 키를 눌렀으면 사람 손 조합이다.
-      compHuman = t - lastKeyDownAt <= 250;
-      compNoKeyAdded = 0;
     },
 
-    // 조합 확정. 받아쓰기는 조합이 순식간에 통째로 커밋되거나, 키 입력 없이 여러 글자가 조합된다.
+    // 조합 확정. 한 번의 확정으로 공백 제외 8글자 이상이 들어오면 사람 손(자모 하나씩)으로는 불가능한 받아쓰기 버스트.
+    // 정상 모바일 한글 자판의 음절 확정은 1~4글자 — 키 입력 유무·조합 시간과 무관하게 통과한다.
     compositionEnd(previousText, finalText) {
-      const startedAt = compositionStartAt;
       composing = false;
-      const t = now();
-      lastCompositionEndAt = t;
       const added = addedTextLength(previousText, finalText);
-      if (!compHuman) compNoKeyAdded += added;
-      const duration = startedAt ? t - startedAt : Infinity;
-      const totalAdded = compNoKeyAdded;
-      // 2026-12-25 보강: 조합 시작~확정이 0.3초도 안 되는데 8글자 이상이 확정됐다 → 사람 손(자모 하나씩 keydown)으로는
-      // 불가능한 받아쓰기 버스트. 직전에 키를 눌렀다는 이유(compHuman)만으로 통과시키지 않는다.
-      const fastBurst = duration < DICTATION_COMPOSE_MAX_MS && added >= DICTATION_COMPOSE_CHARS;
-      const flagged =
-        fastBurst ||
-        (!compHuman &&
-          ((duration < DICTATION_COMPOSE_MAX_MS && totalAdded >= DICTATION_COMPOSE_CHARS) ||
-            totalAdded >= DICTATION_ACCUM_CHARS));
-      compHuman = false;
-      compNoKeyAdded = 0;
-      if (flagged) return { ok: false, reason: "dictation", added: totalAdded || added, rollbackTo: lastGoodValue };
+      if (added >= DICTATION_COMPOSE_CHARS) {
+        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+      }
       lastGoodValue = String(finalText ?? "");
       return { ok: true };
     },
 
     // beforeinput 이벤트의 inputType 판정 — 이벤트를 preventDefault 로 막을 때 쓴다(상태는 바꾸지 않는다).
+    // insertReplacementText 는 여기서 막지 않는다(모바일 한글 자판 정상 음절 확정·자동교정 — checkInput 에서 6글자+ 교체만 차단).
     checkBeforeInput(inputType) {
       const reason = blockedInputReason(inputType);
       if (!reason) return { ok: true };
@@ -193,34 +172,17 @@ export function createTypingGuard({ now = () => Date.now() } = {}) {
         lastGoodValue = String(nextValue ?? "");
         return { ok: true };
       }
-      const t = now();
-      const noRecentKey = t - lastKeyDownAt > DICTATION_NO_KEY_MS;
-      // 한글 자모 IME 조합(조합 중 · 조합용 inputType) — 정상 조합은 절대로 막지 않는다.
-      // 키 입력 없이 2글자 이상 늘어난 조합 update 가 쌓이면(받아쓰기가 조합으로 커밋) 차단.
-      if (isComposing || composing || COMPOSITION_TYPE.test(type)) {
-        // 2026-12-25 보강: 조합 시작 0.3초 안에 8글자 이상이 한 번에 들어온 update → 받아쓰기 버스트(키 입력 유무 무관).
-        const fastBurst = added >= DICTATION_COMPOSE_CHARS && t - compositionStartAt < DICTATION_COMPOSE_MAX_MS;
-        if (!compHuman && noRecentKey && added >= 2) {
-          compNoKeyAdded += added;
-        }
-        if (fastBurst || (!compHuman && compNoKeyAdded >= DICTATION_ACCUM_CHARS)) {
-          return {
-            ok: false,
-            reason: "dictation",
-            added: fastBurst ? added : compNoKeyAdded,
-            rollbackTo: lastGoodValue,
-          };
-        }
-        lastGoodValue = String(nextValue ?? "");
-        return { ok: true };
+      // ③ insertReplacementText — 정상 한글 자판의 음절 확정·자동교정(1~5글자)은 통과.
+      //    한 번에 6글자 이상을 추가로 바꿔 넣으면 치팅성 치환으로 차단.
+      if (REPLACEMENT_TYPE.test(type) && !isComposing && added >= DICTATION_REPLACEMENT_CHARS) {
+        return { ok: false, reason: "replacement", added, rollbackTo: lastGoodValue };
       }
-      // 비조합 입력 — 키 입력 없이 2글자 이상이 한 번에 들어오면 받아쓰기·자판 추천·붙여넣기.
-      // (정상 타자는 keydown 직후 1글자씩 들어오므로 절대 막지 않는다)
-      if (noRecentKey && added >= 2) {
-        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
-      }
-      const quiet = t - lastKeyDownAt >= DICTATION_QUIET_MS && t - lastCompositionEndAt >= DICTATION_QUIET_MS;
-      if (added >= DICTATION_BURST_CHARS && quiet) {
+      // ② 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 이상이 한꺼번에 들어오면 차단.
+      //    조합 중(update)·조합 확정·비조합 insertText 모두 같은 기준. keydown 유무·누적 글자 수로 막지 않는다.
+      const limit = isComposing || composing || COMPOSITION_TYPE.test(type)
+        ? DICTATION_COMPOSE_CHARS
+        : DICTATION_BURST_CHARS;
+      if (added >= limit) {
         return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
       }
       lastGoodValue = String(nextValue ?? "");
@@ -231,7 +193,8 @@ export function createTypingGuard({ now = () => Date.now() } = {}) {
 
 /**
  * input 요소에 네이티브 beforeinput 리스너를 붙인다(지원 브라우저: Chrome·Safari·Firefox·모바일 Chrome).
- * inputType 이 paste/drop/replacement/yank/dictation 이면 event.preventDefault() 로 글자가 들어오기 전에 막는다.
+ * inputType 이 paste/drop/yank/dictation 이면 event.preventDefault() 로 글자가 들어오기 전에 막는다.
+ * (2026-12-25 IME 핫픽스: insertReplacementText 는 모바일 한글 자판 정상 입력이라 여기서 막지 않는다)
  * (React 의 onBeforeInput 합성 이벤트는 inputType 을 주지 않아 네이티브 리스너를 쓴다)
  * 반환: 해제 함수. jsdom·구형 브라우저처럼 addEventListener 가 없으면 아무 일도 하지 않는다.
  */

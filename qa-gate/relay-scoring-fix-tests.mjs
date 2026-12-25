@@ -560,19 +560,20 @@ test("⑥-1 일반 빠른 타자·한글 자모 IME 조합은 절대 막지 않�
   assert.equal(guard.checkInput("", "안녕하세요", { inputType: "insertText" }).ok, true);
 });
 
-test("⑥-2 받아쓰기(dictation) 버스트 — 키 입력 없이 여러 글자가 한 번에 들어오면 차단", () => {
+test("⑥-2 받아쓰기(dictation) 버스트 — 2026-12-25 IME 핫픽스: 한 이벤트 8글자+ 만 차단, 2~7글자 정상 단어 확정은 통과", () => {
   const { guard } = makeGuard();
-  let res = guard.checkInput("", "안녕하세요", { inputType: "insertText" });
+  let res = guard.checkInput("", "오늘 날씨가 정말 좋네요", { inputType: "insertText" });
   assert.equal(res.ok, false);
   assert.equal(res.reason, "dictation");
-  assert.equal(res.added, 5);
-  // 2026-12-24 (주은 양 피드백 #1): 키 입력 없이 2글자 이상이 들어오면 한 단어(4글자)라도 차단한다.
-  // (받아쓰기는 짧은 답·단어를 2~4글자씩 잘게 넣는다 — 상세한 회귀는 live-8pack-fix-tests.mjs)
-  assert.equal(DICTATION_BURST_CHARS, 5);
+  assert.equal(res.added, 10);
+  // 2026-12-25 IME 핫픽스: 키 입력 없는 2~7글자 비조합 청크는 모바일 한글 자판의 정상 단어 확정 — 막지 않는다
+  // (예전 규칙 noRecentKey && added >= 2 가 GTPXPC 참가자 "좋네" 뒤 "요." 확정을 막아 rollback 시켰다)
+  assert.equal(DICTATION_BURST_CHARS, 8);
+  res = guard.checkInput("", "안녕하세요", { inputType: "insertText" });
+  assert.equal(res.ok, true, "5글자 정상 단어 확정 통과");
   res = guard.checkInput("", "안녕하세", { inputType: "insertText" });
-  assert.equal(res.ok, false);
-  assert.equal(res.reason, "dictation");
-  // 조합이 순식간(0.1초)에 8글자 이상 커밋돼도 받아쓰기로 차단
+  assert.equal(res.ok, true, "4글자 정상 단어 확정 통과");
+  // 조합이 0.1초 안에 8글자 이상 통째로 커밋돼도 받아쓰기로 차단
   const fast = makeGuard(5000);
   fast.guard.compositionStart();
   fast.advance(60);

@@ -2,10 +2,12 @@
 //   node --import ./qa-gate/alias-register.mjs --test qa-gate/anticheat-1225-tests.mjs
 //
 //  ① 텍스트 입력형 게임 전수 — TypingBattle · VerbTyping · ListeningDictation · EscapeQuiz(방탈출 타이핑 미션)
-//  ② beforeinput / inputType 차단 — insertFromPaste · insertFromDrop · insertReplacementText · insertFromYank · insertFromDictation
+//  ② beforeinput / inputType 차단 — insertFromPaste · insertFromDrop · insertFromYank · insertFromDictation
+//     (2026-12-25 IME 핫픽스: insertReplacementText 는 모바일 한글 자판 정상 입력이라 무조건 차단하지 않는다 — 6글자+ 추가 교체만)
 //  ③ 정상 한글 두벌식 IME("안녕하세요" · "먹었습니다") · 영어/숫자 · 베트남어 Telex 조합은 100% 통과(오탐 0)
-//  ④ 음성 받아쓰기 버스트(비조합 · 조합 누적 · 0.3초 내 장문 커밋) 차단
+//  ④ 음성 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자+ (비조합 insertText · 조합 update · 조합 확정) 만 차단
 //  ⑤ <input> 속성 — autoComplete/autoCorrect off · autoCapitalize none · spellCheck false
+//  ⑥ 2026-12-25 IME 핫픽스 — 안드로이드 Gboard·삼성키보드 한글(keydown 0회 · insertReplacementText · 2글자 "요." 확정 · React 값 지연) 회귀
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -14,6 +16,7 @@ const {
   createTypingGuard,
   blockedInputReason,
   bindBeforeInputGuard,
+  isStrictTypingAnswer,
   BLOCKED_INPUT_TYPES,
   DICTATION_ACCUM_CHARS,
   DICTATION_COMPOSE_CHARS,
@@ -130,34 +133,43 @@ test("①-4 받아쓰기·방탈출 타이핑도 채점 중 readOnly/재포커�
 });
 
 /* ── ② beforeinput / inputType 차단 ──────────────────────────────────── */
-test("②-1 inputType 판정 — paste·drop·replacement·yank·dictation 만 차단한다", () => {
+test("②-1 inputType 판정 — paste·drop·yank·dictation 만 무조건 차단, insertReplacementText 는 정상 한글 자판이라 통과(6글자+ 만)", () => {
   assert.deepEqual(BLOCKED_INPUT_TYPES, [
     "insertFromPaste",
     "insertFromDrop",
     "insertFromYank",
     "insertFromDictation",
-    "insertReplacementText",
   ]);
   assert.equal(blockedInputReason("insertFromPaste"), "paste");
   assert.equal(blockedInputReason("insertFromDrop"), "drop");
   assert.equal(blockedInputReason("insertFromYank"), "paste");
   assert.equal(blockedInputReason("insertFromDictation"), "dictation");
-  assert.equal(blockedInputReason("insertReplacementText"), "replacement");
-  for (const okType of ["insertText", "insertCompositionText", "insertFromComposition", "deleteContentBackward", "deleteByCut", "historyUndo", "historyRedo", ""]) {
+  // 2026-12-25 IME 핫픽스: insertReplacementText 는 Gboard·삼성키보드의 정상 음절 확정·자동교정 — 무조건 차단 금지
+  assert.equal(blockedInputReason("insertReplacementText"), null);
+  for (const okType of ["insertText", "insertCompositionText", "insertFromComposition", "insertReplacementText", "deleteContentBackward", "deleteByCut", "historyUndo", "historyRedo", ""]) {
     assert.equal(blockedInputReason(okType), null, `정상 inputType ${okType || "(빈값)"}`);
   }
 
   const { guard } = makeGuard();
   assert.equal(guard.checkBeforeInput("insertFromPaste").ok, false);
   assert.equal(guard.checkBeforeInput("insertFromPaste").reason, "paste");
-  assert.equal(guard.checkBeforeInput("insertReplacementText").reason, "replacement");
+  assert.equal(guard.checkBeforeInput("insertFromDrop").reason, "drop");
+  assert.equal(guard.checkBeforeInput("insertFromYank").reason, "paste");
+  assert.equal(guard.checkBeforeInput("insertFromDictation").reason, "dictation");
+  assert.equal(guard.checkBeforeInput("insertReplacementText").ok, true, "beforeinput 에서 insertReplacementText 는 막지 않는다");
   assert.equal(guard.checkBeforeInput("insertText").ok, true);
   assert.equal(guard.checkBeforeInput("insertCompositionText").ok, true);
   // checkInput 도 같은 규칙(지원하지 않는 브라우저의 onChange 경로)
   assert.equal(guard.checkInput("", "abc", { inputType: "insertFromPaste" }).reason, "paste");
-  assert.equal(guard.checkInput("teh", "the", { inputType: "insertReplacementText" }).reason, "replacement");
   assert.equal(guard.checkInput("", "abc", { inputType: "insertFromYank" }).reason, "paste");
   assert.equal(guard.checkInput("", "abc", { inputType: "insertFromDrop" }).reason, "drop");
+  // 짧은 replacement(한글 음절 확정·자동교정 1~5글자)는 통과 — 예전에는 여기서 막혀 "좋네" 뒤 "요." 가 안 들어갔다
+  assert.equal(guard.checkInput("오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요", { inputType: "insertReplacementText" }).ok, true, "음절 확정 replacement 통과");
+  assert.equal(guard.checkInput("teh", "the", { inputType: "insertReplacementText" }).ok, true, "자동교정 replacement 통과");
+  // 6글자 이상을 한 번에 추가로 바꿔 넣는 replacement 만 치팅성 치환으로 차단
+  const huge = guard.checkInput("", "오늘 날씨가 정말", { inputType: "insertReplacementText" });
+  assert.equal(huge.ok, false, "6글자+ replacement 차단");
+  assert.equal(huge.reason, "replacement");
 });
 
 test("②-2 bindBeforeInputGuard — 네이티브 beforeinput 에서 preventDefault 로 입력 자체를 막는다", () => {
@@ -170,7 +182,6 @@ test("②-2 bindBeforeInputGuard — 네이티브 beforeinput 에서 preventDefa
   const expected = [
     ["insertFromPaste", "paste"],
     ["insertFromDrop", "drop"],
-    ["insertReplacementText", "replacement"],
     ["insertFromYank", "paste"],
     ["insertFromDictation", "dictation"],
   ];
@@ -180,7 +191,7 @@ test("②-2 bindBeforeInputGuard — 네이티브 beforeinput 에서 preventDefa
     assert.equal(prevented, true, `${inputType} → preventDefault`);
     assert.equal(blocked.at(-1), reason, `${inputType} → reason ${reason}`);
   }
-  for (const inputType of ["insertText", "insertCompositionText", "insertFromComposition", "deleteContentBackward"]) {
+  for (const inputType of ["insertText", "insertCompositionText", "insertFromComposition", "insertReplacementText", "deleteContentBackward"]) {
     let prevented = false;
     el.dispatch("beforeinput", { inputType, preventDefault: () => (prevented = true) });
     assert.equal(prevented, false, `정상 ${inputType} 은 막지 않는다`);
@@ -274,38 +285,40 @@ test("③-3 정상 베트남어 Telex 조합('tiếng việt') 타이핑도 통�
 });
 
 /* ── ④ 음성 받아쓰기 버스트 차단 ─────────────────────────────────────── */
-test("④-1 키 입력 없이 2글자 이상 들어오는 받아쓰기 청크(비조합)는 즉시 차단한다", () => {
+test("④-1 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 이상이 한 번에 들어오면 차단한다(2~7글자 정상 단어 확정은 통과)", () => {
   const { guard } = makeGuard();
-  for (const chunk of ["갔어요", "저는", "매일", "안녕하세요", "I go"]) {
+  for (const chunk of ["오늘 날씨가 정말 좋네요", "I go to school now", "가나다라마바사아"]) {
     const verdict = guard.checkInput("", chunk, { inputType: "insertText" });
     assert.equal(verdict.ok, false, `"${chunk}" 차단`);
     assert.equal(verdict.reason, "dictation");
   }
+  // 2026-12-25 IME 핫픽스: 2~7글자 비조합 청크는 모바일 한글 자판의 정상 단어 확정(예: "좋네요." 4글자, "날씨가" 3글자)일 수 있어 막지 않는다.
+  for (const chunk of ["갔어요", "저는", "매일", "안녕하세요", "좋네요.", "I go", "오늘 날씨가"]) {
+    assert.equal(guard.checkInput("", chunk, { inputType: "insertText" }).ok, true, `정상 단어 확정 "${chunk}" 통과`);
+  }
   // inputType 자체가 dictation 이면 1글자라도 차단
   assert.equal(guard.checkInput("", "a", { inputType: "insertFromDictation" }).reason, "dictation");
+  assert.equal(guard.checkInput("", "가", { inputType: "insertFromDictation" }).reason, "dictation");
   // 키 입력 없이 1글자는 통과(이벤트 누락 보호)
   assert.equal(guard.checkInput("", "가", { inputType: "insertText" }).ok, true);
 });
 
-test("④-2 받아쓰기가 조합(composition)으로 커밋돼도 차단 — 키 입력 없는 update 누적 5글자 / 0.3초 내 8글자 버스트", () => {
+test("④-2 조합(composition) 받아쓰기 — 한 번의 update·확정 8글자+ 만 차단, 키 입력 없는 정상 조합 누적은 통과", () => {
+  // 2026-12-25 IME 핫픽스: 키 입력 없는 모바일 한글 자판이 1~4글자씩 조합 update 를 보내며 5글자를 넘겨도 정상 입력 — 차단하지 않는다
+  // (예전 규칙: 누적 5글자·비조합 2글자·keydown 없음 → 받아쓰기 오판 → rollback = GTPXPC 장애)
   const { guard, advance } = makeGuard();
-  guard.compositionStart(); // keydown 없이 시작(마이크 버튼)
+  guard.compositionStart(); // keydown 없이 시작(모바일 한글 자판 — keydown 이벤트가 오지 않는다)
   advance(300);
   let text = "";
-  let blocked = 0;
-  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말"]) {
+  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"]) {
     advance(250);
     const verdict = guard.checkInput(text, next, { inputType: "insertCompositionText", isComposing: true });
-    if (!verdict.ok) {
-      assert.equal(verdict.reason, "dictation");
-      blocked += 1;
-      break;
-    }
+    assert.equal(verdict.ok, true, `정상 조합 update "${next}" 통과(누적 5글자 넘어도)`);
     text = next;
   }
-  assert.equal(blocked, 1, `키 입력 없는 조합 누적 ${DICTATION_ACCUM_CHARS}글자 → 차단`);
+  assert.equal(guard.compositionEnd("오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요").ok, true, "정상 조합 확정 통과");
 
-  // 사람이 조합을 아주 빨리(0.06초) 통째로 커밋 → 차단
+  // 조합이 순식간(0.06초)에 8글자 이상 통째로 커밋 → 차단
   const fast = makeGuard(5000);
   fast.guard.compositionStart();
   fast.advance(60);
@@ -313,17 +326,17 @@ test("④-2 받아쓰기가 조합(composition)으로 커밋돼도 차단 — �
   assert.equal(fastVerdict.ok, false);
   assert.equal(fastVerdict.reason, "dictation");
 
-  // 2026-12-25 보강: 직전에 키를 눌렀다(compHuman) 해도 0.3초 안에 8글자 이상이 커밋되면 차단
+  // 직전에 키를 눌렀어도(사람 손) 한 번의 조합 확정으로 8글자 이상 커밋되면 차단
   const sneaky = makeGuard(9000);
   sneaky.guard.keyDown();
   sneaky.advance(10);
-  sneaky.guard.compositionStart(); // keydown 직후라 사람 손으로 간주되지만…
-  sneaky.advance(DICTATION_COMPOSE_MAX_MS - 100);
+  sneaky.guard.compositionStart();
+  sneaky.advance(DICTATION_COMPOSE_MAX_MS + 700);
   const sneakyVerdict = sneaky.guard.compositionEnd("", "오늘 날씨가 정말 좋네요");
-  assert.equal(sneakyVerdict.ok, false, "키 입력 뒤라도 0.3초 내 8글자 커밋은 받아쓰기");
+  assert.equal(sneakyVerdict.ok, false, "키 입력 뒤라도 한 번에 8글자 커밋은 받아쓰기");
   assert.equal(sneakyVerdict.reason, "dictation");
 
-  // 조합 update 한 번에 8글자 이상이 0.3초 안에 들어와도 차단(keydown 유무 무관)
+  // 조합 update 한 번에 8글자 이상이 들어와도 차단(keydown 유무 무관)
   const burst = makeGuard(12000);
   burst.guard.keyDown();
   burst.advance(10);
@@ -348,4 +361,221 @@ test("④-3 경고 문구는 7개국어로 번역돼 있다", () => {
 test("⑤ SW_VERSION 이 새 부정행위 차단 배포 표시를 담고 있다", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
   assert.match(sw, /const SW_VERSION = "\d{4}-\d{2}-\d{2}-[a-z0-9.-]+";/);
+});
+
+/* ── ⑥ 2026-12-25 IME 핫픽스 — 모바일 한글 자판 회귀 ───────────────────────
+ * GTPXPC 2:2 대회(23:00): 모바일 나이지리아 참가자 2명이 "오늘 날씨가 정말 좋네요." 에서
+ * "오늘 날씨가 정말 좋네" 로 멈췄다. 재현 조합: keydown 0회 · insertReplacementText 확정 ·
+ * 비조합 2글자("요.") 확정 · 조합 세션 누적 5글자 · React value 한 박자 지연. */
+const GTPXPC_TARGET = "오늘 날씨가 정말 좋네요.";
+
+// 실제 컴포넌트처럼 beforeinput → onChange(checkInput) 를 먹이는 미니 하네스.
+//  - keydown 은 한 번도 오지 않는다(안드로이드 Gboard 한글)
+//  - React value 는 commitState() 를 부를 때만 따라온다(값 지연)
+function makeMobileHarness() {
+  const { guard, advance } = makeGuard();
+  const state = { dom: "", reactValue: "", rollbacks: 0, warnings: 0 };
+  const type = (next, opts = {}) => {
+    const { inputType = "", isComposing = false } = opts;
+    const before = guard.checkBeforeInput(inputType);
+    if (!before.ok) {
+      state.warnings += 1;
+      return false;
+    }
+    const verdict = guard.checkInput(state.reactValue, next, { inputType, isComposing });
+    if (!verdict.ok) {
+      state.rollbacks += 1;
+      state.warnings += 1;
+      state.dom = verdict.rollbackTo ?? state.reactValue;
+      return false;
+    }
+    state.dom = next;
+    return true;
+  };
+  return {
+    guard, advance, state, type,
+    sync: () => { state.reactValue = state.dom; },
+    endComposition: (finalText) => {
+      const verdict = guard.compositionEnd(state.reactValue, finalText);
+      if (!verdict.ok) {
+        state.rollbacks += 1;
+        state.warnings += 1;
+        state.dom = verdict.rollbackTo ?? state.reactValue;
+        return false;
+      }
+      state.dom = finalText;
+      return true;
+    },
+  };
+}
+
+test("⑥-1 안드로이드 Gboard 한글 — keydown 0회 · 조합 update → insertReplacementText 확정 → compositionEnd → '요.' 로 '오늘 날씨가 정말 좋네요.' 전체 입력이 100% 통과(롤백 0회)", () => {
+  const h = makeMobileHarness();
+  h.guard.reset("");
+  h.guard.compositionStart(); // keydown 없음 — 손가락이 키보드에 닿아 조합이 시작됐다
+
+  // Gboard 한글: 자모·음절 하나씩 조합 update (1~2글자씩, keydown 이벤트 없음)
+  let text = "";
+  const gboardUpdates = [
+    "ㅇ", "오", "오ㄴ", "온", "오늘", "오늘 ",
+    "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날ㅆ", "오늘 날씨", "오늘 날씨ㄱ", "오늘 날씨가", "오늘 날씨가 ",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 저", "오늘 날씨가 정", "오늘 날씨가 정ㅁ", "오늘 날씨가 정말", "오늘 날씨가 정말 ",
+    "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 조", "오늘 날씨가 정말 좋", "오늘 날씨가 정말 좋ㄴ", "오늘 날씨가 정말 좋네",
+  ];
+  gboardUpdates.forEach((next, i) => {
+    h.advance(40);
+    assert.equal(h.type(next, { inputType: "insertCompositionText", isComposing: true }), true, `Gboard 조합 update "${next}" 통과`);
+    text = next;
+    // React 상태는 두 번에 한 번만 따라온다(값 지연 — 예전 규칙은 이때 added 2~4로 오판해 rollback 했다)
+    if (i % 2 === 1) h.sync();
+  });
+  h.sync();
+  assert.equal(text, "오늘 날씨가 정말 좋네"); // GTPXPC 참가자들이 멈춘 지점
+
+  // "요" 조합 → Gboard 가 단어 전체를 insertReplacementText 로 확정("좋네" → "좋네요", 추가 1글자)
+  h.advance(50);
+  assert.equal(h.type("오늘 날씨가 정말 좋네요", { inputType: "insertCompositionText", isComposing: true }), true, "'요' 조합 update 통과");
+  h.sync();
+  h.advance(30);
+  assert.equal(h.type("오늘 날씨가 정말 좋네요", { inputType: "insertReplacementText" }), true, "insertReplacementText 확정 통과");
+  assert.equal(h.endComposition("오늘 날씨가 정말 좋네요"), true, "compositionEnd 통과");
+  h.sync();
+
+  // 마침표 "." — Gboard 가 "요." 를 한 번에 비조합 insertText(2글자)로 커밋하는 경우
+  h.advance(40);
+  assert.equal(h.type(GTPXPC_TARGET, { inputType: "insertText" }), true, "'요.' 2글자 비조합 확정 통과");
+  h.sync();
+
+  assert.equal(h.state.rollbacks, 0, "롤백 0회");
+  assert.equal(h.state.warnings, 0, "차단 경고 0회");
+  assert.equal(h.state.dom, GTPXPC_TARGET, "입력창에 문장 전체가 정확히 들어왔다");
+  assert.equal(isStrictTypingAnswer(h.state.dom, GTPXPC_TARGET), true, "마침표까지 정확히 일치 → 정답 처리");
+  assert.equal(isStrictTypingAnswer("오늘 날씨가 정말 좋네요", GTPXPC_TARGET), false, "마침표 누락은 오답(엄격 규칙 유지)");
+});
+
+test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 단어 확정과 5글자 넘는 조합 누적도 100% 통과", () => {
+  // (a) 조합이 단어 단위로 오고 1~4글자씩 쌓여 5글자를 넘어도(keydown 없음) 통과해야 한다
+  const h = makeMobileHarness();
+  h.guard.reset("");
+  h.guard.compositionStart();
+  const wordChunks = ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"];
+  for (const next of wordChunks) {
+    h.advance(200);
+    assert.equal(h.type(next, { inputType: "insertCompositionText", isComposing: true }), true, `누적 조합 "${next}" 통과`);
+    h.sync();
+  }
+  assert.equal(h.endComposition("오늘 날씨가 정말 좋네요"), true);
+  h.sync();
+  h.advance(200);
+  assert.equal(h.type("오늘 날씨가 정말 좋네요.", { inputType: "insertText" }), true, "마침표 1글자 통과");
+  assert.equal(h.state.rollbacks, 0);
+  assert.equal(h.state.dom, GTPXPC_TARGET);
+
+  // (b) 조합 이벤트 없이 단어를 insertText(2~5글자, "좋네요." 포함)로 커밋하는 자판(keydown 없음) + React 값 지연
+  const h2 = makeMobileHarness();
+  h2.guard.reset("");
+  let text = "";
+  for (const chunk of ["오늘", " ", "날씨가", " ", "정말", " ", "좋네요."]) {
+    h2.advance(220);
+    const next = text + chunk;
+    assert.equal(h2.type(next, { inputType: "insertText" }), true, `비조합 단어 확정 "${chunk}" 통과`);
+    text = next;
+    if (chunk !== " ") h2.sync();
+  }
+  h2.sync();
+  assert.equal(h2.state.rollbacks, 0);
+  assert.equal(h2.state.dom, GTPXPC_TARGET);
+
+  // (c) React 값이 한 박자(lag) 늦은 상태에서 "좋네" → "좋네요." (added 2, keydown 0회) 로 계산돼도 통과
+  const h3 = makeMobileHarness();
+  h3.guard.reset("");
+  let base = "";
+  for (const chunk of ["오늘", " ", "날씨가", " ", "정말", " ", "좋네"]) {
+    h3.advance(220);
+    base += chunk;
+    assert.equal(h3.type(base, { inputType: "insertText" }), true, `기본 타자 "${chunk}" 통과`);
+    if (chunk !== " ") h3.sync();
+  }
+  h3.sync();
+  assert.equal(h3.state.reactValue, "오늘 날씨가 정말 좋네");
+  // 이제 DOM 이 "좋네요." 로 넘어오는데 reactValue 는 "좋네" — added 2("요.") < 8 → 통과
+  // (예전 규칙: noRecentKey && added >= 2 → 받아쓰기 오판 → rollbackTo "…좋네" 로 되돌림 = GTPXPC 멈춤 지점)
+  h3.advance(500);
+  assert.equal(h3.type(GTPXPC_TARGET, { inputType: "insertText" }), true, "값 지연 added 2 통과");
+  assert.equal(h3.state.rollbacks, 0);
+  assert.equal(h3.state.dom, GTPXPC_TARGET);
+});
+
+test("⑥-3 IME 핫픽스 후에도 진짜 부정행위는 100% 차단 — paste·drop·yank·dictation·8글자+ 버스트·6글자+ replacement", () => {
+  // (1) inputType 4종 — beforeinput·checkInput 모두
+  for (const [inputType, reason] of [["insertFromPaste", "paste"], ["insertFromDrop", "drop"], ["insertFromYank", "paste"], ["insertFromDictation", "dictation"]]) {
+    const h = makeMobileHarness();
+    assert.equal(h.guard.checkBeforeInput(inputType).ok, false, `${inputType} beforeinput 차단`);
+    assert.equal(h.type("오늘 날씨가 정말 좋네요.", { inputType }), false, `${inputType} input 차단`);
+    const v = h.guard.checkInput("", "오늘 날씨가 정말 좋네요.", { inputType });
+    assert.equal(v.ok, false);
+    assert.equal(v.reason, reason);
+  }
+  // (2) 붙여넣기·끌어놓기 이벤트
+  const h = makeMobileHarness();
+  assert.equal(h.guard.blockedEvent("paste").ok, false);
+  assert.equal(h.guard.blockedEvent("drop").ok, false);
+  // (3) 0.3초 안에 8글자+ 한 번에 꽂히는 받아쓰기 버스트 — 비조합·조합 update·조합 확정 모두
+  const { guard, advance } = makeGuard();
+  advance(50);
+  const burst = guard.checkInput("", "오늘 날씨가 정말 좋네요", { inputType: "insertText" });
+  assert.equal(burst.ok, false, "비조합 8글자+ 버스트 차단");
+  assert.equal(burst.reason, "dictation");
+  assert.equal(burst.rollbackTo, "", "롤백 기준값");
+
+  const comp = makeGuard(2000);
+  comp.guard.compositionStart();
+  comp.advance(60); // 0.3초 이내
+  const compBurst = comp.guard.checkInput("", "오늘 날씨가 정말 좋네요", { inputType: "insertCompositionText", isComposing: true });
+  assert.equal(compBurst.ok, false, "조합 update 8글자+ 버스트 차단");
+  assert.equal(compBurst.reason, "dictation");
+
+  const compEnd = makeGuard(3000);
+  compEnd.guard.compositionStart();
+  compEnd.advance(60); // 0.3초 이내 통째로 커밋
+  const endVerdict = compEnd.guard.compositionEnd("", "오늘 날씨가 정말 좋네요");
+  assert.equal(endVerdict.ok, false, "조합 확정 8글자+ 버스트 차단");
+  assert.equal(endVerdict.reason, "dictation");
+  // 받아쓰기가 앞에서 1자 받아 둔 뒤 8글자 버스트를 넣어도 rollbackTo 는 직전 정상값
+  const afterOne = makeGuard(4000);
+  assert.equal(afterOne.guard.checkInput("", "오", { inputType: "insertText" }).ok, true);
+  afterOne.advance(400);
+  const afterBurst = afterOne.guard.checkInput("오", "오늘 날씨가 정말 좋네요", { inputType: "insertText" });
+  assert.equal(afterBurst.ok, false);
+  assert.equal(afterBurst.reason, "dictation");
+  assert.equal(afterBurst.rollbackTo, "오");
+  // (4) 6글자+ insertReplacementText 치환은 차단(짧은 음절 확정·자동교정은 통과)
+  const rep = guard.checkInput("", "오늘 날씨가 정말 좋네요.", { inputType: "insertReplacementText" });
+  assert.equal(rep.ok, false, "6글자+ replacement 차단");
+  assert.equal(rep.reason, "replacement");
+});
+
+test("⑥-4 네 입력형 게임 모두 IME 핫픽스 규칙과 DOM 롤백 동기화가 들어갔다", () => {
+  for (const file of TEXT_INPUT_GAMES) {
+    const code = src(file);
+    // insertReplacementText 를 beforeinput 주석에서만 언급하고, 차단 목록에는 없다
+    assert.match(code, /insertReplacementText 는 모바일 한글 자판 정상/, `${file}: 주석 갱신`);
+    assert.match(code, /event\.target\.value = verdict\.rollbackTo/, `${file}: handleChange DOM 롤백`);
+    assert.match(code, /event\.target\.value = rollback/, `${file}: compositionEnd DOM 롤백`);
+  }
+  // TypingBattle — 마침표 포함 엄격 채점은 그대로(문장부호(. )를 지우지 않는다)
+  const tb = src("components/games/TypingBattle.jsx");
+  assert.match(tb, /isStrictTypingAnswer\(value, target\)/);
+  // compositionEnd 시점에 자동 제출하지 않는다(조합 확정 → 사용자가 Enter/제출 버튼 → submit)
+  const compAt = tb.indexOf("onCompositionEnd");
+  assert.ok(compAt > 0, "onCompositionEnd 존재");
+  const compBlock = tb.slice(compAt, compAt + 420);
+  assert.doesNotMatch(compBlock, /submit\(/, "compositionEnd 시점 자동 제출 없음");
+  // 엔터 제출은 한글 조합 중 Enter(조합 확정 키)를 제출로 보지 않는다
+  assert.match(tb, /event\.nativeEvent\?\.isComposing \|\| event\.keyCode === 229/);
+});
+
+test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드를 가리킨다", () => {
+  const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
+  assert.match(sw, /const SW_VERSION = "2026-12-25-imefix\.1";/);
 });

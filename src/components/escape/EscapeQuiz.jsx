@@ -87,7 +87,8 @@ export default function EscapeQuiz({
   const blocked = locked || awaitingAck;
   const canSubmitTyping = step?.kind === "typing" && typed.trim().length > 0 && !blocked;
 
-  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertFromYank·insertFromDictation.
+  // (insertReplacementText 는 모바일 한글 자판 정상 음절 확정·자동교정이라 beforeinput 에서 막지 않는다 — checkInput 에서 6글자+ 교체만)
   useEffect(() => {
     if (step?.kind !== "typing" || blocked) return undefined;
     return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
@@ -114,7 +115,11 @@ export default function EscapeQuiz({
     });
     if (!verdict.ok) {
       event.preventDefault?.();
-      if (verdict.rollbackTo != null) setTyped(verdict.rollbackTo);
+      if (verdict.rollbackTo != null) {
+        // React 상태가 이미 rollbackTo 와 같으면 re-render 가 없어 입력창(DOM)이 안 돌아온다 — DOM 도 직접 되돌린다.
+        if (event.target) event.target.value = verdict.rollbackTo;
+        setTyped(verdict.rollbackTo);
+      }
       warnBlocked();
       return;
     }
@@ -295,7 +300,9 @@ export default function EscapeQuiz({
                 onCompositionEnd={(event) => {
                   const verdict = guardRef.current.compositionEnd(typed, event.target.value);
                   if (!verdict.ok) {
-                    setTyped(verdict.rollbackTo != null ? verdict.rollbackTo : typed);
+                    const rollback = verdict.rollbackTo != null ? verdict.rollbackTo : typed;
+                    if (event.target) event.target.value = rollback;
+                    setTyped(rollback);
                     warnBlocked();
                   }
                 }}

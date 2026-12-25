@@ -110,7 +110,11 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
     });
     if (!verdict.ok) {
       event.preventDefault?.();
-      if (verdict.rollbackTo != null) setValue(verdict.rollbackTo);
+      if (verdict.rollbackTo != null) {
+        // React 상태가 이미 rollbackTo 와 같으면 re-render 가 없어 입력창(DOM)이 안 돌아온다 — DOM 도 직접 되돌린다.
+        if (event.target) event.target.value = verdict.rollbackTo;
+        setValue(verdict.rollbackTo);
+      }
       warnBlocked();
       return;
     }
@@ -137,7 +141,8 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
     };
   }, [index, result, done]);
 
-  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertFromYank·insertFromDictation.
+  // (insertReplacementText 는 모바일 한글 자판 정상 음절 확정·자동교정이라 beforeinput 에서 막지 않는다 — checkInput 에서 6글자+ 교체만)
   useEffect(() => {
     if (done) return undefined;
     return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
@@ -268,7 +273,9 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
           onCompositionEnd={(event) => {
             const verdict = guardRef.current.compositionEnd(value, event.target.value);
             if (!verdict.ok) {
-              setValue(verdict.rollbackTo != null ? verdict.rollbackTo : value);
+              const rollback = verdict.rollbackTo != null ? verdict.rollbackTo : value;
+              if (event.target) event.target.value = rollback;
+              setValue(rollback);
               warnBlocked();
             }
           }}
