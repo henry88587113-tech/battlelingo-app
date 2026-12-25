@@ -8,7 +8,11 @@
 // 2026-12-25 마이페이지 맨 위 "내 경기 바로 입장" 히어로 + 단계 불빛 막대(진행 단계만 순서대로 불이 켜짐) / 탈락 안내
 // 2026-12-25 12/25 2차 대회 버그 3건 수리 — 진출 red/blue↔team_a/b 이름 매핑 · 늦은점수 승자뒤집힘 진출팀 정정 ·
 //            사람vs봇 조기정산 RTDB 합산 · 마이페이지 히어로 '16강 승리·8강 대기' + fresh 캐시 + 끝난 방 입장 차단 · 3:3 방탈출 배너 3:3 전용
-const SW_VERSION = "2026-12-25-onestop-hero.1";
+// 2026-12-25 🛡️ 부정행위 일괄 차단 — 받아쓰기(ListeningDictation)·방탈출 타이핑(EscapeQuiz)에 typingGuard 적용 ·
+//            paste/drop/dragover · beforeinput(inputType: insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank) ·
+//            음성 받아쓰기 버스트(조합 0.3초 내 8글자 포함) 차단 · autoComplete/autoCorrect/autoCapitalize/spellCheck 해제 ·
+//            채점 중 readOnly 로 모바일 키보드 유지 + 다음 문제 재포커스
+const SW_VERSION = "2026-12-25-anticheat.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
