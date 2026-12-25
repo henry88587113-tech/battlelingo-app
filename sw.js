@@ -12,7 +12,9 @@
 //            paste/drop/dragover · beforeinput(inputType: insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank) ·
 //            음성 받아쓰기 버스트(조합 0.3초 내 8글자 포함) 차단 · autoComplete/autoCorrect/autoCapitalize/spellCheck 해제 ·
 //            채점 중 readOnly 로 모바일 키보드 유지 + 다음 문제 재포커스
-const SW_VERSION = "2026-12-25-anticheat.1";
+// 2026-12-25 ⚡ 라운드 종료 즉시 다음 라운드 자동 오픈(instant_next_round) — 직전 라운드 CONFIRMED 즉시
+//            다음 라운드 경기 scheduled_at=now · 방 바로 개설(4강→결승+3·4위전) · 봇 vs 봇 즉시 정산 · 마이페이지 "곧 바로 시작!"
+const SW_VERSION = "2026-12-25-instant-next.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
