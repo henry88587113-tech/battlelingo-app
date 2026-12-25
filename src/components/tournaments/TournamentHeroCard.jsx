@@ -238,7 +238,7 @@ export default function TournamentHeroCard() {
               <p data-testid="hero-next-game" className="font-display text-[14px] font-black text-white sm:text-[15.5px]">
                 {wait.nextLabel ? t(wait.nextLabel) : t("다음 게임")}{waitStartHHMM ? ` ${waitStartHHMM} ${t("시작")}` : ""}
               </p>
-              {hasTarget && (
+              {hasTarget && !wait.instant && (
                 <p
                   data-testid="hero-wait-countdown"
                   data-reached={remain <= 0 ? "1" : "0"}
@@ -249,7 +249,9 @@ export default function TournamentHeroCard() {
               )}
             </div>
             <p data-testid="hero-wait-tip" className="mt-1.5 break-keep text-[12px] leading-snug text-amber-100/90 sm:text-[13px]">
-              {t("게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!")}
+              {wait.instant
+                ? t(wait.note || "곧 바로 시작! 잠시 후 새로고침해 주세요")
+                : t("게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!")}
             </p>
             <button
               type="button"

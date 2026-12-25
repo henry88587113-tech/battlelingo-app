@@ -12,6 +12,8 @@ import {
   ensureBracketFor,
   ensureStages,
   fail,
+  instantNextRoundEnabled,
+  instantOpenNextRoundFor,
   isMatchSettled,
   logAudit,
   openBracketRoom,
@@ -326,6 +328,17 @@ async function autoAdvanceStages(base44, tournamentId, now) {
         after: { status: "OPEN" },
         tournamentId,
       });
+    }
+  }
+
+  // ③-b (2026-12-25 instant_next_round): 본선 라운드가 CONFIRMED(모든 경기 종료)되면
+  //     open_at 시각을 기다리지 않고 다음 라운드(4강이면 3·4위전까지)의 예정 시각을 now 로
+  //     당겨 방을 바로 연다. instant_next_round === true 인 대회에서만 동작한다.
+  if (instantNextRoundEnabled(tournament)) {
+    for (const stage of stages) {
+      if (!BRACKET_ROUNDS[stage.key] || stage.status !== "CONFIRMED") continue;
+      const instant = await instantOpenNextRoundFor(base44, tournament, stage.key, stages, now).catch(() => null);
+      if (instant && (instant.pulled || instant.opened)) changed += 1;
     }
   }
 
@@ -960,9 +973,13 @@ async function handleMatchRow(base44, row, now, tournament = null) {
     Number(room?.walkover_grace_minutes) || Number(tournament?.walkover_grace_minutes) || Number(match.grace_minutes) || 5,
   );
   const graceDeadline = (timing.graceAnchor || timing.scheduled) + graceMinutes * 60000;
-  if (now < graceDeadline) return null;
+  // 2026-12-25 instant_next_round: 봇 vs 봇 경기는 기다릴 사람이 없다 — 유예(walkover_grace_minutes)를
+  // 기다리지 않고 방이 열린 그 틱에 바로 정산해 다음 라운드가 즉시 이어진다.
+  // (사람이 있는 경기의 몰수 유예는 기존 그대로다 — walkover_grace_minutes.)
+  const instantBotSettle = botFlags.both && tournament?.instant_next_round === true;
+  if (!instantBotSettle && now < graceDeadline) return null;
 
-  // ── 봇 vs 봇: 유예가 지나면 DOUBLE_FORFEIT 대신 점수를 시뮬레이션해 정상 승부로 끝낸다.
+  // ── 봇 vs 봇: 유예가 지나면(또는 instant_next_round 즉시) DOUBLE_FORFEIT 대신 점수를 시뮬레이션해 정상 승부로 끝낸다.
   if (botFlags.both) {
     const res = await settleBotMatch(base44, tournament, match, room, { botA: true, botB: true, now });
     return res?.bot ? { bot: true } : null;

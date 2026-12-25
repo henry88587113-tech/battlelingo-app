@@ -9,7 +9,15 @@ import {
 } from "@/lib/relay";
 
 export { qualifyCountFor };
-import { AUTO_OPEN_MINUTES, GRACE_MINUTES, MATCH_GAP_MS, ROUND_GAP_MS, scheduleBaseFor } from "@/lib/matchSchedule";
+import {
+  AUTO_OPEN_MINUTES,
+  GRACE_MINUTES,
+  MATCH_GAP_MS,
+  ROUND_GAP_MS,
+  autoOpenMinutesOf,
+  graceMinutesOf,
+  scheduleBaseFor,
+} from "@/lib/matchSchedule";
 import { reconcileTeamMembersFor } from "@/lib/team.server";
 import { isPlaceholderName } from "@/lib/roomMerge";
 import { teamSizeOfTournament } from "@/lib/teamMode";
@@ -1375,6 +1383,102 @@ async function openNextRoundRooms(base44, tournament, stages, stageKey, limit = 
   return count;
 }
 
+// ── instant_next_round: 라운드 종료 즉시 다음 라운드 자동 오픈 ─────────────
+// 2026-12-25 사용자 지시: "원스톱으로 게임 끝나면 기다림 없이 바로 바로 진행".
+//  · instant_next_round === true 인 대회에서만 동작한다(다른 대회 동작 불변).
+//  · 직전 본선 라운드(R16·QF·SF·FINAL)가 CONFIRMED(모든 경기 종료)되는 순간
+//    다음 라운드 경기의 scheduled_at 을 now 로 당기고(예정 10분 전 자동 개설 규칙상
+//    즉시 입장 가능 · 지각 유예는 기존 walkover_grace_minutes 그대로 now + 유예),
+//    아직 방이 없으면 바로 연다. 4강이 끝나면 결승(FINAL)과 3·4위전(SF3-1)을 함께 연다.
+//  · 첫 본선 라운드(R16)와 ENTRY/QUALIFIER 는 건드리지 않는다(정시 시작 유지).
+export function instantNextRoundEnabled(tournament) {
+  return tournament?.instant_next_round === true;
+}
+
+export async function instantOpenNextRoundFor(base44, tournament, closedStageKey, stages = null, now = Date.now()) {
+  if (!instantNextRoundEnabled(tournament)) return { stage: "", pulled: 0, opened: 0 };
+  if (!BRACKET_ROUNDS[closedStageKey]) return { stage: "", pulled: 0, opened: 0 };
+  const plan = stagePlanFor(tournament);
+  const bracketKeys = plan.filter((key) => BRACKET_ROUNDS[key]);
+  const index = bracketKeys.indexOf(closedStageKey);
+  if (index < 0) return { stage: "", pulled: 0, opened: 0 };
+  const nextKey = bracketKeys[index + 1] || "";
+  if (!nextKey) return { stage: "", pulled: 0, opened: 0 }; // 결승까지 끝난 대회
+  const admin = base44.asServiceRole;
+  const stageList = stages || (await ensureStages(base44, tournament));
+  const nextStage = stageList.find((row) => row.key === nextKey);
+  if (!nextStage) return { stage: nextKey, pulled: 0, opened: 0 };
+  // 다음 단계가 아직 잠겨 있으면 연다(보통 ensureStages 가 IN_PROGRESS 로 파생한다).
+  if (nextStage.status === "LOCKED") {
+    await admin.entities.TournamentStage.update(nextStage.id, { status: "OPEN" }).catch(() => null);
+    await logAudit(base44, { email: "system" }, {
+      action: "stage.auto_start",
+      target: `${tournament.name} · ${STAGE_LABELS[nextKey]?.ko || nextKey}`,
+      reason: "라운드 종료 즉시 오픈 (instant_next_round)",
+      after: { status: "OPEN" },
+      tournamentId: tournament.id,
+    }).catch(() => null);
+  }
+  const page = await admin.entities.BracketMatch.filter({ tournament_id: tournament.id }, { limit: 300 }).catch(() => ({
+    items: [],
+  }));
+  const rows = page.items || [];
+  const targets = rows.filter((row) => row.stage_key === nextKey);
+  if (closedStageKey === "SF") {
+    targets.push(...rows.filter((row) => String(row.match_key || "") === THIRD_PLACE_KEY));
+  }
+  const nowIso = new Date(now).toISOString();
+  let pulled = 0;
+  const ready = [];
+  for (const row of targets) {
+    if (!row.team_a || !row.team_b) continue;
+    const schedMs = Date.parse(row.scheduled_at || "");
+    if (!Number.isFinite(schedMs) || schedMs > now + 1000) {
+      await admin.entities.BracketMatch.update(row.id, {
+        scheduled_at: nowIso,
+        auto_open_minutes: autoOpenMinutesOf(row),
+        grace_minutes: graceMinutesOf(row),
+      }).catch(() => null);
+      pulled += 1;
+      // 이미 열려 있던 방의 예정 시각도 같이 당긴다(방 화면 유예 안내·균형 시작 기준).
+      if (row.room_id) {
+        await admin.entities.MatchRoom.update(row.room_id, { scheduled_at: nowIso }).catch(() => null);
+      }
+    }
+    // 이미 끝났거나 방이 있는 경기는 방을 새로 열지 않는다(예: 3·4위전 봇 조기 정산).
+    if (isMatchSettled(row) || row.room_id) continue;
+    ready.push(row);
+  }
+  const openedRooms = await Promise.all(ready.map((row) => openRoomOnce(base44, tournament, row)));
+  const fresh = openedRooms.filter((room) => room && !room.reused && room.room_code);
+  if (pulled || fresh.length) {
+    // 같은 라운드의 즉시 오픈 감사로그는 한 번만 — 토너먼트 문서의 instant_open_audit 키를 CAS 로 잡는다.
+    const auditKey = closedStageKey === "SF" ? `${nextKey}+${THIRD_PLACE_KEY}` : nextKey;
+    const stamp = nowIso;
+    const claim = await admin.entities.Tournament.updateIf(
+      tournament.id,
+      (current) => Boolean(current) && !(current.instant_open_audit && current.instant_open_audit[auditKey]),
+      (current) => ({ instant_open_audit: { ...(current?.instant_open_audit || {}), [auditKey]: stamp } }),
+    ).catch(() => null);
+    if (claim?.applied) {
+      await logAudit(base44, { email: "system" }, {
+        action: "stage.instant_open",
+        target: `${tournament.name} · ${STAGE_LABELS[nextKey]?.ko || nextKey}${closedStageKey === "SF" ? " + 3·4위전" : ""}`,
+        reason: "직전 라운드 종료 즉시 다음 라운드 오픈 (instant_next_round)",
+        after: {
+          from: closedStageKey,
+          stage: nextKey,
+          scheduled_at: nowIso,
+          pulled,
+          rooms: fresh.map((room) => room.room_code),
+        },
+        tournamentId: tournament.id,
+      }).catch(() => null);
+    }
+  }
+  return { stage: nextKey, pulled, opened: fresh.length };
+}
+
 // 본선이 막 생성됐을 때 1라운드 첫 웨이브 방을 바로 열어 둔다(기본 8경기).
 // 50팀 64강처럼 한 라운드가 크면 첫 웨이브만 열고 나머지는 예정 시각에 자동 개설.
 async function autoOpenFirstRoundRooms(base44, tournamentId, actor) {
@@ -1460,6 +1564,11 @@ export async function settleRound(base44, tournament, stageKey) {
   const stages = await ensureStages(base44, tournament);
   const stage = stages.find((row) => row.key === stageKey);
   if (stage && stage.status === "CONFIRMED") {
+    // instant_next_round: 라운드가 끝난 이 순간 다음 라운드(4강이면 3·4위전까지)의
+    // 예정 시각을 now 로 당기고 방을 바로 연다.
+    if (BRACKET_ROUNDS[stageKey] && instantNextRoundEnabled(tournament)) {
+      await instantOpenNextRoundFor(base44, tournament, stageKey, stages, Date.now()).catch(() => null);
+    }
     await openNextRoundRooms(base44, tournament, stages, stageKey);
   }
   // M-6~M-8: 우승·종료 상태를 항상 최신으로 맞춘다.

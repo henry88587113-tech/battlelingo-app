@@ -313,6 +313,9 @@ const DICT = {
   "다음 게임": ["Next game", "Pertandingan berikutnya", "المباراة التالية", "次の試合", "下一场比赛", "နောက်ဂိမ်း", "Trận tiếp theo"],
   "게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!": ["When it's game time, refresh and tap the [Join Game] button!", "Saat waktu permainan tiba, muat ulang lalu tekan tombol [Ikut Bermain]!", "عندما يحين وقت اللعبة، حدّث الصفحة ثم اضغط زر [انضم إلى اللعبة]!", "試合時間になったら更新して［ゲーム参加］ボタンを押してください！", "到比赛时间后请刷新并点击［参加游戏］按钮！", "ဂိမ်းအချိန်ရောက်လျှင် ပြန်လည်စတင်ပြီး [ဂိမ်းပါဝင်ရန်] ခလုတ်ကို နှိပ်ပါ။", "Khi đến giờ thi, hãy làm mới rồi nhấn nút [Tham gia trận]!"],
   "🎮 게임 참여 →": ["🎮 Join Game →", "🎮 Ikut Bermain →", "🎮 انضم إلى اللعبة →", "🎮 ゲーム参加 →", "🎮 参加游戏 →", "🎮 ဂိမ်းပါဝင်ရန် →", "🎮 Tham gia trận →"],
+  // 2026-12-25 instant_next_round: 라운드 종료 즉시 다음 라운드 오픈 안내
+  "곧 바로 시작! 잠시 후 새로고침해 주세요": ["Starting right now! Please refresh in a moment", "Segera dimulai! Muat ulang sebentar lagi", "سيبدأ الآن! يرجى التحديث بعد لحظات", "まもなく開始！少ししてから更新してください", "马上开始！请稍后刷新", "ချက်ချင်းစမည်! ခဏနေရင် ပြန်လည်စတင်ပါ", "Sắp bắt đầu ngay! Hãy làm mới sau giây lát"],
+  "곧 시작": ["Starting soon", "Segera mulai", "يبدأ قريبًا", "まもなく開始", "马上开始", "မကြာမီ စမည်", "Sắp bắt đầu"],
   "초급 · TOPIK I": ["Beginner · TOPIK I", "Pemula · TOPIK I", "مبتدئ · TOPIK I", "初級 · TOPIK I", "初级 · TOPIK I", "အခြေခံ · TOPIK I", "Sơ cấp · TOPIK I"],
   "중급 · TOPIK II": ["Intermediate · TOPIK II", "Menengah · TOPIK II", "متوسط · TOPIK II", "中級 · TOPIK II", "中级 · TOPIK II", "အလယ်အလတ် · TOPIK II", "Trung cấp · TOPIK II"],
   "고급 · TOPIK II": ["Advanced · TOPIK II", "Mahir · TOPIK II", "متقدم · TOPIK II", "上級 · TOPIK II", "高级 · TOPIK II", "အဆင့်မြင့် · TOPIK II", "Cao cấp · TOPIK II"],

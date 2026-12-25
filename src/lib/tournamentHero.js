@@ -107,6 +107,9 @@ function firstRoundStart(stageByKey, planRoundKeys) {
  */
 export function buildTournamentHero({ email = "", tournament, entry, stages = [], matches = [], now = Date.now() } = {}) {
   if (!tournament || !entry) return null;
+  // 2026-12-25 instant_next_round: 라운드가 끝나면 open_at(10분 간격)을 기다리지 않고
+  // 다음 라운드를 바로 여는 대회. 대기 화면의 10분 카운트다운 대신 "곧 바로 시작!" 안내를 보여 준다.
+  const instantNext = tournament.instant_next_round === true;
   const pipeline = tournament.pipeline === "team_bracket" ? "team_bracket" : tournament.pipeline === "open" ? "open" : "";
   if (!pipeline) return null;
   const viewerEmail = norm(email || entry.email);
@@ -361,20 +364,23 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
       if (isThirdPlaceMatch(activeMatch)) {
         phase = "third-place";
         priority = 4;
-        title = `✅ 3·4위전 ${startHHMM ? `${startHHMM} 시작` : "곧 시작"}`;
+        title = instantNext ? "✅ 3·4위전 곧 시작!" : `✅ 3·4위전 ${startHHMM ? `${startHHMM} 시작` : "곧 시작"}`;
         sub = `vs ${opponent || "상대 미정"}`;
         cta = { label: "▶ 3·4위전 화면 가기", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
       } else {
         // 2026-12-25: 직전 라운드를 이겼으면 그 결과와 점수를 함께 보여 준다.
         //   예) ✅ 16강 승리 (210 : 200) · 8강 15:31 시작 / 8강 대기 중
         const wonText = lastWin ? `${lastWin.label} 승리 (${lastWin.scoreText})` : advanced ? "다음 라운드 진출!" : "본선 진출!";
-        title = `✅ ${wonText} · ${roundLabel} ${startHHMM ? `${startHHMM} 시작` : "대기 중"}`;
+        title = instantNext
+          ? `✅ ${wonText} · ${roundLabel} 곧 시작!`
+          : `✅ ${wonText} · ${roundLabel} ${startHHMM ? `${startHHMM} 시작` : "대기 중"}`;
         sub = `vs ${opponent || "상대 미정"}`;
         // 2026-12-25 (추가 지시): 게임 시간이 되면 새로고침 후 바로 누를 [🎮 게임 참여 →] 버튼.
         //   방이 아직 안 열렸어도 시작 시각이 지났으면 게임 참여 버튼을 보여 준다(대회 화면에서
         //   스케줄러가 방을 열고 입장한다). 시작 전에는 기존대로 버튼 없이 카운트다운만.
+        //   instant_next_round 대회는 기다리지 않고 바로 시작하므로 항상 게임 참여 버튼을 보여 준다.
         const startMs = Date.parse(startAt || "");
-        if (Number.isFinite(startMs) && startMs > 0 && now >= startMs) {
+        if (instantNext || (Number.isFinite(startMs) && startMs > 0 && now >= startMs)) {
           cta = { label: "🎮 게임 참여 →", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
         } else {
           secondary = tournamentLink;
@@ -396,9 +402,14 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
     // 2026-12-25 (추가 지시): 3·4위전 대기 중에도 다음 게임 시각+카운트다운을 보여 준다.
     const thirdRow = rows.find((row) => isThirdPlaceMatch(row));
     const thirdStart = thirdRow?.scheduled_at || stageByKey.get("SF")?.open_at || "";
-    if (thirdStart) timingTarget = thirdStart;
-    title = "🏅 3·4위전 진출! · 상대가 정해지면 여기에 버튼이 나타나요";
-    sub = "4강에서 아쉽게 졌지만 아직 한 경기 남았어요!";
+    if (thirdStart && !instantNext) timingTarget = thirdStart;
+    if (instantNext) {
+      title = "🏅 3·4위전 진출! · 곧 바로 시작!";
+      sub = "곧 바로 시작! 잠시 후 새로고침해 주세요";
+    } else {
+      title = "🏅 3·4위전 진출! · 상대가 정해지면 여기에 버튼이 나타나요";
+      sub = "4강에서 아쉽게 졌지만 아직 한 경기 남았어요!";
+    }
     cta = { label: "▶ 3·4위전 화면 가기", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
   } else if (eliminated) {
     phase = "eliminated";
@@ -471,16 +482,24 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
     // currentKey 는 이 시점에 이미 '다음 라운드' 키로 계산돼 있다(아래에서 state 를 바꾼 뒤).
     const nextStep = roundStates.get(currentKey) || null;
     const nextLabel = nextStep ? HERO_ROUND_LABELS[nextStep.key] || nextStep.label || nextStep.key : "";
-    const startAt = nextStep ? stageByKey.get(nextStep.key)?.open_at || "" : firstRoundStart(stageByKey, planRoundKeys);
+    const startAt = instantNext ? "" : nextStep ? stageByKey.get(nextStep.key)?.open_at || "" : firstRoundStart(stageByKey, planRoundKeys);
     const startHHMM = kstHHMM(startAt || "");
     title = nextStep
-      ? `✅ ${lastWin.label} 승리 (${lastWin.scoreText}) · ${nextLabel} 대기 중`
+      ? instantNext
+        ? `✅ ${lastWin.label} 승리 (${lastWin.scoreText}) · ${nextLabel} 곧 시작!`
+        : `✅ ${lastWin.label} 승리 (${lastWin.scoreText}) · ${nextLabel} 대기 중`
       : `✅ ${lastWin.label} 승리 (${lastWin.scoreText})`;
     sub = nextStep
-      ? `다음 라운드 대기 중${startHHMM ? ` (${startHHMM} 시작)` : ""}`
+      ? instantNext
+        ? "곧 바로 시작! 잠시 후 새로고침해 주세요"
+        : `다음 라운드 대기 중${startHHMM ? ` (${startHHMM} 시작)` : ""}`
       : "수고하셨어요! 결과를 확인해 보세요";
     if (startAt) timingTarget = startAt;
-    secondary = tournamentLink;
+    if (instantNext && nextStep) {
+      cta = { label: "🎮 게임 참여 →", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
+    } else {
+      secondary = tournamentLink;
+    }
   } else if (pipeline === "open") {
     phase = "wait-bracket";
     tone = "cyan";
@@ -523,6 +542,11 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
       nextLabel = "예선";
     }
     wait = { nextLabel, startAt: timingTarget, guide: true };
+  }
+  // 2026-12-25 instant_next_round: 라운드 종료 뒤 다음 라운드를 기다리는 상태에서는
+  // 10분 카운트다운 대신 "곧 바로 시작!" 안내만 보여 준다(첫 본선 라운드 시작 전·예선 대기는 기존 카운트다운).
+  if (wait && instantNext && phase !== "wait-bracket" && phase !== "qualifier-wait") {
+    wait = { ...wait, instant: true, note: "곧 바로 시작! 잠시 후 새로고침해 주세요" };
   }
 
   return {
