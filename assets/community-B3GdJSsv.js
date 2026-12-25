@@ -1,0 +1,1 @@
+import{$s as e,Ys as t}from"./index-Cek5AcBA.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};

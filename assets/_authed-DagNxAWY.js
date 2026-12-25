@@ -1,0 +1,1 @@
+import{L as e}from"./index-Cek5AcBA.js";var t=e;export{t as errorComponent};
