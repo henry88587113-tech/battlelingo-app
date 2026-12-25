@@ -566,7 +566,33 @@ test("instantOpenNextRoundFor — instant_next_round 가 없으면 아무것도 
   assert.equal((await admin.entities.BracketMatch.filter({ tournament_id: TID })).items.length, 0);
 });
 
-/* ── 6. 마이페이지 히어로: instant_next_round 대기 화면 ───────────────────── */
+/* ── 6. 스케줄러 틱 안전망: 자동 진행 단계(③-b)에서도 놓친 다음 라운드를 당긴다 ── */
+test("instant_next_round — 스케줄러 틱(autoAdvanceStages)도 CONFIRMED 라운드의 다음 라운드 예정 시각을 now 로 당긴다", async () => {
+  const base44 = makeBase44();
+  const admin = base44.asServiceRole;
+  await seedTournament(base44, { instant: true });
+  await tickAt(base44, 0);
+  let s = await snap(base44);
+  clockOffset = 3 * MIN;
+  await reportMatchScoreFor(base44, { email: "system" }, {
+    matchId: byKey(s.matches, "R16-1").id,
+    scoresA: [250, 250],
+    scoresB: [100, 100],
+    winner: "a",
+  });
+  // (가정) 어떤 경로로든 QF-3 예정 시각이 원래 23:10 으로 남아 있는 상태를 만든다.
+  await admin.entities.BracketMatch.update(byKey(s.matches, "QF-3").id, { scheduled_at: iso(10 * MIN) });
+  const t = await tickAt(base44, 4 * MIN);
+  s = await snap(base44);
+  assert.ok(t.stages >= 1, "틱 자동 진행이 변경을 보고한다(화면 새로고침 트리거)");
+  assert.equal(byKey(s.matches, "QF-3").scheduled_at, iso(4 * MIN), "틱이 QF-3 예정 시각을 now 로 당긴다");
+  // 같은 틱에서 QF 봇 vs 봇 3경기가 즉시 정산된다.
+  assert.equal(t.bot, 3);
+  s = await snap(base44);
+  assert.ok(s.matches.filter((m) => ["QF-2", "QF-3", "QF-4"].includes(m.match_key)).every((m) => m.status === "finished"));
+});
+
+/* ── 7. 마이페이지 히어로: instant_next_round 대기 화면 ───────────────────── */
 const NOW = Date.parse("2026-12-25T14:03:00Z"); // 23:03 KST (R16 종료 직후)
 
 function heroTeamTournament(extra = {}) {
