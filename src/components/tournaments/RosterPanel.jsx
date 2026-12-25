@@ -27,8 +27,6 @@ export default function RosterPanel({ roster }) {
         <div className="mt-2 text-[10px] text-slate-500">
           총 {roster.list.length}명 · 명단 상자를 스크롤해서 전체를 볼 수 있어요
         </div>
-        {/* 2026-12-25: 300명 오픈 예선 대회에서 명단 300장이 페이지를 수천 px 늘려
-            예선 대기실·순위표가 한참 아래로 밀리던 문제 — 목록은 상자 안에서 스크롤한다. */}
         <div className="mt-3 grid max-h-[300px] gap-1.5 overflow-y-auto pr-1 sm:grid-cols-2 lg:grid-cols-3">
           {roster.list.map((entry) => (
             <div
