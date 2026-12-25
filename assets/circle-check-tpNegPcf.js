@@ -1,0 +1,1 @@
+import{Qo as e}from"./index-B_6AbX1e.js";var t=e(`CircleCheck`,[[`circle`,{cx:`12`,cy:`12`,r:`10`,key:`1mglay`}],[`path`,{d:`m9 12 2 2 4-4`,key:`dzmm74`}]]);export{t};

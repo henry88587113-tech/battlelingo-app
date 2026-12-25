@@ -14,7 +14,10 @@
 //            채점 중 readOnly 로 모바일 키보드 유지 + 다음 문제 재포커스
 // 2026-12-25 ⚡ 라운드 종료 즉시 다음 라운드 자동 오픈(instant_next_round) — 직전 라운드 CONFIRMED 즉시
 //            다음 라운드 경기 scheduled_at=now · 방 바로 개설(4강→결승+3·4위전) · 봇 vs 봇 즉시 정산 · 마이페이지 "곧 바로 시작!"
-const SW_VERSION = "2026-12-25-instant-next.1";
+// 2026-12-25 🚨 IME 핫픽스(GTPXPC 2:2 대회 모바일 한글 자판 멈춤) — insertReplacementText beforeinput 무조건 차단 제거
+//            (6글자+ 추가 교체만) · keydown 없는 모바일 한글 조합/2~4글자 단어 확정을 받아쓰기로 오판하던 누적 5글자 ·
+//            비조합 2글자 차단 제거 → 한 이벤트 공백 제외 8글자+ 버스트만 차단 · 차단 시 입력창(DOM) 롤백 동기화
+const SW_VERSION = "2026-12-25-imefix.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
