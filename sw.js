@@ -19,7 +19,10 @@
 //            비조합 2글자 차단 제거 → 한 이벤트 공백 제외 8글자+ 버스트만 차단 · 차단 시 입력창(DOM) 롤백 동기화
 // 2026-12-25 imefix.2 "마침표없이 가자"(나이지리아팀 피드백) — 문장부호(. ? ! ,)는 무시하고 띄어쓰기만 엄격 채점
 //            · 안내 문구(8개 언어) 갱신 · 더블스페이스 마침표(insertReplacementText) 음성 경고 오탐 회귀 테스트
-const SW_VERSION = "2026-12-25-imefix.2";
+// 2026-12-25 ⚡ fastscore — submitScore 직렬 8→4~5왕복(병렬 조회·단건 404 제거·중복 라이브 미러 제거·auth.me 단건 조회·tx 재시도 축소)
+//            · 진행 쓰기 120ms→1,000ms + 문제 전환 즉시 · 진행 표시 가벼운 머지(publishPlayerLight) · GameScore(room_id)/MatchRoom(code) 조건 구독만
+//            · rtdbSubscribe 스냅샷 재질의 제거 · 타임아웃 정합(안쪽 14초 < 바깥 20초)
+const SW_VERSION = "2026-12-25-fastscore.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
