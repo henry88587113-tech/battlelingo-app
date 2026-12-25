@@ -1,0 +1,1 @@
+import{Qs as e,nc as t}from"./index-ZOXO-gbD.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};
