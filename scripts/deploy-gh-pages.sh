@@ -39,6 +39,9 @@ cp dist/index.html dist/escape.html
 # 2026-12-24 이전에는 파일이 없어 404.html 로 열렸고 HTTP 상태가 404 였다
 # (12/24 06:00 로봇: 공개 화면 battlelingo.com/1219 404 + 콘솔 404 2건).
 cp dist/index.html dist/1219.html
+# /mypage 도 mypage.html 로 응답되게 둔다(200) — 404.html 폴백으로 열리면 문서 응답이 404 라
+# 브라우저 콘솔에 'Failed to load resource: 404' 가 3번 찍힌다(2026-12-25 확인).
+cp dist/index.html dist/mypage.html
 touch dist/.nojekyll
 
 REMOTE_URL="$(git remote get-url "${REMOTE:-origin}")"
