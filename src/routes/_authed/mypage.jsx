@@ -12,6 +12,7 @@ import { ensureMyProfile, getMyProfile } from "@/lib/profile-fns";
 import { SIM_CUT_TOP100, SIM_CUT_TOP32, SIM_STAGE_LABEL, buildSimLeague, simCountdownText, simNextMatchFor } from "@/lib/tournament";
 import MyTeamCard from "@/components/tournaments/MyTeamCard";
 import TournamentFlowCard from "@/components/tournaments/TournamentFlowCard";
+import TournamentHeroCard from "@/components/tournaments/TournamentHeroCard";
 import TonightGuideCard from "@/components/tournaments/TonightGuideCard";
 import MyBadges from "@/components/tournaments/MyBadges";
 import HonorBadges from "@/components/tournaments/HonorBadges";
@@ -165,6 +166,9 @@ function MyPage() {
 
   return (
     <div className="space-y-6 pb-16">
+      {/* 🎯 2026-12-25 맨 위 "내 경기 바로 입장" 히어로 — 지금 할 일 딱 하나(큰 버튼 하나) + 단계 불빛 막대.
+          진행 중인 내 대회가 없으면 스스로 숨어서 기존 마이페이지를 그대로 보여 준다. */}
+      <TournamentHeroCard />
       {/* 🧭 내 대회 흐름도 — 신청/승인 → 팀 합류 → 16강 → 8강 → 4강 → 결승/결과 (맨 위) */}
       <TournamentFlowCard />
       {/* 🎯 오늘 밤 대회 — 초등학생도 안 헷갈리는 1-2-3-4 참가 가이드 카드 */}

@@ -27,6 +27,7 @@ import {
   verifyEntryFor,
   checkRosterAccountsFor,
   fixRosterEmailFor,
+  myTournamentHeroFor,
 } from "@/lib/tournament.server";
 import {
   ensureMatchRoomFor,
@@ -282,7 +283,12 @@ export const adminReportMatch = createServerFn({ method: "POST" })
     return reportMatchScoreFor(context.getBase44(), context.user, data);
   });
 
-// 운영진 수동 몰수: 지정한 팀을 몰수패로 확정하고 상대를 대진에 올린다.
+// 마이페이지 맨 위 "내 경기 바로 입장" 히어로(지금 할 일 딱 하나 + 단계 불빛 막대 데이터).
+// 로그인한 사람의 참가 행만 이메일 조건으로 읽는다(300명 명단 통째 읽기 금지).
+export const getMyTournamentHero = createServerFn({ method: "GET" })
+  .middleware([requireUser])
+  .handler(async ({ context }) => myTournamentHeroFor(context.getBase44(), context.user));
+
 // 게스트(비로그인)용 대회 상세: 대진표·예선 순위·일정 읽기 전용.
 export const getPublicTournament = createServerFn({ method: "GET" })
   .validator(z.object({ tournamentId: z.string().min(1).max(60) }))

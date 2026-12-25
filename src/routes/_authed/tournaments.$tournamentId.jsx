@@ -26,12 +26,18 @@ import { publishPresence } from "@/lib/rtdbArena";
 import { useAuth } from "@/lib/AuthContext";
 
 export const Route = createFileRoute("/_authed/tournaments/$tournamentId")({
+  // 2026-12-25: 마이페이지 "▶ 예선 바로 시작하기"가 여는 주소(?qualifier=1).
+  // 그 값이 "1"이면 예선 대기실·10초 카운트 없이 예선을 바로 시작한다.
+  validateSearch: (search) => ({
+    qualifier: ["1", 1, true].includes(search?.qualifier) ? "1" : "",
+  }),
   head: () => ({ meta: [{ title: "대회 파이프라인 · BATTLE LINGO" }] }),
   component: TournamentDetail,
 });
 
 function TournamentDetail() {
   const { tournamentId } = Route.useParams();
+  const search = Route.useSearch();
   const { user } = useAuth();
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -300,7 +306,7 @@ function TournamentDetail() {
           {showGuide && <GuideStepper guide={guide} onAction={() => document.getElementById("reservation")?.scrollIntoView({ behavior: "smooth", block: "center" })} />}
 
           <div id="reservation">
-            <ReservationPanel pipeline={data} onChanged={load} />
+            <ReservationPanel pipeline={data} onChanged={load} autoStart={search?.qualifier === "1"} />
           </div>
 
           {data.teamStandings?.length > 0 && tournament.pipeline !== "open" && (

@@ -1,3 +1,4 @@
+import { buildTournamentHero } from "@/lib/tournamentHero";
 import {
   relayGamesOf,
   roomDifficultyOf,
@@ -2843,4 +2844,67 @@ export async function purgeTournamentFor(base44, actor, tournamentId) {
   await admin.entities.Tournament.delete(tournamentId);
   await logAudit(base44, actor, { action: "tournament.purge", target: tournament.name });
   return { deleted: tournamentId };
+}
+
+// ── 마이페이지 맨 위 "내 경기 바로 입장" 히어로 ─────────────────────────────
+// 2026-12-25: 마이페이지를 열면 지금 할 일 딱 하나를 큰 버튼으로 바로 보여 준다.
+//  · 내 참가 행은 이메일 조건으로만 읽는다 — 300명 명단을 통째로 읽지 않는다.
+//  · TournamentEntry 조회는 기존 60초 캐시(maxAge)를 그대로 따른다(읽기 요금 보호).
+//  · 진행 중(종료·우승 확정 전)인 내 대회가 없으면 null → 기존 마이페이지를 그대로 보여 준다.
+export async function myTournamentHeroFor(base44, user) {
+  const admin = base44.asServiceRole;
+  const email = String(user?.email || "").trim().toLowerCase();
+  if (!email) return null;
+  const now = Date.now();
+
+  const entryPage = await admin.entities.TournamentEntry.filter(
+    { email },
+    { limit: 60, maxAge: 60000 },
+  ).catch(() => ({ items: [] }));
+  const myEntries = (entryPage.items || [])
+    .filter((row) => String(row?.email || "").trim().toLowerCase() === email)
+    .sort((a, b) => String(b?.created_date || "").localeCompare(String(a?.created_date || "")));
+  if (!myEntries.length) return null;
+
+  const candidates = [];
+  const seen = new Set();
+  for (const entry of myEntries.slice(0, 8)) {
+    const tournamentId = entry.tournament_id;
+    if (!tournamentId || seen.has(tournamentId)) continue;
+    seen.add(tournamentId);
+    const tournament = await admin.entities.Tournament.get(tournamentId).catch(() => null);
+    if (!tournament) continue;
+    if (tournament.pipeline !== "open" && tournament.pipeline !== "team_bracket") continue;
+    if (tournament.status === "finished" || tournament.champion) continue;
+    const endsAt = Date.parse(tournament.ends_at || "");
+    if (Number.isFinite(endsAt) && now > endsAt + 60 * 60 * 1000) continue;
+    candidates.push({ entry, tournament });
+  }
+  if (!candidates.length) return null;
+
+  const heroes = [];
+  for (const { entry, tournament } of candidates) {
+    const [stagePage, matchPage] = await Promise.all([
+      admin.entities.TournamentStage.filter(
+        { tournament_id: tournament.id },
+        { limit: 60, maxAge: 30000 },
+      ).catch(() => ({ items: [] })),
+      admin.entities.BracketMatch.filter(
+        { tournament_id: tournament.id },
+        { sort: "round", limit: 200, maxAge: 15000 },
+      ).catch(() => ({ items: [] })),
+    ]);
+    const hero = buildTournamentHero({
+      email,
+      tournament,
+      entry,
+      stages: stagePage.items || [],
+      matches: dedupeMatchesByKey(matchPage.items || []),
+      now,
+    });
+    if (hero) heroes.push(hero);
+  }
+  if (!heroes.length) return null;
+  heroes.sort((a, b) => b.priority - a.priority || String(b.tournamentId).localeCompare(String(a.tournamentId)));
+  return heroes[0];
 }

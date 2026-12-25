@@ -1,10 +1,10 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CalendarClock, Clock, Loader2, Lock, Play, RotateCcw, ShieldCheck } from "lucide-react";
 import QualifierRunner from "@/components/tournaments/QualifierRunner";
 import { STAGE_META, formatSlot, slotOptions } from "@/lib/tournament";
 import { reserveSlot } from "@/lib/tournament-fns";
 
-export default function ReservationPanel({ pipeline, onChanged }) {
+export default function ReservationPanel({ pipeline, onChanged, autoStart = false }) {
   const { tournament, stages, myEntry, myReservations } = pipeline;
   const [slot, setSlot] = useState("");
   const [busy, setBusy] = useState(false);
@@ -12,6 +12,7 @@ export default function ReservationPanel({ pipeline, onChanged }) {
   const [entered, setEntered] = useState(false);
   const [count, setCount] = useState(10);
   const [running, setRunning] = useState(false);
+  const autoStarted = useRef(false);
 
   const teamPipeline = tournament.pipeline !== "open";
   const qualifier = stages.find((stage) => stage.key === "QUALIFIER");
@@ -23,6 +24,31 @@ export default function ReservationPanel({ pipeline, onChanged }) {
     const timer = setTimeout(() => setCount((value) => value - 1), 1000);
     return () => clearTimeout(timer);
   }, [entered, count]);
+
+  // 2026-12-25: 마이페이지 "▶ 예선 바로 시작하기"(?qualifier=1)로 들어오면
+  // 대기실·10초 카운트 없이 예선을 바로 연다 + 그 카드까지 내려 준다.
+  useEffect(() => {
+    if (!autoStart || autoStarted.current) return undefined;
+    if (!qualifier || qualifier.key !== "QUALIFIER") return undefined;
+    if (qualifier.status !== "IN_PROGRESS" || qualifier.locked) return undefined;
+    if (myEntry?.status !== "APPROVED") return undefined;
+    if (myEntry?.total_score !== undefined && myEntry?.total_score !== null) return undefined;
+    const hasReservation = (myReservations || []).some((row) => row.stage_key === "QUALIFIER");
+    if (!hasReservation && tournament.pipeline === "open") return undefined;
+    autoStarted.current = true;
+    setRunning(true);
+    const timer = setTimeout(() => {
+      document.getElementById("reservation")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 150);
+    return () => clearTimeout(timer);
+  }, [
+    autoStart,
+    qualifier,
+    myEntry?.status,
+    myEntry?.total_score,
+    myReservations,
+    tournament.pipeline,
+  ]);
 
   if (!active) return null;
 
