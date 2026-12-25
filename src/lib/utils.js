@@ -308,6 +308,11 @@ const DICT = {
   "16강": ["Round of 16", "16 Besar", "دور الـ16", "16強", "16 强", "၁၆ ဦး", "Vòng 16"],
   "8강": ["Quarterfinal", "Perempat final", "ربع النهائي", "準々決勝", "8 强", "၈ ဦး", "Tứ kết"],
   "4강": ["Semifinal", "Semifinal", "نصف النهائي", "準決勝", "4 强", "၄ ဦး", "Bán kết"],
+  // 2026-12-25 (추가 지시): 마이페이지 다음 게임 대기 카운트다운·새로고침 안내
+  "남은 시간": ["Time left", "Waktu tersisa", "الوقت المتبقي", "残り時間", "剩余时间", "ကျန်အချိန်", "Thời gian còn lại"],
+  "다음 게임": ["Next game", "Pertandingan berikutnya", "المباراة التالية", "次の試合", "下一场比赛", "နောက်ဂိမ်း", "Trận tiếp theo"],
+  "게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!": ["When it's game time, refresh and tap the [Join Game] button!", "Saat waktu permainan tiba, muat ulang lalu tekan tombol [Ikut Bermain]!", "عندما يحين وقت اللعبة، حدّث الصفحة ثم اضغط زر [انضم إلى اللعبة]!", "試合時間になったら更新して［ゲーム参加］ボタンを押してください！", "到比赛时间后请刷新并点击［参加游戏］按钮！", "ဂိမ်းအချိန်ရောက်လျှင် ပြန်လည်စတင်ပြီး [ဂိမ်းပါဝင်ရန်] ခလုတ်ကို နှိပ်ပါ။", "Khi đến giờ thi, hãy làm mới rồi nhấn nút [Tham gia trận]!"],
+  "🎮 게임 참여 →": ["🎮 Join Game →", "🎮 Ikut Bermain →", "🎮 انضم إلى اللعبة →", "🎮 ゲーム参加 →", "🎮 参加游戏 →", "🎮 ဂိမ်းပါဝင်ရန် →", "🎮 Tham gia trận →"],
   "초급 · TOPIK I": ["Beginner · TOPIK I", "Pemula · TOPIK I", "مبتدئ · TOPIK I", "初級 · TOPIK I", "初级 · TOPIK I", "အခြေခံ · TOPIK I", "Sơ cấp · TOPIK I"],
   "중급 · TOPIK II": ["Intermediate · TOPIK II", "Menengah · TOPIK II", "متوسط · TOPIK II", "中級 · TOPIK II", "中级 · TOPIK II", "အလယ်အလတ် · TOPIK II", "Trung cấp · TOPIK II"],
   "고급 · TOPIK II": ["Advanced · TOPIK II", "Mahir · TOPIK II", "متقدم · TOPIK II", "上級 · TOPIK II", "高级 · TOPIK II", "အဆင့်မြင့် · TOPIK II", "Cao cấp · TOPIK II"],

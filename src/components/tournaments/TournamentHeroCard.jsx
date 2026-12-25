@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowRight, Check, Trophy, X } from "lucide-react";
+import { ArrowRight, Check, RefreshCw, Trophy, X } from "lucide-react";
 import { useAuth } from "@/lib/AuthContext";
 import { getMyTournamentHero } from "@/lib/tournament-fns";
-import { countdownLabel } from "@/lib/matchSchedule";
+import { clockCountdownLabel } from "@/lib/matchSchedule";
+import { kstHHMM } from "@/lib/tournamentFlow";
 import { translateUi, useLang } from "@/lib/utils";
 
 // 2026-12-25 — 마이페이지 맨 위 "내 경기 바로 입장" 초간단 히어로.
@@ -93,7 +94,10 @@ export default function TournamentHeroCard() {
   const t = (text) => translateUi(text, lang);
   const [hero, setHero] = useState(null);
   const [now, setNow] = useState(() => Date.now());
+  const [refreshing, setRefreshing] = useState(false);
   const heroRef = useRef(null);
+  const reloadRef = useRef(null);
+  const autoRef = useRef(0);
 
   useEffect(() => {
     if (!user?.email) {
@@ -107,13 +111,16 @@ export default function TournamentHeroCard() {
     const load = (fresh = false) =>
       getMyTournamentHero({ data: fresh ? { fresh: true } : {} })
         .then((result) => {
-          if (!alive) return;
+          if (!alive) return null;
           heroRef.current = result || null;
           setHero(result || null);
+          return result || null;
         })
         .catch(() => {
           /* 다음 폴링에서 다시 시도 — 이미 보여 주던 카드는 그대로 둔다 */
+          return null;
         });
+    reloadRef.current = load;
     load(true);
     const poll = setInterval(() => load(false), 15000);
     const tick = setInterval(() => setNow(Date.now()), 1000);
@@ -126,6 +133,7 @@ export default function TournamentHeroCard() {
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       alive = false;
+      reloadRef.current = null;
       clearInterval(poll);
       clearInterval(tick);
       window.removeEventListener("focus", onFocus);
@@ -134,12 +142,36 @@ export default function TournamentHeroCard() {
     };
   }, [user?.email]);
 
+  const targetMs = hero?.timing?.target ? Date.parse(hero.timing.target) : NaN;
+  const hasTarget = Number.isFinite(targetMs) && targetMs > 0;
+  const remain = hasTarget ? targetMs - now : NaN;
+  const countdown = hasTarget && remain > 0 ? clockCountdownLabel(targetMs, now) : "";
+
+  // 2026-12-25 (추가 지시): 대기 카운트다운이 00:00:00 이 되면 자동으로 1회 fresh 재조회.
+  //   — 사용자가 새로고침을 누르지 않아도 바로 [🎮 게임 참여 →] 버튼으로 바뀐다.
+  useEffect(() => {
+    if (!hero?.wait || !hasTarget) return;
+    if (remain > 0) return;
+    if (autoRef.current === targetMs) return;
+    autoRef.current = targetMs;
+    reloadRef.current?.(true);
+  }, [hero, hasTarget, remain, targetMs]);
+
   if (!hero || !hero.steps?.length) return null;
 
-  const targetMs = hero.timing?.target ? Date.parse(hero.timing.target) : NaN;
-  const countdown =
-    Number.isFinite(targetMs) && targetMs > now ? countdownLabel(targetMs, now) : "";
-
+  const wait = hero.wait || null;
+  const waitStartHHMM = wait?.startAt ? kstHHMM(wait.startAt) : "";
+  const refreshingNow = refreshing;
+  const onRefresh = async () => {
+    if (refreshingNow) return;
+    setRefreshing(true);
+    try {
+      await (reloadRef.current?.(true) || Promise.resolve());
+    } finally {
+      setRefreshing(false);
+      setNow(Date.now());
+    }
+  };
   return (
     <section
       data-testid="mypage-tournament-hero"
@@ -181,10 +213,10 @@ export default function TournamentHeroCard() {
           >
             {t(hero.title)}
           </p>
-          {(hero.sub || countdown) && (
+          {(hero.sub || (countdown && !wait)) && (
             <p data-testid="hero-banner-sub" className="mt-0.5 break-keep text-[12px] leading-snug opacity-85 sm:text-[13px]">
               <span data-no-i18n>{hero.sub}</span>
-              {countdown ? (
+              {countdown && !wait ? (
                 <span data-testid="hero-countdown" className="font-display font-bold tabular-nums text-white">
                   {" "}
                   · {t("시작까지")} {countdown}
@@ -193,6 +225,44 @@ export default function TournamentHeroCard() {
             </p>
           )}
         </div>
+
+        {/* 2026-12-25 (추가 지시): 다음 게임 대기 — 시작 시각 + 실시간 카운트다운 +
+            "게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!" 안내 + 큰 [🔄 새로고침] 버튼.
+            게임/예선을 마친 뒤 다음 라운드를 기다리는 모든 상태(1:1·2:2·3:3)에 보인다. */}
+        {wait && (
+          <div
+            data-testid="hero-wait-guide"
+            className="mt-3 rounded-xl border border-amber-300/45 bg-amber-300/10 px-3 py-2.5"
+          >
+            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+              <p data-testid="hero-next-game" className="font-display text-[14px] font-black text-white sm:text-[15.5px]">
+                {wait.nextLabel ? t(wait.nextLabel) : t("다음 게임")}{waitStartHHMM ? ` ${waitStartHHMM} ${t("시작")}` : ""}
+              </p>
+              {hasTarget && (
+                <p
+                  data-testid="hero-wait-countdown"
+                  data-reached={remain <= 0 ? "1" : "0"}
+                  className={`font-display text-[15px] font-black tabular-nums sm:text-[17px] ${remain <= 0 ? "text-emerald-300" : "text-amber-200"}`}
+                >
+                  {t("남은 시간")} {clockCountdownLabel(targetMs, now)}
+                </p>
+              )}
+            </div>
+            <p data-testid="hero-wait-tip" className="mt-1.5 break-keep text-[12px] leading-snug text-amber-100/90 sm:text-[13px]">
+              {t("게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!")}
+            </p>
+            <button
+              type="button"
+              data-testid="hero-refresh"
+              onClick={onRefresh}
+              disabled={refreshingNow}
+              className="mt-2.5 flex w-full items-center justify-center gap-2 rounded-xl border-2 border-amber-300/70 bg-amber-300/20 px-4 py-3 font-display text-[15px] font-black tracking-[0.01em] text-amber-50 shadow-[0_0_28px_-8px_rgba(251,191,36,0.9)] transition hover:bg-amber-300/30 active:scale-95 disabled:opacity-60 sm:text-[17px]"
+            >
+              <RefreshCw className={`h-4 w-4 ${refreshingNow ? "animate-spin" : ""}`} />
+              {t("새로고침")}
+            </button>
+          </div>
+        )}
 
         {/* 지금 단계에 딱 맞는 큰 기본 버튼 하나 */}
         {hero.cta && (

@@ -370,7 +370,15 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
         const wonText = lastWin ? `${lastWin.label} 승리 (${lastWin.scoreText})` : advanced ? "다음 라운드 진출!" : "본선 진출!";
         title = `✅ ${wonText} · ${roundLabel} ${startHHMM ? `${startHHMM} 시작` : "대기 중"}`;
         sub = `vs ${opponent || "상대 미정"}`;
-        secondary = tournamentLink;
+        // 2026-12-25 (추가 지시): 게임 시간이 되면 새로고침 후 바로 누를 [🎮 게임 참여 →] 버튼.
+        //   방이 아직 안 열렸어도 시작 시각이 지났으면 게임 참여 버튼을 보여 준다(대회 화면에서
+        //   스케줄러가 방을 열고 입장한다). 시작 전에는 기존대로 버튼 없이 카운트다운만.
+        const startMs = Date.parse(startAt || "");
+        if (Number.isFinite(startMs) && startMs > 0 && now >= startMs) {
+          cta = { label: "🎮 게임 참여 →", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
+        } else {
+          secondary = tournamentLink;
+        }
       }
       if (startAt) timingTarget = startAt;
     }
@@ -385,6 +393,10 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
     phase = "third-place";
     tone = "cyan";
     priority = 4;
+    // 2026-12-25 (추가 지시): 3·4위전 대기 중에도 다음 게임 시각+카운트다운을 보여 준다.
+    const thirdRow = rows.find((row) => isThirdPlaceMatch(row));
+    const thirdStart = thirdRow?.scheduled_at || stageByKey.get("SF")?.open_at || "";
+    if (thirdStart) timingTarget = thirdStart;
     title = "🏅 3·4위전 진출! · 상대가 정해지면 여기에 버튼이 나타나요";
     sub = "4강에서 아쉽게 졌지만 아직 한 경기 남았어요!";
     cta = { label: "▶ 3·4위전 화면 가기", to: "/tournaments/$tournamentId", params: { tournamentId: tournament.id } };
@@ -489,6 +501,30 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
     secondary = tournamentLink;
   }
 
+  // ── 2026-12-25 (추가 지시): 게임/예선 완료 후 다음 라운드를 기다리는 모든 상태 ──
+  //   직전 결과(title) · 다음 게임 시작 시각(timing) + 실시간 카운트다운 ·
+  //   "게임 시간이 되면 새로고침 후 [게임 참여] 버튼을 눌러 주세요!" 안내 · [새로고침] 버튼.
+  //   1:1 · 2:2 · 3:3 모두 같은 규칙 — 카드가 timing.target 으로 남은 시간을 1초마다 그린다.
+  const WAIT_PHASES = ["next-round", "round-won-waiting", "wait-bracket", "third-place", "qualifier-wait"];
+  let wait = null;
+  if (WAIT_PHASES.includes(phase) && timingTarget) {
+    let nextLabel = "";
+    if (phase === "next-round" || phase === "third-place") {
+      nextLabel = isThirdPlaceMatch(activeMatch)
+        ? "3·4위전"
+        : String(activeMatch?.round_label || HERO_ROUND_LABELS[activeMatch?.stage_key] || activeMatch?.stage_key || "");
+    } else if (phase === "round-won-waiting") {
+      const nextStep = roundStates.get(currentKey) || null;
+      nextLabel = nextStep?.label || HERO_ROUND_LABELS[currentKey] || "";
+    } else if (phase === "wait-bracket") {
+      const stepLabel = currentStep && !["ENTRY", "QUALIFIER"].includes(currentStep.key) ? currentStep.label : "";
+      nextLabel = stepLabel || HERO_ROUND_LABELS[planRoundKeys[0]] || planRoundKeys[0] || "";
+    } else if (phase === "qualifier-wait") {
+      nextLabel = "예선";
+    }
+    wait = { nextLabel, startAt: timingTarget, guide: true };
+  }
+
   return {
     tournamentId: tournament.id,
     tournamentName: tournament.name || "",
@@ -500,6 +536,7 @@ export function buildTournamentHero({ email = "", tournament, entry, stages = []
     title,
     sub,
     timing: timingTarget ? { target: timingTarget } : null,
+    wait,
     steps: steps.map(({ key, label, state }) => ({ key, label, state })),
     currentStepKey: steps.find((step) => step.state === "current")?.key || "",
     cta: cta || null,

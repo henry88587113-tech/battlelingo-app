@@ -8,7 +8,7 @@
 // 2026-12-25 마이페이지 맨 위 "내 경기 바로 입장" 히어로 + 단계 불빛 막대(진행 단계만 순서대로 불이 켜짐) / 탈락 안내
 // 2026-12-25 12/25 2차 대회 버그 3건 수리 — 진출 red/blue↔team_a/b 이름 매핑 · 늦은점수 승자뒤집힘 진출팀 정정 ·
 //            사람vs봇 조기정산 RTDB 합산 · 마이페이지 히어로 '16강 승리·8강 대기' + fresh 캐시 + 끝난 방 입장 차단 · 3:3 방탈출 배너 3:3 전용
-const SW_VERSION = "2026-12-25-bugfix123.1";
+const SW_VERSION = "2026-12-25-onestop-hero.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

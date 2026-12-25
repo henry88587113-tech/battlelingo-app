@@ -72,6 +72,20 @@ export function countdownLabel(target, now = Date.now()) {
   return `D-${days} ${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+// 2026-12-25 (추가 지시): 마이페이지 다음 게임 대기 카운트다운 — "남은 시간 00:08:45".
+//   하루 이상 남았을 때만 D-1 을 앞에 붙인다(오늘 경기는 HH:MM:SS).
+export function clockCountdownLabel(target, now = Date.now()) {
+  const diff = Number(target) - now;
+  if (!Number.isFinite(diff)) return "";
+  const total = Math.max(0, Math.floor(diff / 1000));
+  const days = Math.floor(total / 86400);
+  const hours = Math.floor((total % 86400) / 3600);
+  const minutes = Math.floor((total % 3600) / 60);
+  const seconds = total % 60;
+  const clock = `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+  return days > 0 ? `D-${days} ${clock}` : clock;
+}
+
 export function kstClock(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "-";

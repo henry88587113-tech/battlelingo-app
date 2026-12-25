@@ -657,3 +657,177 @@ test("⑬ 끝난 대회·우승 확정 대회는 null (히어로를 띄우지 �
   const hero = await myTournamentHeroFor(base44, { email: "hana@example.com" });
   assert.equal(hero, null);
 });
+
+/* ── 2026-12-25 (추가 지시): 다음 게임 대기 — 시작 시각 + 카운트다운 + 새로고침 안내 ── */
+const { clockCountdownLabel } = await import("@/lib/matchSchedule");
+
+test("⑭ 예선 완료·대진표 전(wait-bracket): wait 안내(16강·시작 시각·안내 켜짐), 시작 전에는 게임 참여 버튼 없음", () => {
+  const hero = buildTournamentHero({
+    email: "hana@example.com",
+    tournament: openTournament(),
+    entry: openEntry({ total_score: 210, rank: 9 }),
+    stages: baseStages({ R16: { status: "LOCKED" } }),
+    matches: [],
+    now: NOW,
+  });
+  assert.equal(hero.phase, "wait-bracket");
+  assert.equal(hero.cta, null);
+  assert.deepEqual(hero.wait, { nextLabel: "16강", startAt: "2026-12-25T05:10:52Z", guide: true });
+});
+
+test("⑮ 16강 승리 후 8강 대기(next-round): wait.nextLabel='8강' + 시작 시각이 지나면 [🎮 게임 참여 →] 버튼", () => {
+  const build = (now) =>
+    buildTournamentHero({
+      email: "hana@example.com",
+      tournament: openTournament(),
+      entry: openEntry({ total_score: 210, rank: 9 }),
+      stages: baseStages(),
+      matches: [
+        match({ match_key: "R16-2", status: "finished", winner: "하나", team_score_a: 120, team_score_b: 210 }),
+        match({
+          match_key: "QF-2",
+          stage_key: "QF",
+          round: 2,
+          round_label: "8강",
+          team_a: "하나",
+          team_b: "봇005",
+          players_a: ["하나"],
+          players_b: ["봇005"],
+          status: "scheduled",
+          room_code: "",
+          scheduled_at: "2026-12-25T05:20:52Z",
+        }),
+      ],
+      now,
+    });
+  const before = build(NOW);
+  assert.equal(before.phase, "next-round");
+  assert.equal(before.cta, null);
+  assert.deepEqual(before.wait, { nextLabel: "8강", startAt: "2026-12-25T05:20:52Z", guide: true });
+  const after = build(Date.parse("2026-12-25T05:21:00Z"));
+  assert.equal(after.phase, "next-round");
+  assert.equal(after.cta?.label, "🎮 게임 참여 →");
+  assert.equal(after.cta?.to, "/tournaments/$tournamentId");
+  assert.deepEqual(after.cta?.params, { tournamentId: "t-open" });
+  assert.equal(after.wait?.nextLabel, "8강");
+});
+
+test("⑯ 16강 승리 후 8강 대진이 내 이름을 아직 안 들고 있어도(round-won-waiting) wait.nextLabel='8강'", () => {
+  const hero = buildTournamentHero({
+    email: "hana@example.com",
+    tournament: openTournament(),
+    entry: openEntry({ total_score: 210, rank: 9 }),
+    stages: baseStages(),
+    matches: [match({ match_key: "R16-2", status: "finished", winner: "하나", team_score_a: 210, team_score_b: 120 })],
+    now: NOW,
+  });
+  assert.equal(hero.phase, "round-won-waiting");
+  assert.equal(hero.wait?.nextLabel, "8강");
+  assert.equal(hero.wait?.startAt, "2026-12-25T05:20:52Z");
+  assert.equal(hero.wait?.guide, true);
+});
+
+test("⑰ 4강 패자 3·4위전 대기: wait.nextLabel='3·4위전' + 3·4위전 시작 시각", () => {
+  const sfLoss = match({
+    match_key: "SF-1",
+    stage_key: "SF",
+    round: 3,
+    round_label: "4강",
+    team_a: "하나",
+    team_b: "봇009",
+    players_a: ["하나"],
+    players_b: ["봇009"],
+    status: "finished",
+    winner: "봇009",
+    team_score_a: 90,
+    team_score_b: 200,
+  });
+  const hero = buildTournamentHero({
+    email: "hana@example.com",
+    tournament: openTournament(),
+    entry: openEntry({ total_score: 210, rank: 9 }),
+    stages: baseStages(),
+    matches: [
+      match({ status: "finished", winner: "하나" }),
+      match({ match_key: "QF-2", stage_key: "QF", round: 2, round_label: "8강", status: "finished", winner: "하나" }),
+      sfLoss,
+      match({ match_key: "SF3-1", stage_key: "SF", round: 3, round_label: "3·4위전", team_a: "", team_b: "", status: "pending", room_code: "", scheduled_at: "2026-12-25T05:30:52Z" }),
+    ],
+    now: NOW,
+  });
+  assert.equal(hero.phase, "third-place");
+  assert.equal(hero.cta?.label, "▶ 3·4위전 화면 가기");
+  assert.deepEqual(hero.wait, { nextLabel: "3·4위전", startAt: "2026-12-25T05:30:52Z", guide: true });
+});
+
+for (const [mode, size] of [["2v2", 2], ["3v3", 3]]) {
+  test(`⑱ ${mode} team_bracket — 팀 준비 완료·16강 승리 후 모두 같은 wait 안내(다음 게임·시작 시각)`, () => {
+    const members = Array.from({ length: size }, (_, i) => ({ name: `선수${i + 1}`, email: `p${i + 1}@t.local`, joined: true }));
+    const tournament = {
+      id: `t-${mode}`,
+      name: `[QA] ${mode} 팀 대회`,
+      pipeline: "team_bracket",
+      mode,
+      size: 16,
+      status: "live",
+      language: "ko",
+      qualify_teams: 16,
+      third_place: true,
+      team_rosters: [{ label: "드래곤", ko: "드래곤", members }],
+    };
+    const entry = { email: "p1@t.local", nickname: "선수1", status: "APPROVED", team_label: "드래곤" };
+    const stages = [
+      { key: "ENTRY", status: "CONFIRMED" },
+      { key: "QUALIFIER", status: "CONFIRMED" },
+      { key: "R16", status: "LOCKED", open_at: "2026-12-25T05:40:00Z" },
+      { key: "QF", status: "LOCKED", open_at: "2026-12-25T05:50:00Z" },
+      { key: "SF", status: "LOCKED", open_at: "2026-12-25T06:00:00Z" },
+      { key: "FINAL", status: "LOCKED", open_at: "2026-12-25T06:10:00Z" },
+    ];
+    const ready = buildTournamentHero({ email: "p1@t.local", tournament, entry, stages, matches: [], now: NOW });
+    assert.equal(ready.phase, "wait-bracket");
+    assert.equal(ready.steps.map((s) => s.label).slice(0, 3).join(","), "신청,팀 합류,16강");
+    assert.deepEqual(ready.wait, { nextLabel: "16강", startAt: "2026-12-25T05:40:00Z", guide: true });
+
+    const players = members.map((m) => m.name);
+    const r16 = {
+      tournament_id: `t-${mode}`,
+      match_key: "R16-1",
+      stage_key: "R16",
+      round: 1,
+      round_label: "16강",
+      team_a: "드래곤",
+      team_b: "불꽃",
+      players_a: players,
+      players_b: Array.from({ length: size }, (_, i) => `적${i + 1}`),
+      team_score_a: 180,
+      team_score_b: 150,
+      winner: "드래곤",
+      status: "finished",
+      room_code: "",
+      scheduled_at: "2026-12-25T05:40:00Z",
+    };
+    const after = buildTournamentHero({
+      email: "p1@t.local",
+      tournament,
+      entry,
+      stages: stages.map((s) => (s.key === "R16" ? { ...s, status: "CONFIRMED" } : s)),
+      matches: [
+        r16,
+        { tournament_id: `t-${mode}`, match_key: "QF-1", stage_key: "QF", round: 2, round_label: "8강", team_a: "드래곤", team_b: "번개", players_a: players, players_b: [], status: "scheduled", room_code: "", scheduled_at: "2026-12-25T05:50:00Z" },
+      ],
+      now: NOW,
+    });
+    assert.equal(after.phase, "next-round");
+    assert.equal(after.title, "✅ 16강 승리 (180 : 150) · 8강 14:50 시작");
+    assert.deepEqual(after.wait, { nextLabel: "8강", startAt: "2026-12-25T05:50:00Z", guide: true });
+  });
+}
+
+test("⑲ clockCountdownLabel — '남은 시간 00:08:45' 형식(하루 이상이면 D-1)", () => {
+  const now = Date.parse("2026-12-25T05:00:00Z");
+  assert.equal(clockCountdownLabel(now + (8 * 60 + 45) * 1000, now), "00:08:45");
+  assert.equal(clockCountdownLabel(now, now), "00:00:00");
+  assert.equal(clockCountdownLabel(now - 5000, now), "00:00:00");
+  assert.equal(clockCountdownLabel(now + 86400 * 1000 + 61000, now), "D-1 00:01:01");
+});
