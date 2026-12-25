@@ -7,6 +7,9 @@ import {
   shuffledTokens,
   typingIsCopy,
 } from "@/lib/escapeMissions";
+import { bindBeforeInputGuard, createTypingGuard } from "@/lib/typingGuard";
+import { roomText } from "@/lib/roomText";
+import { getLang } from "@/lib/utils";
 
 // 문 앞에서 뜨는 미션 팝업. 제한 시간은 두지 않는다(천천히 풀어도 된다).
 //  - 일반 문: 4지선다 · 타이핑 · 문장 나열 중 1문제 → 정답이면 문이 열린다
@@ -40,6 +43,11 @@ export default function EscapeQuiz({
   const [typed, setTyped] = useState("");
   const [picks, setPicks] = useState([]);
   const inputRef = useRef(null);
+  // 🛡️ 2026-12-25 부정행위 차단 — 방탈출 타이핑 미션에도 음성 입력·붙여넣기·끌어놓기·자동완성 치환을 막는다.
+  const [guardWarn, setGuardWarn] = useState("");
+  const guardRef = useRef(null);
+  if (!guardRef.current) guardRef.current = createTypingGuard();
+  const guardTimerRef = useRef(0);
   const onDraftRef = useRef(onDraft);
   onDraftRef.current = onDraft;
   const stepKey = `${door?.id || ""}:${index}:${step?.prompt || ""}:${step?.answer || ""}`;
@@ -53,6 +61,8 @@ export default function EscapeQuiz({
   useEffect(() => {
     setTyped("");
     setPicks([]);
+    guardRef.current?.reset?.("");
+    setGuardWarn("");
     if (step) onDraftRef.current?.({ doorId: door?.id || "", stepIndex: index, kind: step.kind || "choice", text: "", picks: [], choice: -1 });
     if (step?.kind === "typing" && typeof window !== "undefined") {
       const fine = window.matchMedia?.("(pointer: fine)")?.matches;
@@ -65,6 +75,8 @@ export default function EscapeQuiz({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stepKey, step?.kind]);
 
+  useEffect(() => () => clearTimeout(guardTimerRef.current), []);
+
   const chips = useMemo(() => (step?.kind === "order" ? shuffledTokens(step) : []), [step]);
   const placed = picks.map((pick) => chips[pick]).filter((token) => token != null);
   const allPlaced = step?.kind === "order" && chips.length > 0 && picks.length === chips.length;
@@ -74,6 +86,41 @@ export default function EscapeQuiz({
   const awaitingAck = practice && feedbackWrong && !!lastPick?.awaitingAck;
   const blocked = locked || awaitingAck;
   const canSubmitTyping = step?.kind === "typing" && typed.trim().length > 0 && !blocked;
+
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  useEffect(() => {
+    if (step?.kind !== "typing" || blocked) return undefined;
+    return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stepKey, step?.kind, blocked]);
+
+  // 음성 입력·붙여넣기·끌어놓기 차단 안내(7개국어).
+  function warnBlocked() {
+    setGuardWarn(roomText(getLang(), "음성 입력·복사 붙여넣기는 대회에서 금지됩니다. 직접 타이핑해 주세요!"));
+    if (guardTimerRef.current) clearTimeout(guardTimerRef.current);
+    guardTimerRef.current = setTimeout(() => {
+      guardTimerRef.current = 0;
+      setGuardWarn("");
+    }, 3200);
+  }
+
+  function changeTyped(event) {
+    if (blocked) return;
+    const next = event.target.value;
+    const native = event.nativeEvent || {};
+    const verdict = guardRef.current.checkInput(typed, next, {
+      inputType: native.inputType || "",
+      isComposing: Boolean(native.isComposing),
+    });
+    if (!verdict.ok) {
+      event.preventDefault?.();
+      if (verdict.rollbackTo != null) setTyped(verdict.rollbackTo);
+      warnBlocked();
+      return;
+    }
+    setTyped(next);
+    reportDraft("typing", { text: next });
+  }
 
   const submitTyping = () => {
     if (!canSubmitTyping) return;
@@ -221,26 +268,50 @@ export default function EscapeQuiz({
                 </p>
                 {step.prompt_en ? <p className="mt-1 text-[11px] leading-relaxed text-slate-500">{step.prompt_en}</p> : null}
               </div>
+              {guardWarn ? (
+                <div
+                  data-testid="typing-guard-warning"
+                  role="alert"
+                  className="rounded-xl border-2 border-amber-300 bg-amber-400/15 px-3 py-2 text-center font-display text-[12px] font-bold text-amber-100"
+                >
+                  ⚠️ {guardWarn}
+                </div>
+              ) : null}
               <input
                 ref={inputRef}
                 data-typing-input
                 data-testid="escape-quiz-typing-input"
                 value={typed}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  setTyped(value);
-                  reportDraft("typing", { text: value });
-                }}
+                onChange={changeTyped}
                 onKeyDown={(event) => {
-                  if (event.key === "Enter") {
-                    event.preventDefault();
-                    submitTyping();
+                  guardRef.current.keyDown();
+                  if (event.key !== "Enter") return;
+                  // 한글 조합을 확정하는 Enter(조합 중)는 제출이 아니다.
+                  if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+                  event.preventDefault();
+                  submitTyping();
+                }}
+                onCompositionStart={() => guardRef.current.compositionStart()}
+                onCompositionEnd={(event) => {
+                  const verdict = guardRef.current.compositionEnd(typed, event.target.value);
+                  if (!verdict.ok) {
+                    setTyped(verdict.rollbackTo != null ? verdict.rollbackTo : typed);
+                    warnBlocked();
                   }
                 }}
+                onPaste={(event) => {
+                  event.preventDefault();
+                  if (!guardRef.current.blockedEvent("paste").ok) warnBlocked();
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  warnBlocked();
+                }}
+                onDragOver={(event) => event.preventDefault()}
                 disabled={blocked}
                 autoComplete="off"
                 autoCorrect="off"
-                autoCapitalize="off"
+                autoCapitalize="none"
                 spellCheck={false}
                 placeholder={ko ? "여기에 입력" : "Type here"}
                 className="w-full rounded-xl border border-cyan-400/30 bg-[#040a18] px-3 py-3 text-[15px] text-white outline-none placeholder:text-slate-600 focus:border-cyan-300/70 disabled:opacity-60"

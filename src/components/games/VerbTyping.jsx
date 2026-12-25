@@ -9,6 +9,7 @@ import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, resto
 import { roomText } from "@/lib/roomText";
 import { getLang } from "@/lib/utils";
 import {
+  bindBeforeInputGuard,
   createTypingGuard,
   isSpacingOnlyMismatch,
   isStrictTypingAnswerAny,
@@ -135,6 +136,13 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
       clearTimeout(timer);
     };
   }, [index, result, done]);
+
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  useEffect(() => {
+    if (done) return undefined;
+    return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, done]);
 
   // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판으로 돌아온다(끝나면 지운다).
   useEffect(() => {
@@ -272,11 +280,12 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
             event.preventDefault();
             warnBlocked();
           }}
+          onDragOver={(event) => event.preventDefault()}
           readOnly={result !== null}
           placeholder={en ? "e.g. went" : "예: 먹어요"}
           autoComplete="off"
           autoCorrect="off"
-          autoCapitalize="off"
+          autoCapitalize="none"
           spellCheck={false}
           className="mt-5 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-violet-400/60 focus-visible:ring-violet-400/20"
         />

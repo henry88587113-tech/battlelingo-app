@@ -10,6 +10,7 @@ import { typingSecondsFor, TYPING_MIN_SECONDS } from "@/lib/relay";
 import { roomText } from "@/lib/roomText";
 import { getLang } from "@/lib/utils";
 import {
+  bindBeforeInputGuard,
   createTypingGuard,
   isSpacingOnlyMismatch,
   isStrictTypingAnswer,
@@ -109,6 +110,13 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   useEffect(() => {
     inputRef.current?.focus();
   }, [index]);
+
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  useEffect(() => {
+    if (done) return undefined;
+    return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, done]);
 
   // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판·남은 시간으로 돌아온다(끝나면 지운다).
   useEffect(() => {
@@ -389,12 +397,13 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
             }}
             onPaste={handlePaste}
             onDrop={handleDrop}
+            onDragOver={(event) => event.preventDefault()}
             readOnly={Boolean(feedback)}
             enterKeyHint="send"
             placeholder={en ? "Type here and press Enter ↵" : "여기에 입력하고 Enter ↵"}
             autoComplete="off"
             autoCorrect="off"
-            autoCapitalize="off"
+            autoCapitalize="none"
             spellCheck={false}
             className="h-12 flex-1 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-cyan-400/60 focus-visible:ring-cyan-400/20"
           />

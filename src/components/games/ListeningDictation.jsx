@@ -7,6 +7,9 @@ import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, hintFor, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
+import { bindBeforeInputGuard, createTypingGuard } from "@/lib/typingGuard";
+import { roomText } from "@/lib/roomText";
+import { getLang } from "@/lib/utils";
 
 const ROUND_TIME = 20;
 
@@ -37,6 +40,11 @@ export default function ListeningDictation({ questions, count, language, session
   });
   const locked = useRef(false);
   const inputRef = useRef(null);
+  // 🛡️ 2026-12-25 부정행위 차단 — 음성 입력·붙여넣기·끌어놓기·자동완성 치환을 막는다(정상 타자·IME 는 통과).
+  const [guardWarn, setGuardWarn] = useState("");
+  const guardRef = useRef(null);
+  if (!guardRef.current) guardRef.current = createTypingGuard();
+  const guardTimerRef = useRef(0);
   const current = pool[index];
   const en = language === "en" || current?.language === "en";
   const { supported, speaking, speak } = useKoreanSpeech(current?.language === "en" ? "en-US" : "ko-KR");
@@ -70,12 +78,41 @@ export default function ListeningDictation({ questions, count, language, session
 
   useEffect(() => {
     setValue("");
+    guardRef.current?.reset?.("");
     setResult(null);
     setTimeLeft(ROUND_TIME);
     locked.current = false;
     if (current) speak(current.prompt);
     inputRef.current?.focus();
   }, [index, current?.id]);
+
+  useEffect(() => () => clearTimeout(guardTimerRef.current), []);
+
+  // 2026-12-25: 네이티브 beforeinput(inputType) 차단 — insertFromPaste·insertFromDrop·insertReplacementText·insertFromYank.
+  useEffect(() => {
+    if (done) return undefined;
+    return bindBeforeInputGuard(inputRef.current, guardRef.current, () => warnBlocked());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, current?.id, done]);
+
+  // 채점 표시 중에도 입력창을 readOnly 로만 두어 모바일 키보드가 내려가지 않게 하고, 다음 문제로 넘어가면 곧바로 다시 포커스한다.
+  useEffect(() => {
+    if (done || result !== null) return undefined;
+    const focusNow = () => {
+      try {
+        inputRef.current?.focus({ preventScroll: true });
+      } catch {
+        inputRef.current?.focus();
+      }
+    };
+    focusNow();
+    const raf = typeof requestAnimationFrame === "function" ? requestAnimationFrame(focusNow) : 0;
+    const timer = setTimeout(focusNow, 60);
+    return () => {
+      if (raf && typeof cancelAnimationFrame === "function") cancelAnimationFrame(raf);
+      clearTimeout(timer);
+    };
+  }, [index, result, done]);
 
   // 진행을 브라우저에 남긴다 — 새로고침해도 같은 판으로 돌아온다(끝나면 지운다).
   useEffect(() => {
@@ -100,6 +137,34 @@ export default function ListeningDictation({ questions, count, language, session
       accuracy: accuracyOf(stats.current.correct, stats.current.total),
       combo: stats.current.maxCombo,
     });
+  }
+
+  // 음성 입력·붙여넣기·끌어놓기 차단 안내(7개국어).
+  function warnBlocked() {
+    setGuardWarn(roomText(getLang(), "음성 입력·복사 붙여넣기는 대회에서 금지됩니다. 직접 타이핑해 주세요!"));
+    if (guardTimerRef.current) clearTimeout(guardTimerRef.current);
+    guardTimerRef.current = setTimeout(() => {
+      guardTimerRef.current = 0;
+      setGuardWarn("");
+    }, 3200);
+  }
+
+  function handleChange(event) {
+    if (result !== null) return;
+    const next = event.target.value;
+    const native = event.nativeEvent || {};
+    // 2026-12-25: 음성 입력(급작스러운 비조합 버스트)·붙여넣기·자동완성 치환 감지 — IME 조합과 일반 타자는 통과.
+    const verdict = guardRef.current.checkInput(value, next, {
+      inputType: native.inputType || "",
+      isComposing: Boolean(native.isComposing),
+    });
+    if (!verdict.ok) {
+      event.preventDefault?.();
+      if (verdict.rollbackTo != null) setValue(verdict.rollbackTo);
+      warnBlocked();
+      return;
+    }
+    setValue(next);
   }
 
   function submit(force) {
@@ -174,6 +239,15 @@ export default function ListeningDictation({ questions, count, language, session
       />
 
       <div className="panel p-5 sm:p-7">
+        {guardWarn && (
+          <div
+            data-testid="typing-guard-warning"
+            role="alert"
+            className="mb-3 rounded-xl border-2 border-amber-300 bg-amber-400/15 px-3 py-2 text-center font-display text-[12px] font-bold text-amber-100"
+          >
+            ⚠️ {guardWarn}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-2">
           <p className="eyebrow text-[9px]">듣고 그대로 입력하세요</p>
           <button
@@ -196,16 +270,43 @@ export default function ListeningDictation({ questions, count, language, session
 
         <Input
           ref={inputRef}
+          data-testid="dictation-answer-input"
           value={value}
-          onChange={(event) => setValue(event.target.value)}
+          onChange={handleChange}
           onKeyDown={(event) => {
-            if (event.key === "Enter") submit(false);
+            // 어떤 키든 눌렀다 — 받아쓰기 버스트 판정의 '짝전 키 입력' 기록(일반 타자 보호).
+            guardRef.current.keyDown();
+            if (event.key !== "Enter") return;
+            // 한글 조합을 확정하는 Enter(조합 중)는 제출이 아니다.
+            if (event.nativeEvent?.isComposing || event.keyCode === 229) return;
+            event.preventDefault();
+            submit(false);
           }}
-          disabled={result !== null}
+          onCompositionStart={() => guardRef.current.compositionStart()}
+          onCompositionEnd={(event) => {
+            // 조합 확정 직후 받아쓰기 버스트(순식간에 통째로 커밋)인지 확인.
+            const verdict = guardRef.current.compositionEnd(value, event.target.value);
+            if (!verdict.ok) {
+              setValue(verdict.rollbackTo != null ? verdict.rollbackTo : value);
+              warnBlocked();
+            }
+          }}
+          onPaste={(event) => {
+            event.preventDefault();
+            if (!guardRef.current.blockedEvent("paste").ok) warnBlocked();
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            warnBlocked();
+          }}
+          onDragOver={(event) => event.preventDefault()}
+          readOnly={result !== null}
           placeholder="들린 문장을 입력하세요…"
           autoComplete="off"
           autoCorrect="off"
+          autoCapitalize="none"
           spellCheck={false}
+          enterKeyHint="send"
           className="mt-4 h-12 border-white/15 bg-white/[0.04] text-base text-white placeholder:text-slate-600 focus-visible:border-cyan-400/60 focus-visible:ring-cyan-400/20"
         />
 
