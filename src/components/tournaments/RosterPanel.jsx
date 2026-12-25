@@ -24,6 +24,7 @@ export default function RosterPanel({ roster }) {
           아직 승인된 참가자가 없습니다.
         </p>
       ) : (
+        <>
         <div className="mt-2 text-[10px] text-slate-500">
           총 {roster.list.length}명 · 명단 상자를 스크롤해서 전체를 볼 수 있어요
         </div>
@@ -45,6 +46,7 @@ export default function RosterPanel({ roster }) {
             </div>
           ))}
         </div>
+        </>
       )}
     </section>
   );
