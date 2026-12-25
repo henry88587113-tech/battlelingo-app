@@ -1,0 +1,1 @@
+import{t as e}from"./RoomsBoard-bxhdps0W.js";import{$s as t}from"./index-HoLfAMLI.js";var n=t();function r(){return n.jsx(e,{language:`ko`})}export{r as component};
