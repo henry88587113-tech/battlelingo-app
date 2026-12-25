@@ -1,0 +1,1 @@
+import{L as e}from"./index-BKGdXD-K.js";var t=e;export{t as errorComponent};
