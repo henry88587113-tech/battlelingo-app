@@ -1,5 +1,6 @@
 import { GAME_TYPES, normalizeKo } from "@/lib/gameUtils";
 import { levelOf } from "@/lib/categories";
+import { purgeTournamentFor } from "@/lib/tournament.server";
 
 const CODE_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -43,11 +44,11 @@ async function reopenBracketMatch(admin, tournamentId, matchId) {
   await admin.entities.Tournament.update(tournament.id, { bracket, status: "live", champion: "" });
 }
 
-export async function deleteTournamentFor(base44, tournamentId) {
-  const admin = base44.asServiceRole;
-  await admin.entities.MatchRoom.deleteMany({ tournament_id: tournamentId });
-  await admin.entities.Tournament.delete(tournamentId);
-  return { deleted: true };
+// 관리자 [삭제] 버튼 — 2026-12-26 B4: 예전에는 MatchRoom·Tournament 만 지워 BracketMatch·
+// TournamentStage·TournamentEntry·GameScore·AuditLog·자동 공지·TeamRegistration 이 잔존했다.
+// 이제 대회 완전 삭제(purgeTournamentFor)와 같은 경로를 쓴다(하위 데이터 전부 + 자동 공지).
+export async function deleteTournamentFor(base44, tournamentId, actor = { email: "system" }) {
+  return purgeTournamentFor(base44, actor, tournamentId);
 }
 
 export async function resetTournamentFor(base44, tournamentId) {

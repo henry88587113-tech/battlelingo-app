@@ -117,7 +117,10 @@ export default function AdminTournaments() {
                   <button
                     type="button"
                     onClick={() => {
-                      if (!window.confirm(`'${tournament.name}' 대회와 소속 매치룸을 삭제할까요?`)) return;
+                      const ok = window.confirm(
+                        `'${tournament.name}' 대회를 완전히 삭제할까요?\n\n함께 삭제되는 것:\n· 대진표·단계·참가 명단·팀 등록·예약\n· 경기방과 점수 기록\n· 감사 로그\n· 이 대회가 자동 생성한 공지사항\n\n되돌릴 수 없습니다.`,
+                      );
+                      if (!ok) return;
                       run(tournament.id, () => adminDeleteTournament({ data: { tournamentId: tournament.id } }));
                     }}
                     disabled={pending}

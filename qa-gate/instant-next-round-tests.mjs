@@ -130,7 +130,19 @@ function makeBase44() {
 /* ── 시계: 23:00 KST(=14:00Z) 시작, 단계 open_at 10분 간격(라이브 2:2 대회와 같음) ── */
 const T0 = Date.parse("2026-12-25T14:00:00.000Z"); // 23:00 KST
 let clockOffset = 0;
-Date.now = () => T0 + clockOffset;
+// 2026-12-26: Date.now 만 바꾸면 `new Date()` (opened_at 등)는 실제 시계를 써서
+// 테스트를 돌리는 날이 지나면 유예 시각이 미래로 밀려 결과가 깨졌다 → Date 자체도 고정한다.
+const RealDate = Date;
+class FixedDate extends RealDate {
+  constructor(...args) {
+    if (args.length === 0) super(T0 + clockOffset);
+    else super(...args);
+  }
+  static now() {
+    return T0 + clockOffset;
+  }
+}
+globalThis.Date = FixedDate;
 const iso = (ms) => new Date(T0 + ms).toISOString();
 const MIN = 60000;
 const SEC = 1000;

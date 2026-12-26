@@ -508,7 +508,12 @@ export const adminResetViewerResponses = createServerFn({ method: "POST" })
 export const adminDeleteTournament = createServerFn({ method: "POST" })
   .middleware([requireUser])
   .validator(z.object({ tournamentId: z.string().min(1) }))
-  .handler(async ({ data, context }) => deleteTournamentFor(context.getBase44(), data.tournamentId));
+  .handler(async ({ data, context }) => {
+    if (context.user?.role !== "admin") {
+      throw Object.assign(new Error("관리자만 사용할 수 있습니다."), { status: 403 });
+    }
+    return deleteTournamentFor(context.getBase44(), data.tournamentId, context.user);
+  });
 
 export const adminResetTournament = createServerFn({ method: "POST" })
   .middleware([requireUser])

@@ -348,6 +348,12 @@ async function autoAdvanceStages(base44, tournamentId, now) {
   if (changed) {
     await reconcileTeamMembersFor(base44, tournamentId).catch(() => null);
   }
+  // 2026-12-26 B1 자가치유: 본선 대진표가 있고 아직 종료 전인 대회라면, 모든 결정 경기가 끝났는지를
+  //   매 틱마다 한 번 맞춰 본다 — 어떤 경로에서 우승·종료 기록을 놓쳤어도 다음 틱에 바로 잡힌다.
+  if (tournament.bracket_ready === true && tournament.status !== "finished") {
+    const synced = await syncTournamentProgressFor(base44, tournament).catch(() => null);
+    if (synced && synced.status === "finished") changed += 1;
+  }
   let bracket = false;
   const qualifier = stages.find((stage) => stage.key === "QUALIFIER");
   if (qualifier && ["CONFIRMED", "PROVISIONAL"].includes(qualifier.status)) {
@@ -393,9 +399,11 @@ export async function runTournamentSchedulerFor(base44, actor, tournamentId = ""
   } catch {
     // 자동 진행 실패는 경기 처리에 영향을 주지 않는다.
   }
+  // 2026-12-26 B1·B2: 후보 목록도 지금의 대진표여야 한다 — 읽기 캐시(2.5초)에 남은 예전 상태로
+  //   동시에 달린 틱이 방금 끝난 4강 사이를 끼어들어 3·4위전을 VOID 로 닫는 경합이 있었다(2:2 QA).
   const page = await admin.entities.BracketMatch.filter(
     tournamentId ? { tournament_id: tournamentId } : {},
-    { limit: 200 },
+    { limit: 200, force: true },
   );
   const candidates = (page.items || []).filter(
     (row) => row.team_a && row.team_b && !["finished", "void"].includes(row.status),
@@ -560,30 +568,105 @@ async function propagateByes(base44, matches) {
 
       // 3·4위전: 4강 두 경기가 모두 끝났는데 패자가 덜 들어왔으면(부전승·무효)
       // 남은 팀의 부전승 또는 무효로 정리한다 — 영원히 pending 으로 남지 않게.
+      // 2026-12-26 B2: 4강이 정상 승부(finished + winner)로 끝났으면 그 패자는 반드시 3·4위전으로 간다.
+      //   예전에는 승자 확정과 패자 진출 쓰기 사이의 짧은 틈에 이 틱의 오래된 스냅샷이 끼어들어
+      //   "4강 패자 없음 VOID"로 3·4위전을 닫아버렸다(2:2 QA). 이제 빈 슬롯을 패자로 직접 채운다(멱등).
       if (isThirdPlace) {
         if (feeders.some((item) => !isMatchSettled(item))) continue;
-        if (hasA && hasB) continue;
-        const winner = hasA ? row.team_a : hasB ? row.team_b : "";
+        const missingSlot = !hasA ? "a" : !hasB ? "b" : "";
+        if (!missingSlot) continue;
+        let repaired = false;
+        for (const feed of feeders) {
+          if (!isMatchSettled(feed)) continue;
+          const feedWinner = String(feed.winner || "").trim();
+          // 정상 승부로 끝난 피더만 패자를 낸다(무효·몰수·미확정은 진출자 없음).
+          if (String(feed.status || "") !== "finished" || !feedWinner) continue;
+          if (!feed.team_a || !feed.team_b) continue;
+          const loser = sameTeam(feedWinner, feed.team_a) ? feed.team_b : feed.team_a;
+          if (!loser || sameTeam(loser, feedWinner)) continue;
+          const idx = Number(String(feed.match_key || "").split("-")[1] || 1);
+          const slot = idx === 1 ? "a" : "b";
+          const occupied = String((slot === "a" ? row.team_a : row.team_b) || "").trim();
+          if (occupied) continue;
+          try {
+            const fresh = await admin.entities.BracketMatch.get(row.id).catch(() => null);
+            if (!fresh || isMatchSettled(fresh)) continue;
+            const freshOccupied = String((slot === "a" ? fresh.team_a : fresh.team_b) || "").trim();
+            if (freshOccupied) {
+              // 다른 틱이 이미 채웠다 — 스냅샷만 맞춰 둔다.
+              if (slot === "a") {
+                row.team_a = fresh.team_a;
+                row.players_a = fresh.players_a || [];
+              } else {
+                row.team_b = fresh.team_b;
+                row.players_b = fresh.players_b || [];
+              }
+              repaired = true;
+              passChanged += 1;
+              continue;
+            }
+            const players = sameTeam(feedWinner, feed.team_a) ? feed.players_b || [] : feed.players_a || [];
+            const patch = slot === "a" ? { team_a: loser, players_a: players } : { team_b: loser, players_b: players };
+            const otherTeam = slot === "a" ? String(fresh.team_b || "").trim() : String(fresh.team_a || "").trim();
+            if (otherTeam && fresh.status !== "live") patch.status = "scheduled";
+            await admin.entities.BracketMatch.update(fresh.id, patch);
+            if (slot === "a") {
+              row.team_a = loser;
+              row.players_a = players;
+            } else {
+              row.team_b = loser;
+              row.players_b = players;
+            }
+            if (patch.status) row.status = "scheduled";
+            repaired = true;
+            passChanged += 1;
+            // 양쪽 슬롯이 다 찼다 — 둘 다 봇이면(T3 와 같은 규칙) 이 자리에서 바로 방을 열고 정산한다.
+            const mergedThird = { ...fresh, ...patch };
+            if (mergedThird.team_a && mergedThird.team_b && !isMatchSettled(mergedThird)) {
+              await settleBotThirdPlaceIfReady(base44, null, mergedThird).catch(() => null);
+            }
+          } catch {
+            // 다음 틱에 다시
+          }
+        }
+        if (repaired) {
+          // 자리를 채웠다 — 다음 패스에서 hasA/hasB 를 다시 보고 방·정산으로 넘긴다.
+          continue;
+        }
+        const hasA2 = Boolean(String(row.team_a || "").trim());
+        const hasB2 = Boolean(String(row.team_b || "").trim());
+        if (hasA2 && hasB2) continue;
+        const winner = hasA2 ? row.team_a : hasB2 ? row.team_b : "";
         try {
           if (winner) {
             await reportMatchScoreFor(base44, SYSTEM_ACTOR, {
               matchId: row.id,
               scoresA: [0],
               scoresB: [0],
-              winner: hasA ? "a" : "b",
+              winner: hasA2 ? "a" : "b",
               reason: `BYE · 3·4위전 상대 진출팀 없음 (${winner})`,
               result: "BYE",
               decided_by: "auto",
             });
             Object.assign(row, { status: "finished", result: "BYE", winner, decided_by: "auto" });
             byeDone += 1;
-          } else if (!row.room_id && !row.room_code) {
-            await markVoid(row, "VOID · 4강 패자 없음(3·4위전 성립 안 함)");
+            markTouched(row);
+            passChanged += 1;
           } else {
-            continue;
+            // 패자로 채울 수 있는 피더가 정말 하나도 없을 때만(두 4강 모두 무효·부전승 등) 무효 처리한다.
+            const hasProperLoser = feeders.some(
+              (f) =>
+                String(f.status || "") === "finished" &&
+                String(f.winner || "").trim() &&
+                f.team_a &&
+                f.team_b,
+            );
+            if (hasProperLoser) continue; // 이번 패스에서 채우지 못했어도 진출자 있음 — 다음 틱에 다시
+            if (!row.room_id && !row.room_code) {
+              await markVoid(row, "VOID · 4강 패자 없음(3·4위전 성립 안 함)");
+              passChanged += 1;
+            }
           }
-          markTouched(row);
-          passChanged += 1;
         } catch {
           // 이미 다른 틱이 처리했다.
         }
