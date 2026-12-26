@@ -3,6 +3,7 @@ import { createContext, useContext, useEffect, useMemo } from "react";
 import { base44 } from "@/api/base44Client";
 import { currentUrl } from "@/lib/authReturnTo";
 import { appUrl } from "@/lib/basePath";
+import { noteAuthUser } from "@/lib/liveActivityTracker";
 
 /**
  * The visitor, resolved once per page load and cached in the router's QueryClient:
@@ -41,6 +42,12 @@ const AuthContext = createContext(null);
 export function AuthProvider({ children }) {
   const queryClient = useQueryClient();
   const { data, error, isPending } = useQuery(authQuery);
+
+  // 운영진·테스트·QA 계정으로 로그인한 브라우저는 live_activity 에 is_internal:true 로 남는다
+  // (관제탑의 실사용 집계에서 빠진다 — localStorage bl_internal='1' 로 이 브라우저에 기억된다).
+  useEffect(() => {
+    noteAuthUser(data?.user ?? null);
+  }, [data?.user]);
 
   // Google 로그인이 리다이렉트(팝업 차단 폴백)로 돌아온 경우, 그 결과로 세션을 만든 뒤
   // 원래 가려던 페이지로 새로 이동한다. 돌아온 로그인 결과가 없으면 아무 일도 하지 않는다.

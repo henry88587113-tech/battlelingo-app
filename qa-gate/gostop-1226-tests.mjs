@@ -418,7 +418,7 @@ test("⑦ 새 폴백·팝업·히어로 문구 8개 언어 키 누락 0 · 비�
 /* ── ⑧ SW_VERSION ────────────────────────────────────────────── */
 test("⑧ SW_VERSION = 2026-12-26-gostop.2 이상 (tutorial.1 위에 · 후속 b1b4 빌드 허용)", () => {
   const sw = rootFile("public/sw.js");
-  assert.match(sw, /const SW_VERSION = "2026-12-26-(?:gostop\.2|b1b4\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-26-(?:gostop\.2|b1b4\.\d+)|2026-12-27-internal\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
 });
 
