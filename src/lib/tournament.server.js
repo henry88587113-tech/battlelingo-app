@@ -1346,11 +1346,32 @@ export async function openRoomAtomically(base44, tournament, match, { scheduledA
       await admin.entities.MatchRoom.delete(room.room_id).catch(() => null);
       throw fail("방 연결을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
     }
+    // 2026-12-26: 탭이 닫히는 등으로 연결 직전에 끊긴 이전 시도의 고아 방(같은 경기·대기 중 0:0)이
+    //   남아 있으면 정리한다 — 다이얼로그엔 고아 방이 하나 더 보이는 일을 막는다.
+    await cleanupOrphanRoomsForMatch(base44, current.id, room.room_id).catch(() => null);
     return room;
   } catch (error) {
     await admin.entities.BracketMatch.update(current?.id || fresh.id, { room_opening_at: "" }).catch(() => null);
     throw error;
   }
+}
+
+// 같은 경기에 이미 붙은 다른 경기방 중 '대기 중 0:0' 고아 방만 지운다(진행·종료 방은 건드리지 않는다).
+async function cleanupOrphanRoomsForMatch(base44, matchId, keepRoomId) {
+  const admin = base44.asServiceRole;
+  if (!matchId) return 0;
+  const page = await admin.entities.MatchRoom.filter({ bracket_match_id: matchId }, { limit: 8, force: true }).catch(() => ({
+    items: [],
+  }));
+  let removed = 0;
+  for (const room of page.items || []) {
+    if (!room?.id || String(room.id) === String(keepRoomId)) continue;
+    if (String(room.status || "") !== "waiting") continue;
+    if ((Number(room.red_score) || 0) > 0 || (Number(room.blue_score) || 0) > 0) continue;
+    await admin.entities.MatchRoom.delete(room.id).catch(() => null);
+    removed += 1;
+  }
+  return removed;
 }
 
 // 한 경기의 방을 한 번만 연다(예전 roomOpening Set 대체 — 이제 CAS 로 어느 탭·어느 경로든 하나만).

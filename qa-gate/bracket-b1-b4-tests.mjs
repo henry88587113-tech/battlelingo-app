@@ -754,3 +754,36 @@ test("[B3·방] 방 연결(room_id) 쓰기가 일시 실패해도 재시도로 �
   assert.equal(sf2After.room_id, "", "대진표 room_id 는 빈값 유지");
   assert.ok(!sf2After.room_opening_at, "room_opening_at 잠금 해제(재시도 가능)");
 });
+
+test("[B3·방] 같은 경기에 이전에 남은 고아 경기방(대기 0:0)은 다음 방 연결 때 정리된다", async () => {
+  const base44 = makeBase44();
+  const admin = base44.asServiceRole;
+  await setupBracket(base44, "2v2", { instant: true });
+  let s = await snap(base44);
+  const sf1 = byKey(s.matches, "SF-1");
+  const tournament = await admin.entities.Tournament.get(TID);
+
+  // 1차: 방 A 연결 (정상)
+  const roomA = await openRoomAtomically(base44, tournament, sf1);
+  assert.ok(roomA?.room_id);
+  // 탭이 끊겨 연결 전에 멈춘 이전 시도의 고아 방 B (대기 0:0) 가 같은 경기에 남아 있다
+  const orphan = await admin.entities.MatchRoom.create({
+    code: "ORPH01",
+    status: "waiting",
+    red_label: sf1.team_a,
+    blue_label: sf1.team_b,
+    red_score: 0,
+    blue_score: 0,
+    tournament_id: TID,
+    bracket_match_id: sf1.id,
+  });
+  // 대진표의 방 연결이 사라진 상태에서 다시 열림 → 새 방 C 연결 + 고아 A·B 정리
+  await admin.entities.BracketMatch.update(sf1.id, { room_id: "", room_code: "" });
+  const roomC = await openRoomAtomically(base44, tournament, sf1);
+  assert.ok(roomC?.room_id && roomC.room_id !== roomA.room_id, "새 방 연결");
+  s = await snap(base44);
+  const sf1Rooms = s.rooms.filter((r) => r.bracket_match_id === sf1.id);
+  assert.equal(sf1Rooms.length, 1, "SF-1 방은 정확히 1개(고아 정리)");
+  assert.equal(sf1Rooms[0].id, roomC.room_id, "연결된 방만 남는다");
+  assert.ok(!s.rooms.some((r) => r.id === orphan.id), "고아 방 삭제됨");
+});
