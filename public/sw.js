@@ -30,8 +30,9 @@
 //            정답 순간 탁 붙는 애니메이션 + 점수 팝업(+10 · 연속 콤보) · 뜻(번역)은 답 고른 뒤 공개
 // 2026-12-26 🛠️ 1:1·2:2 대회 결함 B1~B4 수리 — 결승 확정 뒤 champion·status=finished 누락(대진표 읽기 캐시) ·
 //            2:2 3·4위전이 "4강 패자 없음 VOID"로 닫히던 경합 · 경기 확정 시 MatchRoom·match.confirm 감사로그 누락 ·
-//            관리자 [삭제]가 하위 데이터(대진표·단계·명단·점수·감사로그·자동 공지)를 남기던 문제
-const SW_VERSION = "2026-12-26-b1b4.1";
+//            관리자 [삭제]가 하위 데이터(대진표·단계·명단·점수·감사로그·자동 공지)를 남기던 문제 ·
+//            방 연결 쓰기 실패 시 고아 경기방 정리 · 삭제 도중 되살아난 하위 행 잔존 스위프
+const SW_VERSION = "2026-12-26-b1b4.2";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

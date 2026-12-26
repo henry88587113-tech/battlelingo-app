@@ -1316,11 +1316,36 @@ export async function openRoomAtomically(base44, tournament, match, { scheduledA
     if (current.room_id && current.room_code) return { room_id: current.room_id, room_code: current.room_code, reused: true };
     const source = scheduledAt ? { ...current, scheduled_at: scheduledAt } : current;
     const room = await openBracketRoom(base44, tournament, source);
-    await admin.entities.BracketMatch.updateIf(
-      current.id,
-      (row) => !row?.room_id,
-      { ...room, status: "ready", room_opening_at: "" },
-    );
+    // 2026-12-26 (1v1 QA 중 발견): 방은 만들었는데 여기 연결 쓰기(트랜잭션)가 경합·타임아웃으로
+    //   한 번 실패하면 방 문서만 고아로 남았다(같은 경기에 waiting 0:0 방이 하나 더 생기고
+    //   대진표는 그 방을 못 찾음). 한 번 더 시도하고, 끝내 연결하지 못하면 만든 방을 지워 고아를 남기지 않는다.
+    let linked = false;
+    for (let attempt = 0; attempt < 2 && !linked; attempt += 1) {
+      try {
+        const res = await admin.entities.BracketMatch.updateIf(
+          current.id,
+          (row) => Boolean(row) && !row.room_id,
+          { ...room, status: "ready", room_opening_at: "" },
+        );
+        if (res?.applied) {
+          linked = true;
+          break;
+        }
+        // 다른 호출이 이미 방을 연결했다 → 내가 만든 방은 고아 → 지우고 상대 방을 돌려준다.
+        const nowRow = await admin.entities.BracketMatch.get(current.id).catch(() => null);
+        if (nowRow?.room_id && nowRow.room_id !== room.room_id) {
+          await admin.entities.MatchRoom.delete(room.room_id).catch(() => null);
+          return { room_id: nowRow.room_id, room_code: nowRow.room_code || "", reused: true };
+        }
+        if (nowRow && isMatchSettled(nowRow)) break; // 경기가 이미 끝났다면 연결하지 않는다(고아는 정리)
+      } catch {
+        /* 1회 재시도 */
+      }
+    }
+    if (!linked) {
+      await admin.entities.MatchRoom.delete(room.room_id).catch(() => null);
+      throw fail("방 연결을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    }
     return room;
   } catch (error) {
     await admin.entities.BracketMatch.update(current?.id || fresh.id, { room_opening_at: "" }).catch(() => null);
@@ -3211,25 +3236,12 @@ export async function purgeTournamentFor(base44, actor, tournamentId) {
   if (!tournament) throw fail("대회를 찾을 수 없습니다.", 404);
   const name = String(tournament.name || "").trim();
 
-  // ① 경기방과 방에 연결된 점수(room_id 기준 + tournament_id 기준 둘 다)
-  const rooms =
-    (await admin.entities.MatchRoom.filter({ tournament_id: tournamentId }, { limit: 500, force: true }).catch(() => ({
-      items: [],
-    }))).items || [];
-  for (const room of rooms) {
-    if (room?.id) await admin.entities.GameScore.deleteMany({ room_id: room.id }).catch(() => null);
-  }
-  await admin.entities.GameScore.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-  await admin.entities.MatchRoom.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+  // ① 대회 문서를 먼저 지운다 — 지우는 동안 다른 탭의 스케줄러 틱이 대회를 다시 읽어
+  //    단계·경기를 새로 만드는 일을 막는다(2026-12-26 1v1 QA: 삭제 도중 스케줄러 틱이
+  //    TournamentStage 4건을 다시 만듦).
+  await admin.entities.Tournament.delete(tournamentId).catch(() => null);
 
-  // ② 대진표·단계·참가·예약·팀 등록
-  await admin.entities.BracketMatch.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-  await admin.entities.TournamentStage.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-  await admin.entities.TournamentEntry.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-  await admin.entities.TournamentReservation.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-  await admin.entities.TeamRegistration.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-
-  // ③ 이 대회가 자동 생성한 공지([대회 공지] {이름} …, [대회 확정] {이름} …) — 이름으로 정확히 맞춰 지운다.
+  // ② 이 대회가 자동 생성한 공지([대회 공지] {이름} …, [대회 확정] {이름} …) — 이름으로 정확히 맞춰 지운다.
   let announcements = 0;
   if (name) {
     const annPage = await admin.entities.Announcement.filter(
@@ -3246,18 +3258,60 @@ export async function purgeTournamentFor(base44, actor, tournamentId) {
     }
   }
 
-  // ④ 감사로그·대회 문서
-  await admin.entities.AuditLog.deleteMany({ tournament_id: tournamentId }).catch(() => null);
-  await admin.entities.Tournament.delete(tournamentId).catch(() => null);
+  // ③ 하위 데이터 — 지우는 사이 이미 읽어 둔 다른 틱이 다시 쓸 수 있으므로,
+  //    지운 뒤 잔존을 확인해 0건이 될 때까지 최대 3회 반복한다(스위프).
+  const SCOPE_COLS = [
+    "MatchRoom",
+    "BracketMatch",
+    "TournamentStage",
+    "TournamentEntry",
+    "TournamentReservation",
+    "TeamRegistration",
+    "GameScore",
+    "AuditLog",
+  ];
+  let roomsSeen = 0;
+  let sweep = 0;
+  let leftover = {};
+  for (let pass = 0; pass < 3; pass += 1) {
+    sweep = pass + 1;
+    const rooms =
+      (await admin.entities.MatchRoom.filter({ tournament_id: tournamentId }, { limit: 500, force: true }).catch(() => ({
+        items: [],
+      }))).items || [];
+    roomsSeen = Math.max(roomsSeen, rooms.length);
+    // 경기방에만 붙은 점수(room_id 기준) + 대회 기준 점수 둘 다
+    for (const room of rooms) {
+      if (room?.id) await admin.entities.GameScore.deleteMany({ room_id: room.id }).catch(() => null);
+    }
+    await admin.entities.GameScore.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.MatchRoom.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.BracketMatch.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.TournamentStage.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.TournamentEntry.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.TournamentReservation.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.TeamRegistration.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    await admin.entities.AuditLog.deleteMany({ tournament_id: tournamentId }).catch(() => null);
+    // 잔존 확인 — 하나라도 남았으면 한 번 더 쓴다.
+    leftover = {};
+    for (const col of SCOPE_COLS) {
+      const items =
+        (await admin.entities[col].filter({ tournament_id: tournamentId }, { limit: 500, force: true }).catch(() => ({
+          items: [],
+        }))).items || [];
+      if (items.length) leftover[col] = items.length;
+    }
+    if (!Object.keys(leftover).length) break;
+  }
 
-  // ⑤ 삭제 사실 자체는 남긴다(대회에 매이지 않는 일반 감사로그 — tournament_id 비움).
+  // ④ 삭제 사실 자체는 남긴다(대회에 매이지 않는 일반 감사로그 — tournament_id 비움).
   await logAudit(base44, actor, {
     action: "tournament.purge",
     target: name || tournamentId,
     reason: "대회 완전 삭제(하위 데이터 포함)",
-    after: { tournament_id: tournamentId, rooms: rooms.length, announcements },
+    after: { tournament_id: tournamentId, rooms: roomsSeen, announcements, sweep, leftover },
   }).catch(() => null);
-  return { deleted: tournamentId, rooms: rooms.length, announcements };
+  return { deleted: tournamentId, rooms: roomsSeen, announcements, sweep, leftover };
 }
 
 // ── 마이페이지 맨 위 "내 경기 바로 입장" 히어로 ─────────────────────────────

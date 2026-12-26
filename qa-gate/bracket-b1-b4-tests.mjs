@@ -22,7 +22,7 @@ globalThis.localStorage = {
 };
 
 const { runTournamentSchedulerFor } = await import("@/lib/tournamentScheduler.server");
-const { reportMatchScoreFor, startBracketFor, purgeTournamentFor } = await import("@/lib/tournament.server");
+const { reportMatchScoreFor, startBracketFor, purgeTournamentFor, openRoomAtomically } = await import("@/lib/tournament.server");
 const { deleteTournamentFor } = await import("@/lib/admin.server");
 const { BOT_MATCH_RESULT } = await import("@/lib/botMatch");
 
@@ -53,6 +53,7 @@ function makeBase44() {
   const collections = new Map();
   const caches = new Map();
   const failOnce = new Set();
+  const seqFail = new Map();
   const afterOnce = new Map();
   let seq = 0;
   const clone = (value) => (value === undefined ? undefined : JSON.parse(JSON.stringify(value)));
@@ -79,6 +80,15 @@ function makeBase44() {
   };
   const maybeFail = (label) => {
     if (failOnce.delete(label)) throw new Error(`injected failure: ${label}`);
+    const plan = seqFail.get(label);
+    if (plan) {
+      plan.seen += 1;
+      if (plan.at.has(plan.seen)) {
+        plan.at.delete(plan.seen);
+        if (!plan.at.size) seqFail.delete(label);
+        throw new Error(`injected failure #${plan.seen}: ${label}`);
+      }
+    }
   };
   const afterHook = (label) => {
     const fn = afterOnce.get(label);
@@ -155,6 +165,7 @@ function makeBase44() {
         return true;
       },
       async deleteMany(query) {
+        maybeFail(`${name}.deleteMany`);
         let deleted = 0;
         for (const [id, doc] of [...map.entries()]) {
           if (matchQuery(doc, query)) {
@@ -163,6 +174,7 @@ function makeBase44() {
           }
         }
         invalidate(name);
+        afterHook(`${name}.deleteMany`);
         return { deleted };
       },
       // filter(query, options) — non-force 는 캐시를 먼저 본다(localClient 와 같은 규칙).
@@ -215,6 +227,10 @@ function makeBase44() {
     // 테스트용: 다음 한 번의 <Entity>.<method> 호출을 실패시킨다(일시적 네트워크 오류 흉내).
     _failOnce(label) {
       failOnce.add(label);
+    },
+    // 테스트용: 등록 뒤 n번째(1부터) <Entity>.<method> 호출들에서 실패시킨다.
+    _failNth(label, ns) {
+      seqFail.set(label, { at: new Set(ns), seen: 0 });
     },
     // 테스트용: 다음 한 번의 <Entity>.<method> 호출 뒤에 callback 을 실행한다.
     //   (쓰기 무효화 직후, 쓰기 전에 시작된 읽기가 낡은 목록을 캐시에 넣는 경합을 흔내낸다)
@@ -683,4 +699,58 @@ test("[B4] purgeTournamentFor 직접 호출도 같은 완전 삭제를 한다(�
     const left = await admin.entities[col].filter({ tournament_id: TID }, { force: true });
     assert.equal(left.items.length, 0, `${col} 잔존 0건`);
   }
+});
+
+test("[B4] 삭제 도중 다른 틱이 단계 행을 다시 만들어도 — 잔존 스위프로 0건까지 정리한다", async () => {
+  const base44 = makeBase44();
+  const admin = base44.asServiceRole;
+  await setupBracket(base44, "1v1", { instant: true });
+  await tick(base44, 0);
+  // 삭제 도중(스테이지 deleteMany 직후) 다른 탭의 스케줄러 틱이 ensureStages 로 4행을 다시 만드는 상황
+  base44._afterOnce("TournamentStage.deleteMany", () => {
+    for (const [key, order, status] of [
+      ["ENTRY", 1, "OPEN"],
+      ["QUALIFIER", 2, "LOCKED"],
+      ["SF", 10, "LOCKED"],
+      ["FINAL", 11, "LOCKED"],
+    ]) {
+      admin.entities.TournamentStage.create({ tournament_id: TID, key, order, status });
+    }
+  });
+  const res = await purgeTournamentFor(base44, { email: "admin@battlelingo.app" }, TID);
+  assert.ok(res.sweep >= 2, "스위프 2회 이상(다시 생긴 단계를 한 번 더 지움)");
+  const left = await admin.entities.TournamentStage.filter({ tournament_id: TID }, { force: true });
+  assert.equal(left.items.length, 0, "다시 생긴 단계 행도 잔존 0건");
+  const tLeft = (await admin.entities.Tournament.list({ limit: 50 })).items.filter((t) => t.id === TID);
+  assert.equal(tLeft.length, 0, "대회 문서도 있다가 삭제됨");
+});
+
+test("[B3·방] 방 연결(room_id) 쓰기가 일시 실패해도 재시도로 연결하고, 끝내 실패하면 만든 경기방을 지워 고아 방을 남기지 않는다", async () => {
+  const base44 = makeBase44();
+  const admin = base44.asServiceRole;
+  await setupBracket(base44, "1v1", { instant: true });
+  let s = await snap(base44);
+  const sf1 = byKey(s.matches, "SF-1");
+  const tournament = await admin.entities.Tournament.get(TID);
+
+  // 1) 연결 쓰기(두 번째 BracketMatch.updateIf)가 한 번 실패 → 재시도로 연결 성공
+  base44._failNth("BracketMatch.updateIf", [2]);
+  const opened = await openRoomAtomically(base44, tournament, sf1);
+  assert.ok(opened?.room_id, "재시도로 방 연결 성공");
+  s = await snap(base44);
+  const linked = byKey(s.matches, "SF-1");
+  assert.equal(linked.room_id, opened.room_id, "대진표에 room_id 연결");
+  const sf1Rooms = s.rooms.filter((r) => r.bracket_match_id === sf1.id);
+  assert.equal(sf1Rooms.length, 1, "SF-1 방은 정확히 1개");
+
+  // 2) 연결 쓰기가 두 번 모두 실패 → 만든 고아 방을 지우고 오류
+  const sf2 = byKey(s.matches, "SF-2");
+  base44._failNth("BracketMatch.updateIf", [2, 3]);
+  await assert.rejects(() => openRoomAtomically(base44, tournament, sf2), /방 연결을 저장하지 못했습니다/);
+  s = await snap(base44);
+  const sf2Rooms = s.rooms.filter((r) => r.bracket_match_id === sf2.id);
+  assert.equal(sf2Rooms.length, 0, "연결 실패 시 만든 방을 지워 고아 방 0개");
+  const sf2After = byKey(s.matches, "SF-2");
+  assert.equal(sf2After.room_id, "", "대진표 room_id 는 빈값 유지");
+  assert.ok(!sf2After.room_opening_at, "room_opening_at 잠금 해제(재시도 가능)");
 });
