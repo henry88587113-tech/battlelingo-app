@@ -1,0 +1,1 @@
+import{$s as e,rc as t}from"./index-Dk9CWu10.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};
