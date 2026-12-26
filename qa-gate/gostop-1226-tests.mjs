@@ -8,7 +8,7 @@
 //  ⑤ 정답 손맛 — 탁 붙는 애니메이션(bl-hit) + 점수 팝업(+10 · 연속 콤보) · 자동 진행 타이머는 그대로
 //  ⑥ TOP5 #4 — 뜻(번역)은 답을 고른 뒤 공개(fill-blank · 받아쓰기 · 그림 클릭)
 //  ⑦ 새 폴백·팝업 문구 8개 언어(ko/en/id/ar/ja/zh/my/vi) 누락 0
-//  ⑧ SW_VERSION = 2026-12-26-gostop.1 (tutorial.1 위에)
+//  ⑧ SW_VERSION = 2026-12-26-gostop.2 (tutorial.1 위에)
 //  ⑨ 회귀 금지 보존 마커 — 인터랙티브 튜토리얼 · typingGuard(anticheat) · fastscore
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -416,9 +416,9 @@ test("⑦ 새 폴백·팝업·히어로 문구 8개 언어 키 누락 0 · 비�
 });
 
 /* ── ⑧ SW_VERSION ────────────────────────────────────────────── */
-test("⑧ SW_VERSION = 2026-12-26-gostop.1 (tutorial.1 위에)", () => {
+test("⑧ SW_VERSION = 2026-12-26-gostop.2 (tutorial.1 위에)", () => {
   const sw = rootFile("public/sw.js");
-  assert.match(sw, /const SW_VERSION = "2026-12-26-gostop\.1";/);
+  assert.match(sw, /const SW_VERSION = "2026-12-26-gostop\.2";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
 });
 

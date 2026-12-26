@@ -25,6 +25,8 @@
  *   import { AI_HELP_SITE } from './lib/aiHelpSite';
  *   installAiHelp(AI_HELP_SITE);
  */
+import { isDateQuestion, buildDateReply } from './kstTime.js';
+
 const API_URL = 'https://younggo-voice-api.vercel.app/api/tutor';
 const ANSWER_BUDGET_MS = 2200; // 이 시간을 넘으면 기다리지 않고 내장 매뉴얼로 답한다 (1~2초 체감)
 const SESSION_LLM_LIMIT = 40; // 세션당 무료 LLM 호출 상한(무료 한도 보호)
@@ -909,6 +911,17 @@ export function installAiHelp(siteConfig, options = {}) {
     history.push({ role: 'user', content: question });
     busy = true;
     sendBtn.disabled = true;
+
+    // 1-0) 오늘 날짜·요일·시각 질문은 로컬 규칙으로 즉시 정확히 답한다 (LLM 한도·장애·오프라인에서도) — 2026-12-26
+    if (isDateQuestion(question)) {
+      const dateText = buildDateReply(question, answerLang === 'ko' ? 'ko' : 'en');
+      if (dateText) {
+        finishTurn({ text: dateText, links: [], followups: [], tag: t().tagFaq, tagKind: '' });
+        busy = false;
+        sendBtn.disabled = false;
+        return;
+      }
+    }
 
     // 1) 인사·감사는 즉시 매뉴얼로 (LLM 왕복 없이)
     const normalized = normalize(question);
