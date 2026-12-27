@@ -154,6 +154,23 @@ function PlayerCard({ name, photo, color, team }) {
   );
 }
 
+// 2026-12-28 오픈 리서치(익명 통계 데이터 개방) — 연구자용 안내 페이지 /research/ (정적 페이지)
+function ForResearchersLink({ className = "" }) {
+  return (
+    <a
+      href="/research/"
+      data-no-i18n
+      translate="no"
+      className={cn(
+        "inline-flex items-center gap-1 text-[10px] font-semibold text-cyan-300/90 underline-offset-2 transition hover:text-cyan-200 hover:underline",
+        className,
+      )}
+    >
+      For Researchers · Open Data ↗
+    </a>
+  );
+}
+
 function SideFooter() {
   return (
     <div className="rounded-xl border border-white/10 bg-gradient-to-br from-violet-600/20 via-transparent to-cyan-500/10 p-3">
@@ -161,6 +178,7 @@ function SideFooter() {
       <p className="mt-1.5 text-xs leading-relaxed text-slate-300">
         언어로 세계를 정복하라. 8개 종목 · 자동 브래킷 · 라이브 중계.
       </p>
+      <ForResearchersLink className="mt-2" />
     </div>
   );
 }
@@ -310,6 +328,7 @@ export default function AppShell({ children }) {
                 <NavList onNavigate={() => setMenuOpen(false)} unread={unread} isAdmin={user?.role === "admin"} hasUser={Boolean(user)} />
               </div>
               <InstallAppButton onDone={() => setMenuOpen(false)} onInstall={handleInstall} />
+              <ForResearchersLink className="mt-2 px-1" />
             </SheetContent>
           </Sheet>
 
