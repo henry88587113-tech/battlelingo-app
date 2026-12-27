@@ -17,4 +17,10 @@
     <xhtml:link rel="alternate" hreflang="ar" href="https://battlelingo.com/?lang=ar"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://battlelingo.com/"/>
   </url>
+  <url>
+    <loc>https://battlelingo.com/research/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.8</priority>
+  </url>
 </urlset>
