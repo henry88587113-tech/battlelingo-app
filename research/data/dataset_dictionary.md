@@ -29,6 +29,7 @@
 | `OPEN_RESEARCH_PROPOSAL_EN.md` | — | Open Research Collaboration Agreement & Data-Sharing Proposal (English). |
 | `PLATFORM_UPLOAD_GUIDE.md` | — | Step-by-step guide (Korean, with copy-paste English text) for registering this dataset on Zenodo, Figshare, Harvard Dataverse, ResearchGate, GitHub, and research communities. |
 | `CITATION.cff` | — | Machine-readable citation metadata (GitHub / Zenodo friendly). |
+| `LICENSE-CC-BY-4.0.md` | — | Licence note (CC BY 4.0) and conditions of use summary. |
 | `RESEARCH_ONEPAGER_JUEUN_KANG.pdf` | — | One-page bilingual (EN/KO) research-openness brief for proposal attachments. |
 | `README.md` | — | Package index and quick start. |
 | `SHA256SUMS.txt` | — | SHA-256 of every data file at snapshot time. |
