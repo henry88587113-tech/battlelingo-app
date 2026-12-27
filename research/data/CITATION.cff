@@ -1,0 +1,37 @@
+cff-version: 1.2.0
+message: "If you use this dataset, please cite it as below."
+type: dataset
+title: "BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)"
+version: "1.0.0"
+date-released: "2026-12-28"
+license: CC-BY-4.0
+url: "https://battlelingo.com/research/"
+repository-artifact: "https://battlelingo.com/research/"
+keywords:
+  - Korean language learning
+  - language learning games
+  - educational games
+  - TESOL
+  - gamification
+  - learning analytics
+  - anonymized data
+  - open data
+authors:
+  - family-names: Kang
+    given-names: Jueun
+    alias: "강주은"
+    affiliation: "KoreanClick International Education Institute (코리언클릭 국제교육원)"
+  - name: "KoreanClick International Education Institute (코리언클릭 국제교육원)"
+    affiliation: "KoreanClick International Education Institute"
+preferred-citation:
+  type: dataset
+  title: "BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)"
+  year: 2026
+  authors:
+    - family-names: Kang
+      given-names: Jueun
+      affiliation: "KoreanClick International Education Institute"
+    - name: "KoreanClick International Education Institute"
+  publisher:
+    name: "KoreanClick International Education Institute"
+  url: "https://battlelingo.com/research/"

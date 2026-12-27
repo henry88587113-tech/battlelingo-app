@@ -1,0 +1,7 @@
+site,site_name,public_url,observed_from_kst,observed_to_kst,days_observed,sessions,visits,game_starts,game_completes,start_rate_pct,completion_rate_pct,login_clicks,install_clicks,daily_full_qa_items_20261227,mc_audit_items_20261224,mc_audit_banks_20261224
+battlelingo,BattleLingo,https://battlelingo.com,2026-12-21,2026-12-28,8,224,219,152,72,29.9,47.4,21,5,1104,832,13
+drive_tikitaka,KO-EN Speak (drive-tikitaka),https://henry88587113-tech.github.io/drive-tikitaka/,2026-12-22,2026-12-27,5,53,51,0,0,0.0,,0,6,,,
+malmun,Malmun Click (Korean),https://malmoonclick.com,2026-12-21,2026-12-28,8,270,263,46,19,8.5,41.3,38,33,1294,7711,30
+playon,PlayOn Academy,https://henry88587113-tech.github.io/younggo-academy/,2026-12-21,2026-12-28,8,87,84,35,23,40.2,65.7,4,2,1732,2260,18
+playon3d,PLAY ON 3D,https://henry88587113-tech.github.io/playon-3d/,2026-12-21,2026-12-28,8,112,112,16,1,10.7,6.2,3,6,,482,26
+younggo,YoungGo English,https://younggo.kr,2026-12-21,2026-12-24,4,49,49,49,18,51.0,36.7,1,1,531,999,23

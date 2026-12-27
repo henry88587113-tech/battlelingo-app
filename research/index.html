@@ -1,0 +1,292 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Open Research — BattleLingo &amp; Malmun Click | Anonymized dataset for researchers</title>
+<meta name="description" content="Free, anonymized learning-game data for researchers: BattleLingo &amp; Malmun Click Open Research Dataset v1 (2026-12-21 to 2026-12-28, KST) — aggregate session, start-rate, completion-rate statistics and question-bank inventory. CC BY 4.0. Zero student personal data.">
+<link rel="canonical" href="https://battlelingo.com/research/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Open Research — BattleLingo &amp; Malmun Click">
+<meta property="og:description" content="Free, anonymized learning-game data for researchers — aggregate learning-activity statistics (CC BY 4.0). Zero student personal data.">
+<meta property="og:url" content="https://battlelingo.com/research/">
+<meta name="twitter:card" content="summary">
+<style>
+  :root { --navy:#0b1f3a; --blue:#1d4ed8; --cyan:#0891b2; --slate:#334155; --muted:#64748b; --line:#cbd5e1; --bg:#f8fafc; --card:#ffffff; --soft:#f1f5f9; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", Arial, sans-serif; color: var(--slate); background: var(--bg); line-height: 1.55; -webkit-text-size-adjust: 100%; }
+  a { color: var(--blue); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+  header.top { background: var(--navy); color: #fff; padding: 14px 0; }
+  header.top .wrap { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .brand { font-weight: 800; letter-spacing: .02em; font-size: 15px; color:#fff; text-decoration:none; }
+  .brand span { color:#7dd3fc; }
+  nav.links { display:flex; gap:16px; flex-wrap:wrap; font-size: 13px; }
+  nav.links a { color:#cbd5e1; text-decoration:none; }
+  nav.links a:hover { color:#fff; text-decoration:underline; }
+  .hero { background: linear-gradient(160deg, #0b1f3a 0%, #143260 55%, #0e4a6e 100%); color:#fff; padding: 44px 0 40px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color:#7dd3fc; margin:0 0 10px; }
+  h1 { margin: 0 0 10px; font-size: clamp(28px, 5vw, 44px); line-height: 1.12; letter-spacing: -0.01em; }
+  .lead { font-size: clamp(16px, 2.2vw, 19px); color:#dbeafe; margin:0 0 18px; max-width: 760px; }
+  .byline { font-size: 13.5px; color:#cbd5e1; margin: 0; }
+  .byline strong { color:#fff; }
+  .cta { display:flex; gap:10px; flex-wrap:wrap; margin-top: 22px; }
+  .btn { display:inline-block; padding: 11px 18px; border-radius: 10px; font-weight: 700; font-size: 14px; text-decoration: none; }
+  .btn.primary { background:#22d3ee; color:#06263a; }
+  .btn.primary:hover { background:#67e8f9; }
+  .btn.ghost { border:1px solid rgba(255,255,255,.45); color:#fff; }
+  .btn.ghost:hover { background: rgba(255,255,255,.1); }
+  main { padding: 28px 0 10px; }
+  section { margin: 0 0 30px; }
+  h2 { font-size: 21px; color: var(--navy); margin: 0 0 10px; letter-spacing: -0.01em; }
+  h3 { font-size: 15px; color: var(--navy); margin: 18px 0 6px; }
+  p { margin: 0 0 10px; font-size: 15px; }
+  .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0 0 8px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 12px; text-align:center; }
+  .kpi b { display:block; font-size: 30px; line-height: 1.05; color: var(--navy); letter-spacing: -0.02em; }
+  .kpi small { display:block; margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .grid2 { display:grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .grid3 { display:grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  ul.clean { margin: 0; padding-left: 20px; }
+  ul.clean li { margin-bottom: 7px; font-size: 14.5px; }
+  ul.files { list-style: none; margin: 0; padding: 0; }
+  ul.files li { display:flex; justify-content:space-between; gap:12px; align-items:baseline; padding: 10px 0; border-bottom: 1px dashed var(--line); }
+  ul.files li:last-child { border-bottom: 0; }
+  ul.files a { font-weight: 700; text-decoration: none; }
+  ul.files a:hover { text-decoration: underline; }
+  ul.files span { font-size: 12.5px; color: var(--muted); text-align:right; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+  table { width: 100%; border-collapse: collapse; font-size: 13.5px; min-width: 640px; }
+  th, td { padding: 9px 10px; border-bottom: 1px solid #e2e8f0; text-align: right; white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; white-space: normal; }
+  thead th { background: var(--navy); color: #fff; font-weight: 700; font-size: 12.5px; }
+  tbody tr:nth-child(even) { background: var(--soft); }
+  tbody tr.total { background: #e0f2fe; font-weight: 700; color: var(--navy); }
+  .note { font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .privacy { border-left: 5px solid var(--cyan); }
+  .steps { counter-reset: step; list-style: none; padding: 0; margin: 0; }
+  .steps li { counter-increment: step; position: relative; padding-left: 42px; margin-bottom: 12px; font-size: 14.5px; }
+  .steps li::before { content: counter(step); position: absolute; left: 0; top: -1px; width: 28px; height: 28px; border-radius: 50%; background: var(--navy); color: #fff; font-weight: 800; font-size: 13px; display: flex; align-items: center; justify-content: center; }
+  blockquote.cite { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; font-size: 14px; }
+  blockquote.cite code { font-size: 12.5px; }
+  .pill { display:inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background:#dcfce7; color:#166534; margin-right:6px; }
+  .pill.blue { background:#dbeafe; color:#1e40af; }
+  .pill.amber { background:#fef3c7; color:#92400e; }
+  .contact a.mail { font-weight: 800; font-size: 17px; }
+  .kr { background:#fff; border:1px solid var(--line); border-radius:14px; padding:18px 20px; }
+  .kr h2 { font-size: 18px; }
+  .kr li { font-size: 14px; margin-bottom: 6px; }
+  footer { margin-top: 30px; border-top: 1px solid var(--line); padding: 20px 0 34px; font-size: 13px; color: var(--muted); }
+  footer .wrap { display:flex; justify-content:space-between; gap:14px; flex-wrap:wrap; }
+  @media (max-width: 760px) {
+    .kpis { grid-template-columns: repeat(2, 1fr); }
+    .grid2, .grid3 { grid-template-columns: 1fr; }
+    ul.files li { flex-direction: column; gap: 2px; }
+    ul.files span { text-align:left; }
+    .hero { padding: 30px 0 28px; }
+  }
+</style>
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "Dataset",
+  "name": "BattleLingo & Malmun Click Open Research Dataset v1",
+  "alternateName": "Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)",
+  "description": "Anonymized aggregate learning-activity statistics (sessions, visits, game starts, game completes, start rate, completion rate) for six free Korean and English learning web apps, plus a question-bank inventory (4,661 items checked daily, 12,284 multiple-choice items audited). Contains no personal data.",
+  "creator": { "@type": "Person", "name": "Jueun Kang", "alternateName": "강주은", "affiliation": "KoreanClick International Education Institute" },
+  "publisher": { "@type": "Organization", "name": "KoreanClick International Education Institute" },
+  "license": "https://creativecommons.org/licenses/by/4.0/",
+  "isAccessibleForFree": true,
+  "datePublished": "2026-12-28",
+  "dateModified": "2026-12-28",
+  "version": "1.0.0",
+  "temporalCoverage": "2026-12-21/2026-12-28",
+  "keywords": ["Korean language learning", "language learning games", "educational games", "TESOL", "learning analytics", "anonymized data", "open data"],
+  "url": "https://battlelingo.com/research/",
+  "distribution": [
+    { "@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": "https://battlelingo.com/research/data/anonymous_summary_dataset_20261228.csv" },
+    { "@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": "https://battlelingo.com/research/data/anonymous_site_totals_20261228.csv" },
+    { "@type": "DataDownload", "encodingFormat": "text/csv", "contentUrl": "https://battlelingo.com/research/data/question_bank_inventory_20261228.csv" }
+  ]
+}
+</script>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="https://battlelingo.com/">BattleLingo <span>×</span> Malmun Click <span>·</span> Open Research</a>
+    <nav class="links" aria-label="Site links">
+      <a href="https://battlelingo.com/">Home</a>
+      <a href="#dataset">Dataset</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#collaborate">For researchers</a>
+      <a href="#cite">Cite</a>
+      <a href="#contact">Contact</a>
+    </nav>
+  </div>
+</header>
+
+<div class="hero">
+  <div class="wrap">
+    <p class="eyebrow">Open Research · Free data for researchers · CC BY 4.0</p>
+    <h1>Anonymized learning-game data,<br>open to every researcher.</h1>
+    <p class="lead">BattleLingo &amp; Malmun Click Open Research Dataset v1 — aggregate learning-activity statistics from six free Korean and English learning apps, published so that students, graduate researchers, teachers and faculty can study game-based language learning.</p>
+    <p class="byline">Published by <strong>Jueun Kang (강주은)</strong> · Provided jointly by <strong>KoreanClick International Education Institute (코리언클릭 국제교육원)</strong> · Snapshot 2026-12-28 07:42 KST</p>
+    <div class="cta">
+      <a class="btn primary" href="#dataset">Download the dataset</a>
+      <a class="btn ghost" href="data/OPEN_RESEARCH_PROPOSAL_EN.md">Read the research proposal</a>
+      <a class="btn ghost" href="data/RESEARCH_ONEPAGER_JUEUN_KANG.pdf">One-page brief (PDF)</a>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+
+  <section aria-label="At a glance">
+    <div class="kpis">
+      <div class="kpi"><b>4,661</b><small>question-bank items checked daily<br>(2026-12-27 · 0 problems)</small></div>
+      <div class="kpi"><b>12,284</b><small>multiple-choice items audited<br>(110 banks · 2026-12-24)</small></div>
+      <div class="kpi"><b>795</b><small>anonymous sessions · 6 apps · 8 days<br>298 game starts · 133 completes</small></div>
+      <div class="kpi"><b>0</b><small>student personal data records<br>aggregate counts only</small></div>
+    </div>
+  </section>
+
+  <section id="dataset">
+    <h2>What is open</h2>
+    <p>Everything below is a <strong>count</strong> from the platforms' own anonymous activity log (Firestore collection <code>live_activity</code>), aggregated by site and KST calendar day for <strong>2026-12-21 → 2026-12-28</strong> (the last day is a partial snapshot taken at 07:42 KST). <strong>156 internal (staff / QA) events were excluded; 1,979 public events were aggregated.</strong> No value is estimated or modelled.</p>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">Files (free download)</h3>
+        <ul class="files">
+          <li><a href="data/anonymous_summary_dataset_20261228.csv">anonymous_summary_dataset_20261228.csv</a><span>41 rows · site × day counts<br>sessions, visits, starts, completes, rates</span></li>
+          <li><a href="data/anonymous_site_totals_20261228.csv">anonymous_site_totals_20261228.csv</a><span>6 rows · whole-period totals per site<br>+ question-bank figures</span></li>
+          <li><a href="data/question_bank_inventory_20261228.csv">question_bank_inventory_20261228.csv</a><span>9 rows · daily full-QA &amp; MC audit</span></li>
+          <li><a href="data/dataset_dictionary.md">dataset_dictionary.md</a><span>field dictionary · method · ethics<br>limitations · verification · 한국어 요약</span></li>
+          <li><a href="data/OPEN_RESEARCH_PROPOSAL_EN.md">OPEN_RESEARCH_PROPOSAL_EN.md</a><span>collaboration &amp; data-sharing terms</span></li>
+          <li><a href="data/CITATION.cff">CITATION.cff</a><span>citation metadata</span></li>
+          <li><a href="data/SHA256SUMS.txt">SHA256SUMS.txt</a><span>checksums of the data files</span></li>
+          <li><a href="data/LICENSE-CC-BY-4.0.md">LICENSE-CC-BY-4.0.md</a><span>CC BY 4.0</span></li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">What the dataset contains</h3>
+        <ul class="clean">
+          <li><strong>Sessions</strong> — distinct anonymous session tokens with ≥1 event</li>
+          <li><strong>Visits</strong> — first page view of a session</li>
+          <li><strong>Game starts / Game completes</strong> — entered a game, escape room, battle or 3D room · reached a result screen</li>
+          <li><strong>Start rate</strong> — sessions with ≥1 game start ÷ sessions</li>
+          <li><strong>Completion rate</strong> — game completes ÷ game starts</li>
+          <li><strong>Login / install clicks</strong> — button clicks (intent, not conversion)</li>
+          <li><strong>Question-bank inventory</strong> — items checked by the daily full-QA robot and the multiple-choice answer-position audit</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section aria-label="Snapshot table">
+    <h2>At a glance — snapshot 2026-12-28 07:42 KST</h2>
+    <div class="tablewrap">
+      <table>
+        <thead>
+          <tr><th>Site</th><th>Sessions</th><th>Visits</th><th>Game starts</th><th>Game completes</th><th>Start rate</th><th>Completion rate</th><th>Daily QA items</th></tr>
+        </thead>
+        <tbody>
+          <tr><td>BattleLingo <span class="note">battlelingo.com</span></td><td>224</td><td>219</td><td>152</td><td>72</td><td>29.9%</td><td>47.4%</td><td>1,104</td></tr>
+          <tr><td>Malmun Click <span class="note">malmoonclick.com</span></td><td>270</td><td>263</td><td>46</td><td>19</td><td>8.5%</td><td>41.3%</td><td>1,294</td></tr>
+          <tr><td>PlayOn Academy</td><td>87</td><td>84</td><td>35</td><td>23</td><td>40.2%</td><td>65.7%</td><td>1,732</td></tr>
+          <tr><td>PLAY ON 3D</td><td>112</td><td>112</td><td>16</td><td>1</td><td>10.7%</td><td>6.2%</td><td>—</td></tr>
+          <tr><td>YoungGo English <span class="note">younggo.kr</span></td><td>49</td><td>49</td><td>49</td><td>18</td><td>51.0%</td><td>36.7%</td><td>531</td></tr>
+          <tr><td>KO-EN Speak</td><td>53</td><td>51</td><td>0</td><td>0</td><td>0.0%</td><td>—</td><td>—</td></tr>
+          <tr class="total"><td>All six sites</td><td>795</td><td>778</td><td>298</td><td>133</td><td>20.4%</td><td>44.6%</td><td>4,661</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Pilot scale (8 days, 795 sessions): descriptive only. Internal events (156) excluded. Blank (—) = not measured. Full definitions and limitations: <a href="data/dataset_dictionary.md">dataset_dictionary.md</a>.</p>
+  </section>
+
+  <section id="privacy">
+    <h2>Privacy by design — zero student personal data</h2>
+    <div class="card privacy">
+      <p style="margin-bottom:8px"><span class="pill">0 personal data</span><span class="pill blue">aggregate counts only</span><span class="pill amber">no re-identification</span></p>
+      <p>Every row is a <strong>count</strong> of anonymous events over anonymous sessions. The dataset contains <strong>no</strong> names, emails, phone numbers, birth dates, faces, accounts, IP addresses, device ids, session ids, routes or per-event rows. It contains <strong>no student records</strong>, grades linked to a person, survey answers or messages.</p>
+      <p style="margin-bottom:0">The platforms' activity tracker never sends an account, email, name, phone number or IP address — a logged-in user's account is not attached to the event. Internal (staff / QA) traffic flagged <code>is_internal</code> was excluded. The dataset is published under the name of <strong>Jueun Kang (강주은)</strong> with the joint attribution <strong>KoreanClick International Education Institute (코리언클릭 국제교육원)</strong>, with her explicit consent given on 2026-12-28 under the condition of <strong>zero student personal information — anonymized statistics only</strong>.</p>
+    </div>
+  </section>
+
+  <section id="collaborate">
+    <h2>For researchers — free, no strings</h2>
+    <div class="grid2">
+      <div class="card">
+        <h3 style="margin-top:0">What you get</h3>
+        <ul class="clean">
+          <li>The dataset under <strong>CC BY 4.0</strong> — no fee, no account, no application</li>
+          <li>Question-bank inventory &amp; automated-QA statistics</li>
+          <li>A <strong>data-provenance statement</strong> for your ethics application, on request</li>
+          <li>Factual accuracy check of the platform statistics and feature descriptions you cite (optional)</li>
+          <li>Free access to the public apps for your own class, lab or learner group</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3 style="margin-top:0">The terms, in short</h3>
+        <ul class="clean">
+          <li><strong>You keep authorship</strong> of your work — we claim no co-authorship and do not require to review your manuscript</li>
+          <li><strong>No obligation to publish</strong> or to share results with us</li>
+          <li><strong>Cite</strong> the dataset; <strong>no re-identification</strong>, <strong>no resale</strong>; derivatives as data stay CC BY 4.0</li>
+          <li>Provided "as is" — pilot scale (8 days), so report counts alongside percentages and state the limitations</li>
+        </ul>
+      </div>
+    </div>
+    <h3>How to start</h3>
+    <ol class="steps">
+      <li>Download the files and read <a href="data/dataset_dictionary.md">dataset_dictionary.md</a> (definitions, method, limitations).</li>
+      <li>Email a 5-line proposal to <a href="mailto:henry7113@gmail.com?subject=%5BOpen%20Research%5D%20Study%20proposal">henry7113@gmail.com</a> with subject <strong>[Open Research]</strong>: who you are · your research question · files you will use · ethics status · output &amp; timeline.</li>
+      <li>We reply within 7 days — with a provenance statement and the platform facts you need, if you ask.</li>
+      <li>Do your study. Tell us when you publish (optional) and report any error so we can publish a corrected version.</li>
+    </ol>
+    <p class="note">You do not need our permission to use the CC BY 4.0 dataset — the email step is only so we can help you get the provenance and platform facts right. Full terms: <a href="data/OPEN_RESEARCH_PROPOSAL_EN.md">OPEN_RESEARCH_PROPOSAL_EN.md</a>.</p>
+  </section>
+
+  <section id="cite">
+    <h2>How to cite</h2>
+    <blockquote class="cite">
+      Kang, J. (2026). <em>BattleLingo &amp; Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)</em> [Data set]. KoreanClick International Education Institute. https://battlelingo.com/research/<br>
+      <span class="note">Licence: CC BY 4.0 — https://creativecommons.org/licenses/by/4.0/ · Machine-readable: <a href="data/CITATION.cff">CITATION.cff</a></span>
+    </blockquote>
+  </section>
+
+  <section class="kr" lang="ko" aria-label="한국어 요약">
+    <h2>한국어 요약</h2>
+    <ul class="clean">
+      <li><strong>무엇</strong>: 배틀링고·말문클릭 등 6개 무료 학습 앱의 익명 활동을 <strong>사이트×날짜 집계(숫자만)</strong>로 묶은 오픈 리서치 데이터셋 v1입니다. 기간 2026-12-21 ~ 12-28(KST), 스냅샷 2026-12-28 07:42 KST(마지막 날은 부분 집계).</li>
+      <li><strong>누구 명의</strong>: 대표 연구자·데이터 스튜어드 <strong>강주은 (Jueun Kang)</strong> · 공동 제공 <strong>코리언클릭 국제교육원</strong> (학생 개인정보 0건·익명 통계만 포함 조건으로 2026-12-28 본인 동의 확인).</li>
+      <li><strong>숫자</strong>: 세션 795 · 게임 시작 298 · 완주 133 · 시작률 20.4% · 완주율 44.6% · 전 문항 자동검사 4,661문항(오류 0) · 객관식 12,284문항(110뱅크). 내부(운영진·QA) 156건 제외 후 공개 1,979건만 집계.</li>
+      <li><strong>개인정보</strong>: 이름·이메일·전화번호·생년월일·얼굴·계정·IP·위치·세션 ID·개별 사건 행 <strong>0건</strong>. 모든 값은 집계 수치입니다.</li>
+      <li><strong>활용</strong>: 전 세계 대학(원)생·교수·교사·독립 연구자가 논문·학위논문·발표·수업에 <strong>무료(CC BY 4.0, 출처 표시)</strong>로 쓸 수 있습니다. 결과물 게재를 강요하지 않으며, 저자는 연구자 본인입니다.</li>
+      <li><strong>주의</strong>: 8일치 파일럿 규모입니다. 자세한 한계와 정의는 <a href="data/dataset_dictionary.md">dataset_dictionary.md</a>를 확인하세요.</li>
+    </ul>
+  </section>
+
+  <section id="contact" class="contact">
+    <h2>Contact</h2>
+    <div class="card">
+      <p style="margin-bottom:4px"><strong>KoreanClick International Education Institute (코리언클릭 국제교육원) — Open Research</strong></p>
+      <p style="margin-bottom:6px">Jueun Kang (강주은), data steward · <a class="mail" href="mailto:henry7113@gmail.com?subject=%5BOpen%20Research%5D">henry7113@gmail.com</a> <span class="note">(subject: [Open Research])</span></p>
+      <p class="note" style="margin-bottom:0">Platforms: <a href="https://battlelingo.com">BattleLingo</a> · <a href="https://malmoonclick.com">Malmun Click</a> · PlayOn Academy · PLAY ON 3D · <a href="https://younggo.kr">YoungGo English</a> · KO-EN Speak</p>
+    </div>
+  </section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 KoreanClick International Education Institute · Open Research v1.0 · Snapshot 2026-12-28 07:42 KST · CC BY 4.0</div>
+    <div><a href="https://battlelingo.com/">BattleLingo home</a> · <a href="data/dataset_dictionary.md">Dataset dictionary</a></div>
+  </div>
+</footer>
+
+</body>
+</html>
