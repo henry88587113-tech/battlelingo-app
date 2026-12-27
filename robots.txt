@@ -1,0 +1,6 @@
+# robots.txt — 배틀링고 (BattleLingo) · https://battlelingo.com/
+# 구글·네이버·빙·야후! 재팬 검색 로봇 모두 허용 (글로벌 SEO 2026-12-28)
+User-agent: *
+Allow: /
+
+Sitemap: https://battlelingo.com/sitemap.xml

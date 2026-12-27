@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- 배틀링고 (BattleLingo) sitemap · 2026-12-28
+     이 사이트는 해시 라우트(#/…) SPA라 검색엔진이 색인하는 문서 URL은 루트 1개뿐입니다.
+     언어별 주소는 ?lang= 파라미터로 열리며(ko는 기본 주소), 아래 hreflang 과 쌍을 이룹니다. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url>
+    <loc>https://battlelingo.com/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://battlelingo.com/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://battlelingo.com/?lang=en"/>
+    <xhtml:link rel="alternate" hreflang="ja" href="https://battlelingo.com/?lang=ja"/>
+    <xhtml:link rel="alternate" hreflang="vi" href="https://battlelingo.com/?lang=vi"/>
+    <xhtml:link rel="alternate" hreflang="id" href="https://battlelingo.com/?lang=id"/>
+    <xhtml:link rel="alternate" hreflang="ar" href="https://battlelingo.com/?lang=ar"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://battlelingo.com/"/>
+  </url>
+</urlset>
