@@ -46,17 +46,50 @@ const FS_PROJECT = "battlelingo-app-gh";
 const FS_BASE = `https://firestore.googleapis.com/v1/projects/${FS_PROJECT}/databases/(default)/documents`;
 const encPath = (p) => encodeURIComponent(String(p).replace(/^\/+|\/+$/g, ""));
 let fsToken = { value: "", at: 0 };
+const FS_TOKEN_CACHE = "/workspace/tmp/qm-debug/fs-token.json";
+try {
+  const cached = JSON.parse(fs.readFileSync(FS_TOKEN_CACHE, "utf8"));
+  if (cached?.idToken && Date.now() - Number(cached.at || 0) < 45 * 60 * 1000) fsToken = { value: cached.idToken, at: Number(cached.at) };
+} catch {
+  /* 캐시 없음 */
+}
 async function fsAuth() {
   if (fsToken.value && Date.now() - fsToken.at < 40 * 60 * 1000) return fsToken.value;
-  const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FS_KEY}`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Referer: "https://battlelingo.com/" },
-    body: JSON.stringify({ returnSecureToken: true }),
-  });
-  const j = await r.json().catch(() => ({}));
-  if (!j.idToken) throw new Error(`firebase anon login failed: ${j?.error?.message || r.status}`);
-  fsToken = { value: j.idToken, at: Date.now() };
-  return fsToken.value;
+  let lastErr = "";
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    // 익명 signUp 은 요청이 많으면 잠시 막힌다(TOO_MANY_ATTEMPTS_TRY_LATER) — 검수 계정으로 로그인해 토큰을 받는다.
+    let j = {};
+    let r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${FS_KEY}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Referer: "https://battlelingo.com/" },
+      body: JSON.stringify({ email: EMAIL_A, password: QA_PASSWORD, returnSecureToken: true }),
+    });
+    j = await r.json().catch(() => ({}));
+    if (!j.idToken) {
+      lastErr = j?.error?.message || String(r.status);
+      r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${FS_KEY}`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Referer: "https://battlelingo.com/" },
+        body: JSON.stringify({ returnSecureToken: true }),
+      });
+      j = await r.json().catch(() => ({}));
+    }
+    if (j.idToken) {
+      fsToken = { value: j.idToken, at: Date.now() };
+      try {
+        fs.mkdirSync(path.dirname(FS_TOKEN_CACHE), { recursive: true });
+        fs.writeFileSync(FS_TOKEN_CACHE, JSON.stringify(fsToken));
+      } catch {
+        /* 캐시 저장 실패는 무시 */
+      }
+      return fsToken.value;
+    }
+    lastErr = j?.error?.message || lastErr || String(r.status);
+    // 잠시 막히면 쉬었다 다시
+    if (!/TOO_MANY_ATTEMPTS/.test(lastErr)) break;
+    await sleep(12000);
+  }
+  throw new Error(`firebase auth for REST failed: ${lastErr}`);
 }
 async function fsFetch(url, opts = {}) {
   const token = await fsAuth();
@@ -182,6 +215,18 @@ async function newPage(browser, { viewport, mobile = false, tag = "" } = {}) {
   });
   page.on("response", (r) => {
     if (r.status() >= 400 && !/identitytoolkit|firestore\.googleapis|favicon|manifest/.test(r.url())) {
+      // GitHub Pages SPA 딥링크(/login·/rooms 등)는 404.html 폴백으로 열려 문서 응답만 404 로 찍힌다
+      // (화면은 정상 렌더) — 이 기존 동작은 콘솔 오류 집계에서 뺀다.
+      let isNav = false;
+      let method = "";
+      try {
+        isNav = r.request().isNavigationRequest();
+        method = r.request().method();
+      } catch {
+        /* noop */
+      }
+      // 문서 내비게이션 + serverClock 의 HEAD 응답(같은 SPA 딥링크)만 404 로 보인다 — 화면은 정상
+      if (r.status() === 404 && (isNav || method === "HEAD")) return;
       errors.push(`[http ${r.status()}] ${r.url().slice(0, 160)}`);
     }
   });
@@ -441,8 +486,24 @@ async function scenarioHumanSwitch(browser, createdCodes) {
     const bannerText = bannerOk ? (await banner.innerText()).replace(/\s+/g, " ") : "";
     record("AI 경기 중 '🔥 실제 도전자 입장! 다음 판 바로 붙을까요?' 배너", bannerOk && /실제 도전자 입장/.test(bannerText) && /대결하기/.test(bannerText), bannerText.slice(0, 90));
     if (bannerOk) {
+      await sleep(300);
+      const bb = await banner.boundingBox();
+      const vpH = a.page.viewportSize().height;
+      record(
+        "배너가 게임 중 화면 안에 보임(게임으로 스크롤된 상태에서도)",
+        Boolean(bb && bb.y >= 58 && bb.y + bb.height <= vpH),
+        JSON.stringify(bb ? { y: Math.round(bb.y), h: Math.round(bb.height) } : null),
+      );
+      const gb = await a.page.locator('[data-testid="ai-rival-game-badge"]').first().boundingBox().catch(() => null);
+      const bannerOverlap =
+        bb && gb
+          ? overlaps(
+              { left: bb.x, right: bb.x + bb.width, top: bb.y, bottom: bb.y + bb.height },
+              { left: gb.x, right: gb.x + gb.width, top: gb.y, bottom: gb.y + gb.height },
+            )
+          : false;
+      record("배너 ↔ AI 라이벌 배지 겹침 0", !bannerOverlap, "");
       await shot(a.page, "08-human-banner-desktop");
-      // 원클릭 전환
       await a.page.locator('[data-testid="quickmatch-switch-btn"]').first().click();
     }
 
