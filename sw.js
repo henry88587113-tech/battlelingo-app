@@ -38,7 +38,7 @@
 //            즉시 출발 · 실제 도전자 입장 시 원클릭 대결 전환 · AI 라이벌 배지(상대 카드·게임 화면·결과 화면) · 공식 랭킹·대회 제외
 // 2026-12-28 🏆 대회 코스 프리셋(1종 단판·3종 미니·5종 풀 릴레이 · 「오늘의 대회」 카드 1개 · 스탬프 합산 · /course/$courseId)
 //            + 👾 몬스터 단어 막기 · 🧹 싹 정리 스피드 (1:1·2:2·3:3·AI 라이벌) + 뮤즈 검수 4건(문장 배열 accepts·듣기 음성 2단 체인·전 종목 3단계 안내·티키타카 15초/언어 메뉴 일시정지)
-const SW_VERSION = "2026-12-28-course.1";
+const SW_VERSION = "2026-12-28-escapefocus.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();
