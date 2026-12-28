@@ -42,7 +42,9 @@
 //            상단 🎵/🔇 토글(localStorage bl_bgm_v1) · 첫 제스처에서 AudioContext.resume
 // 2026-12-28 🔊 BGM 3배 증폭(bright 0.36 · calm 0.26 · mystery 0.28 · duck 0.06) + DynamicsCompressor 리미터 + 고음 배음 보강 ·
 //            첫 탭이 🎵 토글 버튼일 때 곧바로 🔇(음소거)로 꺼지던 버그 수리(첫 탭은 켜기만) · click·touchend 제스처 추가
-const SW_VERSION = "2026-12-28-bgm.2";
+// 2026-12-28 📱 모바일 헤더 수리(360·390px) — 상단 '🔑 로그인' 버튼이 화면 밖으로 잘리던 버그: 헤더 오른쪽 묶음 모바일 간격 gap-1 ·
+//            로그인 버튼 whitespace-nowrap/shrink-0 · 앱 설치 글자 라벨은 sm 이상만(좁은 폰은 📲 아이콘) · 언어 버튼 좁은 화면에선 🌐 아이콘만
+const SW_VERSION = "2026-12-28-bgm.3";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

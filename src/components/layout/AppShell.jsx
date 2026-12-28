@@ -226,9 +226,9 @@ function LanguageSwitcher({ className = "", theme = "dark" }) {
         className={buttonClass}
       >
         <span aria-hidden="true" className="text-sm">🌐</span>
-        <span className="text-[11px] font-medium sm:hidden">{current.short}</span>
+        <span className="text-[11px] font-medium max-sm:hidden">{current.short}</span>
         <span className="hidden text-[11px] font-medium sm:inline">{current.label}</span>
-        <ChevronDown className="h-3 w-3 opacity-70" />
+        <ChevronDown className="h-3 w-3 opacity-70 max-sm:hidden" />
       </button>
       {open && (
         <>
@@ -339,7 +339,7 @@ export default function AppShell({ children }) {
             <SheetTrigger asChild>
               <button
                 type="button"
-                className="grid h-9 w-9 place-items-center rounded-lg border border-white/10 text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300 lg:hidden"
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-white/10 text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300 lg:hidden"
                 aria-label="메뉴 열기"
               >
                 <Menu className="h-4 w-4" />
@@ -362,7 +362,9 @@ export default function AppShell({ children }) {
             <span className="font-display tracking-[0.18em]">ARENA ONLINE</span>
           </div>
 
-          <div className="ml-auto flex items-center gap-2 sm:gap-3">
+          {/* 2026-12-28 header-fit: 360·390px 에서 오른쪽 묶음이 넘쳐 '🔑 로그인' 이 화면 밖으로 잘리던 버그 수리
+              — 모바일 간격을 줄이고(gap-1) 로그인 버튼 줄바꿈 금지(whitespace-nowrap)·축소 금지(shrink-0) */}
+          <div className="ml-auto flex min-w-0 shrink-0 items-center gap-1 sm:gap-3">
             {/* 🎵 배경음악 ON/OFF — 모든 게임 공통 · localStorage(bl_bgm_v1) 기억 */}
             <BgmToggle />
             {/* ❓ 사용법: 지금 화면에 맞는 3~5단계 안내 + 카톡 문구 복사.
@@ -488,7 +490,8 @@ export default function AppShell({ children }) {
               // 비로그인 방문자: 헤더 오른쪽에 로그인 버튼만 둔다(로그인 창을 강제하지 않는다).
               <a
                 href={appPath("/login")}
-                className="inline-flex h-9 items-center gap-1.5 rounded-lg bg-cyan-400 px-3 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300"
+                className="inline-flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-cyan-400 px-2.5 font-display text-[11px] font-bold text-[#04101a] transition hover:bg-cyan-300 sm:px-3"
+                data-testid="header-login-btn"
               >
                 🔑 로그인
               </a>
