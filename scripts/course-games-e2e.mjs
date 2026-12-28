@@ -634,7 +634,9 @@ async function runAiMatch(browser, { game, lang = "ko", viewport, mobile = false
     if (finished) {
       const red = scoreNum(await page.locator('[data-testid="result-red-score"]').first().innerText().catch(() => "0"));
       const blue = scoreNum(await page.locator('[data-testid="result-blue-score"]').first().innerText().catch(() => "0"));
-      record(`${prefix} 내 점수 > 0 · AI 점수 > 0`, red > 0 && blue > 0, `red=${red} blue=${blue}`);
+      // ⚡ 빠른 대전: 사람이 먼저 제출하면 AI 라이벌은 1.2~2초 뒤 가진 점수로 마감한다 —
+      //    (🧹 싹 정리는 내가 5초 만에 140점으로 끝내면 AI가 0점인 채 마감될 수 있다 → 내 점수만 필수, AI 점수는 기록)
+      record(`${prefix} 내 점수 > 0 (AI 라이벌 점수 기록 포함)`, red > 0 && blue >= 0 && (game !== "word-defense" || blue > 0), `red=${red} blue=${blue}`);
       const resBadge = await page.locator('[data-testid="ai-rival-result-badge"]').first().innerText().catch(() => "");
       record(`${prefix} 결과 화면 AI 라이벌 배지`, /AI 라이벌/.test(resBadge), resBadge.replace(/\s+/g, " ").slice(0, 60));
     }
