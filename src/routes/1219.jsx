@@ -43,7 +43,6 @@ export const Route = createFileRoute("/1219")({
 });
 
 const TOURNAMENT_ID = "6b1656b5a577e5fc7dee2f4e";
-const REGISTER_SEARCH = { tournament: TOURNAMENT_ID };
 // 이 페이지에 적힌 값과 같은 대회 설정(16팀·3:3·5게임×5문제·초급·등록증 사진 선택·12/19 20:00 KST).
 // 하단 맞춤 FAQ가 이 값으로 문제 수·팀 정원·사진 여부를 답변에 넣는다.
 const TOURNAMENT_INFO = {
@@ -93,8 +92,8 @@ function Event1219Page() {
       .catch(() => {});
   }, []);
   const share = async () => {
-    const url = "https://battlelingo.com/1219";
-    const text = "[배틀링고 3:3 영어 배틀 대회] 12/19(토) 저녁 8시 · 문제 아주 쉬워요 · 약 30분\n선착순 16팀! 여기서 팀 신청 👉 " + url;
+    const url = "https://battlelingo.com/results/";
+    const text = "[배틀링고 3:3 영어 배틀 리허설] 2026-12-19 리허설은 종료되었습니다. 공식 대회 결과는 여기서 👉 " + url;
     try {
       if (navigator.share) {
         await navigator.share({ title: "3명만 모이면 출전! · 배틀링고 3:3 영어 배틀 대회", text, url });
@@ -184,13 +183,13 @@ function Event1219Page() {
           </div>
         </section>
 
-        <Link className="cta" to="/team-register" search={REGISTER_SEARCH}>
-          지금 바로 팀 신청하기 <span aria-hidden="true">→</span>
-        </Link>
+        <a className="cta" href="/results/">
+          공개 대회 결과 보기 <span aria-hidden="true">→</span>
+        </a>
         <p className="cta-note">
-          팀장 1명이 팀명 + 팀원 3명 이름만 입력하면 끝
+          2026-12-19 3:3 영어 리허설은 종료되었습니다.
           <br />
-          1분이면 완료 · 로그인은 Google 또는 이메일로
+          공식 대회 결과와 라이브 현황은 공개 대회 결과 페이지에서 확인하세요.
         </p>
 
         <button type="button" className="share" onClick={share}>
