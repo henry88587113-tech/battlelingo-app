@@ -40,13 +40,28 @@ import {
 const src = (rel) => readFileSync(new URL(`../src/${rel}`, import.meta.url), "utf8");
 const rootFile = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), "utf8");
 
-const GAME_KEYS = ["typing", "sentence-order", "fill-blank", "verb-typing", "image-click"];
+// 2026-12-28 뮤즈 검수 #3 — 전 종목 3단계 안내 카드 통일 (9종: 8게임 + TOPIK · 한국어/영어 배틀 공용)
+const GAME_KEYS = [
+  "typing",
+  "sentence-order",
+  "fill-blank",
+  "verb-typing",
+  "image-click",
+  "listening",
+  "listening-dictation",
+  "tikkitaka",
+  "topik",
+];
 const GAME_FILES = {
-  typing: ["components/games/TypingBattle.jsx"],
-  "sentence-order": ["components/games/SentenceOrder.jsx"],
-  "fill-blank": ["components/games/ChoiceRound.jsx", "components/games/FillBlank.jsx"],
+  typing: ["components/games/TypingBattle.jsx", "components/games/GameHud.jsx"],
+  "sentence-order": ["components/games/SentenceOrder.jsx", "components/games/GameHud.jsx"],
+  "fill-blank": ["components/games/ChoiceRound.jsx", "components/games/FillBlank.jsx", "components/games/GameHud.jsx"],
   "verb-typing": ["components/games/VerbTyping.jsx"],
-  "image-click": ["components/games/ImageClick.jsx"],
+  "image-click": ["components/games/ImageClick.jsx", "components/games/GameHud.jsx"],
+  listening: ["components/games/ChoiceRound.jsx"],
+  "listening-dictation": ["components/games/ListeningDictation.jsx", "components/games/GameHud.jsx"],
+  tikkitaka: ["components/games/TikitakaGame.jsx"],
+  topik: ["components/games/GamePlayer.jsx", "components/games/GameHud.jsx"],
 };
 const ARROWS = ["click", "type", "check"];
 
@@ -61,14 +76,15 @@ function memStorage(initial = {}) {
 }
 
 /* ── ① 5게임 · 단계 ─────────────────────────────────────────────── */
-test("① 5게임 모두 2~3단계 튜토리얼이 있다", () => {
+test("① 전 종목(9종) 모두 3단계 튜토리얼이 있다", () => {
   assert.deepEqual(Object.keys(GAME_TUTORIALS), GAME_KEYS);
   for (const key of GAME_KEYS) {
     assert.ok(hasGameTutorial(key), `${key}: 튜토리얼 없음`);
     const tutorial = getGameTutorial(key);
-    assert.ok(
-      tutorial.steps.length >= 2 && tutorial.steps.length <= 3,
-      `${key}: 단계 수 ${tutorial.steps.length} (2~3 이어야 함)`,
+    assert.equal(
+      tutorial.steps.length,
+      3,
+      `${key}: 단계 수 ${tutorial.steps.length} (전 종목 3단계 통일)`,
     );
     assert.equal(tutorialStepCount(key), tutorial.steps.length);
     assert.equal(tutorialStep(key, 0).target, tutorial.steps[0].target);
@@ -78,13 +94,20 @@ test("① 5게임 모두 2~3단계 튜토리얼이 있다", () => {
     const targets = tutorial.steps.map((step) => step.target);
     assert.equal(new Set(targets).size, targets.length, `${key}: 단계 target 중복`);
   }
-  // 튜토리얼이 없는 게임(듣기·티키타카·TOPIK)은 null
-  assert.equal(getGameTutorial("listening"), null);
-  assert.equal(getGameTutorial("tikkitaka"), null);
-  assert.equal(getGameTutorial("topik"), null);
-  assert.equal(hasGameTutorial("listening"), false);
+  // 2026-12-28: 듣기·받아쓰기·티키타카·TOPIK 도 3단계 안내 카드가 있다
+  assert.equal(hasGameTutorial("listening"), true);
+  assert.equal(hasGameTutorial("tikkitaka"), true);
+  assert.equal(hasGameTutorial("topik"), true);
+  assert.equal(tutorialStepCount("listening"), 3);
+  assert.equal(tutorialStepCount("listening-dictation"), 3);
+  assert.equal(tutorialStepCount("tikkitaka"), 3);
+  assert.equal(tutorialStepCount("topik"), 3);
+  // 새 2종은 컴포넌트 안의 3단계 안내 카드(자체 모달)를 쓴다 — 인터랙티브 오버레이 대상 아님
+  assert.equal(getGameTutorial("word-defense"), null);
+  assert.equal(getGameTutorial("tidy-speed"), null);
   assert.equal(tutorialStep("typing", 0).target, "answer-input");
   assert.equal(tutorialStep("typing", 1).target, "submit-btn");
+  assert.equal(tutorialStep("typing", 2).target, "game-hud");
 });
 
 /* ── ② 8개 언어 키 누락 0 ────────────────────────────────────────── */
@@ -156,7 +179,7 @@ test("③ 각 단계의 data-tutorial 대상이 실제 게임 화면 코드에 �
 });
 
 /* ── ④ paused(튜토리얼 동안 타이머 정지) ─────────────────────────── */
-test("④ 5게임 모두 paused(튜토리얼 동안 타이머 정지)를 지원한다", () => {
+test("④ 전 종목 paused(튜토리얼·언어 메뉴 동안 타이머 정지)를 지원한다", () => {
   for (const gameKey of GAME_KEYS) {
     const file = GAME_FILES[gameKey][0];
     const code = src(file);
@@ -167,7 +190,9 @@ test("④ 5게임 모두 paused(튜토리얼 동안 타이머 정지)를 지원�
   // paused 는 GamePlayer 가 튜토리얼 열림 동안 넘긴다
   const player = src("components/games/GamePlayer.jsx");
   assert.match(player, /tutorialOpen && tutorialAuto && !liveMatch/);
-  assert.match(player, /paused=\{tutorialPaused\}/);
+  // 2026-12-28 🧊 언어 메뉴(드롭다운) 열림 동안에도 일시정지 — gamePaused = tutorialPaused || uiPaused
+  assert.match(player, /const gamePaused = tutorialPaused \|\| uiPaused;/);
+  assert.match(player, /paused=\{gamePaused\}/);
 });
 
 /* ── ⑤ 오버레이 구성 ────────────────────────────────────────────── */
@@ -246,7 +271,7 @@ test("⑥ 처음 1번만 자동 실행 — bl.tutorial.v1.{game} 저장 · 재�
   assert.equal(resetTutorialSeen("typing", broken), false);
   assert.doesNotThrow(() => shouldAutoShowTutorial({ gameKey: "typing", storage: broken }));
   // 모르는 게임·빈 키
-  assert.equal(shouldAutoShowTutorial({ gameKey: "listening", storage: memStorage() }), false);
+  assert.equal(shouldAutoShowTutorial({ gameKey: "word-defense", storage: memStorage() }), false);
   assert.equal(shouldAutoShowTutorial({ gameKey: "", storage: memStorage() }), false);
   assert.equal(markTutorialSeen("", memStorage()), false);
   // 오버레이 소스가 실제로 저장 규칙을 쓴다
@@ -326,7 +351,7 @@ test("⑨ [다음 >] 단계 진행 · 마지막 [시작!] 종료 · 건너뛰기
     assert.ok(presses < 10, "무한 루프");
   }
   markTutorialSeen(gameKey, storage); // finish() 와 동일
-  assert.equal(presses, 2, "2단계 게임은 [다음 >] 1번 + [시작!] 1번 = 2번");
+  assert.equal(presses, tutorialStepCount(gameKey), "3단계 게임은 [다음 >] 2번 + [시작!] 1번 = 3번");
   assert.equal(hasSeenTutorial(gameKey, storage), true);
   assert.equal(shouldAutoShowTutorial({ gameKey, storage }), false);
 });
@@ -415,6 +440,6 @@ test("⑩ 스포트라이트·말풍선·화살표 자리 — 화면 밖으로 �
 test("⑪ SW_VERSION = 2026-12-26-tutorial.1 이상(후속 gostop·b1b4 빌드 허용)", () => {
   const sw = rootFile("public/sw.js");
   // 2026-12-26 🃏 gostop.1 · 🛠️ b1b4.1 · 2026-12-27 📊 internal.1 은 tutorial.1 위에 이어 배포한다(tutorial.1 자체 또는 이후 빌드 허용).
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-quickmatch\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course)\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
 });

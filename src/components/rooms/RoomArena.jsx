@@ -21,7 +21,9 @@ import { useMyProfile } from "@/hooks/useMyProfile";
 import useProfileDirectory from "@/hooks/useProfileDirectory";
 import { syncRoomPlayerName } from "@/lib/profile";
 import { DIFFICULTY_MAP } from "@/lib/categories";
-import { gameTitleOf, shareBattleLink } from "@/lib/games";
+import { gameTitleOf, shareBattleLink, LOCAL_BANK_GAME_IDS } from "@/lib/games";
+import { wordDefenseBankOf } from "@/lib/wordDefense";
+import { buildTidyRound } from "@/lib/tidySpeed";
 import {
   pickRoomQuestions,
   questionsPerGameOf,
@@ -102,7 +104,33 @@ const BOT_FAMILY = {
   listening: "choice",
   "image-click": "choice",
   tikkitaka: "choice",
+  "word-defense": "choice",
+  "tidy-speed": "choice",
 };
+
+// 2026-12-28 로컬 문제은행 종목(문제 서버 DB 없이 컴포넌트 안의 무료 데이터로 노는 종목)의
+// 봇 시뮬레이션용 가벼운 문제 목록 — 봇의 중계 화면·정답 확률이 사람과 같은 규칙으로 돌게 한다.
+function localBankBotPool(gameId, language = "ko") {
+  if (gameId === "word-defense") {
+    const bank = wordDefenseBankOf(language);
+    const labels = language === "en" ? ["Past", "Present", "Future"] : ["과거", "현재", "미래"];
+    const out = [];
+    bank.tenseKeys.forEach((key, idx) => {
+      (bank.tenseBank[key] || []).forEach((prompt) =>
+        out.push({ id: `wd-${out.length}`, prompt, choices: labels, answer: labels[idx] }),
+      );
+    });
+    (bank.meaningBank || []).forEach((row, idx) =>
+      out.push({ id: `wd-m-${idx}`, prompt: row.prompt, choices: [row.answer, ...(row.wrong || [])], answer: row.answer }),
+    );
+    return out;
+  }
+  if (gameId === "tidy-speed") {
+    const round = buildTidyRound({ language, seed: "bot", roundIndex: 1 });
+    return round.cards.map((card) => ({ id: card.id, prompt: card.word, choices: round.cats, answer: card.cat }));
+  }
+  return [];
+}
 // 2026-12-24: 7초 고정 타임아웃은 느린 모바일 망(R16-1: iPhone Safari×2 · Android Chrome×1)에서
 // 서버 함수 응답보다 짧았다 → 기본 12초 + 회선 상태에 따라 최대 14초(adaptiveTimeoutMs) + 멱등 재시도 1회.
 // 2026-12-25(⚡ fastscore): 예전 상한 24초는 바깥 start-shim 타임아웃(15초)을 넘겨서,
@@ -114,6 +142,8 @@ const SAVE_TIMEOUT_MAX_MS = 14000;
 const PROGRESS_THROTTLE_MS = 1000;
 
 const BOT_ROUND_QUESTIONS = {
+  "word-defense": 8,
+  "tidy-speed": 15,
   typing: 8,
   "verb-typing": 8,
   "sentence-order": 6,
@@ -278,6 +308,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     if (gameId === "typing") {
       return typingSecondsFor(perGameCount || 0) * 1000;
     }
+    // 2026-12-28 🧹 싹 정리 스피드 — 도전 60.0초 고정(문항 수 설정과 무관).
+    if (gameId === "tidy-speed") return 60000; 
+    if (gameId === "word-defense" && !perGameCount) return 60000;
     const base = gameDurationMs(gameId);
     if (!perGameCount) return base;
     const perDefault = BOT_ROUND_QUESTIONS[gameId] || 6;
@@ -960,6 +993,12 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   // 실제로 그 게임에 출제되는 문항 수(게임 컴포넌트의 limit 과 같은 값) — 만점 = 문항 수 × 10점.
   const roundCountOf = (gameId) => {
     if (!gameId) return 0;
+    // 🧹 싹 정리 스피드 = 카드 12 + 문장 보너스 3 = 15문항(150점 만점) 고정.
+    if (gameId === "tidy-speed") return 15;
+    // 👾 몬스터 단어 막기 = 방 문제 수(없으면 8).
+    if (gameId === "word-defense") {
+      return perGameCount > 0 ? Math.min(20, perGameCount) : 8;
+    }
     const pool = isRace ? relayPools[gameId] : poolFor(gameId);
     const poolLen = Array.isArray(pool) ? pool.length : 0;
     return perGameCount > 0 ? Math.min(perGameCount, poolLen) : poolLen;
@@ -978,11 +1017,15 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   // 문제 목록 재조회가 빠졌을 때 새로고침 없이 몇 초 안에 문제가 뜨게 짧은 재시도 루프를 돈다.
   const playingPhase = status === "live" || String(room.live_phase || "") === "playing";
   const missingLiveGame = playingPhase && Boolean(mySide || me) && !playGameId && !raceDone;
+  // 2026-12-28 새 종목(몬스터 단어 막기·싹 정리 스피드)은 서버 문제 없이 컴포넌트 안의 데이터로 돈다 —
+  // 문제 재조회 대상에서 뺀다(빈 문제 목록을 기다리지 않는다).
+  const isLocalBankGame = LOCAL_BANK_GAME_IDS.includes(playGameId);
   const missingLiveQuestion =
     playingPhase &&
     Boolean(mySide || me) &&
     Boolean(playGameId) &&
     hiddenGame !== playGameId &&
+    !isLocalBankGame &&
     !(activeQuestions && activeQuestions.length > 0);
   const questionRetryRef = useRef({ key: "", tries: 0 });
   const [questionRetryTick, setQuestionRetryTick] = useState(0);
@@ -1218,16 +1261,22 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     if (!botPlayers.length || (user?.role !== "admin" && !botRoom)) return undefined;
     const level = botLevelProfile(room);
 
-    const pool = activeQuestions || [];
+    // 2026-12-28 로컬 문제은행 종목은 서버 문제 목록이 비어 있다 → 컴포넌트용 봇 문제 목록을 만든다.
+    const roomLang = room.language === "en" ? "en" : "ko";
+    const pool = activeQuestions && activeQuestions.length
+      ? activeQuestions
+      : localBankBotPool(activeGameId, roomLang);
     const family = BOT_FAMILY[activeGameId] || "choice";
     // 한 라운드(한 종목) 안에서 봇이 실제로 넘기는 문제 수 — 게임 컴포넌트의 문제 수와 맞춘다.
-    const roundTotal = Math.max(
-      4,
-      Math.min(
-        pool.length || 6,
-        perGameCount || BOT_ROUND_QUESTIONS[activeGameId] || 6,
-      ),
-    );
+    const roundTotal = activeGameId === "tidy-speed"
+      ? 15
+      : Math.max(
+          4,
+          Math.min(
+            pool.length || 6,
+            perGameCount || BOT_ROUND_QUESTIONS[activeGameId] || 6,
+          ),
+        );
     const optionsOf = (question) => {
       if (!question) return [];
       if (family === "order") return question.tokens || [];
@@ -1644,7 +1693,10 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     // 2026-12-21 KHUN92: runStartRef 는 이 선수가 이 라운드를 실제로 시작한 시각이다.
     // 상한은 1초 오차 보정용으로만 남긴다.
     const rawElapsed = runStartRef.current ? Math.max(1, serverNow() - runStartRef.current) : 0;
-    const elapsedMs = Math.min(rawElapsed, roundMsOf(playedGame || gameForStart) + 2000);
+    const elapsedMs =
+      playedGame === "tidy-speed" && Number(result.elapsedMs) > 0
+        ? Math.min(60000, Math.max(1, Math.round(Number(result.elapsedMs))))
+        : Math.min(rawElapsed, roundMsOf(playedGame || gameForStart) + 2000);
     const existingRound = rowsOfPlayer(scores, user?.email).find(
       (row) => Number(row.round_index || 1) === Number(playedRound),
     );
@@ -1668,6 +1720,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
       roundIndex: playedRound,
       elapsedMs,
       submittedAt: Date.now(),
+      // 2026-12-28 🧹 싹 정리 스피드 — 동점 기준(남은 0.1초)·같은 시드 검수용 필드
+      ...(playedGame === "tidy-speed"
+        ? {
+            timeLeftMs: Math.max(0, Math.min(60000, Math.round(Number(result.timeLeftMs) || 0))),
+            tidySet: String(result.setKey || "").slice(0, 40),
+            tidySeed: String(room.seed || room.id || "").slice(0, 80),
+            tidyWrong: Math.max(0, Math.min(99, Math.round(Number(result.wrongCount) || 0))),
+            tidySlots: Array.isArray(result.slots) ? result.slots.slice(0, 12).map((s) => String(s).slice(0, 60)) : [],
+          }
+        : {}),
     };
     setSaving(true);
 
@@ -2817,6 +2879,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
                   gameId={playGameId}
                   questions={activeQuestions}
                   count={perGameCount || undefined}
+                  language={room.language === "en" ? "en" : "ko"}
+                  seed={room.seed || room.id || ""}
+                  roundIndex={isRace ? myRaceRound : round}
                   liveMatch
                   onComplete={handleComplete}
                   onProgress={handleProgress}

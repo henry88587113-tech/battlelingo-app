@@ -13,7 +13,7 @@ import { useAuth } from "@/lib/AuthContext";
 import { publishJoin, publishPlayer, publishRoom } from "@/lib/rtdbArena";
 import { rtdbRemove, rtdbSet } from "@/lib/firebase";
 import { serverNow } from "@/lib/serverClock";
-import { GAMES, gameLabelOf } from "@/lib/games";
+import { QUICK_GAMES, gameLabelOf } from "@/lib/games";
 import { translateUi, useLang } from "@/lib/utils";
 import { appPath } from "@/lib/basePath";
 import { useQuickQueue } from "@/hooks/useQuickQueue";
@@ -38,7 +38,7 @@ function readPrefs() {
     const saved = JSON.parse(window.localStorage.getItem(STORE_KEY) || "null");
     return {
       difficulty: LEVEL_IDS.includes(saved?.difficulty) ? saved.difficulty : "intermediate",
-      gameId: GAMES.some((game) => game.id === saved?.gameId) ? saved.gameId : "typing",
+      gameId: QUICK_GAMES.some((game) => game.id === saved?.gameId) ? saved.gameId : "typing",
     };
   } catch {
     return { difficulty: "intermediate", gameId: "typing" };
@@ -529,7 +529,7 @@ export default function QuickMatchLauncher({
               <div>
                 <p className="mb-1.5 font-display text-[10px] uppercase tracking-[0.2em] text-slate-500">{t("종목")}</p>
                 <div className="flex flex-wrap gap-1.5">
-                  {GAMES.map((game) => {
+                  {QUICK_GAMES.map((game) => {
                     const active = gameId === game.id;
                     return (
                       <button

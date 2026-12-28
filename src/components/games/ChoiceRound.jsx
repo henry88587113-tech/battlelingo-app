@@ -210,6 +210,9 @@ export default function ChoiceRound({
               type="button"
               onClick={() => speak(current.prompt)}
               disabled={supported === false}
+              data-tutorial="listening-replay"
+              data-testid="listening-replay-btn"
+              data-speaking={speaking ? "1" : "0"}
               className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 font-display text-xs font-semibold tracking-[0.12em] text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
             >
               <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> {en ? "Replay" : "다시 듣기 · REPLAY"}

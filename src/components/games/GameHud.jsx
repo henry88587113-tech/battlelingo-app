@@ -6,7 +6,7 @@ export default function GameHud({ label, score, combo, showCombo = true, timeLef
   // 2026-12-22: 휴대폰에서는 문제 카드를 첫 화면 맨 위에 두기 위해 HUD 를 1줄(~35px)로 압축한다.
   // 점수·콤보·시간·진행 막대는 그대로 보이고, 데스크톱(sm+) 레이아웃은 기존과 같다.
   return (
-    <div className="relative flex flex-nowrap items-center gap-x-5 gap-y-3 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 max-sm:gap-x-3 max-sm:rounded-xl max-sm:px-3 max-sm:py-1.5 max-sm:pb-2 sm:flex-wrap">
+    <div data-tutorial="game-hud" className="relative flex flex-nowrap items-center gap-x-5 gap-y-3 overflow-hidden rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3 max-sm:gap-x-3 max-sm:rounded-xl max-sm:px-3 max-sm:py-1.5 max-sm:pb-2 sm:flex-wrap">
       <div className="min-w-[92px] flex-1 max-sm:flex max-sm:min-w-0 max-sm:items-baseline max-sm:gap-1.5">
         <p className="font-display text-[9px] uppercase tracking-[0.24em] text-slate-500 max-sm:min-w-0 max-sm:truncate max-sm:text-[8px] max-sm:tracking-[0.1em]">
           {label}

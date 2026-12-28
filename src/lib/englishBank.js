@@ -403,7 +403,7 @@ const EXTRA_EN_ROWS = [
 ["sentence-order","intermediate","The report needs to be finished before Friday","보고서는 금요일 전에 끝내야 해요"],
 ["sentence-order","intermediate","The instructions are easy to follow","안내는 따라 하기 쉬워요"],
 ["sentence-order","intermediate","We could not decide which color to choose","우리는 어떤 색을 고를지 결정할 수 없었어요"],
-["sentence-order","intermediate","The teacher explained the rule again very clearly","선생님은 규칙을 다시 아주 명확하게 설명했어요"],
+["sentence-order","intermediate","The teacher explained the rule again very clearly","선생님은 규칙을 다시 아주 명확하게 설명했어요",["The teacher explained the rule very clearly again"]],
 ["sentence-order","advanced","What matters most is how we respond to failure","가장 중요한 것은 실패에 어떻게 대응하는가이다"],
 ["sentence-order","advanced","The more we practice the more confident we become","연습할수록 더 자신감이 생긴다"],
 ["sentence-order","advanced","She suggested that we postpone the meeting","그녀는 우리가 회의를 미루자고 제안했다"],
@@ -570,7 +570,8 @@ const BAND_OF = (level) => (level === "beginner" ? "topik1" : "topik2");
 const EXTRA_EN = EXTRA_EN_ROWS.map(([game, level, a, b, c, d]) => {
   const base = { language: "en", difficulty: level, level: BAND_OF(level), points: 100 };
   if (game === "typing") return { game_type: "typing", ...base, prompt: a, prompt_en: b, hint: b, answer: a };
-  if (game === "sentence-order") return { game_type: "sentence-order", ...base, prompt: a, prompt_en: b, hint: b, tokens: a.split(" "), answer: a };
+  // 2026-12-28 뮤즈 검수 FAIL ① — 부사가 움직여도 자연스러운 영어 문장은 다른 어순도 정답으로 인정.
+  if (game === "sentence-order") return { game_type: "sentence-order", ...base, prompt: a, prompt_en: b, hint: b, tokens: a.split(" "), answer: a, ...(Array.isArray(c) ? { accepts: c } : {}) };
   if (game === "verb-typing") return { game_type: "verb-typing", ...base, prompt: a + " · " + b, prompt_en: d, hint: d, answer: c, explanation: a + " → " + c };
   if (game === "fill-blank") return { game_type: "fill-blank", ...base, prompt: a, prompt_en: c, hint: c, choices: [b, ...d], answer: b };
   if (game === "listening") return { game_type: "listening", ...base, prompt: a, prompt_en: b, hint: b, choices: [a, ...c], answer: a };

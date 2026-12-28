@@ -53,6 +53,7 @@ import { Route as AuthedCommunityPostIdRouteImport } from './routes/_authed/comm
 import { Route as AuthedCommunityBoardRouteImport } from './routes/_authed/community.board'
 import { Route as AuthedCommunityChallengesRouteImport } from './routes/_authed/community.challenges'
 import { Route as AuthedCommunityChatRouteImport } from './routes/_authed/community.chat'
+import { Route as AuthedCourseCourseIdRouteImport } from './routes/_authed/course.$courseId'
 import { Route as AuthedEnglishBattleIndexRouteImport } from './routes/_authed/english-battle.index'
 import { Route as AuthedEnglishBattleGameIdRouteImport } from './routes/_authed/english-battle.$gameId'
 import { Route as AuthedEnglishBattlePreliminaryRouteImport } from './routes/_authed/english-battle.preliminary'
@@ -304,6 +305,11 @@ const AuthedCommunityChatRoute = AuthedCommunityChatRouteImport.update({
   path: '/chat',
   getParentRoute: () => AuthedCommunityRoute,
 } as any)
+const AuthedCourseCourseIdRoute = AuthedCourseCourseIdRouteImport.update({
+  id: '/course/$courseId',
+  path: '/course/$courseId',
+  getParentRoute: () => AuthedRoute,
+} as any)
 const AuthedEnglishBattleIndexRoute =
   AuthedEnglishBattleIndexRouteImport.update({
     id: '/',
@@ -482,6 +488,7 @@ export interface FileRoutesByFullPath {
   '/community/board': typeof AuthedCommunityBoardRoute
   '/community/challenges': typeof AuthedCommunityChallengesRoute
   '/community/chat': typeof AuthedCommunityChatRoute
+  '/course/$courseId': typeof AuthedCourseCourseIdRoute
   '/english-battle/$gameId': typeof AuthedEnglishBattleGameIdRoute
   '/english-battle/preliminary': typeof AuthedEnglishBattlePreliminaryRoute
   '/english-battle/tournament': typeof AuthedEnglishBattleTournamentRoute
@@ -547,6 +554,7 @@ export interface FileRoutesByTo {
   '/community/board': typeof AuthedCommunityBoardRoute
   '/community/challenges': typeof AuthedCommunityChallengesRoute
   '/community/chat': typeof AuthedCommunityChatRoute
+  '/course/$courseId': typeof AuthedCourseCourseIdRoute
   '/english-battle/$gameId': typeof AuthedEnglishBattleGameIdRoute
   '/english-battle/preliminary': typeof AuthedEnglishBattlePreliminaryRoute
   '/english-battle/tournament': typeof AuthedEnglishBattleTournamentRoute
@@ -619,6 +627,7 @@ export interface FileRoutesById {
   '/_authed/community/board': typeof AuthedCommunityBoardRoute
   '/_authed/community/challenges': typeof AuthedCommunityChallengesRoute
   '/_authed/community/chat': typeof AuthedCommunityChatRoute
+  '/_authed/course/$courseId': typeof AuthedCourseCourseIdRoute
   '/_authed/english-battle/$gameId': typeof AuthedEnglishBattleGameIdRoute
   '/_authed/english-battle/preliminary': typeof AuthedEnglishBattlePreliminaryRoute
   '/_authed/english-battle/tournament': typeof AuthedEnglishBattleTournamentRoute
@@ -691,6 +700,7 @@ export interface FileRouteTypes {
     | '/community/board'
     | '/community/challenges'
     | '/community/chat'
+    | '/course/$courseId'
     | '/english-battle/$gameId'
     | '/english-battle/preliminary'
     | '/english-battle/tournament'
@@ -756,6 +766,7 @@ export interface FileRouteTypes {
     | '/community/board'
     | '/community/challenges'
     | '/community/chat'
+    | '/course/$courseId'
     | '/english-battle/$gameId'
     | '/english-battle/preliminary'
     | '/english-battle/tournament'
@@ -827,6 +838,7 @@ export interface FileRouteTypes {
     | '/_authed/community/board'
     | '/_authed/community/challenges'
     | '/_authed/community/chat'
+    | '/_authed/course/$courseId'
     | '/_authed/english-battle/$gameId'
     | '/_authed/english-battle/preliminary'
     | '/_authed/english-battle/tournament'
@@ -1181,6 +1193,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedCommunityChatRouteImport
       parentRoute: typeof AuthedCommunityRoute
     }
+    '/_authed/course/$courseId': {
+      id: '/_authed/course/$courseId'
+      path: '/course/$courseId'
+      fullPath: '/course/$courseId'
+      preLoaderRoute: typeof AuthedCourseCourseIdRouteImport
+      parentRoute: typeof AuthedRoute
+    }
     '/_authed/english-battle/': {
       id: '/_authed/english-battle/'
       path: '/'
@@ -1489,6 +1508,7 @@ interface AuthedRouteChildren {
   AuthedTeamRegisterRoute: typeof AuthedTeamRegisterRoute
   AuthedIndexRoute: typeof AuthedIndexRoute
   AuthedAnnouncementsAnnouncementIdRoute: typeof AuthedAnnouncementsAnnouncementIdRoute
+  AuthedCourseCourseIdRoute: typeof AuthedCourseCourseIdRoute
   AuthedGamesGameIdRoute: typeof AuthedGamesGameIdRoute
   AuthedRoomsCodeRoute: typeof AuthedRoomsCodeRoute
   AuthedTournamentsTournamentIdRoute: typeof AuthedTournamentsTournamentIdRoute
@@ -1518,6 +1538,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedIndexRoute: AuthedIndexRoute,
   AuthedAnnouncementsAnnouncementIdRoute:
     AuthedAnnouncementsAnnouncementIdRoute,
+  AuthedCourseCourseIdRoute: AuthedCourseCourseIdRoute,
   AuthedGamesGameIdRoute: AuthedGamesGameIdRoute,
   AuthedRoomsCodeRoute: AuthedRoomsCodeRoute,
   AuthedTournamentsTournamentIdRoute: AuthedTournamentsTournamentIdRoute,

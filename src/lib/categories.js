@@ -21,6 +21,8 @@ export const GAME_AREA = {
   typing: "writing",
   "verb-typing": "writing",
   tikkitaka: "speaking",
+  "word-defense": "reading",
+  "tidy-speed": "reading",
 };
 
 export const DIFFICULTIES = [

@@ -9,6 +9,9 @@ export const GAME_TYPES = [
   "tikkitaka",
   // 📝 TOPIK 실전 모드(시험지형 4지선다). 서버 점수·매치룸 검증에서도 같은 값을 쓴다.
   "topik",
+  // 👾 몬스터 단어 막기 · 🧹 싹 정리 스피드 — 2026-12-28 배틀링고 대회·대결 종목.
+  "word-defense",
+  "tidy-speed",
 ];
 
 export function shuffle(list) {

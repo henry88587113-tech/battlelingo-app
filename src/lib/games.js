@@ -8,6 +8,8 @@ import {
   Images,
   MessagesSquare,
   FileText,
+  ShieldAlert,
+  Eraser,
 } from "lucide-react";
 import { RELAY_LABELS_EN } from "@/lib/relay";
 
@@ -138,8 +140,8 @@ export const GAMES = [
     desc: "실전 상황에서 가장 자연스러운 한국어 응답을 골라 대화를 이어가세요.",
     icon: MessagesSquare,
     accent: "violet",
-    // 티키타카 턴 제한시간은 초급 9초(중급 7.5초 · 고급 6.5초)다.
-    duration: 9,
+    // 2026-12-28 뮤즈 검수 #4 — 티키타카 턴 제한시간을 여유 있게: 초급 15초(중급 13초 · 고급 11초).
+    duration: 15,
     roundSize: 6,
   },
 ];
@@ -167,10 +169,58 @@ export const TOPIK_GAME = {
   exam: true,
 };
 
-// 매치룸·AI 봇 대결의 '단판 종목' 선택지: 8종 + TOPIK 실전 모드.
-export const SINGLE_GAMES = [...GAMES, TOPIK_GAME];
+// 👾 몬스터 단어 막기 — 2026-12-28 배틀링고 대회·대결 종목 (홈 8종 그리드 GAMES 에는 넣지 않는다).
+// 말문클릭·영고 정식판 로직(3색 큰 대포 · 뜻 3지선다 · 정답 정확히 1개)을 그대로 계승.
+export const WORD_DEFENSE_GAME = {
+  id: "word-defense",
+  ko: "몬스터 단어 막기",
+  short: "단어막기",
+  emoji: "👾",
+  en: "Word Defense",
+  enTitle: "Word Defense",
+  enSubtitle: "Guard words from monsters",
+  enSub: "Tap the right cannon",
+  enTagline: "Three big cannons",
+  tagline: "3색 큰 대포로 단어 막기",
+  desc: "몬스터가 들고 오는 말(과거·현재·미래 · 뜻)을 아래 3색 큰 대포에서 골라 막아요. 정답 1개 = 10점, 하트 3개.",
+  icon: ShieldAlert,
+  accent: "rose",
+  duration: 60,
+  roundSize: 8,
+};
 
-export const GAME_MAP = [...GAMES, TOPIK_GAME].reduce((acc, game) => {
+// 🧹 싹 정리 스피드 — 2026-12-28 배틀링고 대회·대결 종목 (홈 8종 그리드 GAMES 에는 넣지 않는다).
+export const TIDY_SPEED_GAME = {
+  id: "tidy-speed",
+  ko: "싹 정리 스피드",
+  short: "싹정리",
+  emoji: "🧹",
+  en: "Speed Tidy-Up",
+  enTitle: "Speed Tidy-Up",
+  enSubtitle: "Tidy 12 items in 60 seconds",
+  enSub: "Pop items in the right box",
+  enTagline: "60-second challenge",
+  tagline: "60초 안에 싹 정리!",
+  desc: "12개 물건을 60초 안에 알맞은 상자 3개에 쏙! 상자 4개를 채우면 문장 보너스. 만점 150점.",
+  icon: Eraser,
+  accent: "gold",
+  duration: 60,
+  roundSize: 15,
+};
+
+// 대회 코스(1·3·5종) 종목 풀 — 듣기·받아쓰기·티키타카는 대회 기본에서 제외 유지.
+export const COURSE_GAME_POOL = ["typing", "sentence-order", "fill-blank", "verb-typing", "image-click", "tidy-speed", "word-defense"];
+
+// ⚡ 3초 즉시매칭(AI 라이벌) 선택지 — 기존 8종 + 새 대회 종목 2종.
+export const QUICK_GAMES = [...GAMES, WORD_DEFENSE_GAME, TIDY_SPEED_GAME];
+
+// 문제 은행(서버 Question) 대신 컴포넌트 안의 무료 데이터로 노는 종목.
+export const LOCAL_BANK_GAME_IDS = ["word-defense", "tidy-speed"];
+
+// 매치룸·AI 봇 대결의 '단판 종목' 선택지: 8종 + 새 대회 종목 2종 + TOPIK 실전 모드.
+export const SINGLE_GAMES = [...GAMES, WORD_DEFENSE_GAME, TIDY_SPEED_GAME, TOPIK_GAME];
+
+export const GAME_MAP = [...GAMES, WORD_DEFENSE_GAME, TIDY_SPEED_GAME, TOPIK_GAME].reduce((acc, game) => {
   acc[game.id] = game;
   return acc;
 }, {});

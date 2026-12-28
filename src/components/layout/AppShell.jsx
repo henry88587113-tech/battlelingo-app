@@ -40,6 +40,7 @@ import NotificationSettings from "@/components/notify/NotificationSettings";
 import { appPath } from "@/lib/basePath";
 import { useMyProfile } from "@/hooks/useMyProfile";
 import { cn, LANGS, setLang, useLang, localeOf } from "@/lib/utils";
+import { enterUiPause } from "@/lib/gameplayMode";
 import { startInstall } from "@/lib/openInstall";
 
 const NAV = [
@@ -191,6 +192,12 @@ function LanguageSwitcher({ className = "", theme = "dark" }) {
     theme === "light"
       ? "inline-flex h-9 items-center gap-1.5 rounded-lg border border-border bg-background px-2.5 text-foreground transition hover:border-primary/50"
       : "inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/10 px-2.5 text-slate-300 transition hover:border-cyan-400/40 hover:text-cyan-300";
+  // 2026-12-28 🧊 언어 메뉴를 여는 동안 게임 타이머를 멈춘다(초1·70대가 언어를 고르는 사이에 시간이 흐르지 않게).
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return undefined;
+    const release = enterUiPause();
+    return release;
+  }, [open]);
   return (
     <div className={cn("relative", className)} data-no-i18n translate="no">
       <button

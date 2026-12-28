@@ -56,6 +56,8 @@ export const RELAY_LABELS = {
   "listening-dictation": "받아쓰기",
   "image-click": "이미지",
   tikkitaka: "티키타카",
+  "word-defense": "단어막기",
+  "tidy-speed": "싹정리",
 };
 
 export const RELAY_LABELS_EN = {
@@ -67,6 +69,8 @@ export const RELAY_LABELS_EN = {
   "listening-dictation": "Dictation",
   "image-click": "Image",
   tikkitaka: "Tikkitaka",
+  "word-defense": "Defense",
+  "tidy-speed": "Tidy-Up",
 };
 
 export function relayLabelOf(id, language = "ko") {

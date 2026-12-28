@@ -8,6 +8,8 @@ import ListeningMcq from "./ListeningMcq";
 import ListeningDictation from "./ListeningDictation";
 import ImageClick from "./ImageClick";
 import TikitakaGame from "./TikitakaGame";
+import WordDefense from "./WordDefense";
+import TidySpeed from "./TidySpeed";
 import GameHud from "./GameHud";
 import GameResult from "./GameResult";
 import ScorePop from "./ScorePop";
@@ -17,7 +19,7 @@ import { TutorialContext } from "@/components/tutorial/TutorialContext";
 import { getGameTutorial, shouldAutoShowTutorial, tutorialUi } from "@/lib/gameTutorials";
 import { useLang, getLang } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
-import { useGameplayMode } from "@/lib/gameplayMode";
+import { useGameplayMode, useUiPaused } from "@/lib/gameplayMode";
 import { useKoreanSpeech } from "@/hooks/useKoreanSpeech";
 import { accuracyOf, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
@@ -34,6 +36,8 @@ const REGISTRY = {
   "image-click": ImageClick,
   tikkitaka: TikitakaGame,
   topik: TopikBattle,
+  "word-defense": WordDefense,
+  "tidy-speed": TidySpeed,
 };
 
 const OPTION_MARKS = ["①", "②", "③", "④"];
@@ -57,7 +61,7 @@ function choicesWithAnswerAt(question, position) {
 
 // 📝 TOPIK 실전 모드 — 실제 시험지처럼 [유형 배지] + 지문/대화문 + 4지선다(①②③④).
 // 8종 미니게임과 달리 한 문제당 10점, 10문제 100점 만점이며 소요 시간까지 기록한다.
-function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRestart, onExit }) {
+function TopikBattle({ questions, sessionKey = "", paused = false, onComplete, onProgress, onRestart, onExit }) {
   const signature = useMemo(() => (questions || []).map((item) => item.id).join("|"), [questions]);
   //  새로고침 이어하기 — 문제 순서·문항 번호·점수·풀이 시간을 되살린다.
   const resume = useMemo(() => readSoloSession(sessionKey), [sessionKey]);
@@ -172,7 +176,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   }
 
   function answer(choice) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     locked.current = true;
     setPicked(choice || "__timeout__");
     stats.current.total += 1;
@@ -197,7 +201,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
   }
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     setTimeLeft(TOPIK_SECONDS);
     const started = Date.now();
     const tick = setInterval(() => {
@@ -210,7 +214,7 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
     }, 200);
     return () => clearInterval(tick);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [index, done]);
+  }, [index, done, paused]);
 
   if (!current) {
     return <div className="panel p-8 text-center text-sm text-slate-400">TOPIK 문제를 불러오지 못했습니다.</div>;
@@ -278,6 +282,8 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
               type="button"
               onClick={() => speak(current.audio)}
               disabled={supported === false}
+              data-testid="topik-replay-btn"
+              data-speaking={speaking ? "1" : "0"}
               className="mt-3 inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-4 py-3 font-display text-xs font-semibold tracking-[0.1em] text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
             >
               <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> 🔊 다시 듣기
@@ -316,9 +322,9 @@ function TopikBattle({ questions, sessionKey = "", onComplete, onProgress, onRes
           )
         )}
 
-        <p className="relative mt-4 break-keep break-words text-sm font-medium leading-relaxed text-white sm:text-[15px]">{current.prompt}</p>
+        <p className="relative mt-4 break-keep break-words text-sm font-medium leading-relaxed text-white sm:text-[15px]" data-tutorial="topik-question">{current.prompt}</p>
 
-        <div className="relative mt-4 grid gap-2">
+        <div className="relative mt-4 grid gap-2" data-tutorial="topik-choices">
           {displayChoices.map((choice, position) => {
             const isAnswer = choice === current.answer;
             const isPicked = choice === picked;
@@ -377,6 +383,9 @@ export default function GamePlayer({
   sessionKey = "",
   requireVisible = false,
   roomCode = "",
+  // 2026-12-28 대회 종목 공유 시드 · 라운드 번호(싹 정리 스피드가 같은 세트·같은 배치를 재현)
+  seed = "",
+  roundIndex = 1,
   // 2026-12-26 🎮 인터랙티브 튜토리얼 —
   //  · tutorialAuto=false : 공식 예선(QualifierRunner)처럼 자동 팝업을 절대 띄우면 안 되는 곳
   //  · liveMatch=true      : 실시간 공식 대회 방(MatchRoom · 타이머 도는 본선 경기) — 자동도, 타이머 일시정지도 하지 않는다
@@ -395,6 +404,9 @@ export default function GamePlayer({
   const autoTriedRef = useRef("");
   // 연습·자유 플레이에서만 튜토리얼이 열린 동안 게임 타이머를 멈춘다(첫 문제 시간을 뺏기지 않게).
   const tutorialPaused = tutorialOpen && tutorialAuto && !liveMatch;
+  // 2026-12-28 🧊 언어 메뉴(드롭다운)를 여는 동안에도 게임 타이머를 멈춘다.
+  const uiPaused = useUiPaused();
+  const gamePaused = tutorialPaused || uiPaused;
   const [ask, setAsk] = useState({ prompt: "", answer: "" });
   // 각 게임이 문제를 바꿀 때마다 부르는 onProgress 신호에서 "지금 문제"만 붙잡아 둔다.
   // 키 입력마다 setState하지 않도록 문장이 바뀔 때만 갱신한다(1초 문항 신고용).
@@ -484,7 +496,9 @@ export default function GamePlayer({
             language={language}
             sessionKey={sessionKey}
             recordKey={gameId ? `${gameId}-${language || "ko"}` : ""}
-            paused={tutorialPaused}
+            seed={seed}
+            roundIndex={roundIndex}
+            paused={gamePaused}
             onComplete={onComplete}
             onProgress={handleProgress}
             onRestart={onRestart}

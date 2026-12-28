@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { Crown, Loader2, Play, RotateCcw, Trash2, Trophy } from "lucide-react";
 import AdminTournamentPipeline from "@/components/admin/AdminTournamentPipeline";
+import AdminCoursePanel from "@/components/admin/AdminCoursePanel";
 import CreatePipelineDialog from "@/components/tournaments/CreatePipelineDialog";
 import { useTournaments } from "@/hooks/useArenaData";
 import { adminDeleteTournament, adminResetTournament, startTournament } from "@/lib/server-fns";
@@ -32,6 +33,8 @@ export default function AdminTournaments() {
 
   return (
     <div className="space-y-4">
+      {/* 🏆 2026-12-28 「대회 코스」 프리셋 — 버튼 1클릭으로 1·3·5종 코스를 연다(관리자 전용). */}
+      <AdminCoursePanel />
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Tournament Control</p>

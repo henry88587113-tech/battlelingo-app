@@ -14,7 +14,7 @@ import { getLang } from "@/lib/utils";
 
 const ROUND_TIME = 20;
 
-export default function ListeningDictation({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function ListeningDictation({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit, paused = false }) {
   // 방장이 고른 문제 수(없으면 6문제).
   const limit = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : 6;
   // 새로고침 이어하기 — 저장된 문제 순서·문항 번호·점수를 되살린다.
@@ -177,7 +177,7 @@ export default function ListeningDictation({ questions, count, language, session
   }
 
   function submit(force) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     locked.current = true;
     const correct = !force && isCorrectAnswer(value, current.answer);
     stats.current.total += 1;
@@ -200,7 +200,7 @@ export default function ListeningDictation({ questions, count, language, session
   }
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     const startedAt = Date.now();
     const tick = setInterval(() => {
       const left = ROUND_TIME - Math.floor((Date.now() - startedAt) / 1000);
@@ -211,7 +211,8 @@ export default function ListeningDictation({ questions, count, language, session
       }
     }, 200);
     return () => clearInterval(tick);
-  }, [index, done]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [index, done, paused]);
 
   if (!current) {
     return (
@@ -265,6 +266,9 @@ export default function ListeningDictation({ questions, count, language, session
             type="button"
             onClick={() => speak(current.prompt)}
             disabled={supported === false}
+            data-tutorial="dictation-replay"
+            data-testid="dictation-replay-btn"
+            data-speaking={speaking ? "1" : "0"}
             className="inline-flex items-center gap-2 rounded-xl border border-cyan-400/40 bg-cyan-400/10 px-3 py-2 font-display text-[11px] font-semibold tracking-[0.12em] text-cyan-200 transition hover:bg-cyan-400/20 disabled:opacity-50"
           >
             <Volume2 className={`h-4 w-4 ${speaking ? "animate-pulse" : ""}`} /> {en ? "Replay" : "다시 듣기"}
@@ -293,6 +297,7 @@ export default function ListeningDictation({ questions, count, language, session
         <Input
           ref={inputRef}
           data-testid="dictation-answer-input"
+          data-tutorial="dictation-input"
           value={value}
           onChange={handleChange}
           onKeyDown={(event) => {

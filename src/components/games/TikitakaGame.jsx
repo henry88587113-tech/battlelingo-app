@@ -9,11 +9,11 @@ import { accuracyOf, isCorrectAnswer, shuffle } from "@/lib/gameUtils";
 import { liveViewOf } from "@/lib/liveView";
 import { clearSoloSession, orderPoolByIds, questionKeyOf, readSoloSession, restoreIndex, writeSoloSession } from "@/lib/soloSession";
 
-// Original tikkitaka mini-app timing: beginner 9.0s, intermediate 7.5s, advanced 6.5s.
-const TURN_SECONDS = { beginner: 9, intermediate: 7.5, advanced: 6.5 };
+// 2026-12-28 뮤즈 검수 #4 — 9초는 초1·70대에게 너무 빨랐다 → 15초(중급 13 · 고급 11)로 여유 있게.
+const TURN_SECONDS = { beginner: 15, intermediate: 13, advanced: 11 };
 const TURNS = 6;
 
-export default function TikitakaGame({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit }) {
+export default function TikitakaGame({ questions, count, language, sessionKey = "", recordKey = "", onComplete, onProgress, onRestart, onExit, paused = false }) {
   // 방장이 고른 문제 수(없으면 6턴).
   const roundSize = Number(count) > 0 ? Math.max(1, Math.round(Number(count))) : TURNS;
   // 새로고침 이어하기 — 문제 순서·턴 번호·점수·지난 대화를 되살린다.
@@ -110,7 +110,7 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
 
   // One reply, one answer: 정답 1개당 10점.
   function answer(choice) {
-    if (locked.current || !current) return;
+    if (paused || locked.current || !current) return;
     locked.current = true;
     const left = Math.max(0, Math.min(limit, remaining));
     const correct = Boolean(choice) && isCorrectAnswer(choice, current.answer);
@@ -157,7 +157,7 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
   });
 
   useEffect(() => {
-    if (done || !current) return undefined;
+    if (done || !current || paused) return undefined;
     setRemaining(limit);
     const startedAt = Date.now();
     const tick = setInterval(() => {
@@ -170,7 +170,7 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
       }
     }, 100);
     return () => clearInterval(tick);
-  }, [index, done, limit]);
+  }, [index, done, limit, paused]);
 
   if (!pool.length) {
     return (
@@ -235,12 +235,12 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
           </button>
         </div>
 
-        <div className="relative mt-4 max-h-[340px] overflow-y-auto pr-1 no-scrollbar">
+        <div className="relative mt-4 max-h-[340px] overflow-y-auto pr-1 no-scrollbar" data-tutorial="tikitaka-thread">
           <TikitakaThread turns={turns} current={revealed ? null : current} showHint={showHint} en={en} />
           <div ref={bottomRef} />
         </div>
 
-        <div className="mt-4 flex items-center gap-2">
+        <div className="mt-4 flex items-center gap-2" data-tutorial="tikitaka-timer">
           <Timer className={`h-3.5 w-3.5 shrink-0 ${barPct < 30 ? "text-rose-400" : "text-violet-300"}`} />
           <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-white/10">
             <div
@@ -271,7 +271,7 @@ export default function TikitakaGame({ questions, count, language, sessionKey = 
             {lastTurn?.tip && <span className="ml-1 text-slate-300">{lastTurn.tip}</span>}
           </div>
         ) : (
-          <div className="mt-4 grid gap-2">
+          <div className="mt-4 grid gap-2" data-tutorial="tikitaka-choices">
             {choices.map((choice) => (
               <button
                 key={choice}

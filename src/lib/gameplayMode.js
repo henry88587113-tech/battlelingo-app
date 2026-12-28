@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 
 /**
  * 게임 화면(미로·조이스틱·미니맵)에서는 우하단 플로팅 위젯(💬 AI·🐛 버그 신고)을 숨긴다.
@@ -19,6 +19,46 @@ export function useGameplayMode(active = true) {
       if (!holders) document.body.classList.remove("bl-gameplay");
     };
   }, [active]);
+}
+
+/**
+ * 2026-12-28 🧊 UI 일시정지 — 언어 선택 메뉴(드롭다운·모달)를 여는 동안 게임 타이머를 멈춘다.
+ *  · AppShell 의 LanguageSwitcher 가 열릴 때 enterUiPause() 를 부르고 닫히면 해제한다(개수로 셈).
+ *  · GamePlayer 가 useUiPaused() 를 읽어 게임 컴포넌트의 paused 로 넘긴다.
+ */
+let uiPauseDepth = 0;
+const uiPauseListeners = new Set();
+
+function notifyUiPause() {
+  uiPauseListeners.forEach((listener) => {
+    try {
+      listener();
+    } catch {
+      /* noop */
+    }
+  });
+}
+
+export function enterUiPause() {
+  uiPauseDepth += 1;
+  notifyUiPause();
+  return () => {
+    uiPauseDepth = Math.max(0, uiPauseDepth - 1);
+    notifyUiPause();
+  };
+}
+
+export function uiPauseActive() {
+  return uiPauseDepth > 0;
+}
+
+export function subscribeUiPause(listener) {
+  uiPauseListeners.add(listener);
+  return () => uiPauseListeners.delete(listener);
+}
+
+export function useUiPaused() {
+  return useSyncExternalStore(subscribeUiPause, uiPauseActive, () => false);
 }
 
 export default useGameplayMode;

@@ -3171,7 +3171,7 @@ export async function publicTournamentFor(base44, tournamentId) {
 export async function publicTournamentListFor(base44) {
   const admin = base44.asServiceRole;
   const page = await admin.entities.Tournament.list({ sort: "-created_date", limit: 40 });
-  const tournaments = (page.items || []).filter((row) => row.pipeline !== "sim" && row.scope !== "rental");
+  const tournaments = (page.items || []).filter((row) => row.pipeline !== "sim" && row.pipeline !== "course" && row.scope !== "rental");
   const rows = [];
   for (const tournament of tournaments) {
     const stages = await ensureStages(base44, tournament);
@@ -3208,8 +3208,8 @@ export async function publicTournamentListFor(base44) {
 export async function pipelineListFor(base44) {
   const admin = base44.asServiceRole;
   const page = await admin.entities.Tournament.list({ sort: "-created_date", limit: 40 });
-  // 1,000명 시뮬레이션 대회(pipeline "sim")는 공식 대회 목록·단계 생성에서 제외한다.
-  const tournaments = (page.items || []).filter((row) => row.pipeline !== "sim" && row.scope !== "rental");
+  // 1,000명 시뮬레이션 대회(pipeline "sim")·오늘의 대회 코스(pipeline "course")는 공식 대회 목록·단계 생성에서 제외한다.
+  const tournaments = (page.items || []).filter((row) => row.pipeline !== "sim" && row.pipeline !== "course" && row.scope !== "rental");
   const rows = [];
   for (const tournament of tournaments) {
     const stages = await ensureStages(base44, tournament);

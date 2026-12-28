@@ -17,18 +17,20 @@ const typing = [
 ];
 
 const sentenceOrder = [
-  { difficulty: "beginner", prompt: "저는 매일 한국어를 공부해요", prompt_en: "I study Korean every day.", tokens: ["저는", "매일", "한국어를", "공부해요"], answer: "저는 매일 한국어를 공부해요" },
-  { difficulty: "beginner", prompt: "오늘 날씨가 정말 좋아요", prompt_en: "The weather is really nice today.", tokens: ["오늘", "날씨가", "정말", "좋아요"], answer: "오늘 날씨가 정말 좋아요" },
-  { difficulty: "beginner", prompt: "친구와 같이 영화를 봤어요", prompt_en: "I watched a movie with a friend.", tokens: ["친구와", "같이", "영화를", "봤어요"], answer: "친구와 같이 영화를 봤어요" },
+  // 2026-12-28 뮤즈 검수 FAIL ① — 부사(매일·정말·같이)가 움직여도 자연스러운 문장은
+  // 다른 어순도 정답으로 인정한다(정답은 하나, 억울한 오답 0).
+  { difficulty: "beginner", prompt: "저는 매일 한국어를 공부해요", prompt_en: "I study Korean every day.", tokens: ["저는", "매일", "한국어를", "공부해요"], answer: "저는 매일 한국어를 공부해요", accepts: ["저는 한국어를 매일 공부해요", "매일 저는 한국어를 공부해요"] },
+  { difficulty: "beginner", prompt: "오늘 날씨가 정말 좋아요", prompt_en: "The weather is really nice today.", tokens: ["오늘", "날씨가", "정말", "좋아요"], answer: "오늘 날씨가 정말 좋아요", accepts: ["오늘 정말 날씨가 좋아요", "정말 오늘 날씨가 좋아요"] },
+  { difficulty: "beginner", prompt: "친구와 같이 영화를 봤어요", prompt_en: "I watched a movie with a friend.", tokens: ["친구와", "같이", "영화를", "봤어요"], answer: "친구와 같이 영화를 봤어요", accepts: ["친구와 영화를 같이 봤어요", "같이 친구와 영화를 봤어요"] },
   { difficulty: "beginner", prompt: "내일 시간이 있으세요?", prompt_en: "Do you have time tomorrow?", tokens: ["내일", "시간이", "있으세요?"], answer: "내일 시간이 있으세요?" },
   { difficulty: "beginner", prompt: "이 음식은 조금 매워요", prompt_en: "This food is a little spicy.", tokens: ["이", "음식은", "조금", "매워요"], answer: "이 음식은 조금 매워요" },
-  { difficulty: "intermediate", prompt: "우리는 주말에 한강에서 산책을 했어요", prompt_en: "We took a walk by the Han River on the weekend.", tokens: ["우리는", "주말에", "한강에서", "산책을", "했어요"], answer: "우리는 주말에 한강에서 산책을 했어요" },
+  { difficulty: "intermediate", prompt: "우리는 주말에 한강에서 산책을 했어요", prompt_en: "We took a walk by the Han River on the weekend.", tokens: ["우리는", "주말에", "한강에서", "산책을", "했어요"], answer: "우리는 주말에 한강에서 산책을 했어요", accepts: ["우리는 한강에서 주말에 산책을 했어요"] },
   { difficulty: "intermediate", prompt: "한국어를 배운 지 일 년이 되었습니다", prompt_en: "It has been a year since I started learning Korean.", tokens: ["한국어를", "배운 지", "일 년이", "되었습니다"], answer: "한국어를 배운 지 일 년이 되었습니다" },
   { difficulty: "intermediate", prompt: "그 영화는 생각보다 재미있었어요", prompt_en: "That movie was more fun than I expected.", tokens: ["그", "영화는", "생각보다", "재미있었어요"], answer: "그 영화는 생각보다 재미있었어요" },
   { difficulty: "intermediate", prompt: "시험이 끝나면 여행을 떠날 거예요", prompt_en: "I will travel when the exam is over.", tokens: ["시험이", "끝나면", "여행을", "떠날 거예요"], answer: "시험이 끝나면 여행을 떠날 거예요" },
   { difficulty: "advanced", prompt: "제가 가장 좋아하는 계절은 가을입니다", prompt_en: "My favorite season is autumn.", tokens: ["제가", "가장", "좋아하는", "계절은", "가을입니다"], answer: "제가 가장 좋아하는 계절은 가을입니다" },
-  { difficulty: "advanced", prompt: "어렵더라도 포기하지 않고 계속 연습하겠습니다", prompt_en: "Even if it is hard, I will keep practicing without giving up.", tokens: ["어렵더라도", "포기하지 않고", "계속", "연습하겠습니다"], answer: "어렵더라도 포기하지 않고 계속 연습하겠습니다" },
-  { difficulty: "advanced", prompt: "시간이 부족해서 계획했던 일을 다 하지 못했어요", prompt_en: "I could not finish everything I planned because I ran out of time.", tokens: ["시간이", "부족해서", "계획했던", "일을", "다 하지 못했어요"], answer: "시간이 부족해서 계획했던 일을 다 하지 못했어요" },
+  { difficulty: "advanced", prompt: "어렵더라도 포기하지 않고 계속 연습하겠습니다", prompt_en: "Even if it is hard, I will keep practicing without giving up.", tokens: ["어렵더라도", "포기하지 않고", "계속", "연습하겠습니다"], answer: "어렵더라도 포기하지 않고 계속 연습하겠습니다", accepts: ["어렵더라도 계속 포기하지 않고 연습하겠습니다"] },
+  { difficulty: "advanced", prompt: "시간이 부족해서 계획했던 일을 다 하지 못했어요", prompt_en: "I could not finish everything I planned because I ran out of time.", tokens: ["시간이", "부족해서", "계획했던", "일을", "다 하지 못했어요"], answer: "시간이 부족해서 계획했던 일을 다 하지 못했어요", accepts: ["계획했던 일을 시간이 부족해서 다 하지 못했어요"] },
 ];
 
 const verbTyping = [
@@ -980,20 +982,20 @@ const EXTRA_KO_ROWS = [
 ["sentence-order", "beginner", ["시간이", "없어서", "택시를", "탔어요"], "I had no time, so I took a taxi."],
 ["sentence-order", "beginner", ["한국 음식은", "매워서", "물을", "마셨어요"], "Korean food was spicy, so I drank water."],
 ["sentence-order", "intermediate", ["시험이", "끝나서", "친구들과", "영화를", "봤어요"], "The exam ended, so I watched a movie with friends."],
-["sentence-order", "intermediate", ["그는", "피곤했지만", "일을", "끝까지", "마쳤어요"], "He was tired, but he saw the work through to the end."],
+["sentence-order", "intermediate", ["그는", "피곤했지만", "일을", "끝까지", "마쳤어요"], "He was tired, but he saw the work through to the end.", ["그는 피곤했지만 끝까지 일을 마쳤어요"]],
 ["sentence-order", "intermediate", ["저는", "한국어를", "배우려고", "매일 연습해요"], "I practice every day to learn Korean."],
 ["sentence-order", "intermediate", ["이 옷은", "디자인도", "예쁘고", "가격도", "싸요"], "These clothes are pretty and reasonably priced."],
 ["sentence-order", "intermediate", ["약속 장소를", "몰라서", "친구에게", "전화했어요"], "I did not know the meeting place, so I called my friend."],
 ["sentence-order", "intermediate", ["비가", "그친 후에", "공원을", "산책했어요"], "I took a walk in the park after the rain stopped."],
 ["sentence-order", "intermediate", ["수업이", "시작되기 전에", "준비를", "마쳤어요"], "I finished preparing before class started."],
-["sentence-order", "intermediate", ["오늘은", "어제보다", "날씨가", "따뜻해요"], "Today is warmer than yesterday."],
+["sentence-order", "intermediate", ["오늘은", "어제보다", "날씨가", "따뜻해요"], "Today is warmer than yesterday.", ["오늘은 날씨가 어제보다 따뜻해요", "어제보다 오늘은 날씨가 따뜻해요"]],
 ["sentence-order", "advanced", ["아무리", "바빠도", "식사는", "거르지 마세요"], "No matter how busy you are, do not skip meals."],
 ["sentence-order", "advanced", ["그 문제는", "생각보다", "쉽게", "해결되었습니다"], "That problem was solved more easily than expected."],
 ["sentence-order", "advanced", ["이 결과는", "우리가", "예상한 것과", "다릅니다"], "This result is different from what we expected."],
 ["sentence-order", "advanced", ["날씨가", "추워질수록", "옷을", "따뜻하게", "입어야 합니다"], "The colder the weather gets, the warmer you must dress."],
-["sentence-order", "advanced", ["그는", "실수가 있었음에도", "끝까지", "책임을", "다했습니다"], "Even though he made a mistake, he stayed accountable to the end."],
+["sentence-order", "advanced", ["그는", "실수가 있었음에도", "끝까지", "책임을", "다했습니다"], "Even though he made a mistake, he stayed accountable to the end.", ["그는 실수가 있었음에도 책임을 끝까지 다했습니다"]],
 ["sentence-order", "advanced", ["이번 행사는", "예상보다", "많은 사람이", "참석했습니다"], "More people attended this event than expected."],
-["sentence-order", "advanced", ["어려운 상황에서도", "그는", "침착함을", "잃지 않았습니다"], "Even in a difficult situation, he did not lose his composure."],
+["sentence-order", "advanced", ["어려운 상황에서도", "그는", "침착함을", "잃지 않았습니다"], "Even in a difficult situation, he did not lose his composure.", ["그는 어려운 상황에서도 침착함을 잃지 않았습니다"]],
 ["sentence-order", "advanced", ["우리는", "그 문제를", "해결하기 위해", "머리를 맞댔습니다"], "We put our heads together to solve that problem."],
 ["sentence-order", "advanced", ["그 소식은", "모두를", "놀라게 할 만큼", "충격적이었습니다"], "The news was so shocking that it stunned everyone."],
 ["verb-typing", "beginner", "사다 · 과거 · 해요체", "샀어요", "buy / past / polite", "사다 + -았어요 → 샀어요"],

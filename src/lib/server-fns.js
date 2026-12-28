@@ -64,6 +64,12 @@ const SCORE = z.object({
   score: z.number().min(0).max(2000000),
   accuracy: z.number().min(0).max(100),
   combo: z.number().min(0).max(500),
+  // 2026-12-28 🧹 싹 정리 스피드 — 남은 시간(0.1초 동점 기준) · 같은 세트 시드 검수용
+  timeLeftMs: z.number().min(0).max(60000).optional(),
+  tidySet: z.string().max(40).optional(),
+  tidySeed: z.string().max(80).optional(),
+  tidyWrong: z.number().min(0).max(99).optional(),
+  tidySlots: z.array(z.string().max(60)).max(12).optional(),
 });
 
 export const getQuestions = createServerFn({ method: "GET" })

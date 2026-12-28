@@ -848,6 +848,25 @@ export async function submitRoomScore(base44, user, data) {
     ...(data.submittedAt ? { client_submitted_at: new Date(Number(data.submittedAt) || data.submittedAt).toISOString() } : {}),
   };
 
+  // 2026-12-28 🧹 싹 정리 스피드 — 동점 기준(남은 0.1초)과 공정성 검수 필드.
+  // 서버 검증: 범위 보정·시계 정합성(경고 기록, 거부 아님 — 기존 원칙 유지).
+  if (data.gameType === "tidy-speed") {
+    const clampedLeft = Math.max(0, Math.min(60000, Math.round(Number(data.timeLeftMs) || 0)));
+    const tidyFlags = [];
+    let finalLeft = clampedLeft;
+    if (Math.abs(elapsedMs + clampedLeft - 60000) > 1500) {
+      finalLeft = Math.max(0, 60000 - elapsedMs);
+      tidyFlags.push("clock_mismatch");
+    }
+    patch.time_left_ms = finalLeft;
+    patch.tidy_set = String(data.tidySet || "").slice(0, 40);
+    patch.tidy_seed = String(data.tidySeed || "").slice(0, 80);
+    patch.tidy_wrong = Math.max(0, Math.min(99, Math.round(Number(data.tidyWrong) || 0)));
+    if (Array.isArray(data.tidySlots)) patch.tidy_slots = data.tidySlots.slice(0, 12).map((s) => String(s).slice(0, 60));
+    if (elapsedMs < 6000 && Math.round(Number(data.score) || 0) >= 120) tidyFlags.push("too_fast");
+    if (tidyFlags.length) patch.tidy_flag = tidyFlags.join(",");
+  }
+
   // ── 2026-12-22 P0②: 결정적 GameScore 문서를 가장 먼저 단일 setDoc(merge) 로 쓴다 ──
   // 예전에는 앞선 필터 조회들 + 뒤의 MatchRoom.updateIf 가 8초 타임아웃으로 끊기면
   // 점수 문서 자체가 고아가 됐다. 이제 점수는 최우선으로 저장된다.
@@ -871,7 +890,10 @@ export async function submitRoomScore(base44, user, data) {
     }
   }
   const prevBest = Math.max(Number(existing?.score) || 0, ...sameRoundRows.map((row) => Number(row?.score) || 0));
-  const nextScore = existing || sameRoundRows.length ? Math.max(prevBest, Math.round(data.score)) : Math.round(data.score);
+  const rawScore = Math.round(data.score);
+  // 🧹 싹 정리 스피드는 15문항 × 10점 = 150점 상한 그대로 저장한다.
+  const cappedScore = data.gameType === "tidy-speed" ? Math.max(0, Math.min(150, rawScore)) : rawScore;
+  const nextScore = existing || sameRoundRows.length ? Math.max(prevBest, cappedScore) : cappedScore;
   const mergedRow = {
     ...patch,
     room_id: room.id,
@@ -907,19 +929,41 @@ export async function submitRoomScore(base44, user, data) {
   // 2026-12-25(⚡ fastscore): 점수 행 조회를 setMerge 보다 먼저(병렬) 했으므로, 방금 쓴 행을
   // 목록 끝에 직접 반영해 합계·진도 판정이 예전과 똑같이 이번 점수를 포함하게 한다.
   const fsRows = [...preRows.filter((row) => row?.id !== scoreId), { ...mergedRow, id: scoreId }];
-  const allRows = mergeScoreRows(fsRows, liveRows);
-  const red = sumScoresByTeam(allRows, "red");
-  const blue = sumScoresByTeam(allRows, "blue");
+  let allRows = mergeScoreRows(fsRows, liveRows);
+  let red = sumScoresByTeam(allRows, "red");
+  let blue = sumScoresByTeam(allRows, "blue");
 
   // This round's progress decides whether the relay may move on.
   const roster = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
-  const submittedPlayers = new Set(
-    allRows
-      .filter((row) => Number(row.round_index || 1) === Number(roundIndex))
-      .map((row) => emailKeyOf(row.player_email)),
-  ).size;
+  const countSubmitted = (rows) =>
+    new Set(
+      rows
+        .filter((row) => Number(row.round_index || 1) === Number(roundIndex))
+        .map((row) => emailKeyOf(row.player_email)),
+    ).size;
+  let submittedPlayers = countSubmitted(allRows);
   const expectedPlayers = roster.length;
-  const roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
+  let roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
+
+  // 2026-12-28 🏁 동시 제출 경합 구제 — 두 선수가 거의 같은 순간(±1초)에 제출하면 위 '직전 조회'(preRows)가
+  //   상대의 방금 저장된 행을 못 봐 submittedPlayers < expectedPlayers 로 남고, 방이 영영 finished 되지 않는다.
+  //   '아직 다 안 왔다'고 나온 경우에만 방금 저장된 행을 다시 읽어(force) 합계·제출 인원을 맞춘다.
+  //   (평소 fastscore 경로는 추가 조회 없음 — 경합일 때만 1왕복.)
+  if (!roundComplete && expectedPlayers > 1) {
+    const freshPage = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => null);
+    const freshRows = freshPage?.items || [];
+    if (freshRows.length) {
+      const merged = mergeScoreRows(freshRows, liveRows);
+      const submitted = countSubmitted(merged);
+      if (submitted > submittedPlayers) {
+        allRows = merged;
+        red = sumScoresByTeam(allRows, "red");
+        blue = sumScoresByTeam(allRows, "blue");
+        submittedPlayers = submitted;
+        roundComplete = expectedPlayers > 0 && submittedPlayers >= expectedPlayers;
+      }
+    }
+  }
 
   // ── 릴레이 무대기 직진 규칙 ───────────────────────────────────────
   // 대회 릴레이 방에서는 라운드 전원 제출을 기다리지 않는다. 각 선수는 자기

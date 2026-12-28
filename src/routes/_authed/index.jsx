@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AdBannerSlot } from "@/components/layout/AppShell";
+import TodayCourseCard from "@/components/tournaments/TodayCourseCard";
 import TestNightBanner from "@/components/home/TestNightBanner";
 import HeroBanner from "@/components/home/HeroBanner";
 import ThreeDSpotlightSection from "@/components/home/ThreeDSpotlightSection";
@@ -27,6 +28,8 @@ export const Route = createFileRoute("/_authed/")({
 function LobbyPage() {
   return (
     <div className="space-y-12 pb-16 sm:space-y-16">
+      {/* 🏆 「오늘의 대회」 카드 1개 — 열린 코스가 없으면 스스로 숨는다(새 메뉴 0개). */}
+      <TodayCourseCard />
       <TestNightBanner />
       <HeroBanner />
       {/* ⚡ 3초 즉시매칭 — 빠른 대전: 사람이 없으면 AI 라이벌 즉시 출발, 사람이 들어오면 원클릭 전환 */}

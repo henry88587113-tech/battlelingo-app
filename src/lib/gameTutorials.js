@@ -42,13 +42,32 @@ export function tutorialUi(key, lang = "ko") {
 
 // 게임별 단계 — target 은 게임 화면 요소의 `data-tutorial="…"` 값과 정확히 같아야 한다.
 // arrow 는 TUTORIAL_UI 의 라벨 키(click · type · check) 중 하나.
+// 2026-12-28 뮤즈 검수 #3 — 전 종목 3단계 안내 카드 통일 (기존 2단계 5종 → 3단계, 안내 없던 4종 추가).
+//  8개 언어 순서: [ko, en, id, ar, ja, zh, my, vi]
+const T = (ko, en, id, ar, ja, zh, my, vi) => [ko, en, id, ar, ja, zh, my, vi];
+
+const HUD_STEP = {
+  target: "game-hud",
+  arrow: "check",
+  text: T(
+    "위 막대에서 점수·콤보·남은 시간을 확인해요!",
+    "Check your score, combo and time on the bar above!",
+    "Cek skor, kombo, dan waktu di bilah atas!",
+    "تحقق من النقاط والكومبو والوقت في الشريط أعلاه!",
+    "上のバーでスコア・コンボ・残り時間を確認しましょう！",
+    "在最上方查看分数、连击和剩余时间！",
+    "အပေါ်ဘားတွင် အမှတ်၊ ကွန်ဘိုနှင့် ကျန်အချိန်ကို ကြည့်ပါ!",
+    "Xem điểm, combo và thời gian ở thanh trên!",
+  ),
+};
+
 export const GAME_TUTORIALS = {
   typing: {
     steps: [
       {
         target: "answer-input",
         arrow: "type",
-        text: [
+        text: T(
           "위에 보이는 문장을 그대로 따라 쳐요. 마침표는 없어도 돼요!",
           "Type the sentence you see above. You don't need periods!",
           "Ketik kalimat yang terlihat di atas. Tanda titik tidak perlu!",
@@ -57,12 +76,12 @@ export const GAME_TUTORIALS = {
           "照着上面显示的句子输入就行。句号可以不打！",
           "အပေါ်တွင် မြင်ရသော စာကြောင်းကို အတိုင်းရိုက်ထည့်ပါ။ အစက်မထည့်လည်း ရသည်!",
           "Gõ lại câu hiển thị ở trên. Không cần dấu chấm!",
-        ],
+        ),
       },
       {
         target: "submit-btn",
         arrow: "click",
-        text: [
+        text: T(
           "다 쳤으면 [제출] 버튼을 누르거나 Enter(↵)를 눌러요!",
           "When you finish, tap [Submit] or press Enter (↵)!",
           "Jika sudah selesai, tekan [Kirim] atau tombol Enter (↵)!",
@@ -71,8 +90,9 @@ export const GAME_TUTORIALS = {
           "打完后就按[提交]按钮或 Enter（↵）！",
           "[ပေးပို့] ခလုတ် သို့မဟုတ် Enter (↵) ကို နှိပ်ပါ!",
           "Gõ xong thì bấm nút [Gửi] hoặc phím Enter (↵)!",
-        ],
+        ),
       },
+      HUD_STEP,
     ],
   },
   "sentence-order": {
@@ -80,7 +100,7 @@ export const GAME_TUTORIALS = {
       {
         target: "word-bank",
         arrow: "click",
-        text: [
+        text: T(
           "단어 조각을 순서대로 하나씩 눌러요. 위 칸에 차례대로 쌓여요!",
           "Tap the word chips one by one in the right order. They line up in the box above!",
           "Ketuk potongan kata satu per satu sesuai urutan. Kata tersusun di kotak atas!",
@@ -89,12 +109,12 @@ export const GAME_TUTORIALS = {
           "按顺序逐个点击单词卡片，它们会排在上面的格子里！",
           "စကားလုံးအပိုင်းအစများကို အစဉ်လိုက် တစ်ခုချင်းနှိပ်ပါ။ အပေါ်ကွက်ထဲ စီသွားမည်!",
           "Nhấn từng mảnh từ theo đúng thứ tự. Chúng sẽ xếp vào ô phía trên!",
-        ],
+        ),
       },
       {
         target: "placed-area",
         arrow: "check",
-        text: [
+        text: T(
           "단어를 다 넣으면 저절로 확인돼요. 틀렸으면 [마지막 단어 되돌리기]를 눌러요!",
           "When all words are in, it checks automatically. Wrong? Tap [Undo last word]!",
           "Jika semua kata sudah masuk, otomatis diperiksa. Salah? Tekan [Urungkan kata terakhir]!",
@@ -103,8 +123,9 @@ export const GAME_TUTORIALS = {
           "单词全部放好后会自动确认。错了就按[撤销最后一个词]！",
           "စကားလုံးအားလုံး ထည့်ပြီးလျှင် အလိုအလျောက် စစ်ဆေးမည်။ မှားလျှင် [နောက်ဆုံးစကားလုံး ပြန်ယူ] ကို နှိပ်ပါ!",
           "Đủ các từ sẽ tự chấm. Sai thì bấm [Hoàn tác từ cuối]!",
-        ],
+        ),
       },
+      HUD_STEP,
     ],
   },
   "fill-blank": {
@@ -112,7 +133,7 @@ export const GAME_TUTORIALS = {
       {
         target: "choices",
         arrow: "click",
-        text: [
+        text: T(
           "빈칸에 들어갈 알맞은 말을 골라서 하나만 누르세요!",
           "Choose the word that fits the blank — tap just one!",
           "Pilih kata yang cocok untuk bagian kosong — ketuk satu saja!",
@@ -121,12 +142,12 @@ export const GAME_TUTORIALS = {
           "选出适合空格的词，只点一个！",
           "ကွက်လပ်နှင့် ကိုက်ညီသော စကားလုံးကို တစ်ခုတည်း နှိပ်ပါ!",
           "Chọn từ điền vào chỗ trống — chỉ nhấn một đáp án!",
-        ],
+        ),
       },
       {
         target: "question-card",
         arrow: "check",
-        text: [
+        text: T(
           "누르면 바로 정답을 확인해요. 맞으면 점수, 틀리면 정답이 보여요!",
           "Tap and you'll see right away if it's correct. Right = points, wrong = the answer is shown!",
           "Tekan dan langsung terlihat benar atau salah. Benar = skor, salah = jawaban ditampilkan!",
@@ -135,8 +156,9 @@ export const GAME_TUTORIALS = {
           "一点就能立刻看到对错。对了得分，错了会显示答案！",
           "နှိပ်လိုက်လျှင် မှန်/မှား ချက်ချင်းသိရမည်။ မှန်လျှင် အမှတ်၊ မှားလျှင် အဖြေပြမည်!",
           "Nhấn là biết ngay đúng hay sai. Đúng được điểm, sai sẽ hiện đáp án!",
-        ],
+        ),
       },
+      HUD_STEP,
     ],
   },
   "verb-typing": {
@@ -144,7 +166,7 @@ export const GAME_TUTORIALS = {
       {
         target: "verb-prompt",
         arrow: "check",
-        text: [
+        text: T(
           "동사와 조건을 잘 봐요. 예: 먹다 · 과거 · 해요체 → 먹었어요!",
           "Look at the verb and the rule. e.g. go · past → went!",
           "Lihat kata kerja dan aturannya. Contoh: go · lampau → went!",
@@ -153,26 +175,26 @@ export const GAME_TUTORIALS = {
           "看清动词和条件。例：먹다·过去·해요体 → 먹었어요！",
           "ကြိယာနှင့် အခြေအနေကို သေချာကြည့်ပါ။ ဥပမာ: 먹다 · အတိတ် · 해요체 → 먹었어요!",
           "Xem kỹ động từ và điều kiện. Ví dụ: 먹다 · quá khứ · 해요체 → 먹었어요!",
-        ],
+        ),
       },
       {
         target: "answer-input",
         arrow: "type",
-        text: [
+        text: T(
           "조건에 맞게 바꾼 말을 입력칸에 쳐요!",
           "Type the changed form in the box!",
           "Ketik bentuk yang sudah diubah di kotak!",
           "اكتب الصيغة الصحيحة في الخانة!",
           "条件に合わせて変えた形を入力欄に入力しましょう！",
           "把变换后的词填进输入框！",
-          "အခြေအနေနှင့်အညီ ပြောင်းထားသော ပုံစံကို ကွက်ထဲ ရိုက်ထည့်ပါ!",
+          "အခြေအနေနှင့်အညီ ပြောင်းထားသော ပုံစံကို ကွက်ထဲရိုက်ပါ!",
           "Gõ dạng đã chia vào ô nhập!",
-        ],
+        ),
       },
       {
         target: "submit-btn",
         arrow: "click",
-        text: [
+        text: T(
           "다 쳤으면 [제출] 버튼을 누르거나 Enter(↵)를 눌러요!",
           "When you finish, tap [Submit] or press Enter (↵)!",
           "Jika sudah selesai, tekan [Kirim] atau tombol Enter (↵)!",
@@ -181,7 +203,7 @@ export const GAME_TUTORIALS = {
           "打完后就按[提交]按钮或 Enter（↵）！",
           "[ပေးပို့] ခလုတ် သို့မဟုတ် Enter (↵) ကို နှိပ်ပါ!",
           "Gõ xong thì bấm nút [Gửi] hoặc phím Enter (↵)!",
-        ],
+        ),
       },
     ],
   },
@@ -190,7 +212,7 @@ export const GAME_TUTORIALS = {
       {
         target: "image-prompt",
         arrow: "check",
-        text: [
+        text: T(
           "위에 나온 단어(그림)를 잘 읽어 봐요!",
           "Read the word (or picture) above carefully!",
           "Baca kata (atau gambar) di atas dengan baik!",
@@ -199,12 +221,12 @@ export const GAME_TUTORIALS = {
           "仔细看上面的单词（或图片）！",
           "အပေါ်က စကားလုံး (သို့) ပုံကို သေချာဖတ်ကြည့်ပါ!",
           "Đọc kỹ từ (hoặc hình) ở trên!",
-        ],
+        ),
       },
       {
         target: "image-choices",
         arrow: "click",
-        text: [
+        text: T(
           "문제에 맞는 그림(또는 단어) 하나를 누르세요!",
           "Tap the picture (or word) that matches!",
           "Ketuk gambar (atau kata) yang cocok!",
@@ -213,8 +235,167 @@ export const GAME_TUTORIALS = {
           "点击符合题目的图片（或单词）！",
           "မေးခွန်းနှင့် ကိုက်ညီသော ပုံ (သို့) စကားလုံးကို နှိပ်ပါ!",
           "Nhấn vào hình (hoặc từ) phù hợp!",
-        ],
+        ),
       },
+      HUD_STEP,
+    ],
+  },
+  listening: {
+    steps: [
+      {
+        target: "listening-replay",
+        arrow: "click",
+        text: T(
+          "🔊 [다시 듣기]를 눌러 문장을 몇 번이든 다시 들어요!",
+          "Tap [Replay] to hear the sentence again — as many times as you like!",
+          "Ketuk [Putar ulang] untuk mendengar kalimat lagi sesering yang kamu mau!",
+          "اضغط [إعادة] لتسمع الجملة مرة أخرى كما تشاء!",
+          "🔊 [もう一度聞く] を押せば何度でも聞き直せます！",
+          "按[重听]可以随时再听一遍！",
+          "🔊 [ပြန်နားထောင်] ကို နှိပ်၍ စာကြောင်းကို ထပ်ခါတလဲလဲ နားထောင်ပါ!",
+          "Nhấn [Nghe lại] để nghe lại câu bao nhiêu lần cũng được!",
+        ),
+      },
+      {
+        target: "question-card",
+        arrow: "check",
+        text: T(
+          "들려준 문장과 똑같은 보기를 하나만 골라요!",
+          "Pick the one choice that matches what you heard!",
+          "Pilih satu jawaban yang sama dengan yang kamu dengar!",
+          "اختر الخيار الواحد المطابق لما سمعته!",
+          "聞こえた文とまったく同じ選択肢を1つだけ選びましょう！",
+          "选出与听到的句子完全一样的一个选项！",
+          "ကြားရသော စာကြောင်းနှင့် တူညီသော ရွေးချယ်စရာတစ်ခုတည်းကို ရွေးပါ!",
+          "Chọn đúng một đáp án giống với câu bạn nghe được!",
+        ),
+      },
+      {
+        target: "choices",
+        arrow: "click",
+        text: T(
+          "보기를 누르면 바로 정답 확인! 맞으면 +10점!",
+          "Tap a choice to check right away! Correct = +10 points!",
+          "Ketuk jawaban untuk langsung memeriksa! Benar = +10 poin!",
+          "اضغط على الخيار لترى النتيجة فورًا! الصحيح = +10 نقاط!",
+          "選択肢を押すとすぐ確認できます！正解なら +10点！",
+          "点选项马上对答案！对了 +10 分！",
+          "ရွေးချယ်စရာကို နှိပ်လျှင် ချက်ချင်းစစ်ဆေးမည်! မှန်လျှင် +10 မှတ်!",
+          "Nhấn đáp án để kiểm tra ngay! Đúng được +10 điểm!",
+        ),
+      },
+    ],
+  },
+  "listening-dictation": {
+    steps: [
+      {
+        target: "dictation-replay",
+        arrow: "click",
+        text: T(
+          "🔊 [다시 듣기]로 들려주는 문장을 여러 번 들어요!",
+          "Tap [Replay] to hear the sentence again and again!",
+          "Ketuk [Putar ulang] untuk mendengar kalimat berulang kali!",
+          "اضغط [إعادة] لتسمع الجملة مرارًا وتكرارًا!",
+          "🔊 [もう一度聞く] で文を何度も聞きましょう！",
+          "用[重听]把句子多听几遍！",
+          "🔊 [ပြန်နားထောင်] ဖြင့် စာကြောင်းကို အကြိမ်ကြိမ် နားထောင်ပါ!",
+          "Nhấn [Nghe lại] để nghe câu nhiều lần!",
+        ),
+      },
+      {
+        target: "dictation-input",
+        arrow: "type",
+        text: T(
+          "들은 문장을 입력칸에 그대로 쳐요! 띄어쓰기는 정확히!",
+          "Type exactly what you hear — mind the spaces!",
+          "Ketik persis apa yang kamu dengar — perhatikan spasi!",
+          "اكتب ما سمعته تمامًا — انتبه للمسافات!",
+          "聞こえた文をそのまま入力しましょう。スペースは正確に！",
+          "把听到的句子原样打出来！空格要准确！",
+          "ကြားရသော စာကြောင်းကို အတိုင်းရိုက်ပါ! နေရာလွတ်များကို သေချာထားပါ!",
+          "Gõ đúng những gì bạn nghe — chú ý khoảng cách!",
+        ),
+      },
+      HUD_STEP,
+    ],
+  },
+  tikkitaka: {
+    steps: [
+      {
+        target: "tikitaka-thread",
+        arrow: "check",
+        text: T(
+          "상황과 대화를 잘 읽어요. 가장 자연스러운 대답을 찾아요!",
+          "Read the situation and the conversation. Find the most natural reply!",
+          "Baca situasi dan percakapan. Temukan balasan paling alami!",
+          "اقرأ الموقف والمحادثة. ابحث عن الرد الأكثر طبيعية!",
+          "状況と会話をよく読み、いちばん自然な返事を探しましょう！",
+          "看清情境和对话，找出最自然的回答！",
+          "အခြေအနေနှင့် စကားဝိုင်းကို သေချာဖတ်ပါ။ အသဘာဝအကျဆုံး အဖြေကို ရှာပါ!",
+          "Đọc kỹ tình huống và cuộc trò chuyện. Tìm câu trả lời tự nhiên nhất!",
+        ),
+      },
+      {
+        target: "tikitaka-timer",
+        arrow: "check",
+        text: T(
+          "제한 시간 15초! 너무 급하게 생각하지 않아도 돼요.",
+          "You have 15 seconds — no need to rush!",
+          "Kamu punya waktu 15 detik — tidak perlu terburu-buru!",
+          "لديك 15 ثانية — لا داعي للعجلة!",
+          "制限時間は15秒！焦らなくても大丈夫です。",
+          "限时 15 秒，不用着急！",
+          "အချိန်ကန့်သတ် 15 စက္ကန့်! မလောပါနှင့်!",
+          "Bạn có 15 giây — không cần vội!",
+        ),
+      },
+      {
+        target: "tikitaka-choices",
+        arrow: "click",
+        text: T(
+          "대답 하나를 누르면 바로 정답과 설명을 보여 줘요!",
+          "Tap one reply to see the answer and tip right away!",
+          "Ketuk satu balasan untuk langsung melihat jawaban dan tips!",
+          "اضغط على رد واحد لترى الإجابة والنصيحة فورًا!",
+          "返事を1つ押すと、正解と解説がすぐ表示されます！",
+          "点一个回答，马上看到正确答案和解释！",
+          "အဖြေတစ်ခုကို နှိပ်လျှင် အဖြေမှန်နှင့် ရှင်းလင်းချက်ကို ချက်ချင်းတွေ့ရမည်!",
+          "Nhấn một câu trả lời để xem đáp án và giải thích ngay!",
+        ),
+      },
+    ],
+  },
+  topik: {
+    steps: [
+      {
+        target: "topik-question",
+        arrow: "check",
+        text: T(
+          "지문(또는 듣기)을 잘 보고 문제를 확인해요!",
+          "Read the passage (or listen) and check the question!",
+          "Baca teks (atau dengarkan) dan periksa pertanyaannya!",
+          "اقرأ النص (أو استمع) وتحقق من السؤال!",
+          "文章（または聞き取り）をよく読んで問題を確認しましょう！",
+          "看清短文（或听完听力），确认问题！",
+          "စာပိုဒ် (သို့) နားထောင်ခြင်းကို သေချာကြည့်ပြီး မေးခွန်းကို စစ်ပါ!",
+          "Đọc kỹ đoạn văn (hoặc nghe) và xem câu hỏi!",
+        ),
+      },
+      {
+        target: "topik-choices",
+        arrow: "click",
+        text: T(
+          "보기 ①②③④ 중 정답 하나만 눌러요!",
+          "Tap just one of the four choices ①②③④!",
+          "Ketuk satu saja dari empat pilihan ①②③④!",
+          "اضغط واحدة فقط من الخيارات الأربعة ①②③④!",
+          "選択肢①②③④の中から正解を1つだけ押しましょう！",
+          "在①②③④中只点一个正确答案！",
+          "ရွေးချယ်စရာ ①②③④ မှ တစ်ခုတည်းကို နှိပ်ပါ!",
+          "Nhấn đúng một trong bốn đáp án ①②③④!",
+        ),
+      },
+      HUD_STEP,
     ],
   },
 };
