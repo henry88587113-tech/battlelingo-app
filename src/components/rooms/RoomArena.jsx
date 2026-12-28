@@ -2350,7 +2350,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         <div
           data-testid="quickmatch-human-banner"
           role="status"
-          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-500/25 via-orange-500/15 to-[#0b1020] px-3.5 py-2.5 shadow-[0_0_28px_-10px_rgba(251,191,36,0.9)] ${
+          className={`flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/70 bg-gradient-to-r from-[#2b1c07] via-[#211607] to-[#161006] px-3.5 py-2.5 shadow-[0_14px_36px_-10px_rgba(0,0,0,0.95)] ${
             // 게임 중(데스크톱)에는 화면이 게임 패널로 스크롤돼 있어도 헤더 바로 아래에 붙어 보이게.
             // (모바일은 점수 바가 top-16 에 고정이라 겹치지 않게 흐름 그대로 — 한 화면에 다 보인다)
             livePlaying ? "sm:sticky sm:top-16 sm:z-30" : ""
