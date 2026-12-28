@@ -9,6 +9,7 @@ import { buildReplacementQuestion, escapePoolFor, stepSignature } from "@/lib/es
 import { recordWrongAnswers } from "@/lib/escapeWrongNotebook";
 import { drawNameTag, paletteColor } from "@/components/escape/nameTag";
 import { useAuth } from "@/lib/AuthContext";
+import { useEscapeFocusMode } from "@/lib/escapeFocus";
 import { appPath } from "@/lib/basePath";
 import { saveEscapeRanking } from "@/lib/escapeRoomData";
 
@@ -232,6 +233,9 @@ export default function EscapeArena({
   const practiceMode = recordMode === "practice";
   const practiceRef = useRef(practiceMode);
   practiceRef.current = practiceMode;
+  // 게임 집중 모드(2026-12-28) — 방탈출 경기 중에는 사이트 헤더·사이드바·플로팅 버튼을 덮고
+  // 화면을 딱 고정한다. EscapeArena 가 화면에서 내려가면(나가기·설정으로) 원래 화면이 그대로 복구된다.
+  useEscapeFocusMode(true);
   const [rankSave, setRankSave] = useState({ state: "idle" });
   const groupRef = useRef(null);
   const canvasRef = useRef(null);
@@ -1967,7 +1971,9 @@ export default function EscapeArena({
   const resultSheet = result ? buildEscapeSheet(answersLog) : null;
 
   return (
-    <div className="space-y-2.5 outline-none" ref={groupRef} tabIndex={-1} data-escape-board data-testid="escape-play">
+    <div className="esc-stage" style={{ background: "#040814" }} data-testid="escape-stage">
+      <div className={result ? "esc-stage-scroll min-h-0 flex-1 p-2.5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(10px,env(safe-area-inset-bottom))]" : "flex min-h-0 flex-1 flex-col p-2.5 pt-[max(8px,env(safe-area-inset-top))] pb-[max(10px,env(safe-area-inset-bottom))]"}>
+    <div className={result ? "space-y-2.5 outline-none" : "flex min-h-0 flex-1 flex-col space-y-2.5 outline-none"} ref={groupRef} tabIndex={-1} data-escape-board data-testid="escape-play">
       {/* HUD — 미로 바깥 상단 줄. 미로 칸을 1픽셀도 가리지 않는다. */}
       <div className="grid grid-cols-[1.2fr_0.8fr_0.8fr_0.75fr] items-stretch gap-1.5 sm:gap-2" data-escape-hud>
         <div className="rounded-xl border border-white/10 bg-[#050b18]/80 px-2 py-1.5">
@@ -2031,8 +2037,8 @@ export default function EscapeArena({
         data-escape-arena={map.seed}
         data-escape-pos={`${playerPos.x},${playerPos.y}`}
         data-escape-doors={doorCount}
-        className="relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#040814] shadow-[0_0_50px_rgba(6,20,40,0.7)]"
-        style={{ height: compact ? 300 : "clamp(300px, 54vh, 560px)" }}
+        className={`relative overflow-hidden rounded-2xl border border-cyan-400/20 bg-[#040814] shadow-[0_0_50px_rgba(6,20,40,0.7)] ${compact ? "" : "min-h-[200px] flex-1"}`}
+        style={compact ? { height: 300 } : undefined}
       >
         <canvas ref={canvasRef} className="block h-full w-full touch-none" onPointerDown={tapToMove} data-testid="escape-canvas" />
 
@@ -2071,17 +2077,30 @@ export default function EscapeArena({
       </div>
 
       {/* 미로 아래 바 — 십자 이동 패드·미니맵·가까운 문. 미로를 가리지 않는다. */}
-      <div className="flex items-end justify-between gap-2">
+      <div className="flex shrink-0 items-end justify-between gap-2">
         {!result ? (
-          <EscapeDirPad
-            ko={ko}
-            disabled={Boolean(quizDoor) || Boolean(result)}
-            onStep={(dx, dy) => {
-              // 카운트다운(3·2·1) 중에는 걷지 않는다 — 출발 전 이동으로 문이 먼저 열리는 일 방지.
-              if (startAtRef.current > Date.now()) return;
-              apiRef.current.tryStep(dx, dy);
-            }}
-          />
+          <div className="flex items-end gap-2">
+            <EscapeDirPad
+              ko={ko}
+              disabled={Boolean(quizDoor) || Boolean(result)}
+              onStep={(dx, dy) => {
+                // 카운트다운(3·2·1) 중에는 걷지 않는다 — 출발 전 이동으로 문이 먼저 열리는 일 방지.
+                if (startAtRef.current > Date.now()) return;
+                apiRef.current.tryStep(dx, dy);
+              }}
+            />
+            {/* 나가기 — 풀스크린 집중 모드에서도 항상 보이는 자리 */}
+            {onExit ? (
+              <button
+                type="button"
+                onClick={onExit}
+                data-testid="escape-exit"
+                className="mb-1 rounded-lg border border-white/15 px-2.5 py-1.5 font-display text-[10px] text-slate-300 transition hover:border-rose-400/50 hover:text-rose-200"
+              >
+                {ko ? "나가기" : "Exit"}
+              </button>
+            ) : null}
+          </div>
         ) : (
           <span />
         )}
@@ -2315,6 +2334,8 @@ export default function EscapeArena({
           </div>
         </div>
       ) : null}
+      </div>
+    </div>
     </div>
   );
 }

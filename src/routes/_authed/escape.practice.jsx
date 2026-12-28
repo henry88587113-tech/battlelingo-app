@@ -285,6 +285,7 @@ function EscapePractice() {
             resumeKey={`practice:${run.seed}`}
             recordMode="practice"
             teamMode="solo"
+            onExit={goSettings}
             onFinish={(payload) => {
               clearPracticeRun(run.seed);
               setLastResult(payload);

@@ -163,11 +163,11 @@ export default function EscapeQuiz({
       data-boss-cleared={isBoss ? cleared : ""}
       data-mission-index={index}
       data-prompt={question?.prompt || ""}
-      className="fixed inset-0 z-[160] flex items-end justify-center bg-[#03060f]/80 p-3 backdrop-blur-sm sm:items-center"
+      className="esc-quiz-wrap"
     >
       <div
-        className="max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border bg-[#070d1f] shadow-2xl"
-        style={{ borderColor: tier.line, boxShadow: `0 0 40px ${tier.soft}` }}
+        className="esc-stage-scroll w-full max-w-lg rounded-2xl border bg-[#070d1f] shadow-2xl"
+        style={{ borderColor: tier.line, boxShadow: `0 0 40px ${tier.soft}`, maxHeight: "100%" }}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between gap-2 px-4 py-3 backdrop-blur" style={{ background: `linear-gradient(180deg, ${tier.soft}, rgba(7,13,31,0.92))` }}>
           <div className="flex min-w-0 items-center gap-2">
@@ -321,7 +321,7 @@ export default function EscapeQuiz({
                 autoCapitalize="none"
                 spellCheck={false}
                 placeholder={ko ? "여기에 입력" : "Type here"}
-                className="w-full rounded-xl border border-cyan-400/30 bg-[#040a18] px-3 py-3 text-[15px] text-white outline-none placeholder:text-slate-600 focus:border-cyan-300/70 disabled:opacity-60"
+                className="esc-quiz-input w-full rounded-xl border border-cyan-400/30 bg-[#040a18] px-3 py-3 text-[16px] text-white outline-none placeholder:text-slate-600 focus:border-cyan-300/70 disabled:opacity-60"
               />
               <button
                 type="button"

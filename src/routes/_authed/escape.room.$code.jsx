@@ -1253,6 +1253,7 @@ function EscapeRoomLobby({ code, user }) {
                     teamMode={teamRoom ? escapeTeamModeOfSize(teamSize) : "solo"}
                     recordCode={code}
                     onRankSave={setRankSave}
+                    onExit={leave}
                   />
                 ) : showMaze && result ? (
                   <div className="panel border-emerald-400/30 p-4">
