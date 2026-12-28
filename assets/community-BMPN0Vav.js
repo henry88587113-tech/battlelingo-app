@@ -1,0 +1,1 @@
+import{dc as e,sc as t}from"./index-fuiv01RQ.js";var n=e();function r(){return n.jsx(t,{})}export{r as component};
