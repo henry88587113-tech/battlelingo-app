@@ -1,0 +1,1 @@
+import{dc as e,f as t,lc as n}from"./index-DUvema8E.js";import{t as r}from"./PreliminaryRunner-C7iq-ACT.js";var i=e();function a(){let{questions:e}=t.useLoaderData(),a=n();return i.jsx(r,{questions:e,backTo:`/korean-battle`,onExit:()=>a({to:`/korean-battle`})})}export{a as component};

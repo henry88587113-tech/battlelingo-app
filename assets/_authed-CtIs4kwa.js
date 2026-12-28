@@ -1,0 +1,1 @@
+import{L as e}from"./index-DUvema8E.js";var t=e;export{t as errorComponent};
