@@ -16,6 +16,8 @@
 
 **Public landing page:** https://battlelingo.com/research/ · https://malmoonclick.com/research/
 
+**Zenodo DOI (v1.0.0):** `10.5281/zenodo.25700588` — https://doi.org/10.5281/zenodo.25700588 · **Concept DOI (all versions):** `10.5281/zenodo.25700587` — https://doi.org/10.5281/zenodo.25700587 · **Zenodo record:** https://zenodo.org/records/25700588
+
 ---
 
 ## 1. Files in this package
@@ -229,9 +231,10 @@ The dataset contains no identifiable human-subjects data, so it is normally exem
 
 ## 10. How to cite
 
-> Kang, J. (2026). *BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)* [Data set]. KoreanClick International Education Institute. https://battlelingo.com/research/
+> Kang, J. (2026). *BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)* [Data set]. KoreanClick International Education Institute. https://doi.org/10.5281/zenodo.25700588
 
-Add the DOI once the dataset is deposited (see `PLATFORM_UPLOAD_GUIDE.md`). License: CC BY 4.0.
+- **DOI (version v1.0.0):** https://doi.org/10.5281/zenodo.25700588 (`10.5281/zenodo.25700588`) · **Concept DOI (all versions):** https://doi.org/10.5281/zenodo.25700587 (`10.5281/zenodo.25700587`) · **Zenodo record:** https://zenodo.org/records/25700588
+- Archived in CERN Zenodo (public data repository) as a dataset DOI — not a journal publication. License: CC BY 4.0.
 
 ---
 
@@ -244,4 +247,5 @@ Add the DOI once the dataset is deposited (see `PLATFORM_UPLOAD_GUIDE.md`). Lice
 - **주의**: 8일치 소규모 파일럿, 마지막 날(`2026-12-28`)은 오전 7:42까지의 **부분 집계**, `is_internal` 구분은 `2026-12-27`부터 적용(이전 날짜는 운영진 방문 일부가 섞였을 수 있음), 사이트 합계 세션은 자정을 넘긴 세션 때문에 일별 합보다 0~1 작을 수 있음.
 - **집계 규칙**: 내부(`is_internal=true`) 156건 제외 → 공개 1,979건 집계. `시작률 = 게임을 1개 이상 시작한 세션 ÷ 세션`, `완주율 = 완주 이벤트 ÷ 시작 이벤트`.
 - **라이선스**: CC BY 4.0 (출처 표시). 인용: `Kang, J. (2026). BattleLingo & Malmun Click Open Research Dataset v1 … KoreanClick International Education Institute.`
+- **DOI**: 버전 v1.0.0 `10.5281/zenodo.25700588` (https://doi.org/10.5281/zenodo.25700588) · 대표(Concept) `10.5281/zenodo.25700587` (https://doi.org/10.5281/zenodo.25700587) · Zenodo 공개 기록 https://zenodo.org/records/25700588 — CERN Zenodo 공개 데이터셋 DOI(학술지 논문 등재 아님)
 - **문의**: henry7113@gmail.com (코리언클릭 국제교육원 · Open Research)

@@ -136,9 +136,10 @@ You do not need our permission to use the CC BY 4.0 dataset — the proposal ste
 ## 8. Citation and licence
 
 **Citation (APA 7):**
-> Kang, J. (2026). *BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)* [Data set]. KoreanClick International Education Institute. https://battlelingo.com/research/
+> Kang, J. (2026). *BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)* [Data set]. KoreanClick International Education Institute. https://doi.org/10.5281/zenodo.25700588
 
-Add the DOI once the dataset is deposited (see `PLATFORM_UPLOAD_GUIDE.md`).
+**DOI (version v1.0.0):** https://doi.org/10.5281/zenodo.25700588 · **Concept DOI (all versions):** https://doi.org/10.5281/zenodo.25700587 · **Zenodo record:** https://zenodo.org/records/25700588
+Archived in CERN Zenodo (public data repository) as a dataset DOI — not a journal publication.
 
 **Licence:** Creative Commons Attribution 4.0 International (CC BY 4.0) — https://creativecommons.org/licenses/by/4.0/
 
@@ -151,8 +152,9 @@ Add the DOI once the dataset is deposited (see `PLATFORM_UPLOAD_GUIDE.md`).
                   (2026-12-21 to 2026-12-28, KST)},
   year         = {2026},
   publisher    = {KoreanClick International Education Institute},
-  url          = {https://battlelingo.com/research/},
-  note         = {Data set, CC BY 4.0}
+  doi          = {10.5281/zenodo.25700588},
+  url          = {https://doi.org/10.5281/zenodo.25700588},
+  note         = {Data set, CC BY 4.0 · Zenodo record: https://zenodo.org/records/25700588}
 }
 ```
 
