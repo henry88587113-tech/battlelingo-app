@@ -69,7 +69,7 @@ function RootComponent() {
   );
 }
 
-// 🎵 길마다 BGM 분위기 — 방탈출은 긴장(미스터리 · 0.08), 퀴즈·배틀·홈 등 모든 게임은 밝고 경쾌(브라이트 · 0.12)
+// 🎵 길마다 BGM 분위기 — 방탈출은 긴장(미스터리 · 0.28), 퀴즈·배틀·홈 등 모든 게임은 밝고 경쾌(브라이트 · 0.36)
 export function bgmMoodForPath(pathname) {
   const p = String(pathname || "/");
   if (/^\/escape(\/|$)/.test(p) || /\/escape\//.test(p)) return "mystery";
