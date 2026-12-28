@@ -312,6 +312,8 @@ export const createRoom = createServerFn({ method: "POST" })
       language: z.enum(["ko", "en"]).optional(),
       gameId: GAME_TYPE.optional(),
       relayGames: RELAY,
+      // ⚡ 빠른 대전(자유 매치) 표시용 — 공식 대회 방과 구분한다.
+      quickMatch: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) =>
@@ -328,6 +330,8 @@ export const createBotRoom = createServerFn({ method: "POST" })
       gameId: GAME_TYPE.optional(),
       format: FORMAT.optional(),
       relayGames: RELAY,
+      // ⚡ 3초 즉시매칭 — 사람이 없을 때 자동 출발한 로컬 AI 라이벌 방
+      quickMatch: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => createBotRoomFor(context.getBase44(), context.user, data));

@@ -390,6 +390,7 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
       const row = (rows || []).find((item) => item.player_email === player.email);
       return {
         name: player.name || "",
+        email: player.email || "",
         photo: player.photo || "",
         country: player.country || "",
         side: player.side,

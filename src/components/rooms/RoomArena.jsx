@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { Check, Copy, Crown, Loader2, LogOut, MessagesSquare, Radio, Timer, Trophy, Users } from "lucide-react";
+import { Check, Copy, Crown, Loader2, LogOut, MessagesSquare, Radio, Swords, Timer, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
 import { base44 } from "@/api/base44Client";
 import { useAuth } from "@/lib/AuthContext";
@@ -49,7 +49,13 @@ import {
   requiredPlayersOf,
   resolveRoomStatus,
 } from "@/lib/roomFlow";
-import { rtdbSubscribe } from "@/lib/firebase";
+import { rtdbRemove, rtdbSet, rtdbSubscribe } from "@/lib/firebase";
+import { useQuickQueue } from "@/hooks/useQuickQueue";
+import {
+  createQuickEntry,
+  findQuickChallenger,
+  quickEntryPath,
+} from "@/lib/quickMatch";
 import { publishLiveScore, subscribeConnectionState } from "@/lib/rtdbLiveScores";
 import {
   bumpSubmitted,
@@ -62,6 +68,7 @@ import {
   publishPlayer,
   publishPlayerLight,
   publishPresence,
+  publishRoom,
   publishState,
   removePlayer,
   removeRoomNodes,
@@ -73,6 +80,7 @@ import { liveViewOf } from "@/lib/liveView";
 import { sendRoomSystemMessage } from "@/lib/rtdbRoomChat";
 import {
   clearRoomBots,
+  createRoom,
   deleteRoom,
   fillRoomBots,
   finishRoom,
@@ -145,6 +153,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   const [connected, setConnected] = useState(true);
   const [botBusy, setBotBusy] = useState(false);
   const [joiningCue, setJoiningCue] = useState(false);
+  const [quickSwitchBusy, setQuickSwitchBusy] = useState(false);
+  const quickKeepRef = useRef(false);
+  const quickJoinedAtRef = useRef(0);
   const [bracketInfo, setBracketInfo] = useState({ tournament: null, bracketMatch: null, nextMatch: null });
   const navigate = useNavigate();
   const leavingRef = useRef(false);
@@ -171,6 +182,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
 
   const players = room.live_players || [];
   playersRef.current = players;
+  const scoresRef = useRef([]);
+  scoresRef.current = scores || [];
   const botPlayers = useMemo(
     () => players.filter((player) => player.isBot || isBotEmail(player.email)),
     [players],
@@ -192,6 +205,16 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   const isHost = isRoomHost(room, user);
   // 일반 유저가 만든 AI 봇 연습 방 — 방장 화면이 봇을 대신 플레이한다.
   const botRoom = isBotPracticeRoom(room);
+  // ⚡ 3초 즉시매칭으로 출발한 AI 라이벌 방(자유 매치) — 실제 도전자 배너·자동 준비·대기열 하트비트 대상.
+  // 공식 대회(tournament_id) 방은 botRoom 이 아니므로 절대 들어오지 않는다.
+  const quickAiRoom = Boolean(room.quick_match) && botRoom && !room.tournament_id;
+  const quickLang = room.language === "en" ? "en" : "ko";
+  // ⚡ 빠른 대전 AI 라이벌 방일 때만 대기열을 구독한다 — 가벼운 단일 리스너 1개.
+  const { entries: quickEntries, now: quickNow } = useQuickQueue(quickLang, quickAiRoom && Boolean(user?.id));
+  const quickChallenger = useMemo(
+    () => (quickAiRoom && user?.id ? findQuickChallenger(quickEntries, user.id, quickNow, user.email) : null),
+    [quickAiRoom, quickEntries, user?.id, user?.email, quickNow],
+  );
   const directory = useProfileDirectory();
   const { name: myName, photo: myPhoto } = useMyProfile();
 
@@ -603,6 +626,108 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     );
   };
 
+  // ⚡ 빠른 대전 방(AI 라이벌·사람 모두): 도착하면 준비 버튼 없이 자동으로 준비 완료.
+  //   · AI 라이벌 방 → 봇도 준비돼 있어 바로 카운트다운 · 사람 방 → 두 사람 모두 자동 준비되면 바로 카운트다운.
+  useEffect(() => {
+    if (!room.quick_match || status !== "waiting" || !user?.id || !mySide || ready) return;
+    publishPlayer(room.code, user.id, { ready: true, status: "ready" }, { ...selfIdentity(), ready: true })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.quick_match, status, user?.id, mySide, ready, room.code]);
+
+  // ⚡ 빠른 대전 AI 라이벌 방: 내 대기열 항목을 status "ai" 로 유지한다(20초 하트비트).
+  // 사람이 들어오면 그 사람 화면과 내 화면의 "실제 도전자 입장" 배너가 이 항목으로 서로를 찾는다.
+  // 방을 떠나면(대결 전환으로 옮겨가는 경우 제외) 내 항목을 지운다.
+  useEffect(() => {
+    if (!quickAiRoom || !isHost || !user?.id) return undefined;
+    const joinedAt = quickJoinedAtRef.current || serverNow();
+    quickJoinedAtRef.current = joinedAt;
+    const entry = createQuickEntry(user, {
+      name: displayName,
+      language: quickLang,
+      gameId: room.game_type || selectedGame || "typing",
+      difficulty: room.difficulty || "intermediate",
+      status: "ai",
+      roomCode: room.code,
+      joinedAt,
+    });
+    rtdbSet(quickEntryPath(quickLang, user.id), entry).catch(() => {});
+    const beat = setInterval(() => {
+      rtdbSet(quickEntryPath(quickLang, user.id), { ...entry, updatedAt: serverNow() }).catch(() => {});
+    }, 20000);
+    const onPageHide = () => {
+      if (!quickKeepRef.current) rtdbRemove(quickEntryPath(quickLang, user.id)).catch(() => {});
+    };
+    window.addEventListener("pagehide", onPageHide);
+    return () => {
+      clearInterval(beat);
+      window.removeEventListener("pagehide", onPageHide);
+      if (!quickKeepRef.current) rtdbRemove(quickEntryPath(quickLang, user.id)).catch(() => {});
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [quickAiRoom, isHost, user?.id, room.code, room.language]);
+
+  // 🔥 AI 라이벌 경기 도중/종료 뒤 실제 도전자가 잡히면 원클릭 대결 전환:
+  //   · 상대가 나를 지목해 방을 만들었으면(invited) → 그 방에 입장
+  //   · 대기 중인 사람이면(challenger) → 내가 1:1 사람 방을 만들고 상대에게 초대를 남긴다
+  //   · 지금 AI 연습방은 삭제하고 새 사람 방으로 이동한다.
+  const quickSwitchToHuman = async () => {
+    if (!quickChallenger || quickSwitchBusy || !user?.id) return;
+    setQuickSwitchBusy(true);
+    try {
+      const challengerUid = quickChallenger.entry?.uid || "";
+      let targetCode = "";
+      if (quickChallenger.kind === "invited" && quickChallenger.entry?.roomCode) {
+        const updated = await joinRoom({ data: { code: quickChallenger.entry.roomCode } });
+        await publishJoin(updated, { ...user, nickname: displayName }).catch(() => {});
+        targetCode = updated.code;
+        // invited 는 상대가 이미 만든 방으로 들어가는 것 — 내 옛 항목은 지운다.
+        quickKeepRef.current = true;
+        await rtdbRemove(quickEntryPath(quickLang, user.id)).catch(() => {});
+      } else {
+        const created = await createRoom({
+          data: {
+            title: "⚡ 빠른 대전",
+            mode: "1v1",
+            format: "single",
+            difficulty: roomLevel,
+            questionsPerGame: perGameCount || 4,
+            language: quickLang,
+            gameId: room.game_type || selectedGame || "typing",
+            quickMatch: true,
+          },
+        });
+        await publishRoom(created).catch(() => {});
+        await publishJoin(created, { ...user, nickname: displayName }).catch(() => {});
+        targetCode = created.code;
+        quickKeepRef.current = true;
+        const invite = createQuickEntry(user, {
+          name: displayName,
+          language: quickLang,
+          gameId: room.game_type || selectedGame || "typing",
+          difficulty: room.difficulty || "intermediate",
+          status: "matched",
+          roomCode: targetCode,
+          partnerUid: challengerUid,
+          joinedAt: quickJoinedAtRef.current || serverNow(),
+        });
+        await rtdbSet(quickEntryPath(quickLang, user.id), invite).catch(() => {});
+      }
+      toast(`${translateUi("🔥 실제 도전자와 대결! 방으로 이동합니다", lang)} (${targetCode})`);
+      // ⚠️ 새 사람 방으로 먼저 이동한 뒤에 옛 AI 방을 지운다.
+      // (지우고 나서 이동하면 옛 방 구독이 "방 사라짐"으로 읽어 새 방 화면을 매치룸 목록으로 내보낸다)
+      const oldCode = room.code;
+      navigate({ to: "/rooms/$code", params: { code: targetCode } });
+      setTimeout(() => {
+        deleteRoom({ data: { code: oldCode } }).catch(() => {});
+        removeRoomNodes(oldCode).catch(() => {});
+      }, 900);
+    } catch (err) {
+      toast.error(err?.message || translateUi("대결 방을 만들지 못했습니다.", lang));
+      setQuickSwitchBusy(false);
+    }
+  };
+
   // 1단계 초록불: 카운트다운 중 [입장하세요!] 를 누르면 joined = true 로 표시한다.
   const joinFromCue = async () => {
     if (!user?.id || !mySide || joiningCue) return;
@@ -795,6 +920,23 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [botRoom, isHost, status, stats.allReady, round, room.code]);
+
+  // ⚡ 빠른 대전 사람 방(1:1): 두 사람 모두 자동 준비되면 방장 화면이 곧바로 카운트다운을 건다.
+  //   (공식 대회 방은 quick_match 가 없어 절대 들어오지 않는다)
+  const quickHumanStartRef = useRef("");
+  useEffect(() => {
+    if (!room.quick_match || botRoom || room.tournament_id || !isHost || status !== "waiting" || !stats.allReady) {
+      return undefined;
+    }
+    const key = `${room.code}:${round}`;
+    if (quickHumanStartRef.current === key) return undefined;
+    const timer = setTimeout(() => {
+      quickHumanStartRef.current = key;
+      startRound();
+    }, 900);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [room.quick_match, botRoom, room.tournament_id, isHost, status, stats.allReady, round, room.code]);
 
   // 대회 경기는 예선과 겹치지 않는 문항 세트(phase 1)만 쓴다.
   const roomQuestions = useMemo(
@@ -1127,8 +1269,10 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         accuracy: state.accuracy,
         elapsedMs,
       });
+    // 2026-12-28 ⚡: 진행 중 봇의 점수·화면 갱신은 가벼운 머지(publishPlayerLight — 트랜잭션 아님)로 보낸다.
+    // (600ms 마다 publishPlayer 트랜잭션이 겹쳐 Firestore failed-precondition 이 쌓이며 봇이 멈추던 문제)
     const publishBot = (bot, state, elapsedMs) =>
-      publishPlayer(room.code, bot.uid, {
+      publishPlayerLight(room.code, bot.uid, {
         score: state.base + state.score,
         roundScore: state.roundScore ?? state.score,
         roundIndex: isRace ? state.round : round,
@@ -1178,6 +1322,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
             ) +
             index * 300,
           done: false,
+          accelerated: false,
         });
       });
       simRef.current = map;
@@ -1195,6 +1340,24 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         const state = sim.get(bot.uid);
         if (!state || state.done) return;
         const elapsedMs = Math.max(1, now - start);
+        // ⚡ 빠른 대전: 사람이 먼저 제출하면 봇도 곧바로 마감해 "한 판"이 길어지지 않게 한다.
+        if (room.quick_match && !state.accelerated) {
+          const humanSubmitted =
+            playersRef.current.some(
+              (player) => player && !player.isBot && !isBotEmail(player.email) && player.status === "submitted",
+            ) ||
+            (scoresRef.current || []).some(
+              (row) =>
+                row &&
+                !isBotEmail(row.player_email) &&
+                Number(row.round_index || 1) === Number(round),
+            );
+          if (humanSubmitted) {
+            state.accelerated = true;
+            state.submitAt = Math.min(state.submitAt, now + 1200 + Math.round(Math.random() * 800));
+            if (state.nextAt > state.submitAt) state.nextAt = now;
+          }
+        }
         if (now >= state.submitAt) {
           const playedRound = isRace ? state.round : round;
           const roundScore = state.roundScore ?? state.score;
@@ -1466,6 +1629,13 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   );
 
   const handleComplete = (result) => {
+    // 2026-12-28 ⚡: 제출 직후 늦게 도착하는 진행 표시(flushProgress · status "playing")가
+    // 방금 쓴 "submitted" 스냅샷을 덮지 않게 예약된 진행 전송을 먼저 취소한다.
+    if (progressTimerRef.current) {
+      clearTimeout(progressTimerRef.current);
+      progressTimerRef.current = 0;
+    }
+    progressPendingRef.current = null;
     const playedRound = isRace ? myRaceRound : round;
     const playedGame = isRace ? playGameId : activeGameId;
     const questionCount = roundCountOf(playedGame || gameForStart);
@@ -1790,13 +1960,41 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
       .join(","),
   ].join("|");
 
+  // 2026-12-28 ⚡: 중계 스냅샷은 300ms 디바운스 + 한 번에 하나만 전송한다.
+  // (타이핑 중 liveProgress.liveView 가 글자마다 바뀌어 publishBroadcast 트랜잭션이 겹치면
+  //  Firestore failed-precondition 재시도가 폭주해 방 저장 전체가 밀렸다 — 빠른 대전 한 판이
+  //  30초가 넘게 끝나지 않던 원인. 같은 경로에 동시에 두 트랜잭션을 보내지 않으면 바로 성공한다.)
+  const broadcastTimerRef = useRef(0);
+  const broadcastBusyRef = useRef(false);
+  const broadcastPendingRef = useRef(null);
+  const broadcastFlushRef = useRef(null);
+  broadcastFlushRef.current = () => {
+    if (broadcastBusyRef.current) return;
+    const next = broadcastPendingRef.current;
+    if (!next) return;
+    broadcastPendingRef.current = null;
+    broadcastBusyRef.current = true;
+    publishBroadcast(next.code, next.payload)
+      .catch(() => null)
+      .finally(() => {
+        broadcastBusyRef.current = false;
+        if (broadcastPendingRef.current) {
+          // 남은 최신 스냅샷이 있으면 잠깐 뒤 한 번만 — 연속 변경 중에도 트랜잭션이 겹치지 않는다.
+          broadcastTimerRef.current = setTimeout(() => {
+            broadcastTimerRef.current = 0;
+            broadcastFlushRef.current?.();
+          }, 150);
+        }
+      });
+  };
+
   useEffect(() => {
     // 2026-12-21 KHUN92: 중계 스냅샷은 단일 작성자(호스트)만 올린다 — 4대의 폰이
     // 서로 낡은 값으로 덮어쓰던 문제 방지(rev 단조 가드도 publishBroadcast 안에 있음).
     if (!room?.code || !room?.id || !isHost) return;
-    publishBroadcast(
-      room.code,
-      broadcastSnapshot({
+    broadcastPendingRef.current = {
+      code: room.code,
+      payload: broadcastSnapshot({
         // H-6 + KHUN92: 점수 단일 기준 — GameScore 합계 + 상한 걸린 이번 판 점수.
         room: {
           ...room,
@@ -1818,9 +2016,22 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         submittedCount: submittedLive,
         maxMs: roundMsOf(activeGameId || gameForStart),
       }),
-    );
+    };
+    if (broadcastTimerRef.current) clearTimeout(broadcastTimerRef.current);
+    broadcastTimerRef.current = setTimeout(() => {
+      broadcastTimerRef.current = 0;
+      broadcastFlushRef.current?.();
+    }, 300);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [broadcastKey, isHost]);
+
+  useEffect(
+    () => () => {
+      if (broadcastTimerRef.current) clearTimeout(broadcastTimerRef.current);
+      broadcastTimerRef.current = 0;
+    },
+    [],
+  );
 
   // 중계·다른 기기 화면이 곧바로 읽도록 진행 중 팀 점수를 방 노드에도 남긴다.
   useEffect(() => {
@@ -2134,6 +2345,33 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         livePlaying ? "bl-room-play space-y-2 max-sm:-mt-3 max-sm:pb-8 sm:space-y-4" : "space-y-4"
       }`}
     >
+      {/* 🔥 AI 라이벌 경기 도중·종료 뒤 실제 도전자가 대기열에 잡히면 — 화면 맨 위, 겹치지 않는 작은 배너 + 원클릭 대결 전환 */}
+      {quickAiRoom && quickChallenger && (
+        <div
+          data-testid="quickmatch-human-banner"
+          role="status"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-amber-400/60 bg-gradient-to-r from-amber-500/25 via-orange-500/15 to-transparent px-3.5 py-2.5 shadow-[0_0_28px_-10px_rgba(251,191,36,0.9)]"
+        >
+          <p className="min-w-0 flex-1 text-[12px] font-bold leading-snug text-amber-50 sm:text-[13px]">
+            {quickChallenger.kind === "invited"
+              ? translateUi("🔥 실제 도전자 입장! 지금 바로 붙을까요?", lang)
+              : translateUi("🔥 실제 도전자 입장! 다음 판 바로 붙을까요?", lang)}
+            {quickChallenger.entry?.name ? (
+              <span className="ml-1.5 font-medium text-amber-100/80">{quickChallenger.entry.name}</span>
+            ) : null}
+          </p>
+          <button
+            type="button"
+            data-testid="quickmatch-switch-btn"
+            onClick={quickSwitchToHuman}
+            disabled={quickSwitchBusy}
+            className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-amber-300 px-4 py-2 font-display text-xs font-black text-[#1a1204] transition hover:bg-amber-200 active:scale-95 disabled:opacity-60"
+          >
+            {quickSwitchBusy ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Swords className="h-3.5 w-3.5" />}
+            {translateUi("대결하기", lang)}
+          </button>
+        </div>
+      )}
       {closed && (
         <div className="fixed inset-x-0 top-0 z-[120] flex justify-center px-4 pt-3">
           <RoomClosedNotice />
@@ -2172,9 +2410,20 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
                 {translateUi(`게임당 ${perGameCount}문제`)}
               </span>
             )}
+            {room.quick_match && (
+              <span
+                data-testid="quick-match-room-badge"
+                className="rounded-full border border-cyan-400/40 bg-cyan-400/15 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-cyan-100"
+              >
+                ⚡ {translateUi("빠른 대전", lang)}
+              </span>
+            )}
             {botRoom && (
-              <span className="rounded-full border border-fuchsia-400/40 bg-fuchsia-500/15 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-fuchsia-100">
-                🤖 AI 봇 대결
+              <span
+                data-testid="ai-rival-badge"
+                className="rounded-full border border-fuchsia-400/50 bg-fuchsia-500/20 px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] text-fuchsia-100"
+              >
+                {room.quick_match ? translateUi("🤖 AI 라이벌", lang) : translateUi("🤖 AI 봇 대결", lang)}
               </span>
             )}
             <span className={`rounded-full border px-2.5 py-0.5 font-display text-[9px] uppercase tracking-[0.18em] ${statusUi.tone}`}>
@@ -2536,6 +2785,23 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
                 <Loader2 className="h-4 w-4 animate-spin" /> 문제를 불러오는 중…
               </span>
               <p className="text-xs text-slate-400">자동으로 다시 불러오고 있습니다. 잠시만 기다려 주세요.</p>
+            </div>
+          )}
+
+          {status === "live" && botRoom && (
+            <div
+              data-testid="ai-rival-game-badge"
+              role="note"
+              className={`flex flex-wrap items-center justify-center gap-x-2 gap-y-0.5 rounded-xl border border-fuchsia-400/50 bg-fuchsia-500/15 px-3 py-1.5 text-center text-[11px] font-bold text-fuchsia-100 ${
+                livePlaying ? "max-sm:py-1 max-sm:text-[10px]" : ""
+              }`}
+            >
+              <span className="rounded-md bg-fuchsia-400/25 px-1.5 py-0.5 font-display text-[10px] tracking-[0.1em]">
+                {translateUi("🤖 AI 라이벌", lang)}
+              </span>
+              <span className="font-medium text-fuchsia-100/85">
+                {translateUi("연습 경기 · 공식 랭킹·대회 기록 제외", lang)}
+              </span>
             </div>
           )}
 

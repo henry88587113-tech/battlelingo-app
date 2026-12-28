@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Flame, ListChecks, Trophy } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { BotBattleLauncher } from "@/components/rooms/CreateRoomDialog";
+import QuickMatchLauncher from "@/components/rooms/QuickMatchLauncher";
 import { useAuth } from "@/lib/AuthContext";
 import { ACCENTS, GAMES, GAME_MAP } from "@/lib/games";
 import { AREAS, AREA_MAP, DIFFICULTIES, TOPIK_LEVELS, areaOf, levelOf } from "@/lib/categories";
@@ -181,6 +182,7 @@ function KoreanBattleHome() {
         >
           <ListChecks className="h-4 w-4" /> 예선 5종 연속
         </Link>
+        <QuickMatchLauncher language="ko" />
         <BotBattleLauncher language="ko" />
       </div>
 

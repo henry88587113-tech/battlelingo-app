@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import { ArrowUpRight, Flame, Languages } from "lucide-react";
 import { base44 } from "@/api/base44Client";
 import { BotBattleLauncher } from "@/components/rooms/CreateRoomDialog";
+import QuickMatchLauncher from "@/components/rooms/QuickMatchLauncher";
 import { useAuth } from "@/lib/AuthContext";
 import { ACCENTS, GAMES } from "@/lib/games";
 import { DIFFICULTIES, DIFFICULTY_MAP } from "@/lib/categories";
@@ -74,6 +75,7 @@ function EnglishPractice() {
         <span className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 font-display text-[10px] uppercase tracking-[0.18em] text-slate-400">
           <Languages className="h-3 w-3" /> {questions?.length || 0} Questions
         </span>
+        <QuickMatchLauncher language="en" />
         <BotBattleLauncher language="en" />
       </div>
 

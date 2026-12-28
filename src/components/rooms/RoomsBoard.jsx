@@ -4,6 +4,7 @@ import { ArrowRight, Radio, Swords, Wifi, WifiOff } from "lucide-react";
 import { toast } from "sonner";
 import CreateRoomDialog from "@/components/rooms/CreateRoomDialog";
 import { BotBattleLauncher } from "@/components/rooms/CreateRoomDialog";
+import QuickMatchLauncher from "@/components/rooms/QuickMatchLauncher";
 import JoinRoomForm from "@/components/rooms/JoinRoomForm";
 import RoomCard from "@/components/rooms/RoomCard";
 import { useRooms } from "@/hooks/useArenaData";
@@ -160,6 +161,7 @@ export default function RoomsBoard({ language = "all", basePath = "/rooms" }) {
           >
             <Radio className="h-4 w-4" /> {translateUi("중계 보기", uiLang)}
           </Link>
+          <QuickMatchLauncher language={language === "en" ? "en" : "ko"} basePath={basePath} />
           <BotBattleLauncher language={language === "en" ? "en" : "ko"} basePath={basePath} />
           <CreateRoomDialog language={language === "en" ? "en" : "ko"} basePath={basePath} />
         </div>

@@ -203,6 +203,8 @@ export async function createRoomFor(base44, user, input) {
     round_index: 1,
     game_type: input.gameId || "typing",
     relay_games: relayGamesOf(input),
+    // ⚡ 빠른 대전(자유 매치)에서 만든 1:1 사람 방 — 공식 대회(tournament_id)와는 무관하다.
+    ...(input.quickMatch ? { quick_match: true } : {}),
   });
 }
 
@@ -220,15 +222,23 @@ export async function createBotRoomFor(base44, user, input) {
     format === "relay5" ? relayGamesOf({ relay_games: Array.isArray(input?.relayGames) ? input.relayGames : [] }) : [];
   const gameId = format === "relay5" ? relayGames[0] : input?.gameId || "typing";
   const bot = botIdentity("blue", 0);
+  // ⚡ 3초 즉시매칭 — 사람이 없을 때 자동 출발한 로컬 AI 라이벌 방(외부 AI API 0건).
+  const quickMatch = Boolean(input?.quickMatch);
   const levelKo = { beginner: "초급", intermediate: "중급", advanced: "고급" }[difficulty];
   const levelEn = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Advanced" }[difficulty];
+  // 빠른 대전의 3단계 이름은 초급·중급·고수.
+  const quickLevelKo = { beginner: "초급", intermediate: "중급", advanced: "고수" }[difficulty];
+  const quickLevelEn = { beginner: "Beginner", intermediate: "Intermediate", advanced: "Expert" }[difficulty];
   const formatText = format === "relay5"
     ? (language === "en" ? "5-Game Relay" : "5게임 릴레이")
     : (language === "en" ? "Single" : "단판");
   return admin.entities.MatchRoom.create({
     code,
-    title:
-      language === "en"
+    title: quickMatch
+      ? language === "en"
+        ? `⚡ Quick Match · 🤖 AI Rival (${quickLevelEn})`
+        : `⚡ 빠른 대전 · 🤖 AI 라이벌 (${quickLevelKo})`
+      : language === "en"
         ? `🤖 1:1 vs AI Bot · ${levelEn} · ${formatText}`
         : `🤖 AI 봇과 1:1 대결 · ${levelKo} · ${formatText}`,
     mode: "1v1",
@@ -241,7 +251,7 @@ export async function createBotRoomFor(base44, user, input) {
     host_name: name,
     team_size: 1,
     red_label: name,
-    blue_label: "AI BOT",
+    blue_label: quickMatch ? (language === "en" ? "🤖 AI Rival" : "🤖 AI 라이벌") : "AI BOT",
     red_names: [name],
     red_emails: [user.email],
     blue_names: [bot.name],
@@ -251,6 +261,7 @@ export async function createBotRoomFor(base44, user, input) {
     round_index: 1,
     game_type: gameId,
     relay_games: relayGames,
+    ...(quickMatch ? { quick_match: true } : {}),
   });
 }
 

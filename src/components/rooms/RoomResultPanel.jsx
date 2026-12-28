@@ -13,11 +13,12 @@ import { nickOfUser } from "@/lib/escapeEvent";
 import { toast } from "sonner";
 import { buildScoreSheet } from "@/lib/broadcast";
 import { buildResultOutcome } from "@/lib/resultOutcome";
+import { isBotEmail, isBotRoom } from "@/lib/bots";
 import { shareBattleLink } from "@/lib/games";
 import { appUrl } from "@/lib/basePath";
 import { formatSeconds } from "@/lib/winner";
 import { roomText, roomRoundLabel } from "@/lib/roomText";
-import { getLang } from "@/lib/utils";
+import { getLang, translateUi } from "@/lib/utils";
 
 const num = (value) => Number(value) || 0;
 const accuracyText = (value) => (value == null ? "—" : `${Math.round(Number(value) || 0)}%`);
@@ -89,6 +90,8 @@ export default function RoomResultPanel({
 
   const lang = getLang();
   const t = (key, vars) => roomText(lang, key, vars);
+  // 🤖 AI 라이벌(로컬 봇) 연습 경기 — 결과 화면에도 분명하게 배지 + 공식 기록 제외 안내를 보여 준다.
+  const aiRival = isBotRoom(room);
   const relay = (games || []).length > 1;
   const lineup = (games && games.length ? games : [room?.game_type || "typing"]).slice(0, 5);
   const redPlayers = rosterOf(room, players, "red");
@@ -206,6 +209,18 @@ export default function RoomResultPanel({
               : t("다음 경기에서 만나요!")}
         </p>
 
+        {aiRival && (
+          <p
+            data-testid="ai-rival-result-badge"
+            className="mt-3 inline-flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 rounded-full border border-fuchsia-400/50 bg-fuchsia-500/15 px-3 py-1 text-[11px] font-bold text-fuchsia-100"
+          >
+            <span>{translateUi("🤖 AI 라이벌", lang)}</span>
+            <span className="font-medium text-fuchsia-100/80">
+              · {translateUi("연습 경기 · 공식 랭킹·대회 기록 제외", lang)}
+            </span>
+          </p>
+        )}
+
         {/* 승자: 다음 라운드 가기 / 패자: 관전하기 + 결과 공유 */}
         {!draw && won && (
           <div className="mt-5 flex flex-col items-center gap-2">
@@ -316,8 +331,13 @@ export default function RoomResultPanel({
                           {red ? "RED" : "BLUE"}
                         </span>
                         <ProfileAvatar name={player.name} photo={player.photo} className="h-5 w-5" textClassName="text-[9px]" />
-                        <CountryFlag code={player.country} className="h-3 w-4" />
+                        {!isBotEmail(player.email) && <CountryFlag code={player.country} className="h-3 w-4" />}
                         <span className="min-w-0 truncate text-slate-100">{player.name || "선수"}</span>
+                        {isBotEmail(player.email) && (
+                          <span className="shrink-0 rounded border border-fuchsia-400/60 bg-fuchsia-500/25 px-1 py-0.5 font-display text-[8px] font-bold text-fuchsia-100">
+                            {translateUi("🤖 AI 라이벌", lang)}
+                          </span>
+                        )}
                       </span>
                     </td>
                     <td className="px-2 py-2 text-right font-display tabular-nums text-white">{player.score.toLocaleString("en-US")}{player.late && <span data-testid="late-badge-solo" className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>}</td>

@@ -34,7 +34,9 @@
 //            방 연결 쓰기 실패 시 고아 경기방 정리 · 삭제 도중 되살아난 하위 행 잔존 스위프 · 다음 방 연결 때 이전 고아 방 정리
 // 2026-12-27 📊 live_activity 실사용·재방문 집계 — vid(익명 방문자 ID, localStorage bl_vid) · is_internal(운영진·테스트 계정·로봇,
 //            ?internal=1 로 이 브라우저 기억 · ?internal=0 해제) · visit 문서에 returning(D1+ 재방문) 추가
-const SW_VERSION = "2026-12-27-internal.1";
+// 2026-12-28 ⚡ 3초 즉시매칭 — 빠른 대전(대기열 arenaV5/quickmatch/<lang> 단일 리스너) · 3초 뒤 로컬 AI 라이벌(초급·중급·고수)
+//            즉시 출발 · 실제 도전자 입장 시 원클릭 대결 전환 · AI 라이벌 배지(상대 카드·게임 화면·결과 화면) · 공식 랭킹·대회 제외
+const SW_VERSION = "2026-12-28-quickmatch.1";
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

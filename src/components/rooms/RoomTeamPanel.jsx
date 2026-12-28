@@ -2,7 +2,8 @@ import { Crown, Users } from "lucide-react";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
 import { formatSeconds } from "@/lib/winner";
-import { getLang } from "@/lib/utils";
+import { isBotEmail } from "@/lib/bots";
+import { getLang, translateUi } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
 
 const LIVE_STATUS = {
@@ -87,6 +88,7 @@ export default function RoomTeamPanel({
   };
 
   const soloSlot = solo ? resolveSlot(slots[0]) : null;
+  const soloIsBot = Boolean(soloSlot?.email && isBotEmail(soloSlot.email));
   const readyBadge = soloSlot?.live ? (
     <span
       className={`rounded-full border px-1.5 py-0.5 font-display text-[9px] tracking-[0.1em] ${
@@ -129,16 +131,28 @@ export default function RoomTeamPanel({
               />
               {soloSlot?.name && (
                 <span className="absolute -bottom-1 -right-1 overflow-hidden rounded-[3px] ring-2 ring-[#0a0f24]">
-                  <CountryFlag code={soloSlot.country} className="h-3.5 w-5" />
+                  {soloIsBot ? (
+                    <span className="grid h-3.5 w-5 place-items-center bg-fuchsia-500 text-[8px] font-bold text-white">AI</span>
+                  ) : (
+                    <CountryFlag code={soloSlot.country} className="h-3.5 w-5" />
+                  )}
                 </span>
               )}
             </div>
             <div className="min-w-0">
               <p className="flex min-w-0 items-center gap-1.5">
-                <CountryFlag code={soloSlot?.country} className="h-3.5 w-5" />
+                {!soloIsBot && <CountryFlag code={soloSlot?.country} className="h-3.5 w-5" />}
                 <span className="truncate font-display text-[17px] font-bold leading-tight text-white">
                   {soloSlot?.name || roomText(getLang(), "선수 입장 대기")}
                 </span>
+                {soloIsBot && (
+                  <span
+                    data-testid="ai-rival-opponent-badge"
+                    className="shrink-0 rounded-md border border-fuchsia-400/60 bg-fuchsia-500/25 px-1.5 py-0.5 font-display text-[9px] font-bold tracking-[0.02em] text-fuchsia-100"
+                  >
+                    {translateUi("🤖 AI 라이벌", getLang())}
+                  </span>
+                )}
               </p>
               <p className="mt-0.5 flex items-center gap-1.5 text-[10px] text-slate-400">
                 {lobbyPhase ? readyBadge : soloSlot?.statusUi ? (
@@ -179,8 +193,13 @@ export default function RoomTeamPanel({
                     {info.photo && (
                       <ProfileAvatar name={displayName} photo={info.photo} className="h-5 w-5" textClassName="text-[9px]" />
                     )}
-                    {displayName && <CountryFlag code={info.country} className="h-3.5 w-5" />}
+                    {displayName && !isBotEmail(info.email) && <CountryFlag code={info.country} className="h-3.5 w-5" />}
                     <span className="min-w-0 truncate font-semibold">{displayName || "빈 슬롯"}</span>
+                    {displayName && isBotEmail(info.email) && (
+                      <span className="shrink-0 rounded border border-fuchsia-400/60 bg-fuchsia-500/25 px-1 py-0.5 font-display text-[8px] font-bold text-fuchsia-100">
+                        {translateUi("🤖 AI 라이벌", getLang())}
+                      </span>
+                    )}
                   </span>
                   <span className="flex shrink-0 items-center gap-1.5">
                     {displayName && <span className="font-display tabular-nums text-slate-400">{info.score.toLocaleString("en-US")}</span>}
