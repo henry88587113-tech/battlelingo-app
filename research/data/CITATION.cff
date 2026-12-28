@@ -3,6 +3,14 @@ message: "If you use this dataset, please cite it as below."
 type: dataset
 title: "BattleLingo & Malmun Click Open Research Dataset v1: Anonymized Aggregate Learning-Activity Statistics (2026-12-21 to 2026-12-28, KST)"
 version: "1.0.0"
+doi: "10.5281/zenodo.25700588"
+identifiers:
+  - type: doi
+    value: "10.5281/zenodo.25700588"
+    description: "Version DOI (v1.0.0) — Zenodo record 25700588"
+  - type: doi
+    value: "10.5281/zenodo.25700587"
+    description: "Concept DOI (all versions)"
 date-released: "2026-12-28"
 license: CC-BY-4.0
 url: "https://battlelingo.com/research/"
@@ -34,4 +42,5 @@ preferred-citation:
     - name: "KoreanClick International Education Institute"
   publisher:
     name: "KoreanClick International Education Institute"
+  doi: "10.5281/zenodo.25700588"
   url: "https://battlelingo.com/research/"
