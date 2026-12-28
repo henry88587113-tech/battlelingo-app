@@ -1,1 +1,0 @@
-import{Eo as e}from"./index-BkSRPoOK.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};

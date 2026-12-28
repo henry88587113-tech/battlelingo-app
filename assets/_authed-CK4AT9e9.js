@@ -1,1 +1,0 @@
-import{R as e}from"./index-36MDSh3B.js";var t=e;export{t as errorComponent};

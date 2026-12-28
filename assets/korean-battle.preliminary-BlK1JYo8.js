@@ -1,1 +1,0 @@
-import{Ds as e,ks as t,m as n}from"./index-CaPKUMEN.js";import{t as r}from"./PreliminaryRunner-CWYRIr4U.js";var i=t();function a(){let{questions:t}=n.useLoaderData(),a=e();return i.jsx(r,{questions:t,backTo:`/korean-battle`,onExit:()=>a({to:`/korean-battle`})})}export{a as component};

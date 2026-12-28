@@ -1,1 +1,0 @@
-import{$s as e,rc as t}from"./index-D86N50-g.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

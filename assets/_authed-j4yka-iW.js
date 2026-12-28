@@ -1,1 +1,0 @@
-import{R as e}from"./index-C0-mDfDV.js";var t=e;export{t as errorComponent};

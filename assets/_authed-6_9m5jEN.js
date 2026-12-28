@@ -1,1 +1,0 @@
-import{I as e}from"./index-u58UP-t2.js";var t=e;export{t as errorComponent};

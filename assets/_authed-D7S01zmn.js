@@ -1,1 +1,0 @@
-import{I as e}from"./index-DrZgwb2t.js";var t=e;export{t as errorComponent};

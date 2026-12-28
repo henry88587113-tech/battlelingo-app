@@ -1,1 +1,0 @@
-import{R as e}from"./index-CLry03Eb.js";var t=e;export{t as errorComponent};

@@ -1,1 +1,0 @@
-import{Lo as e}from"./index-SqQLsG6u.js";var t=e(`ChevronRight`,[[`path`,{d:`m9 18 6-6-6-6`,key:`mthhwq`}]]);export{t};

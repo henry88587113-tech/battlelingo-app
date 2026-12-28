@@ -1,1 +1,0 @@
-import{R as e}from"./index-Cx7g-d_Q.js";var t=e;export{t as errorComponent};

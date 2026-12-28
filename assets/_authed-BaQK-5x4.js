@@ -1,1 +1,0 @@
-import{R as e}from"./index-CxLX021p.js";var t=e;export{t as errorComponent};

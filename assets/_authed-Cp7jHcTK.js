@@ -1,1 +1,0 @@
-import{L as e}from"./index-dgeOKwvo.js";var t=e;export{t as errorComponent};

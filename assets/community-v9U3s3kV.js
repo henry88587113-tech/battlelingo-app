@@ -1,1 +1,0 @@
-import{bs as e,ws as t}from"./index-D_hTl_cC.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

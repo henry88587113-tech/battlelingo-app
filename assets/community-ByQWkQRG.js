@@ -1,1 +1,0 @@
-import{Ts as e,ks as t}from"./index-AwKDV_Yh.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

@@ -1,1 +1,0 @@
-import{$s as e,rc as t}from"./index-DrZgwb2t.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

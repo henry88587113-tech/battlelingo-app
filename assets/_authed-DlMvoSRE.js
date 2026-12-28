@@ -1,1 +1,0 @@
-import{L as e}from"./index-C9dt_MzB.js";var t=e;export{t as errorComponent};

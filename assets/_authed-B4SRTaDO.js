@@ -1,1 +1,0 @@
-import{R as e}from"./index-R04goPd3.js";var t=e;export{t as errorComponent};

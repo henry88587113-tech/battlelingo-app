@@ -1,1 +1,0 @@
-import{R as e}from"./index-DkVMguj5.js";var t=e;export{t as errorComponent};

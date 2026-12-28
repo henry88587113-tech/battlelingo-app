@@ -1,1 +1,0 @@
-import{R as e}from"./index-AwKDV_Yh.js";var t=e;export{t as errorComponent};

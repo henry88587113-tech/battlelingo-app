@@ -1,1 +1,0 @@
-import{R as e}from"./index-Cm5BosPQ.js";var t=e;export{t as errorComponent};

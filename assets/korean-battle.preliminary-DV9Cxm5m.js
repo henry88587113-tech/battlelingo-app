@@ -1,1 +1,0 @@
-import{f as e,ic as t,nc as n}from"./index-ZclycaYR.js";import{t as r}from"./PreliminaryRunner-CS_5Qx4t.js";var i=t();function a(){let{questions:t}=e.useLoaderData(),a=n();return i.jsx(r,{questions:t,backTo:`/korean-battle`,onExit:()=>a({to:`/korean-battle`})})}export{a as component};

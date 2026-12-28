@@ -1,1 +1,0 @@
-import{L as e}from"./index-COCEObc5.js";var t=e;export{t as errorComponent};

@@ -1,1 +1,0 @@
-import{So as e}from"./index-CtxomF22.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};

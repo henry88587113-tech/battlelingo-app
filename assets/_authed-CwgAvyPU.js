@@ -1,1 +1,0 @@
-import{L as e}from"./index-B30clKwZ.js";var t=e;export{t as errorComponent};

@@ -1,1 +1,0 @@
-import{L as e}from"./index-BwfFP_G2.js";var t=e;export{t as errorComponent};

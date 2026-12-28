@@ -1,1 +1,0 @@
-import{t as e}from"./RoomsBoard-BdAmarwi.js";import{ws as t}from"./index-BkSRPoOK.js";var n=t();function r(){return n.jsx(e,{language:`en`,basePath:`/english-battle/rooms`})}export{r as component};

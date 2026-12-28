@@ -1,1 +1,0 @@
-import{So as e}from"./index-D47M8bpx.js";var t=e(`ChevronRight`,[[`path`,{d:`m9 18 6-6-6-6`,key:`mthhwq`}]]);export{t};
