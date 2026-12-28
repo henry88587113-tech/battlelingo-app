@@ -96,6 +96,8 @@ export function playFanfare() {
   if (playing) return;
   playing = true;
   pending = false;
+  // 🎵 팡파레(Web Audio 효과음) 재생 중에는 배경음악을 살짝 낮춘다(자동 덕킹)
+  try { window.__bgm?.holdTts?.(2000); } catch { /* 무시 */ }
   scheduleFanfare(audio);
   window.setTimeout(() => {
     playing = false;

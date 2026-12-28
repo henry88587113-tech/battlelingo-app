@@ -27,6 +27,7 @@ import { Sheet, SheetContent, SheetTrigger, SheetTitle } from "@/components/ui/s
 import { base44 } from "@/api/base44Client";
 import { adsFor } from "@/lib/broadcast";
 import InstallAppButton from "@/components/layout/InstallAppButton";
+import BgmToggle from "@/components/layout/BgmToggle";
 import InstallGuideDialog from "@/components/layout/InstallGuideDialog";
 import InstallIconButton from "@/components/layout/InstallIconButton";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
@@ -362,6 +363,8 @@ export default function AppShell({ children }) {
           </div>
 
           <div className="ml-auto flex items-center gap-2 sm:gap-3">
+            {/* 🎵 배경음악 ON/OFF — 모든 게임 공통 · localStorage(bl_bgm_v1) 기억 */}
+            <BgmToggle />
             {/* ❓ 사용법: 지금 화면에 맞는 3~5단계 안내 + 카톡 문구 복사.
                 화면 안에 이미 자기 [❓ 사용법] 버튼이 있는 곳(관리자·방탈출·대여·교사)에서는 겹치지 않게 숨긴다. */}
             {hasPageGuide(usagePathname) ? null : (

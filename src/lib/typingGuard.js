@@ -270,6 +270,8 @@ export function playTimerBeep(mark = 5) {
   if (!readTimerSoundEnabled()) return false;
   const audio = unlockTimerSound();
   if (!audio || audio.state !== "running") return false;
+  // 🎵 타이머 비프음 동안 배경음악을 살짝 낮춘다(자동 덕킹)
+  try { window.__bgm?.holdTts?.(700); } catch { /* 무시 */ }
   const osc = audio.createOscillator();
   const gain = audio.createGain();
   osc.type = "sine";

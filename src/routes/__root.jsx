@@ -7,6 +7,7 @@ import { trackPageView } from "@/lib/analytics";
 import { NotFound } from "@/components/NotFound";
 import { Toaster } from "@/components/ui/sonner";
 import { AuthProvider, useAuth } from "@/lib/AuthContext";
+import { setMood as setBgmMood } from "@/lib/bgmEngine";
 
 export const Route = createRootRoute({
   // Per-page <title>/meta come from each route's head(); this is the shared base.
@@ -60,11 +61,27 @@ function RootComponent() {
       <HeadContent />
       <AuthProvider>
         <VisitTracker />
+        <BgmMoodSync />
         <Outlet />
         <Toaster />
       </AuthProvider>
     </div>
   );
+}
+
+// 🎵 길마다 BGM 분위기 — 방탈출은 긴장(미스터리 · 0.08), 퀴즈·배틀·홈 등 모든 게임은 밝고 경쾌(브라이트 · 0.12)
+export function bgmMoodForPath(pathname) {
+  const p = String(pathname || "/");
+  if (/^\/escape(\/|$)/.test(p) || /\/escape\//.test(p)) return "mystery";
+  return "bright";
+}
+
+function BgmMoodSync() {
+  const { pathname } = useLocation();
+  useEffect(() => {
+    setBgmMood(bgmMoodForPath(pathname));
+  }, [pathname]);
+  return null;
 }
 
 // 페이지가 바뀔 때마다 방문 1건(PV)을 남긴다. 비로그인 게스트도 포함하고,

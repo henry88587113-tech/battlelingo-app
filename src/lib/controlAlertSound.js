@@ -45,6 +45,8 @@ function beep(audio, master, freq, start, dur, gainValue = 0.35, type = "square"
 export function playAlertSound(level = "warn") {
   const audio = unlockAlertSound();
   if (!audio || audio.state !== "running") return false;
+  // 🎵 경고음 재생 동안 배경음악을 살짝 낮춘다(자동 덕킹)
+  try { window.__bgm?.holdTts?.(1600); } catch { /* 무시 */ }
   const master = audio.createGain();
   master.gain.value = 0.5;
   master.connect(audio.destination);

@@ -14,6 +14,10 @@ import { installAppInstallCounter } from "./lib/appInstallCounter";
 import { installSiteVisitCounter } from "./lib/siteVisitCounter";
 import { installLiveActivity } from "./lib/liveActivityTracker";
 import { ensureServerClock } from "./lib/serverClock";
+// 🎵 무료 배경음악(Web Audio 합성 · ₩0) — 모든 게임 공통 · 첫 제스처에서 시작 · TTS/MP3/효과음 덕킹 · 마이크 음소거
+import { initBgm } from "./lib/bgmEngine";
+
+initBgm({ storageKey: "bl_bgm_v1", defaultMood: "bright" });
 
 // M-5: 서버 시각 오프셋 측정(기기 시계가 틀린 폰도 유예·입장 시각을 서버 기준으로)
 ensureServerClock();

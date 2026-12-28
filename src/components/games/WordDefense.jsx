@@ -221,6 +221,8 @@ export default function WordDefense({
     }
     function beep(freq, dur, type, vol, delay) {
       if (!sound.on || !sound.ac) return;
+      // 🎵 효과음 재생 중에는 배경음악을 살짝 낮춘다(자동 덕킹)
+      try { window.__bgm?.holdTts?.(Math.round(((dur || 0.08) + (delay || 0)) * 1000) + 450); } catch { /* 무시 */ }
       const d = dur || 0.08;
       const v = vol || 0.07;
       const de = delay || 0;
@@ -243,6 +245,7 @@ export default function WordDefense({
     }
     function sayIn(text, lc) {
       if (!sound.on || typeof window === "undefined" || !("speechSynthesis" in window)) return;
+      try { window.__bgm?.holdTts?.(6000); } catch { /* 무시 */ }
       try {
         window.speechSynthesis.cancel();
         const u = new SpeechSynthesisUtterance(text);
