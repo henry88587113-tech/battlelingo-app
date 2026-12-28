@@ -172,6 +172,21 @@ function ForResearchersLink({ className = "" }) {
   );
 }
 
+// 2026-12-28 awelist 재심사 — 개인정보 안내(/privacy/)·공개 대회 결과(/results/) 정적 페이지 링크
+function LegalLinks({ className = "" }) {
+  return (
+    <div className={cn("flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-400", className)}>
+      <a href="/privacy/" data-no-i18n translate="no" className="underline-offset-2 transition hover:text-cyan-200 hover:underline">
+        Privacy Policy
+      </a>
+      <span aria-hidden="true" className="text-slate-600">·</span>
+      <a href="/results/" data-no-i18n translate="no" className="underline-offset-2 transition hover:text-cyan-200 hover:underline">
+        Results
+      </a>
+    </div>
+  );
+}
+
 function SideFooter() {
   return (
     <div className="rounded-xl border border-white/10 bg-gradient-to-br from-violet-600/20 via-transparent to-cyan-500/10 p-3">
@@ -180,6 +195,7 @@ function SideFooter() {
         언어로 세계를 정복하라. 8개 종목 · 자동 브래킷 · 라이브 중계.
       </p>
       <ForResearchersLink className="mt-2" />
+      <LegalLinks className="mt-1" />
     </div>
   );
 }
@@ -336,6 +352,7 @@ export default function AppShell({ children }) {
               </div>
               <InstallAppButton onDone={() => setMenuOpen(false)} onInstall={handleInstall} />
               <ForResearchersLink className="mt-2 px-1" />
+              <LegalLinks className="mt-1 px-1" />
             </SheetContent>
           </Sheet>
 

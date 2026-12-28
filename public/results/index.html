@@ -1,0 +1,473 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Official Results &amp; Match Archive — BattleLingo</title>
+<meta name="description" content="BattleLingo public match archive: verified results of completed events (24 Dec and 25 Dec 2026), the 19 Dec rehearsal disclosed plainly, and the 28 Dec 2026 live 128/128 QA verification. Nicknames and scores only — zero personal data.">
+<link rel="canonical" href="https://battlelingo.com/results/">
+<link rel="alternate" hreflang="en" href="https://battlelingo.com/results/">
+<link rel="alternate" hreflang="ko" href="https://battlelingo.com/results/?lang=ko">
+<link rel="alternate" hreflang="x-default" href="https://battlelingo.com/results/">
+<meta name="robots" content="index, follow">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Official Results &amp; Match Archive — BattleLingo">
+<meta property="og:description" content="Completed BattleLingo event results, published with record IDs — nicknames and scores only, no personal data.">
+<meta property="og:url" content="https://battlelingo.com/results/">
+<meta name="twitter:card" content="summary">
+<meta name="theme-color" content="#0b1f3a">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png">
+<link rel="apple-touch-icon" href="/icons/icon-512.png">
+<style>
+  :root { --navy:#0b1f3a; --blue:#1d4ed8; --cyan:#0891b2; --gold:#b45309; --slate:#334155; --muted:#64748b; --line:#cbd5e1; --bg:#f8fafc; --card:#ffffff; --soft:#f1f5f9; }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; -webkit-text-size-adjust: 100%; }
+  body { margin:0; font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Noto Sans KR", "Apple SD Gothic Neo", "Malgun Gothic", Arial, sans-serif; color: var(--slate); background: var(--bg); line-height: 1.6; word-break: keep-all; overflow-wrap: anywhere; }
+  a { color: var(--blue); }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 0 20px; }
+  header.top { background: var(--navy); color: #fff; padding: 14px 0; }
+  header.top .wrap { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; }
+  .brand { font-weight: 800; letter-spacing: .02em; font-size: 15px; color:#fff; text-decoration:none; }
+  .brand span { color:#7dd3fc; }
+  nav.links { display:flex; gap:14px; flex-wrap:wrap; align-items:center; font-size: 13px; }
+  nav.links a { color:#cbd5e1; text-decoration:none; }
+  nav.links a:hover, nav.links a:focus-visible { color:#fff; text-decoration:underline; }
+  .langtoggle { display:inline-flex; border:1px solid rgba(255,255,255,.28); border-radius: 999px; overflow:hidden; }
+  .langtoggle button { appearance:none; border:0; background:transparent; color:#cbd5e1; font: inherit; font-size: 12px; font-weight: 700; padding: 6px 11px; cursor:pointer; }
+  .langtoggle button[aria-pressed="true"] { background:#22d3ee; color:#06263a; }
+  .hero { background: linear-gradient(160deg, #0b1f3a 0%, #143260 55%, #0e4a6e 100%); color:#fff; padding: 42px 0 38px; }
+  .eyebrow { font-size: 12px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color:#7dd3fc; margin:0 0 10px; }
+  h1 { margin: 0 0 12px; font-size: clamp(28px, 5vw, 42px); line-height: 1.14; letter-spacing: -0.01em; }
+  .lead { font-size: clamp(16px, 2.2vw, 19px); color:#dbeafe; margin:0 0 16px; max-width: 780px; }
+  .byline { font-size: 13.5px; color:#cbd5e1; margin: 0; }
+  .byline strong { color:#fff; }
+  main { padding: 28px 0 12px; }
+  section { margin: 0 0 32px; }
+  h2 { font-size: 22px; color: var(--navy); margin: 0 0 12px; letter-spacing: -0.01em; }
+  h3 { font-size: 16px; color: var(--navy); margin: 0 0 6px; }
+  p { margin: 0 0 10px; font-size: 15px; }
+  .kpis { display:grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0 0 12px; }
+  .kpi { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 12px; text-align:center; }
+  .kpi b { display:block; font-size: 26px; line-height: 1.1; color: var(--navy); letter-spacing: -0.02em; }
+  .kpi small { display:block; margin-top: 6px; font-size: 12px; color: var(--muted); line-height: 1.35; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px 20px; }
+  .event { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 0; overflow: hidden; margin-bottom: 16px; }
+  .event .head { padding: 16px 20px 14px; border-bottom: 1px solid #e2e8f0; background: linear-gradient(135deg, #f8fafc, #eef6fb); }
+  .event .body { padding: 16px 20px 18px; }
+  .event .head .date { font-size: 12.5px; font-weight: 800; color: var(--cyan); letter-spacing: .06em; text-transform: uppercase; margin: 0 0 4px; }
+  .event .head h3 { font-size: 19px; margin: 0 0 6px; line-height: 1.3; }
+  .badges { display:flex; flex-wrap:wrap; gap:6px; margin: 0; }
+  .pill { display:inline-block; font-size: 11.5px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background:#dcfce7; color:#166534; }
+  .pill.blue { background:#dbeafe; color:#1e40af; }
+  .pill.amber { background:#fef3c7; color:#92400e; }
+  .pill.gray { background:#e2e8f0; color:#334155; }
+  .champ { margin: 12px 0 10px; font-size: 16px; }
+  .champ b { color: var(--navy); font-size: 19px; }
+  .tablewrap { overflow-x: auto; -webkit-overflow-scrolling: touch; border-radius: 12px; border: 1px solid var(--line); background: var(--card); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px; }
+  th, td { padding: 9px 12px; border-bottom: 1px solid #e2e8f0; text-align: left; vertical-align: top; }
+  thead th { background: var(--navy); color: #fff; font-weight: 700; font-size: 12.5px; }
+  tbody tr:nth-child(even) { background: var(--soft); }
+  tbody tr:last-child td { border-bottom: 0; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 700; color: var(--navy); }
+  .meta { font-size: 13px; color: var(--muted); margin: 10px 0 0; }
+  .idchip { display:inline-block; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12px; background:#eef2ff; color:#312e81; padding: 2px 7px; border-radius: 6px; overflow-wrap: anywhere; }
+  ul.clean { margin: 0 0 10px; padding-left: 20px; }
+  ul.clean li { margin-bottom: 7px; font-size: 14.5px; }
+  ol.steps { margin: 0; padding-left: 20px; }
+  ol.steps li { margin-bottom: 8px; font-size: 14.5px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+  .event.rehearsal { border-left: 5px solid #f59e0b; }
+  .event.qa { border-left: 5px solid var(--cyan); }
+  .event.official { border-left: 5px solid #16a34a; }
+  .contact a.mail { font-weight: 800; font-size: 17px; }
+  footer { border-top: 1px solid var(--line); margin-top: 10px; padding: 22px 0 34px; color: var(--muted); font-size: 12.5px; }
+  footer .wrap { display:flex; flex-direction:column; gap:6px; }
+  footer a { color: var(--slate); }
+  .skip { position:absolute; left:-9999px; }
+  .skip:focus { left: 12px; top: 12px; background:#fff; padding:8px 12px; border-radius:8px; z-index:10; }
+  [hidden] { display: none !important; }
+  @media (max-width: 820px) { .kpis { grid-template-columns: repeat(2, 1fr); } }
+  @media (max-width: 520px) {
+    .wrap { padding: 0 16px; }
+    .hero { padding: 30px 0 28px; }
+    h2 { font-size: 20px; }
+    .card, .event .head, .event .body { padding-left: 16px; padding-right: 16px; }
+    nav.links { gap: 10px; font-size: 12.5px; }
+  }
+</style>
+</head>
+<body data-title-en="Official Results &amp; Match Archive — BattleLingo" data-title-ko="공개 대회 결과 기록 — 배틀링고">
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="top">
+  <div class="wrap">
+    <a class="brand" href="https://battlelingo.com/">BattleLingo <span>·</span> Results</a>
+    <nav class="links" aria-label="Site links">
+      <a href="https://battlelingo.com/">Home</a>
+      <a href="/results/" aria-current="page">Results</a>
+      <a href="/privacy/">Privacy</a>
+      <a href="/research/">Research</a>
+      <a href="#contact">Contact</a>
+      <span class="langtoggle" role="group" aria-label="Language / 언어">
+        <button type="button" data-lang-btn="en" aria-pressed="true">English</button>
+        <button type="button" data-lang-btn="ko" aria-pressed="false">한국어</button>
+      </span>
+    </nav>
+  </div>
+</header>
+
+<!-- ============================ ENGLISH ============================ -->
+<div data-lang="en" lang="en">
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">BattleLingo · Public Results · Verified records only</p>
+    <h1>Competition results,<br>published in the open.</h1>
+    <p class="lead">A factual public record of completed BattleLingo events. Player nicknames, team names and scores only — no real names, emails or personal data. Each entry carries its tournament record ID.</p>
+    <p class="byline">Updated: <strong>December 28, 2026 (KST)</strong> · Operator: <strong>KoreanClick International Education Institute (코리언클릭 국제교육원)</strong></p>
+  </div>
+</section>
+
+<main id="main" class="wrap">
+
+  <section aria-label="Summary">
+    <div class="kpis">
+      <div class="kpi"><b>2</b><small>completed official events<br>(24 &amp; 25 Dec 2026)</small></div>
+      <div class="kpi"><b>1</b><small>19 Dec rehearsal —<br>disclosed, not a completed event</small></div>
+      <div class="kpi"><b>128/128</b><small>live checks passed<br>(28 Dec 2026 QA, not a competition)</small></div>
+      <div class="kpi"><b>0</b><small>emails or real names<br>published on this page</small></div>
+    </div>
+  </section>
+
+  <section id="official">
+    <h2>Completed events</h2>
+
+    <article class="event official" id="event-1224">
+      <div class="head">
+        <p class="date">2026-12-24 · 23:00 KST</p>
+        <h3>2:2 Team Battle — 16-team bracket (Korean)</h3>
+        <p class="badges"><span class="pill">Completed</span><span class="pill blue">2:2 team</span><span class="pill blue">5-game relay</span><span class="pill gray">Round of 16 → Final</span></p>
+      </div>
+      <div class="body">
+        <p class="champ">Champion: <b>한국어 1팀</b> (Korean Team 1)</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Round</th><th>Score (Korean Team 1 : Opponent)</th></tr></thead>
+            <tbody>
+              <tr><td>Round of 16</td><td class="num">320 : 50</td></tr>
+              <tr><td>Quarterfinal</td><td class="num">390 : 0</td></tr>
+              <tr><td>Semifinal</td><td class="num">440 : 0</td></tr>
+              <tr><td>Final</td><td class="num">430 : 0</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta"><strong>Entrants:</strong> 16 teams — 2 human teams (Korean Team 1 and Korean Team 2) and 14 computer (bot) teams. All four rounds of the champion’s path were completed and recorded.<br>
+        <strong>Tournament record ID:</strong> <span class="idchip">37cf38f57a517acba1df6708</span> · visible in the live app under Tournament → Ended &amp; Simulation Records.</p>
+      </div>
+    </article>
+
+    <article class="event official" id="event-1225">
+      <div class="head">
+        <p class="date">2026-12-25 · KST</p>
+        <h3>1:1 Open Championship — 300 entries (auto-run)</h3>
+        <p class="badges"><span class="pill">Completed</span><span class="pill blue">1:1</span><span class="pill blue">5-game relay</span><span class="pill gray">Qualifier → Round of 16 → Final</span></p>
+      </div>
+      <div class="body">
+        <p class="champ">Champion: <b>쑤니</b> (player nickname)</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Stage</th><th>Result</th></tr></thead>
+            <tbody>
+              <tr><td>Qualifier (300 entries)</td><td class="num">220 points · rank #7</td></tr>
+              <tr><td>Round of 16</td><td class="num">210 : 200</td></tr>
+              <tr><td>Quarterfinal</td><td class="num">210 : 140</td></tr>
+              <tr><td>Semifinal</td><td class="num">200 : 170</td></tr>
+              <tr><td>Final</td><td class="num">230 : 160</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta"><strong>Final standings:</strong> 1st 쑤니 · 2nd bot014 · 3rd bot012 · 4th bot004.<br>
+        <strong>Entrants:</strong> 300 — 2 human players (쑤니, 아나) and 298 bot entries. 9/9 tournament stages confirmed and 16/16 matches completed.<br>
+        <strong>Note on the first run:</strong> the 1:1 300-entry event was run twice that day. The first run (record ID <span class="idchip">72a81882d4376c8b302e40e1</span>) was voided after a technical forfeit-timing fault at the Round of 16 and is not counted as an official result. The run above is the recorded official event.<br>
+        <strong>Tournament record ID:</strong> <span class="idchip">0b65265f391e3decec149ded</span></p>
+      </div>
+    </article>
+  </section>
+
+  <section id="rehearsal">
+    <h2>Rehearsals &amp; records that are not completed competitions</h2>
+
+    <article class="event rehearsal" id="event-1219">
+      <div class="head">
+        <p class="date">2026-12-19 · 20:00 KST</p>
+        <h3>3:3 English Rehearsal (internal test event) — not a completed public tournament</h3>
+        <p class="badges"><span class="pill amber">Internal rehearsal</span><span class="pill amber">Not a completed event</span></p>
+      </div>
+      <div class="body">
+        <p>A 16-team, 48-participant rehearsal was scheduled for 19 December 2026 in the English 3:3 format. At the scheduled start the stage did not open automatically, duplicate bracket entries were generated, and several rooms ended as automatic 0:0 forfeits. The rehearsal was stopped after a full audit; only one match had completed normally before the stop.</p>
+        <p>We state this plainly: <strong>the 19 December rehearsal is not presented as a completed competition, an official result or evidence of adoption.</strong> The issues found that night (22 in total) were fixed, the platform was rebuilt, and live events resumed on 24 December 2026. The in-app tournament archive keeps the 19 December record and earlier simulation records visible for transparency, labelled as rehearsal / simulation data.</p>
+        <p class="meta"><strong>Reference record ID:</strong> <span class="idchip">6b1656b5a577e5fc7dee2f4e</span></p>
+      </div>
+    </article>
+  </section>
+
+  <section id="qa">
+    <h2>Live verification (QA) — not a competition</h2>
+    <article class="event qa" id="event-1228">
+      <div class="head">
+        <p class="date">2026-12-28 · live site</p>
+        <h3>Live end-to-end verification — 128/128 checks passed</h3>
+        <p class="badges"><span class="pill blue">Automated QA</span><span class="pill amber">Not a human tournament result</span></p>
+      </div>
+      <div class="body">
+        <p>Automated browser checks run against the live production site <strong>https://battlelingo.com</strong> on 28 December 2026 (KST), on desktop (1280×720) and mobile (390×844). These are technical test results, clearly separated from the human competition results above.</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>Scenario</th><th>Checks</th><th>What was verified</th></tr></thead>
+            <tbody>
+              <tr><td>Today’s course preset</td><td class="num">27/27</td><td>Admin opens the preset → player sees the card → join → enter → 3-step guide → completes the Tidy-Up event → stamp 1/1 (140 pts) → result board → closes → “done”</td></tr>
+              <tr><td>AI rival (Quick Match)</td><td class="num">31/31</td><td>Word Defense ko 40:20 (desktop) · Tidy-Up ko 140:10 (mobile) · Word Defense en 40:10</td></tr>
+              <tr><td>Human match rooms</td><td class="num">56/56</td><td>Word Defense: 1:1 40:40 · 2:2 80:80 · 3:3 120:120 — Tidy-Up: 1:1 140:140 · 2:2 280:280 · 3:3 420:420</td></tr>
+              <tr><td>3-step guides &amp; listening audio</td><td class="num">14/14</td><td>All 8 modes show a 3-step guide; listening audio plays in Korean and English</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta">Console errors 0 · horizontal overflow 0 px on desktop and mobile. The QA data created during the run was cleaned up afterwards.</p>
+      </div>
+    </article>
+  </section>
+
+  <section id="verify">
+    <h2>Check the live platform yourself</h2>
+    <div class="card">
+      <ol class="steps">
+        <li><strong>Battle pages:</strong> open <a href="https://battlelingo.com/english-battle">battlelingo.com/english-battle</a> (English) or <a href="https://battlelingo.com/korean-battle">battlelingo.com/korean-battle</a> (Korean). All 8 game modes are live and marked <strong>PLAY</strong> — every mode is playable right now, with no placeholder labels. “Quick Match” and “1:1 vs AI Bot” start a game immediately without an account, and “Create Match Room” opens 1:1 / 2:2 / 3:3 rooms with a 6-character code.</li>
+        <li><strong>Match rooms:</strong> open <a href="https://battlelingo.com/english-battle/rooms">/english-battle/rooms</a> or <a href="https://battlelingo.com/korean-battle/rooms">/korean-battle/rooms</a>. When no one else is waiting the list honestly says “No open rooms. Create the first one.” — press <strong>Create Match Room</strong> to open one right away.</li>
+        <li><strong>Tournament archive:</strong> open <a href="https://battlelingo.com/tournaments">battlelingo.com/tournaments</a> → “Ended &amp; Simulation Records” to see the 24 and 25 December events and their brackets.</li>
+        <li><strong>Privacy &amp; data handling:</strong> <a href="/privacy/">battlelingo.com/privacy/</a>.</li>
+        <li><strong>Open research data:</strong> <a href="/research/">battlelingo.com/research/</a> — anonymized aggregate statistics, DOI <a href="https://doi.org/10.5281/zenodo.25700588">10.5281/zenodo.25700588</a>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="claims">
+    <h2>What we do not claim</h2>
+    <div class="card">
+      <ul class="clean" style="margin-bottom:0">
+        <li>We do not present independently verified adoption or evaluation figures — none are available yet.</li>
+        <li>Bot entries are not human players: every event above states how many entrants were bots.</li>
+        <li>The 19 December rehearsal did not complete as a public competition and is not counted as an official result.</li>
+        <li>The 28 December QA run is automated technical verification, not a human competition or a usage statistic.</li>
+        <li>BattleLingo is a small independent project in its pilot stage; these records describe its own events, not third-party evaluations.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="contact">
+    <h2>Data, corrections &amp; contact</h2>
+    <div class="card contact">
+      <p>This page contains player nicknames, team names, scores and tournament record IDs only. To correct an entry, request removal of a nickname, or ask how a result was verified, email <a class="mail" href="mailto:henry7113@gmail.com?subject=%5BResults%5D">henry7113@gmail.com</a> with the subject “Results”.</p>
+      <p style="margin-bottom:0">Aggregate anonymized statistics are published separately at <a href="/research/">/research/</a> (Zenodo DOI <a href="https://doi.org/10.5281/zenodo.25700588">10.5281/zenodo.25700588</a>). See also the <a href="/privacy/">Privacy Policy</a>.</p>
+    </div>
+  </section>
+
+</main>
+</div>
+
+<!-- ============================ 한국어 ============================ -->
+<div data-lang="ko" lang="ko" hidden>
+<section class="hero">
+  <div class="wrap">
+    <p class="eyebrow">배틀링고 · 공개 대회 결과 · 검증된 기록만</p>
+    <h1>대회 결과를<br>투명하게 공개합니다.</h1>
+    <p class="lead">실제로 완료된 배틀링고 대회의 사실 기록입니다. 참가자 닉네임, 팀 이름, 점수만 담았고 실명·이메일·개인정보는 없습니다. 각 항목에는 대회 기록 ID가 붙어 있습니다.</p>
+    <p class="byline">갱신: <strong>2026년 12월 28일 (KST)</strong> · 운영 주체: <strong>코리언클릭 국제교육원</strong></p>
+  </div>
+</section>
+
+<main class="wrap">
+
+  <section aria-label="요약">
+    <div class="kpis">
+      <div class="kpi"><b>2</b><small>완료된 공식 대회<br>(2026-12-24 · 12-25)</small></div>
+      <div class="kpi"><b>1</b><small>12-19 리허설 —<br>공개했으며 완료 대회 아님</small></div>
+      <div class="kpi"><b>128/128</b><small>라이브 검증 통과<br>(12-28 QA, 대회 아님)</small></div>
+      <div class="kpi"><b>0</b><small>이 페이지에 공개된<br>이메일·실명</small></div>
+    </div>
+  </section>
+
+  <section id="official-ko">
+    <h2>완료된 대회</h2>
+
+    <article class="event official">
+      <div class="head">
+        <p class="date">2026-12-24 · 23:00 KST</p>
+        <h3>2:2 팀 배틀 — 16팀 토너먼트 (한국어)</h3>
+        <p class="badges"><span class="pill">완료</span><span class="pill blue">2:2 팀전</span><span class="pill blue">5게임 릴레이</span><span class="pill gray">16강 → 결승</span></p>
+      </div>
+      <div class="body">
+        <p class="champ">우승: <b>한국어 1팀</b></p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>라운드</th><th>점수 (한국어 1팀 : 상대)</th></tr></thead>
+            <tbody>
+              <tr><td>16강</td><td class="num">320 : 50</td></tr>
+              <tr><td>8강</td><td class="num">390 : 0</td></tr>
+              <tr><td>4강</td><td class="num">440 : 0</td></tr>
+              <tr><td>결승</td><td class="num">430 : 0</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta"><strong>참가:</strong> 16팀 — 사람 2팀(한국어 1팀, 한국어 2팀)과 컴퓨터(봇) 14팀. 우승팀이 치른 4개 라운드가 모두 완료·기록됐습니다.<br>
+        <strong>대회 기록 ID:</strong> <span class="idchip">37cf38f57a517acba1df6708</span> · 라이브 앱의 대회 → ‘종료 및 시뮬레이션 기록’에서 확인할 수 있습니다.</p>
+      </div>
+    </article>
+
+    <article class="event official">
+      <div class="head">
+        <p class="date">2026-12-25 · KST</p>
+        <h3>1:1 오픈 챔피언십 — 300명 자동 진행</h3>
+        <p class="badges"><span class="pill">완료</span><span class="pill blue">1:1</span><span class="pill blue">5게임 릴레이</span><span class="pill gray">예선 → 16강 → 결승</span></p>
+      </div>
+      <div class="body">
+        <p class="champ">우승: <b>쑤니</b> (참가자 닉네임)</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>단계</th><th>결과</th></tr></thead>
+            <tbody>
+              <tr><td>예선 (300명)</td><td class="num">220점 · #7위</td></tr>
+              <tr><td>16강</td><td class="num">210 : 200</td></tr>
+              <tr><td>8강</td><td class="num">210 : 140</td></tr>
+              <tr><td>4강</td><td class="num">200 : 170</td></tr>
+              <tr><td>결승</td><td class="num">230 : 160</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta"><strong>최종 순위:</strong> 1위 쑤니 · 2위 bot014 · 3위 bot012 · 4위 bot004.<br>
+        <strong>참가:</strong> 300명 — 사람 2명(쑤니, 아나)과 봇 298명. 대회 단계 9/9 확정, 경기 16/16 완료.<br>
+        <strong>1차 진행 참고:</strong> 같은 날 1:1 300명 대회가 두 번 진행됐습니다. 1차(기록 ID <span class="idchip">72a81882d4376c8b302e40e1</span>)는 16강에서 기술적 몰수 시각 오류가 있어 무효 처리했고 공식 결과로 세지 않습니다. 위 내용은 기록된 공식 대회입니다.<br>
+        <strong>대회 기록 ID:</strong> <span class="idchip">0b65265f391e3decec149ded</span></p>
+      </div>
+    </article>
+  </section>
+
+  <section id="rehearsal-ko">
+    <h2>리허설 및 완료되지 않은 기록</h2>
+
+    <article class="event rehearsal">
+      <div class="head">
+        <p class="date">2026-12-19 · 20:00 KST</p>
+        <h3>3:3 영어 리허설(내부 테스트) — 완료된 공개 대회 아님</h3>
+        <p class="badges"><span class="pill amber">내부 리허설</span><span class="pill amber">완료 대회 아님</span></p>
+      </div>
+      <div class="body">
+        <p>2026년 12월 19일 영어 3:3 형식으로 16팀·48명 리허설이 예정됐습니다. 시작 시각에 단계가 자동으로 열리지 않았고, 대진표가 중복 생성됐으며, 여러 방이 0:0 자동 몰수로 끝났습니다. 야간 전수 점검 뒤 리허설을 중단했고, 중단 전까지 정상 완료된 경기는 1경기뿐이었습니다.</p>
+        <p>분명히 밝힙니다. <strong>12월 19일 리허설은 완료된 대회, 공식 결과, 이용 실적으로 제시하지 않습니다.</strong> 그날 발견된 문제 22건을 고치고 플랫폼을 다시 만든 뒤 2026년 12월 24일부터 라이브 대회를 재개했습니다. 앱의 대회 기록에는 투명성을 위해 12월 19일 기록과 이전 시뮬레이션 기록이 리허설·시뮬레이션 자료로 표시되어 남아 있습니다.</p>
+        <p class="meta"><strong>참고 기록 ID:</strong> <span class="idchip">6b1656b5a577e5fc7dee2f4e</span></p>
+      </div>
+    </article>
+  </section>
+
+  <section id="qa-ko">
+    <h2>라이브 검증(QA) — 대회 아님</h2>
+    <article class="event qa">
+      <div class="head">
+        <p class="date">2026-12-28 · 라이브 사이트</p>
+        <h3>라이브 E2E 검증 — 128/128 항목 통과</h3>
+        <p class="badges"><span class="pill blue">자동 QA</span><span class="pill amber">사람 대회 결과 아님</span></p>
+      </div>
+      <div class="body">
+        <p>2026년 12월 28일(KST) 라이브 운영 사이트 <strong>https://battlelingo.com</strong>에서 데스크톱(1280×720)과 모바일(390×844)으로 자동 브라우저 검증을 실행했습니다. 위의 사람 대회 결과와 분명히 구분되는 기술 검증 결과입니다.</p>
+        <div class="tablewrap">
+          <table>
+            <thead><tr><th>시나리오</th><th>항목</th><th>확인 내용</th></tr></thead>
+            <tbody>
+              <tr><td>오늘의 대회 코스</td><td class="num">27/27</td><td>관리자 오픈 → 참가자 카드 → 참가 → 입장 → 3단계 안내 → 싹 정리 완주 → 도장 1/1(140점) → 결과판 → 닫기 → ‘오늘 대회 끝’</td></tr>
+              <tr><td>AI 라이벌(빠른 대전)</td><td class="num">31/31</td><td>몬스터 단어 막기 ko 40:20(데스크톱) · 싹 정리 ko 140:10(모바일) · 몬스터 단어 막기 en 40:10</td></tr>
+              <tr><td>사람 매치룸</td><td class="num">56/56</td><td>몬스터 단어 막기: 1:1 40:40 · 2:2 80:80 · 3:3 120:120 — 싹 정리: 1:1 140:140 · 2:2 280:280 · 3:3 420:420</td></tr>
+              <tr><td>3단계 안내·듣기 음성</td><td class="num">14/14</td><td>8개 종목 모두 3단계 안내 표시, 듣기 음성 한국어·영어 재생 성공</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="meta">콘솔 오류 0건 · 데스크톱·모바일 가로 넘침 0px. 검증 중 만든 임시 데이터는 정리했습니다.</p>
+      </div>
+    </article>
+  </section>
+
+  <section id="verify-ko">
+    <h2>라이브 플랫폼 직접 확인하기</h2>
+    <div class="card">
+      <ol class="steps">
+        <li><strong>배틀 페이지:</strong> <a href="https://battlelingo.com/english-battle">battlelingo.com/english-battle</a>(영어) 또는 <a href="https://battlelingo.com/korean-battle">battlelingo.com/korean-battle</a>(한국어)을 엽니다. 8개 종목이 모두 라이브이며 <strong>PLAY</strong>로 표시되고, 자리표시 문구 없이 지금 바로 플레이할 수 있습니다. ‘빠른 대전’, ‘AI 봇과 1:1 대결’은 로그인 없이 바로 시작되고, ‘방 만들기’는 6자리 코드로 1:1·2:2·3:3 방을 엽니다.</li>
+        <li><strong>매치룸:</strong> <a href="https://battlelingo.com/english-battle/rooms">/english-battle/rooms</a> 또는 <a href="https://battlelingo.com/korean-battle/rooms">/korean-battle/rooms</a>. 기다리는 사람이 없으면 목록에 “열린 방이 없습니다. 첫 방을 만들어 보세요”라고 정직하게 표시되며, <strong>방 만들기</strong>를 누르면 바로 열립니다.</li>
+        <li><strong>대회 기록:</strong> <a href="https://battlelingo.com/tournaments">battlelingo.com/tournaments</a> → ‘종료 및 시뮬레이션 기록’에서 12월 24일·25일 대회와 대진표를 볼 수 있습니다.</li>
+        <li><strong>개인정보 안내:</strong> <a href="/privacy/">battlelingo.com/privacy/</a></li>
+        <li><strong>오픈 리서치:</strong> <a href="/research/">battlelingo.com/research/</a> — 익명 집계 통계, DOI <a href="https://doi.org/10.5281/zenodo.25700588">10.5281/zenodo.25700588</a>.</li>
+      </ol>
+    </div>
+  </section>
+
+  <section id="claims-ko">
+    <h2>주장하지 않는 것</h2>
+    <div class="card">
+      <ul class="clean" style="margin-bottom:0">
+        <li>독립적으로 검증된 도입·평가 수치는 없으며 제시하지 않습니다.</li>
+        <li>봇 참가는 사람이 아닙니다. 위 모든 대회에 봇 수를 밝혔습니다.</li>
+        <li>12월 19일 리허설은 공개 대회로 완료되지 않았고 공식 결과로 세지 않습니다.</li>
+        <li>12월 28일 QA는 자동 기술 검증이며 사람 대회나 이용 통계가 아닙니다.</li>
+        <li>배틀링고는 시험 단계의 작은 독립 프로젝트이며, 이 기록은 자체 대회에 대한 것이지 제3자 평가가 아닙니다.</li>
+      </ul>
+    </div>
+  </section>
+
+  <section id="contact-ko">
+    <h2>데이터·정정·문의</h2>
+    <div class="card contact">
+      <p>이 페이지에는 참가자 닉네임, 팀 이름, 점수, 대회 기록 ID만 있습니다. 기록 정정, 닉네임 삭제 요청, 결과 검증 방법 문의는 <a class="mail" href="mailto:henry7113@gmail.com?subject=%5BResults%5D">henry7113@gmail.com</a>으로 제목 “Results”를 적어 보내 주세요.</p>
+      <p style="margin-bottom:0">익명 집계 통계는 <a href="/research/">/research/</a>에 따로 공개되어 있습니다(Zenodo DOI <a href="https://doi.org/10.5281/zenodo.25700588">10.5281/zenodo.25700588</a>). <a href="/privacy/">개인정보 처리 안내</a>도 함께 참고해 주세요.</p>
+    </div>
+  </section>
+
+</main>
+</div>
+
+<footer>
+  <div class="wrap">
+    <div>© 2026 KoreanClick International Education Institute (코리언클릭 국제교육원) · BattleLingo · Public Results · Updated 2026-12-28</div>
+    <div><a href="https://battlelingo.com/">BattleLingo home</a> · <a href="/results/">Results</a> · <a href="/privacy/">Privacy</a> · <a href="/research/">Open Research</a></div>
+  </div>
+</footer>
+
+<script>
+(function () {
+  var q = "";
+  try { q = new URLSearchParams(location.search).get("lang") || ""; } catch (e) {}
+  q = String(q).toLowerCase().split("-")[0];
+  var initial = q === "ko" ? "ko" : "en";
+  function apply(lang) {
+    document.documentElement.lang = lang;
+    var blocks = document.querySelectorAll("[data-lang]");
+    for (var i = 0; i < blocks.length; i++) blocks[i].hidden = blocks[i].getAttribute("data-lang") !== lang;
+    var buttons = document.querySelectorAll("[data-lang-btn]");
+    for (var j = 0; j < buttons.length; j++) buttons[j].setAttribute("aria-pressed", buttons[j].getAttribute("data-lang-btn") === lang ? "true" : "false");
+    document.title = lang === "ko" ? document.body.getAttribute("data-title-ko") : document.body.getAttribute("data-title-en");
+  }
+  var btns = document.querySelectorAll("[data-lang-btn]");
+  for (var k = 0; k < btns.length; k++) {
+    btns[k].addEventListener("click", function () {
+      var lang = this.getAttribute("data-lang-btn");
+      apply(lang);
+      try {
+        var url = new URL(location.href);
+        if (lang === "ko") url.searchParams.set("lang", "ko");
+        else url.searchParams.delete("lang");
+        history.replaceState(null, "", url.pathname + url.search + url.hash);
+      } catch (e) {}
+    });
+  }
+  apply(initial);
+})();
+</script>
+</body>
+</html>

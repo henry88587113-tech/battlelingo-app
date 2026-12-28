@@ -42,6 +42,9 @@ cp dist/index.html dist/1219.html
 # /mypage 도 mypage.html 로 응답되게 둔다(200) — 404.html 폴백으로 열리면 문서 응답이 404 라
 # 브라우저 콘솔에 'Failed to load resource: 404' 가 3번 찍힌다(2026-12-25 확인).
 cp dist/index.html dist/mypage.html
+# 2026-12-28 awelist 재심사: 리뷰어가 직접 여는 대표 페이지도 HTTP 200으로 응답하게 한다
+# (전에는 404.html 폴백으로 화면은 떴지만 문서 상태가 404였다 — /faq·/english-battle·/korean-battle·/tournaments·/rankings).
+for _page in faq english-battle korean-battle tournaments rankings; do cp dist/index.html "dist/${_page}.html"; done
 touch dist/.nojekyll
 
 REMOTE_URL="$(git remote get-url "${REMOTE:-origin}")"

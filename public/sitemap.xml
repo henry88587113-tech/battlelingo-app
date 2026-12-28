@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- 배틀링고 (BattleLingo) sitemap · 2026-12-28
-     이 사이트는 해시 라우트(#/…) SPA라 검색엔진이 색인하는 문서 URL은 루트 1개뿐입니다.
+     앱 화면은 SPA라 색인되는 문서 URL은 루트 1개이고, 정적 페이지(/research/, /privacy/, /results/)를 함께 등록합니다.
      언어별 주소는 ?lang= 파라미터로 열리며(ko는 기본 주소), 아래 hreflang 과 쌍을 이룹니다. -->
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
         xmlns:xhtml="http://www.w3.org/1999/xhtml">
@@ -22,5 +22,23 @@
     <lastmod>2026-12-28</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.8</priority>
+  </url>
+  <url>
+    <loc>https://battlelingo.com/privacy/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://battlelingo.com/privacy/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://battlelingo.com/privacy/?lang=ko"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://battlelingo.com/privacy/"/>
+  </url>
+  <url>
+    <loc>https://battlelingo.com/results/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <changefreq>monthly</changefreq>
+    <priority>0.6</priority>
+    <xhtml:link rel="alternate" hreflang="en" href="https://battlelingo.com/results/"/>
+    <xhtml:link rel="alternate" hreflang="ko" href="https://battlelingo.com/results/?lang=ko"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://battlelingo.com/results/"/>
   </url>
 </urlset>

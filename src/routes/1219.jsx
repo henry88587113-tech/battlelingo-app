@@ -8,11 +8,11 @@ import TournamentFaq from "@/components/faq/TournamentFaq";
 export const Route = createFileRoute("/1219")({
   head: () => ({
     meta: [
-      { title: "3명만 모이면 출전! · 배틀링고 3:3 영어 배틀 대회" },
+      { title: "3:3 영어 배틀 리허설 (종료) · 배틀링고" },
       {
         name: "description",
         content:
-          "12월 19일(토) 저녁 8시, 온라인 3:3 영어 배틀 대회. 문제 아주 쉬워요 · 5게임 × 5문제 · 약 30분. 선착순 16팀, 12월 17일 밤 12시 마감. 지금 바로 팀 신청하세요.",
+          "2026년 12월 19일 3:3 영어 배틀 리허설은 내부 테스트로 진행되었고 기술 문제로 완료되지 않았습니다. 공식 대회 결과는 battlelingo.com/results/ 에서 확인하세요.",
       },
       { property: "og:type", content: "website" },
       { property: "og:site_name", content: "배틀링고 BATTLE LINGO" },
@@ -131,8 +131,15 @@ function Event1219Page() {
           </a>
         </header>
 
+        {/* 2026-12-28 awelist 재심사: 12/19 리허설은 완료되지 않은 내부 테스트 — 지난 안내문이 아직 신청을 받는 것처럼 보이지 않게 종료 안내를 맨 위에 고정한다. */}
+        <section className="ended-banner" role="note">
+          <b>종료된 리허설입니다</b>
+          <span>2026-12-19 3:3 영어 리허설은 내부 테스트로 진행됐고 기술 문제로 완료되지 않았습니다. 공식 대회 결과는 아래에서 확인하세요.</span>
+          <a href="/results/">공개 대회 결과 보기 →</a>
+        </section>
+
         <p className="kicker">배틀링고 3:3 영어 배틀 대회</p>
-        <p className="tag">테스트 대회 · 문제 아주 쉬워요</p>
+        <p className="tag">종료된 리허설 · 문제 아주 쉬워요</p>
 
         <h1>
           3명만 모이면
@@ -287,6 +294,10 @@ const css = `
 .e1219 .brand b{display:block;font-family:"Chakra Petch","Noto Sans KR",sans-serif;font-size:15px;letter-spacing:.06em;line-height:1.1}
 .e1219 .brand i{display:block;font-style:normal;font-size:10px;color:#7A8099;letter-spacing:.02em;margin-top:1px}
 .e1219 .brand-site{margin-left:auto;font-size:11px;color:#7A8099;text-decoration:none;border-bottom:1px solid rgba(122,128,153,.3);padding-bottom:1px}
+.e1219 .ended-banner{display:flex;flex-direction:column;gap:4px;background:#131735;color:#fff;border-radius:14px;padding:14px 16px;margin:0 0 18px;font-size:12.5px;line-height:1.5}
+.e1219 .ended-banner b{font-size:14px;font-weight:900;letter-spacing:-.01em}
+.e1219 .ended-banner span{color:#CDD3E6}
+.e1219 .ended-banner a{align-self:flex-start;margin-top:4px;color:#7DD3FC;font-weight:800;text-decoration:underline;text-underline-offset:2px}
 .e1219 .kicker{text-align:center;font-size:12.5px;font-weight:600;color:#5C6280;letter-spacing:.02em;margin:0 0 10px}
 .e1219 .tag{width:fit-content;margin:0 auto 12px;background:#FF583A;color:#fff;font-size:12.5px;font-weight:700;padding:6px 14px;border-radius:999px;transform:rotate(-1.4deg);box-shadow:0 4px 12px rgba(255,88,58,.25)}
 .e1219 h1{font-family:inherit;font-weight:900;font-size:clamp(38px,11vw,48px);line-height:1.16;letter-spacing:-.045em;text-align:center;margin:2px 0 0;padding-bottom:2px}
