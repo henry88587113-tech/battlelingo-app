@@ -1,0 +1,1 @@
+import{t as e}from"./RoomsBoard-B9kjUpwT.js";import{fc as t}from"./index-NMa58MKY.js";var n=t();function r(){return n.jsx(e,{language:`en`,basePath:`/english-battle/rooms`})}export{r as component};

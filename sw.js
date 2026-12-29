@@ -44,7 +44,10 @@
 //            첫 탭이 🎵 토글 버튼일 때 곧바로 🔇(음소거)로 꺼지던 버그 수리(첫 탭은 켜기만) · click·touchend 제스처 추가
 // 2026-12-28 📱 모바일 헤더 수리(360·390px) — 상단 '🔑 로그인' 버튼이 화면 밖으로 잘리던 버그: 헤더 오른쪽 묶음 모바일 간격 gap-1 ·
 //            로그인 버튼 whitespace-nowrap/shrink-0 · 앱 설치 글자 라벨은 sm 이상만(좁은 폰은 📲 아이콘) · 언어 버튼 좁은 화면에선 🌐 아이콘만
-const SW_VERSION = "2026-12-28-bgm.3";
+const SW_VERSION = "2026-12-29-spellingbee.1";
+// 2026-12-29 🐝 배틀링고 한·영 스펠링 비 정식 탑재 — /spelling-bee (한국어 60 + English 60 = 120단어 · 정적 MP3 240개) ·
+//            채점 = 타일 탭/키보드 100% · 정답 뒤 "🎤 한 번 따라 말해 보세요!" 선택 보너스(하트·점수 차감 0) ·
+//            3하트·콤보·20초 타이머 · 3단계 안내 카드 · 한 판 완료 시 통합 학습 이력(student_history) 자동 저장
 self.SW_VERSION = SW_VERSION;
 self.addEventListener("install", () => {
   self.skipWaiting();

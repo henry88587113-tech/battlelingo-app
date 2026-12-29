@@ -1,0 +1,1 @@
+import{cc as e,fc as t}from"./index-NMa58MKY.js";var n=t();function r(){return n.jsx(e,{})}export{r as component};

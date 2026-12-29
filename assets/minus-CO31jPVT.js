@@ -1,0 +1,1 @@
+import{ss as e}from"./index-NMa58MKY.js";var t=e(`Minus`,[[`path`,{d:`M5 12h14`,key:`1ays0h`}]]);export{t};
