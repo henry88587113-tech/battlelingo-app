@@ -1,0 +1,1 @@
+import{ls as e}from"./index-DVx4C3C8.js";var t=e(`ChevronLeft`,[[`path`,{d:`m15 18-6-6 6-6`,key:`1wnfg3`}]]);export{t};

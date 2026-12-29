@@ -1,0 +1,1 @@
+import{L as e}from"./index-DVx4C3C8.js";var t=e;export{t as errorComponent};
