@@ -62,6 +62,9 @@ export default function QuickMatchLauncher({
   basePath = "/rooms",
   variant = "button",
   className = "",
+  // 2026-12-29 방문자 잡기 홈 2층 카드 — 다른 버튼(카드)에서 이 창만 열 수 있게 한다.
+  hideTrigger = false,
+  openSignal = 0,
 }) {
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -412,6 +415,12 @@ export default function QuickMatchLauncher({
     setOpen(false);
   };
 
+  // 홈 큰 카드에서 보낸 열기 신호(숫자가 바뀌면 기존 빠른 대전 창을 연다) — 다른 화면의 동작은 그대로.
+  useEffect(() => {
+    if (openSignal > 0) handleOpenChange(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [openSignal]);
+
   const pickDifficulty = (id) => {
     setPrefs((prev) => {
       const next = { ...prev, difficulty: id };
@@ -472,7 +481,7 @@ export default function QuickMatchLauncher({
 
   return (
     <>
-      {trigger}
+      {hideTrigger ? null : trigger}
       <Dialog open={open} onOpenChange={handleOpenChange}>
         <DialogContent
           data-testid="quick-match-dialog"
