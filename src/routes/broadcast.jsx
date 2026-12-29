@@ -791,6 +791,39 @@ function BroadcastHub({ user, data, search }) {
       : null;
   const stageRoom =
     baseRoom || (selectedItem && liveActive ? roomFromLive(activeCode, liveActive, selectedItem) : null);
+  // 2026-12-30: 선수 카드의 실시간 입력(타자·보기 선택·정답/오답·콤보)은 각 폰이 방 노드
+  // (arenaV5/rooms/{code}/players)에 직접 쓴다. 호스트의 중계 스냅샷(arenaV5/broadcast)만
+  // 기다리면 느린 망(나이지리아 등) 선수의 글자 입력이 다음 정답까지 멈춰 보이므로,
+  // 방 노드의 선수(더 신선한 직접 통로)를 중계 스냅샷 위에 합쳐 쓴다.
+  const stageLive = useMemo(() => {
+    const base = liveActive || null;
+    const roomPlayers = (stageRoom?.live_players || []).filter(
+      (player) => player && (player.team === "red" || player.team === "blue"),
+    );
+    if (!roomPlayers.length) return base;
+    const baseList = (base?.players || []).filter((player) => player && player.name);
+    const roomByEmail = new Map();
+    roomPlayers.forEach((player) => {
+      const key = String(player.email || "").trim().toLowerCase();
+      if (key && !roomByEmail.has(key)) roomByEmail.set(key, player);
+    });
+    const seen = new Set();
+    const merged = baseList.map((player) => {
+      const key = String(player.email || "").trim().toLowerCase();
+      const livePlayer = key ? roomByEmail.get(key) : null;
+      if (!livePlayer) return player;
+      seen.add(key);
+      return {
+        ...player,
+        ...livePlayer,
+        liveView: livePlayer.liveView || player.liveView || null,
+      };
+    });
+    roomByEmail.forEach((player, key) => {
+      if (!seen.has(key)) merged.push(player);
+    });
+    return { ...(base || {}), status: base?.status || stageRoom?.status || "live", players: merged };
+  }, [liveActive, stageRoom]);
   // #9: 지금 중계 중인 경기의 대진 행 — 상단 단계 배지(16강/8강/4강/3·4위전/결승)·결승 판정에 쓴다.
   const activeMatch = useMemo(() => {
     if (selectedItem?.match) return selectedItem.match;
@@ -810,14 +843,14 @@ function BroadcastHub({ user, data, search }) {
   const stageActiveNow = (stageStatusNow === "live" || stagePhaseNow === "playing") && selectedItem?.kind !== "escape";
   const stageQuestionBlank = useMemo(() => {
     if (!stageActiveNow || !stageRoom) return false;
-    const players = liveActive?.players || [];
+    const players = stageLive?.players || [];
     const hasPlayerQuestion = players.some(
       (p) => p?.liveView && (String(p.liveView.prompt || "").trim() || (p.liveView.options || []).length),
     );
-    const q = liveActive?.currentQuestion || {};
+    const q = stageLive?.currentQuestion || {};
     const hasRoomQuestion = Boolean(String(q.prompt || "").trim() || (q.options || []).length);
     return !hasPlayerQuestion && !hasRoomQuestion;
-  }, [stageActiveNow, stageRoom, liveActive]);
+  }, [stageActiveNow, stageRoom, stageLive]);
   const stageSyncRef = useRef({ key: "", tries: 0 });
   const [stageSyncTick, setStageSyncTick] = useState(0);
   useEffect(() => {
@@ -1146,7 +1179,7 @@ function BroadcastHub({ user, data, search }) {
           config={data.config}
           questions={stageQuestions}
           tournaments={stageTournaments}
-          live={liveActive}
+          live={stageLive}
           soundOn={soundOn}
         />
       </BroadcastBoundary>

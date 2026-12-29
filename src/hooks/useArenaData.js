@@ -346,6 +346,15 @@ export function useRoom(code) {
       alive = false;
     };
   }, [roomTournamentId, roomMatchId, roomHasBotSeat]);
+  // 2026-12-30: 봇 라이브 풀이는 방 시작 시각 기준 경과 시간으로도 움직인다 — 봇 자리가 있는
+  // 방에서만 1초 시계로 live_bot 투영 행을 다시 계산한다(가상 상태 · Firestore 쓰기 0).
+  const [botNow, setBotNow] = useState(0);
+  useEffect(() => {
+    if (!botContext || roomFinished || !mergedRoom) return undefined;
+    setBotNow(Date.now());
+    const timer = setInterval(() => setBotNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [botContext, roomFinished, mergedRoom?.id, mergedRoom?.status]);
   const botLiveRows = useMemo(() => {
     if (!botContext || roomFinished || !mergedRoom) return [];
     try {
@@ -355,11 +364,12 @@ export function useRoom(code) {
         room: mergedRoom,
         rows: mergedScores,
         finished: roomFinished,
+        now: botNow || undefined,
       });
     } catch {
       return [];
     }
-  }, [botContext, mergedRoom, mergedScores, roomFinished]);
+  }, [botContext, mergedRoom, mergedScores, roomFinished, botNow]);
   const displayScores = useMemo(
     () => (botLiveRows.length ? [...mergedScores, ...botLiveRows] : mergedScores),
     [mergedScores, botLiveRows],

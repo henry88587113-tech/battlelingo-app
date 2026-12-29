@@ -612,7 +612,7 @@ test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드(imefix.2) 이상을 가리킨다
   // 2026-12-25 ⚡ fastscore.1 · 2026-12-26 🎮 tutorial.1 · 🃏 gostop.1 · 🛠️ b1b4.1 · 2026-12-27 📊 internal.1 · 2026-12-28 · 2026-12-29 는 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
   assert.match(
     sw,
-    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+)";/,
+    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-botlive\.\d+)";/,
   );
 });
 

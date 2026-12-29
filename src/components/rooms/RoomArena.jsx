@@ -2019,7 +2019,13 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         (player) =>
           `${player.uid}:${player.name || ""}:${player.score}:${player.roundScore ?? ""}:${player.roundIndex ?? ""}:${
             player.status
-          }:${player.elapsedMs}:${player.currentPrompt || ""}:${player.ready ? 1 : 0}`,
+          }:${player.elapsedMs}:${player.currentPrompt || ""}:${player.ready ? 1 : 0}:${player.combo ?? 0}:${
+            player.accuracy ?? 0
+          }:${player.questionIndex ?? ""}:${player.totalQuestions ?? ""}:${player.liveView?.gameId || ""}:${
+            player.liveView?.questionIndex ?? ""
+          }:${player.liveView?.lastResult || ""}:${player.liveView?.currentInput || ""}:${
+            player.liveView?.selectedOption || ""
+          }:${player.liveView?.combo ?? player.combo ?? ""}:${player.liveView?.score ?? ""}`,
       )
       .join(","),
   ].join("|");

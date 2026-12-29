@@ -5,6 +5,7 @@ import { tournamentStage } from "@/lib/categories";
 import { decideWinner } from "@/lib/winner";
 import { normalizeCountry } from "@/lib/countries";
 import { liveScoreBoard, playerCardScore, savedTotalOf } from "@/lib/scoreMath";
+import { botLivePlayers } from "@/lib/botLiveScore";
 
 // 등록된 스폰서 배너가 하나도 없을 때만 쓰는 BattleLingo 자체 배너.
 // (타사 로고는 절대 넣지 않는다 — 운영진이 관리자에서 등록한 배너만 방송에 나간다)
@@ -404,7 +405,7 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
   return { relay: Boolean(relay), rounds, totals: { red: sumOf("red"), blue: sumOf("blue") }, solo, hasLate: lateOf(rows) };
 }
 
-export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading = false, match = null }) {
+export function buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading = false, match = null, nowMs = 0 }) {
   const demo = !room;
   // Profile photos from the live profile directory, matched by email then name.
   const photoOf = (email, name) => {
@@ -450,12 +451,37 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   // ── 2026-12-21 KHUN92: 중계에 보여 줄 '지금 진행 중인 게임'은 전역 round_index 가 아니라
   //    실제로 선수가 풀고 있는 liveView.gameId 에서 고른다 — 라벨(게임명)과 문제 본문이
   //    서로 다른 게임으로 어굿나지 않게.
-  const livePlayersAll = (live?.players || []).filter((player) => player && player.name);
+  // ── 2026-12-30: 사람 vs 봇 대회 — 봇 진영은 방에 들어와 liveView 를 쓰지 않는다.
+  //    종료 정산과 같은 시드(botLiveScore.js)로 봇 카드의 실시간 풀이(문제·타자/선택·정답/오답·
+  //    콤보·점수)를 합성해 사람 선수 카드와 같은 모양(live.players)으로 합친다.
+  //    live_bot 표시가 붙어 제출 카운트·입장 판정에서는 계속 빠진다(가상 상태 · Firestore 쓰기 0).
+  const humanLivePlayers = (live?.players || []).filter((player) => player && player.name && player.live_bot !== true);
+  const botTournament = (tournaments || []).find((item) => item.id === source.tournament_id) ||
+    (match?.tournament_id ? (tournaments || []).find((item) => item.id === match.tournament_id) : null) ||
+    null;
+  let botPlayersLive = [];
+  if (!demo && !finished && match && botTournament) {
+    try {
+      botPlayersLive = botLivePlayers({
+        tournament: botTournament,
+        match,
+        room: source,
+        rows: rowList,
+        players: source.live_players || [],
+        questions: questions || [],
+        now: Number(nowMs) > 0 ? Number(nowMs) : Date.now(),
+      });
+    } catch {
+      botPlayersLive = [];
+    }
+  }
+  const livePlayersAll = botPlayersLive.length ? [...humanLivePlayers, ...botPlayersLive] : humanLivePlayers;
   // 2026-12-23 RTDB 단일 통로: 중계 스코어보드도 참가자 폰과 같은 liveScoreBoard 로 계산한다.
   // rows = Firestore GameScore + RTDB 점수 트리(arenaV5/live/{code}/scores)의 합친 행.
   // → 개인 카드 합 === 팀 합계 === 참가자 폰 스코어보드 (동일한 식·동일한 데이터).
   const liveBoard = liveScoreBoard({ rows: rowList, players: livePlayersAll, room: source, finished });
-  const liveViewList = livePlayersAll
+  // 무대의 문제 스냅샷은 사람 선수의 liveView 에서만 고른다(봇 합성 스냅샷은 카드 전용).
+  const liveViewList = humanLivePlayers
     .map((player) => ({ player, view: player?.liveView }))
     .filter(({ view }) => view && (view.gameId || view.prompt || (view.options || []).length));
   // ── 2026-12-24 (R16-1 사고): 중계 무대의 게임 라벨·문제·보기·문항 번호는
@@ -514,7 +540,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
 
   // 레이스 중에는 선수마다 진행 중인 라운드가 다르다 — 헤더에 보여 줄 분포.
   const roundDistribution = lineup.map((itemGameId, index) => {
-    const count = livePlayersAll.filter((player) => {
+    const count = humanLivePlayers.filter((player) => {
       const ownGame = player?.liveView?.gameId || "";
       if (ownGame) return ownGame === itemGameId;
       const ownRound = Number(player?.roundIndex) || 0;
@@ -535,6 +561,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   );
   const answeredEmails = new Set();
   livePlayersAll.forEach((player) => {
+    if (player?.live_bot === true) return; // 봇 라이브 가상 선수는 "제출" 카운트에 넣지 않는다
     const email = String(player.email || "").toLowerCase();
     if (!email) return;
     const result = String(player?.liveView?.lastResult || "");
@@ -617,7 +644,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
             ? savedTotalOf(rows, player.email || "")
             : playerCardScore(rows, { ...player, email: player.email || "", totalQuestions: player?.liveView?.totalQuestions });
         })(),
-        submitted: isSubmittedEmail(player.email || "") || player.status === "submitted",
+        submitted: player.live_bot === true ? false : isSubmittedEmail(player.email || "") || player.status === "submitted",
         side,
         slot: index,
         status: player.status || "waiting",

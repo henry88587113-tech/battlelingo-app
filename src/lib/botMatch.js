@@ -129,13 +129,30 @@ function gameLimitMsOf(gameId, questionCount) {
   return (GAME_LIMIT_SECONDS[gameId] || 20) * 1000;
 }
 
+// 문항별 정답 여부 배열에서 가장 긴 연속 정답(콤보) 길이.
+export function maxRunOf(outcomes = []) {
+  let best = 0;
+  let run = 0;
+  for (const ok of outcomes) {
+    run = ok ? run + 1 : 0;
+    best = Math.max(best, run);
+  }
+  return best;
+}
+
 // 한 선수가 한 게임에서 맞힌 문항 수 → 점수(정답 1개 = 10점) · 정답률 · 최대 콤보.
+// 2026-12-30: 문항별 정답/오답(outcomes)도 함께 남긴다 — 난수 소비 순서는 예전과 완전히
+// 같아서(문항당 rng() 1회) 종료 정산 점수는 한 점도 바뀌지 않는다. 중계화면의 봇 실시간
+// 풀이(정답/오답 배지·콤보·Q 진행)를 정산과 같은 시드로 그릴 때 쓴다.
 function rollRound(rng, { count, probability, limitMs }) {
   let correct = 0;
   let combo = 0;
   let maxCombo = 0;
+  const outcomes = [];
   for (let q = 0; q < count; q += 1) {
-    if (rng() < probability) {
+    const ok = rng() < probability;
+    outcomes.push(ok);
+    if (ok) {
       correct += 1;
       combo += 1;
       maxCombo = Math.max(maxCombo, combo);
@@ -148,6 +165,7 @@ function rollRound(rng, { count, probability, limitMs }) {
     correct,
     accuracy: count > 0 ? Math.round((correct / count) * 100) : 0,
     combo_max: maxCombo,
+    outcomes,
     // 실제 풀이 시간처럼: 제한 시간의 35%~85% 사이, 최소 4초.
     elapsed_ms: Math.max(4000, Math.round(limitMs * (0.35 + rng() * 0.5))),
   };
@@ -213,6 +231,7 @@ export function simulateBotMatch({
           score: rolled.score,
           accuracy: rolled.accuracy,
           combo_max: rolled.combo_max,
+          outcomes: [...rolled.outcomes],
           elapsed_ms: rolled.elapsed_ms,
         });
       });
@@ -225,9 +244,23 @@ export function simulateBotMatch({
   const bump = (row, delta) => {
     const nextCorrect = Math.max(0, Math.min(count, Math.round(row.score / POINTS_PER_QUESTION) + delta));
     const before = row.score;
+    // 문항별 결과(outcomes)도 점수와 같은 개수가 되게 함께 고친다 — 중계의 라이브 풀이가
+    // 최종 정산 점수·콤보와 정확히 같은 모양이 되도록.
+    if (Array.isArray(row.outcomes) && row.outcomes.length === count) {
+      const cur = row.outcomes.filter(Boolean).length;
+      if (nextCorrect > cur) {
+        const idx = row.outcomes.findIndex((value) => !value);
+        if (idx >= 0) row.outcomes = row.outcomes.map((value, i) => (i === idx ? true : value));
+      } else if (nextCorrect < cur) {
+        const idx = row.outcomes.lastIndexOf(true);
+        if (idx >= 0) row.outcomes = row.outcomes.map((value, i) => (i === idx ? false : value));
+      }
+    }
     row.score = nextCorrect * POINTS_PER_QUESTION;
     row.accuracy = count > 0 ? Math.round((nextCorrect / count) * 100) : 0;
-    row.combo_max = Math.max(row.combo_max, nextCorrect > 0 ? 1 : 0);
+    row.combo_max = Array.isArray(row.outcomes)
+      ? Math.max(maxRunOf(row.outcomes), nextCorrect > 0 ? 1 : 0)
+      : Math.max(row.combo_max, nextCorrect > 0 ? 1 : 0);
     return row.score - before;
   };
 

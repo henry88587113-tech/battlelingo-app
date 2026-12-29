@@ -11,6 +11,7 @@ import BroadcastTicker from "./BroadcastTicker";
 import BroadcastCountdown from "./BroadcastCountdown";
 import BroadcastVictoryOverlay from "./BroadcastVictoryOverlay";
 import { buildBroadcastModel } from "@/lib/broadcast";
+import { isBotEmail } from "@/lib/bots";
 import { gameNameIn } from "@/lib/broadcastGold";
 import { useLang } from "@/lib/utils";
 import { playFanfare, unlockAudio } from "@/lib/fanfare";
@@ -38,9 +39,28 @@ export default function BroadcastStage({ room, scores, config, questions, tourna
   // H-1: 영어 대회면 티커 기본 언어도 English (사용자가 직접 바꿀 때만 그 선택을 유지)
   const [tickerLang, setTickerLang] = useTickerLang(room?.language === "en" ? "en" : "ko");
 
+  // 2026-12-30: 사람 vs 봇 대회 — 봇 선수 카드의 실시간 풀이(타자/선택·정답/오답·콤보)가
+  // 시간에 따라 움직이도록, 봇 자리가 있는 방에서는 400ms 시계로 모델을 다시 그린다.
+  // (사람 선수는 RTDB 라이브 스냅샷이 바뀔 때마다 갱신된다. 봇이 없으면 시계도 0비용.)
+  const botSeatPresent = useMemo(() => {
+    const emails = [...(room?.red_emails || []), ...(room?.blue_emails || [])];
+    return emails.some((email) => isBotEmail(email)) || (live?.players || []).some((player) => player?.live_bot === true);
+  }, [room?.red_emails, room?.blue_emails, live]);
+  const [botNow, setBotNow] = useState(0);
+  useEffect(() => {
+    if (!botSeatPresent || room?.status === "finished") {
+      setBotNow(0);
+      return undefined;
+    }
+    setBotNow(Date.now());
+    const timer = setInterval(() => setBotNow(Date.now()), 400);
+    return () => clearInterval(timer);
+  }, [botSeatPresent, room?.status]);
+
   const baseModel = useMemo(
     () => buildBroadcastModel({ room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading, match }),
-    [room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading, match],
+    // botNow 가 바뀔 때마다 다시 그린다 — buildBroadcastModel 은 nowMs 가 없으면 Date.now() 로 봇 풀이를 계산한다.
+    [room, scores, config, questions, tournaments, live, profiles, lang, scoresLoading, match, botNow],
   );
   const model = useMemo(() => ({ ...baseModel, tickerLang, questionPending }), [baseModel, tickerLang, questionPending]);
   const feed = useMatchFeed(model, tickerLang);
