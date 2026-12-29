@@ -50,7 +50,7 @@ const GAME_LABELS = {
   // 배틀링고
   typing: '타이핑 배틀', 'sentence-order': '문장 순서', 'verb-typing': '동사 타이핑', 'fill-blank': '빈칸 채우기',
   listening: '듣기', 'listening-dictation': '듣기 받아쓰기', 'image-click': '이미지 클릭', tikkitaka: '티키타카',
-  escape: '방탈출', escape_room: '방탈출',
+  escape: '방탈출', escape_room: '방탈출', 'spelling-bee': '한·영 스펠링 비',
   // 영고
   spelling: '스펠링', pattern: '패턴 변환', 'timed-quiz': '시간제한 퀴즈', 'pattern-training': '패턴 훈련',
   shadowing: '쉐도잉', 'pattern-expansion': '문장 늘리기', 'vocab-match': '단어 매치', 'synonym-hunt': '유의어 사냥',

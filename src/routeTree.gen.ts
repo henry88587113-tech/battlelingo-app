@@ -29,6 +29,7 @@ import { Route as AuthedMypageRouteImport } from './routes/_authed/mypage'
 import { Route as AuthedPracticeRouteImport } from './routes/_authed/practice'
 import { Route as AuthedQuizRouteImport } from './routes/_authed/quiz'
 import { Route as AuthedRankingsRouteImport } from './routes/_authed/rankings'
+import { Route as AuthedSpellingBeeRouteImport } from './routes/_authed/spelling-bee'
 import { Route as AuthedStudioRouteImport } from './routes/_authed/studio'
 import { Route as AuthedTeacherBankRouteImport } from './routes/_authed/teacher-bank'
 import { Route as AuthedTeamRegisterRouteImport } from './routes/_authed/team-register'
@@ -177,6 +178,11 @@ const AuthedQuizRoute = AuthedQuizRouteImport.update({
 const AuthedRankingsRoute = AuthedRankingsRouteImport.update({
   id: '/rankings',
   path: '/rankings',
+  getParentRoute: () => AuthedRoute,
+} as any)
+const AuthedSpellingBeeRoute = AuthedSpellingBeeRouteImport.update({
+  id: '/spelling-bee',
+  path: '/spelling-bee',
   getParentRoute: () => AuthedRoute,
 } as any)
 const AuthedStudioRoute = AuthedStudioRouteImport.update({
@@ -467,6 +473,7 @@ export interface FileRoutesByFullPath {
   '/practice': typeof AuthedPracticeRoute
   '/quiz': typeof AuthedQuizRoute
   '/rankings': typeof AuthedRankingsRoute
+  '/spelling-bee': typeof AuthedSpellingBeeRoute
   '/studio': typeof AuthedStudioRoute
   '/teacher-bank': typeof AuthedTeacherBankRoute
   '/team-register': typeof AuthedTeamRegisterRoute
@@ -532,6 +539,7 @@ export interface FileRoutesByTo {
   '/practice': typeof AuthedPracticeRoute
   '/quiz': typeof AuthedQuizRoute
   '/rankings': typeof AuthedRankingsRoute
+  '/spelling-bee': typeof AuthedSpellingBeeRoute
   '/studio': typeof AuthedStudioRoute
   '/teacher-bank': typeof AuthedTeacherBankRoute
   '/team-register': typeof AuthedTeamRegisterRoute
@@ -605,6 +613,7 @@ export interface FileRoutesById {
   '/_authed/practice': typeof AuthedPracticeRoute
   '/_authed/quiz': typeof AuthedQuizRoute
   '/_authed/rankings': typeof AuthedRankingsRoute
+  '/_authed/spelling-bee': typeof AuthedSpellingBeeRoute
   '/_authed/studio': typeof AuthedStudioRoute
   '/_authed/teacher-bank': typeof AuthedTeacherBankRoute
   '/_authed/team-register': typeof AuthedTeamRegisterRoute
@@ -679,6 +688,7 @@ export interface FileRouteTypes {
     | '/practice'
     | '/quiz'
     | '/rankings'
+    | '/spelling-bee'
     | '/studio'
     | '/teacher-bank'
     | '/team-register'
@@ -744,6 +754,7 @@ export interface FileRouteTypes {
     | '/practice'
     | '/quiz'
     | '/rankings'
+    | '/spelling-bee'
     | '/studio'
     | '/teacher-bank'
     | '/team-register'
@@ -816,6 +827,7 @@ export interface FileRouteTypes {
     | '/_authed/practice'
     | '/_authed/quiz'
     | '/_authed/rankings'
+    | '/_authed/spelling-bee'
     | '/_authed/studio'
     | '/_authed/teacher-bank'
     | '/_authed/team-register'
@@ -1023,6 +1035,13 @@ declare module '@tanstack/react-router' {
       path: '/rankings'
       fullPath: '/rankings'
       preLoaderRoute: typeof AuthedRankingsRouteImport
+      parentRoute: typeof AuthedRoute
+    }
+    '/_authed/spelling-bee': {
+      id: '/_authed/spelling-bee'
+      path: '/spelling-bee'
+      fullPath: '/spelling-bee'
+      preLoaderRoute: typeof AuthedSpellingBeeRouteImport
       parentRoute: typeof AuthedRoute
     }
     '/_authed/studio': {
@@ -1503,6 +1522,7 @@ interface AuthedRouteChildren {
   AuthedPracticeRoute: typeof AuthedPracticeRoute
   AuthedQuizRoute: typeof AuthedQuizRoute
   AuthedRankingsRoute: typeof AuthedRankingsRoute
+  AuthedSpellingBeeRoute: typeof AuthedSpellingBeeRoute
   AuthedStudioRoute: typeof AuthedStudioRoute
   AuthedTeacherBankRoute: typeof AuthedTeacherBankRoute
   AuthedTeamRegisterRoute: typeof AuthedTeamRegisterRoute
@@ -1532,6 +1552,7 @@ const AuthedRouteChildren: AuthedRouteChildren = {
   AuthedPracticeRoute: AuthedPracticeRoute,
   AuthedQuizRoute: AuthedQuizRoute,
   AuthedRankingsRoute: AuthedRankingsRoute,
+  AuthedSpellingBeeRoute: AuthedSpellingBeeRoute,
   AuthedStudioRoute: AuthedStudioRoute,
   AuthedTeacherBankRoute: AuthedTeacherBankRoute,
   AuthedTeamRegisterRoute: AuthedTeamRegisterRoute,

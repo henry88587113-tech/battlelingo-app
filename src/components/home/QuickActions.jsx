@@ -1,9 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { Gamepad2, Swords, Trophy, Radio, ArrowRight, FileText, School } from "lucide-react";
+import { Gamepad2, Swords, Trophy, Radio, ArrowRight, FileText, School, Sparkles } from "lucide-react";
 import { BotBattleLauncher } from "@/components/rooms/CreateRoomDialog";
 import { useAuth } from "@/lib/AuthContext";
 
 const ACTIONS = [
+  {
+    // 2026-12-29 🐝 배틀링고 한·영 스펠링 비 — 듣고 한 글자씩! 120단어 · 3하트 · 콤보
+    to: "/spelling-bee",
+    icon: Sparkles,
+    ko: "🐝 한·영 스펠링 비",
+    en: "Spelling Bee",
+    desc: "듣고 한 글자씩! 120단어 · 3하트",
+    tone: "from-amber-400/25 text-amber-200 border-amber-400/30",
+  },
   {
     to: "/korean-battle/$gameId",
     params: { gameId: "topik" },
