@@ -44,7 +44,9 @@ cp dist/index.html dist/1219.html
 cp dist/index.html dist/mypage.html
 # 2026-12-28 awelist 재심사: 리뷰어가 직접 여는 대표 페이지도 HTTP 200으로 응답하게 한다
 # (전에는 404.html 폴백으로 화면은 떴지만 문서 상태가 404였다 — /faq·/english-battle·/korean-battle·/tournaments·/rankings).
-for _page in faq english-battle korean-battle tournaments rankings spelling-bee; do cp dist/index.html "dist/${_page}.html"; done
+# /team-register · /login 도 <page>.html 로 응답되게 둔다(200) — 404.html 폴백으로 열리면 문서 응답이 404 라
+# 브라우저 콘솔에 404가 찍히고, 23:00 대회 직전 「팀 합류」·로그인 화면이 불안해 보인다(2026-12-29 방문자 잡기 홈 점검).
+for _page in faq english-battle korean-battle tournaments rankings spelling-bee team-register login; do cp dist/index.html "dist/${_page}.html"; done
 # 매치룸(/english-battle/rooms · /korean-battle/rooms)도 HTTP 200으로 열리게 둔다(공개 대회 결과 페이지에서 바로 링크).
 for _dir in english-battle/rooms korean-battle/rooms; do mkdir -p "dist/${_dir}"; cp dist/index.html "dist/${_dir}/index.html"; done
 touch dist/.nojekyll
