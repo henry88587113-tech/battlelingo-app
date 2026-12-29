@@ -73,6 +73,18 @@ export const DICTATION_COMPOSE_CHARS = 8;        // 조합 update·조합 확정
 export const DICTATION_NO_KEY_MS = 180;          // 호환용(더 이상 단독 차단 기준으로 쓰지 않음)
 export const DICTATION_ACCUM_CHARS = 8;          // 호환용(누적 차단 규칙 제거 — 한 이벤트 8글자 버스트만)
 export const DICTATION_REPLACEMENT_CHARS = 6;    // insertReplacementText 한 번에 6글자+ 추가 교체 = 치팅성 치환
+// ── 2026-12-29 🚨 마이크 받아쓰기 우회(주은 양 실기기 23:05) — 단어 단위 소량 삽입 차단 ──
+// Gboard·삼성 키보드 음성 받아쓰기는 문장을 한 번에 8글자+로 넣지 않아도, 말하는 대로
+// 단어(2~5글자) 덩어리를 짧은 간격으로 계속 꽂는다(각 이벤트 < 8글자 → 예전 규칙을 통과).
+//  · 한 이벤트에 두 단어 이상(글자 사이 공백)이 들어오면 = 받아쓰기(손 타자는 공백을 따로 친다).
+//  · 짧은 창(2초) 안에 단어 덩어리(2글자+)가 여러 번(2회+) 합계 10글자+ 쌓이는데
+//    한 글자씩 늘어나는 정상 조합 진행(added 1)이 거의 없으면(≤1) = 받아쓰기.
+//    (정상 모바일 한글 자판은 한 글자씩 조합 update 가 끼어든다 — ⑥-1 Gboard 회귀 0오탐)
+export const DICTATION_MULTIWORD_MIN_CHARS = 2;  // 한 이벤트에 두 단어 이상(공백 포함) + 공백 제외 2글자+ = 받아쓰기
+export const DICTATION_CHUNK_WINDOW_MS = 2000;   // 단어 덩어리 누적 창(2초)
+export const DICTATION_CHUNK_SUM_CHARS = 10;     // 그 창에서 단어 덩어리(2글자+)로만 쌓인 공백 제외 글자 합 ≥ 10 = 받아쓰기
+export const DICTATION_CHUNK_MIN_EVENTS = 2;     // 단어 덩어리 이벤트 최소 횟수
+export const DICTATION_CHUNK_MAX_FINE = 1;       // 창 안에서 한 글자씩(added 1) 진행이 이만큼 이하면 받아쓰기
 
 // beforeinput·input 이벤트의 inputType 중 "입력 자체를 막아야 하는" 종류.
 //  - insertFromPaste · insertFromDrop · insertFromYank · insertFromDictation: 붙여넣기·끌어놓기·음성 받아쓰기
@@ -98,11 +110,11 @@ export function blockedInputReason(inputType) {
   return "paste"; // paste · yank
 }
 
-/** next 가 prev 보다 늘어난 부분 중 공백을 뺀 글자 수(접두·접미 공통분을 걷어낸다). */
-export function addedTextLength(prev, next) {
+/** next 가 prev 보다 늘어난 부분(접두·접미 공통분을 걷어낸 실제 추가 문자열). */
+export function addedSegment(prev, next) {
   const a = String(prev ?? "");
   const b = String(next ?? "");
-  if (b.length <= a.length) return 0;
+  if (b.length <= a.length) return "";
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
   let endA = a.length - 1;
@@ -111,16 +123,36 @@ export function addedTextLength(prev, next) {
     endA -= 1;
     endB -= 1;
   }
-  return b.slice(start, endB + 1).replace(/\s+/g, "").length;
+  return b.slice(start, endB + 1);
+}
+
+/** next 가 prev 보다 늘어난 부분 중 공백을 뺀 글자 수(접두·접미 공통분을 걷어낸다). */
+export function addedTextLength(prev, next) {
+  return addedSegment(prev, next).replace(/\s+/g, "").length;
+}
+
+/** 한 이벤트에 추가된 문자열 안에 "단어 사이 공백"(비공백 문자 사이의 공백)이 있는지 — 두 단어 이상이 한꺼번에. */
+export function hasInternalWordSpace(segment) {
+  return /\S\s+\S/.test(String(segment ?? ""));
 }
 
 /**
  * 입력 이벤트를 추적하는 순수 가드. (DOM·React 와 분리 — 유닛 테스트 대상)
  * 반환: { ok: true } | { ok: false, reason: "paste" | "drop" | "dictation" | "replacement", added? }
  */
-export function createTypingGuard() {
+export function createTypingGuard(options = {}) {
+  const clock = typeof options.now === "function" ? options.now : () => Date.now();
   let composing = false;
   let lastGoodValue = "";
+  // 최근에 들어온 "글자 덩어리" 기록 — 받아쓰기 단어 스트림 판정용(창: DICTATION_CHUNK_WINDOW_MS).
+  let recent = [];
+
+  const pruneRecent = (t) => {
+    recent = recent.filter((entry) => t - entry.t <= DICTATION_CHUNK_WINDOW_MS);
+  };
+  const clearRecent = () => {
+    recent = [];
+  };
 
   return {
     isComposing: () => composing,
@@ -129,6 +161,7 @@ export function createTypingGuard() {
     reset(initialValue = "") {
       composing = false;
       lastGoodValue = String(initialValue ?? "");
+      clearRecent();
     },
 
     // 어떤 키든 눌렀다(조합 확정 Enter 포함) — API 호환용.
@@ -145,6 +178,7 @@ export function createTypingGuard() {
       composing = false;
       const added = addedTextLength(previousText, finalText);
       if (added >= DICTATION_COMPOSE_CHARS) {
+        clearRecent();
         return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
       }
       lastGoodValue = String(finalText ?? "");
@@ -172,9 +206,11 @@ export function createTypingGuard() {
       const type = String(inputType || "");
       const blockedReason = blockedInputReason(type);
       if (blockedReason) {
+        clearRecent();
         return { ok: false, reason: blockedReason, rollbackTo: lastGoodValue };
       }
-      const added = addedTextLength(prevValue, nextValue);
+      const segment = addedSegment(prevValue, nextValue);
+      const added = segment.replace(/\s+/g, "").length;
       if (added <= 0) {
         lastGoodValue = String(nextValue ?? "");
         return { ok: true };
@@ -182,6 +218,7 @@ export function createTypingGuard() {
       // ③ insertReplacementText — 정상 한글 자판의 음절 확정·자동교정(1~5글자)은 통과.
       //    한 번에 6글자 이상을 추가로 바꿔 넣으면 치팅성 치환으로 차단.
       if (REPLACEMENT_TYPE.test(type) && !isComposing && added >= DICTATION_REPLACEMENT_CHARS) {
+        clearRecent();
         return { ok: false, reason: "replacement", added, rollbackTo: lastGoodValue };
       }
       // ② 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 이상이 한꺼번에 들어오면 차단.
@@ -190,6 +227,31 @@ export function createTypingGuard() {
         ? DICTATION_COMPOSE_CHARS
         : DICTATION_BURST_CHARS;
       if (added >= limit) {
+        clearRecent();
+        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+      }
+      // ②-b (2026-12-29) 한 이벤트에 두 단어 이상(글자 사이 공백)을 꽂으면 받아쓰기.
+      //    손 타자는 공백을 따로(별도 이벤트) 친다 — 비조합 insertText 받아쓰기 청크("오늘 날씨가", "I go")가 여기 걸린다.
+      //    (조합 중 lag 로 생긴 " 앞 단어" 모양은 글자 사이 공백이 아니라 통과)
+      const composingNow = isComposing || composing || COMPOSITION_TYPE.test(type);
+      if (!composingNow && hasInternalWordSpace(segment) && added >= DICTATION_MULTIWORD_MIN_CHARS) {
+        clearRecent();
+        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+      }
+      // ②-c (2026-12-29) 단어 덩어리 스트림 — 짧은 창 안에 2글자+ 덩어리가 여러 번, 합계 10글자+ 쌓이는데
+      //    한 글자씩(added 1) 조합 진행이 거의 없으면 받아쓰기. 정상 손 타자(한 글자씩 조합 update·keydown 타자)는 통과.
+      const now = Number(clock()) || 0;
+      pruneRecent(now);
+      recent.push({ t: now, added });
+      const chunks = recent.filter((entry) => entry.added >= 2);
+      const chunkSum = chunks.reduce((sum, entry) => sum + entry.added, 0);
+      const fineCount = recent.filter((entry) => entry.added === 1).length;
+      if (
+        chunks.length >= DICTATION_CHUNK_MIN_EVENTS &&
+        chunkSum >= DICTATION_CHUNK_SUM_CHARS &&
+        fineCount <= DICTATION_CHUNK_MAX_FINE
+      ) {
+        clearRecent();
         return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
       }
       lastGoodValue = String(nextValue ?? "");

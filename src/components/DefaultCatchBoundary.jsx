@@ -1,6 +1,7 @@
 import { ErrorComponent, Link, rootRouteId, useMatch, useRouter } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { chromeOpenUrl, inAppBrowserName, isInAppBrowser } from "@/lib/inAppBrowser";
+import { recoverFromStaleChunk, cleanReopen, isChunkLoadError } from "@/lib/bootRecovery";
 
 async function copyUrl(url, setCopied) {
   try {
@@ -59,32 +60,36 @@ export function DefaultCatchBoundary({ error }) {
   const router = useRouter();
   const isRoot = useMatch({ strict: false, select: (state) => state.id === rootRouteId });
   const message = String(error?.message || "");
-  const chunkError = /dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError|Failed to fetch/i.test(message);
+  // 2026-12-29: 조각 404 복구 뒤 다시 열린 화면에서 라우터가 다른 모양의 오류(TypeError: reading 'component' 등)를
+  //   던질 때도 "조각 로딩 실패"로 본다 — 20초 안에 청크 자동 복구를 시도한 기록이 있으면 같은 화면(재시도·캐시 비우기 버튼)으로 안내.
+  const recoveredRecently = (() => {
+    try {
+      const last = Number(sessionStorage.getItem("bl_chunk_autoretry_at") || 0) || 0;
+      return Boolean(last) && Date.now() - last < 20000;
+    } catch {
+      return false;
+    }
+  })();
+  const staleChunk = isChunkLoadError(message) || /reading 'component'/.test(message);
+  const chunkError =
+    staleChunk ||
+    recoveredRecently ||
+    /dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError|Failed to fetch/i.test(message);
   const inApp = isInAppBrowser();
   const [autoRetried, setAutoRetried] = useState(false);
 
-  // 조각 로딩 실패는 새 배포 직후 옛 조각을 받다 생기는 경우가 많다 — 1.5초 뒤 한 번만 자동 새로고침.
+  // 2026-12-29: 조각 로딩 실패는 새 배포 직후 옛 조각(404)을 받다 생기는 경우가 많다 —
+  //   캐시·서비스워커를 1회 비우고 HTTP 캐시까지 건너뛰는 주소(_blcb)로 다시 연다(20초 쿨다운).
+  //   쿨다운 안이면 자동으로 돌지 않고 아래 오류 화면의 버튼을 보여 준다.
   useEffect(() => {
-    if (!chunkError || autoRetried) return undefined;
-    let key = "bl_chunk_autoretry_at";
-    let last = 0;
-    try {
-      last = Number(sessionStorage.getItem(key) || 0) || 0;
-    } catch {
-      last = 0;
-    }
-    if (last && Date.now() - last < 20000) return undefined;
+    if (!staleChunk || autoRetried) return undefined;
+    const key = "bl_chunk_autoretry_at";
     const timer = setTimeout(() => {
-      try {
-        sessionStorage.setItem(key, String(Date.now()));
-      } catch {
-        /* noop */
-      }
-      setAutoRetried(true);
-      window.location.reload();
-    }, 1500);
+      const started = recoverFromStaleChunk(message, { key });
+      if (started) setAutoRetried(true);
+    }, 1200);
     return () => clearTimeout(timer);
-  }, [chunkError, autoRetried]);
+  }, [staleChunk, autoRetried, message]);
 
   return (
     <div className="mx-auto flex max-w-2xl flex-col items-center gap-4 px-4 py-20 text-center">
@@ -103,11 +108,20 @@ export function DefaultCatchBoundary({ error }) {
       <div className="flex flex-wrap items-center justify-center gap-2">
         <button
           type="button"
-          onClick={() => (chunkError ? window.location.reload() : router.invalidate())}
+          onClick={() => (chunkError ? cleanReopen() : router.invalidate())}
           className="rounded-2xl bg-amber-300 px-10 py-4 font-display text-lg font-black text-[#1a1204] shadow-[0_0_30px_-6px_rgba(251,191,36,0.9)] transition hover:bg-amber-200"
         >
           👉 다시 시도
         </button>
+        {chunkError && (
+          <button
+            type="button"
+            onClick={() => window.location.reload()}
+            className="rounded-xl border border-white/15 px-4 py-3 text-sm font-bold text-slate-200 transition hover:bg-white/5"
+          >
+            🔄 새로고침
+          </button>
+        )}
         <Link
           to="/"
           onClick={(e) => {

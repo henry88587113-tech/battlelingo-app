@@ -323,9 +323,10 @@ test("⑥-2 받아쓰기 — 2026-12-25 IME 핫픽스: 한 이벤트 8글자+ �
   assert.equal(r1.added, 9);
   // 2026-12-25 IME 핫픽스: 2~7글자 비조합 insertText 는 모바일 한글 자판의 정상 단어 확정(예: '갔어요'·'저는'·'매일'·'좋네요.')이다 — 막지 않는다
   // (예전 규칙 noRecentKey && added >= 2 가 GTPXPC 참가자 "좋네" 뒤 "요." 확정을 막아 rollback 시켰다)
-  const g2 = makeGuard();
+  // 2026-12-29: 청크 하나하나는 각각 새 가드에서 단독 이벤트로 시험한다 — 실제 타자와 같은 조건.
+  //   (한 가드에 이어 붙여 시험하면 단어 덩어리 4개 합 12글자로 받아쓰기 스트림이 된다 — 그게 바로 12/29 우회 문이었다)
   for (const chunk of ["갔어요", "저는", "매일", "좋네요."]) {
-    assert.equal(g2.guard.checkInput("", chunk, { inputType: "insertText" }).ok, true, `정상 단어 확정 "${chunk}" 통과`);
+    assert.equal(makeGuard().guard.checkInput("", chunk, { inputType: "insertText" }).ok, true, `정상 단어 확정 "${chunk}" 통과`);
   }
   // inputType 자체가 dictation 이면 즉시 차단
   assert.equal(guard.checkInput("", "a", { inputType: "insertFromDictation" }).reason, "dictation");
@@ -342,18 +343,42 @@ test("⑥-2 받아쓰기 — 2026-12-25 IME 핫픽스: 한 이벤트 8글자+ �
 });
 
 test("⑥-3 받아쓰기 조합(composition) — 2026-12-25 IME 핫픽스: 한 이벤트 8글자+ 버스트만 차단, 키 입력 없는 정상 조합 누적은 통과", () => {
-  // 키 입력 없이 1~3글자씩 조합 update 가 쌓여 5글자를 넘어도 모바일 한글 자판의 정상 입력 — 차단하지 않는다
+  // 키 입력 없이 한 글자씩 조합 update 가 쌓여 5글자를 넘어도 모바일 한글 자판의 정상 입력 — 차단하지 않는다
+  // (2026-12-29: 한 글자씩 진행하는 정상 조합은 그대로 통과 — 자모·음절 하나씩 쌓는 실제 자판 순서)
   const { guard, advance } = makeGuard();
   guard.compositionStart(); // keydown 없이 시작(모바일 한글 자판 — keydown 이벤트가 오지 않는다)
   advance(300);
   let text = "";
-  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네요"]) {
-    advance(250);
+  const keyByKey = [
+    "ㅇ", "오", "오ㄴ", "온", "오늘", "오늘 ",
+    "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날ㅆ", "오늘 날씨", "오늘 날씨ㄱ", "오늘 날씨가", "오늘 날씨가 ",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 저", "오늘 날씨가 정", "오늘 날씨가 정ㅁ", "오늘 날씨가 정말", "오늘 날씨가 정말 ",
+    "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 조", "오늘 날씨가 정말 좋", "오늘 날씨가 정말 좋ㄴ", "오늘 날씨가 정말 좋네",
+    "오늘 날씨가 정말 좋네요",
+  ];
+  for (const next of keyByKey) {
+    advance(70);
     const v = guard.checkInput(text, next, { inputType: "insertCompositionText", isComposing: true });
     assert.equal(v.ok, true, `정상 조합 update "${next}" 통과`);
     text = next;
   }
   assert.ok(DICTATION_ACCUM_CHARS >= 8, "누적 차단 기준(5글자)은 폐기");
+  // 2026-12-29 🚨 단어 덩어리만(한 글자 진행 없이) 2초 안에 10글자+ — 마이크 받아쓰기 스트림은 차단
+  const words = makeGuard(9000);
+  words.guard.compositionStart();
+  words.advance(300);
+  let wtext = "";
+  let streamBlock = null;
+  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네요"]) {
+    words.advance(250);
+    const v = words.guard.checkInput(wtext, next, { inputType: "insertCompositionText", isComposing: true });
+    if (!v.ok) {
+      streamBlock = v;
+      break;
+    }
+    wtext = next;
+  }
+  assert.ok(streamBlock && streamBlock.reason === "dictation", "단어 덩어리만 쌓는 받아쓰기 스트림 차단");
   // 조합 update 한 번에 8글자+ → 받아쓰기 버스트 차단
   const burst = makeGuard(3000);
   burst.guard.compositionStart();

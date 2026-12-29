@@ -293,8 +293,15 @@ test("④-1 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 �
     assert.equal(verdict.reason, "dictation");
   }
   // 2026-12-25 IME 핫픽스: 2~7글자 비조합 청크는 모바일 한글 자판의 정상 단어 확정(예: "좋네요." 4글자, "날씨가" 3글자)일 수 있어 막지 않는다.
-  for (const chunk of ["갔어요", "저는", "매일", "안녕하세요", "좋네요.", "I go", "오늘 날씨가"]) {
-    assert.equal(guard.checkInput("", chunk, { inputType: "insertText" }).ok, true, `정상 단어 확정 "${chunk}" 통과`);
+  // 2026-12-29: 한 이벤트에 두 단어 이상(글자 사이 공백)이 한꺼번에 들어오는 건 받아쓰기다 — "I go" · "오늘 날씨가" 는 차단.
+  //   (청크 하나하나는 각각 새 가드에서 단독 이벤트로 시험한다 — 실제 타자와 같은 조건)
+  for (const chunk of ["갔어요", "저는", "매일", "안녕하세요", "좋네요."]) {
+    assert.equal(makeGuard().guard.checkInput("", chunk, { inputType: "insertText" }).ok, true, `정상 단어 확정 "${chunk}" 통과`);
+  }
+  for (const chunk of ["I go", "오늘 날씨가"]) {
+    const verdict = makeGuard().guard.checkInput("", chunk, { inputType: "insertText" });
+    assert.equal(verdict.ok, false, `두 단어 한 이벤트 "${chunk}" 받아쓰기 차단`);
+    assert.equal(verdict.reason, "dictation");
   }
   // inputType 자체가 dictation 이면 1글자라도 차단
   assert.equal(guard.checkInput("", "a", { inputType: "insertFromDictation" }).reason, "dictation");
@@ -474,37 +481,56 @@ test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 
   assert.equal(h.state.rollbacks, 0);
   assert.equal(h.state.dom, GTPXPC_TARGET);
 
-  // (b) 조합 이벤트 없이 단어를 insertText(2~5글자, "좋네요." 포함)로 커밋하는 자판(keydown 없음) + React 값 지연
+  // (b) 2026-12-29 🚨 마이크 받아쓰기 우회(주은 양 23:05): 조합 없이 단어 덩어리(2~5글자)를
+  //    한 글자 진행 없이 220ms 간격으로 계속 꽂는 스트림은 이제 받아쓰기로 차단한다.
+  //    (예전에는 각 단어가 8글자 미만이라 통과했다 — 이 테스트가 그 우회 문이었다)
   const h2 = makeMobileHarness();
   h2.guard.reset("");
   let text = "";
-  for (const chunk of ["오늘", " ", "날씨가", " ", "정말", " ", "좋네요."]) {
+  const wordStream = ["오늘", " ", "날씨가", " ", "정말", " ", "좋네요."];
+  let blockedAt = -1;
+  wordStream.forEach((chunk, i) => {
     h2.advance(220);
     const next = text + chunk;
-    assert.equal(h2.type(next, { inputType: "insertText" }), true, `비조합 단어 확정 "${chunk}" 통과`);
-    text = next;
+    const ok = h2.type(next, { inputType: "insertText" });
+    if (!ok && blockedAt < 0) blockedAt = i;
+    if (ok) text = next;
     if (chunk !== " ") h2.sync();
+  });
+  assert.ok(blockedAt >= 0, "단어 덩어리만 쌓는 받아쓰기 스트림은 차단된다");
+  assert.equal(h2.state.warnings, 1, "경고 1회");
+  assert.equal(h2.state.dom, "오늘 날씨가 정말 ", "차단 전 직전 정상값으로 롤백");
+
+  // (b2) 같은 단어들이라도 한 글자씩 진행(정상 손 타자)이 끼면 통과한다 — 비조합 insertText 한 글자 타자
+  const hb2 = makeMobileHarness();
+  hb2.guard.reset("");
+  let typed = "";
+  for (const ch of GTPXPC_TARGET) {
+    hb2.advance(60);
+    const next = typed + ch;
+    assert.equal(hb2.type(next, { inputType: "insertText" }), true, `한 글자 타자 "${ch}" 통과`);
+    typed = next;
+    hb2.sync();
   }
-  h2.sync();
-  assert.equal(h2.state.rollbacks, 0);
-  assert.equal(h2.state.dom, GTPXPC_TARGET);
+  assert.equal(hb2.state.rollbacks, 0, "한 글자 타자 롤백 0회");
+  assert.equal(hb2.state.dom, GTPXPC_TARGET);
 
   // (c) React 값이 한 박자(lag) 늦은 상태에서 "좋네" → "좋네요." (added 2, keydown 0회) 로 계산돼도 통과
+  //     (정상 한 글자 타자로 앞부분을 쳐 둔 상태 — 창 안에 한 글자 진행(fine)이 있어 받아쓰기 스트림이 아니다)
   const h3 = makeMobileHarness();
   h3.guard.reset("");
   let base = "";
-  for (const chunk of ["오늘", " ", "날씨가", " ", "정말", " ", "좋네"]) {
-    h3.advance(220);
-    base += chunk;
-    assert.equal(h3.type(base, { inputType: "insertText" }), true, `기본 타자 "${chunk}" 통과`);
-    if (chunk !== " ") h3.sync();
+  for (const ch of "오늘 날씨가 정말 좋네") {
+    h3.advance(80);
+    base += ch;
+    assert.equal(h3.type(base, { inputType: "insertText" }), true, `기본 타자 "${ch}" 통과`);
+    if (ch !== " " && !"좋네".includes(ch)) h3.sync();
   }
-  h3.sync();
-  assert.equal(h3.state.reactValue, "오늘 날씨가 정말 좋네");
-  // 이제 DOM 이 "좋네요." 로 넘어오는데 reactValue 는 "좋네" — added 2("요.") < 8 → 통과
-  // (예전 규칙: noRecentKey && added >= 2 → 받아쓰기 오판 → rollbackTo "…좋네" 로 되돌림 = GTPXPC 멈춤 지점)
+  assert.equal(h3.state.reactValue, "오늘 날씨가 정말");
+  // 이제 DOM 이 "…좋네요." 로 넘어오는데 reactValue 는 "…정말 " — added 3("좋네요."의 4글자 중 한 박자 늦음) → 통과
+  // (예전 규칙: noRecentKey && added >= 2 → 받아쓰기 오판 → rollbackTo 로 되돌림 = GTPXPC 멈춤 지점)
   h3.advance(500);
-  assert.equal(h3.type(GTPXPC_TARGET, { inputType: "insertText" }), true, "값 지연 added 2 통과");
+  assert.equal(h3.type(GTPXPC_TARGET, { inputType: "insertText" }), true, "값 지연 added 통과");
   assert.equal(h3.state.rollbacks, 0);
   assert.equal(h3.state.dom, GTPXPC_TARGET);
 });
@@ -583,10 +609,10 @@ test("⑥-4 네 입력형 게임 모두 IME 핫픽스 규칙과 DOM 롤백 동�
 
 test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드(imefix.2) 이상을 가리킨다", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  // 2026-12-25 ⚡ fastscore.1 · 2026-12-26 🎮 tutorial.1 · 🃏 gostop.1 · 🛠️ b1b4.1 · 2026-12-27 📊 internal.1 은 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
+  // 2026-12-25 ⚡ fastscore.1 · 2026-12-26 🎮 tutorial.1 · 🃏 gostop.1 · 🛠️ b1b4.1 · 2026-12-27 📊 internal.1 · 2026-12-28 · 2026-12-29 는 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
   assert.match(
     sw,
-    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+)";/,
+    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+)";/,
   );
 });
 

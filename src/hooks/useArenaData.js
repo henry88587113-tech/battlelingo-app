@@ -3,6 +3,26 @@ import { base44 } from "@/api/base44Client";
 import { rtdbGet, rtdbSubscribe } from "@/lib/firebase";
 import { mergeLiveRoom, roomPath } from "@/lib/rtdbArena";
 import { flattenLiveScoreTree, liveScoresPath, mergeScoreRows } from "@/lib/rtdbLiveScores";
+import { isBotEmail } from "@/lib/bots";
+import { botLiveScoreRows } from "@/lib/botLiveScore";
+
+// 2026-12-29: 사람 vs 봇 대회 방의 봇 실시간 점수 투영에 쓸 대진표 경기·대회 문서 캐시.
+// (한 번 읽은 대회·경기 문서는 같은 탭에서 60초 재사용 — 매 렌더 다시 읽지 않는다)
+const BOT_CTX_TTL_MS = 60 * 1000;
+const botCtxCache = new Map();
+async function loadBotMatchContext(tournamentId, matchId) {
+  if (!tournamentId || !matchId) return null;
+  const key = `${tournamentId}|${matchId}`;
+  const hit = botCtxCache.get(key);
+  if (hit && Date.now() - hit.at < BOT_CTX_TTL_MS) return hit.value;
+  const [tournament, match] = await Promise.all([
+    base44.entities.Tournament.get(tournamentId).catch(() => null),
+    base44.entities.BracketMatch.get(matchId).catch(() => null),
+  ]);
+  const value = tournament && match ? { tournament, match } : null;
+  if (value) botCtxCache.set(key, { at: Date.now(), value });
+  return value;
+}
 
 export function useRooms(limit = 30) {
   const [rooms, setRooms] = useState([]);
@@ -298,12 +318,59 @@ export function useRoom(code) {
     return mergeScoreRows(scores, flattenLiveScoreTree(liveScoreTree, mergedRoom || room));
   }, [scores, liveScoreTree, mergedRoom, room, roomFinished]);
 
+  // ── 2026-12-29: 사람 vs 봇 대회 경기 — 봇 팀이 방에 들어와 점수를 쓰지 않으므로
+  //    종료 정산 때까지 봇 점수가 0으로 멈춰 있었다(270:0 → 종료 때 390).
+  //    종료 정산과 같은 시드로 봇 점수를 시뮬레이션해, 사람 진영 진행도에 맞춰 10점씩
+  //    올라가는 "라이브 봇 행"을 중계·참가자 화면 모두에 같은 값으로 보태 준다.
+  const roomTournamentId = room?.tournament_id || "";
+  const roomMatchId = room?.bracket_match_id || "";
+  const roomHasBotSeat = useMemo(
+    () => [...(room?.red_emails || []), ...(room?.blue_emails || [])].some((email) => isBotEmail(email)),
+    [room?.red_emails, room?.blue_emails],
+  );
+  const [botContext, setBotContext] = useState(null);
+  useEffect(() => {
+    if (!roomTournamentId || !roomMatchId || !roomHasBotSeat) {
+      setBotContext(null);
+      return undefined;
+    }
+    let alive = true;
+    loadBotMatchContext(roomTournamentId, roomMatchId)
+      .then((ctx) => {
+        if (alive) setBotContext(ctx);
+      })
+      .catch(() => {
+        if (alive) setBotContext(null);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [roomTournamentId, roomMatchId, roomHasBotSeat]);
+  const botLiveRows = useMemo(() => {
+    if (!botContext || roomFinished || !mergedRoom) return [];
+    try {
+      return botLiveScoreRows({
+        tournament: botContext.tournament,
+        match: botContext.match,
+        room: mergedRoom,
+        rows: mergedScores,
+        finished: roomFinished,
+      });
+    } catch {
+      return [];
+    }
+  }, [botContext, mergedRoom, mergedScores, roomFinished]);
+  const displayScores = useMemo(
+    () => (botLiveRows.length ? [...mergedScores, ...botLiveRows] : mergedScores),
+    [mergedScores, botLiveRows],
+  );
+
   // 이 방의 점수를 실제로 다 읽기 전에는 scoresLoading=true — 중계가 빈 배열로
   // 결과지(0:0 무승부)를 그리지 않고 "집계 중…"을 보여 주게 한다.
   const scoresReady = Boolean(room) && scoresRoomId === room.id && !scoresLoading;
   return {
     room: mergedRoom,
-    scores: mergedScores,
+    scores: displayScores,
     scoresLoading: Boolean(room) && !scoresReady,
     scoresReady,
     loading,

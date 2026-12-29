@@ -14,8 +14,22 @@ import { installAppInstallCounter } from "./lib/appInstallCounter";
 import { installSiteVisitCounter } from "./lib/siteVisitCounter";
 import { installLiveActivity } from "./lib/liveActivityTracker";
 import { ensureServerClock } from "./lib/serverClock";
-// 🎵 무료 배경음악(Web Audio 합성 · ₩0) — 모든 게임 공통 · 첫 제스처에서 시작 · TTS/MP3/효과음 덕킹 · 마이크 음소거
+// 2026-12-29 🚨 무한 로딩(느린 망·옛 조각 404) 복구 — 자동 복구로 붙은 _blcb 를 지우고, 조각 로딩 실패를 잡는다.
+import { stripBootCacheBust, recoverFromStaleChunk, isChunkLoadError } from "./lib/bootRecovery";
 import { initBgm } from "./lib/bgmEngine";
+
+stripBootCacheBust();
+// Vite 동적 import(preload) 실패 — 새 배포 직후 옛 조각 404 일 때 캐시·SW 를 1회 비우고 다시 연다.
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", (event) => {
+    event?.preventDefault?.();
+    recoverFromStaleChunk(event?.payload || "vite:preloadError");
+  });
+  window.addEventListener("unhandledrejection", (event) => {
+    if (isChunkLoadError(event?.reason)) recoverFromStaleChunk(event?.reason);
+  });
+}
+
 
 initBgm({ storageKey: "bl_bgm_v1", defaultMood: "bright" });
 
@@ -73,3 +87,9 @@ createRoot(document.getElementById("root")).render(
     </BugErrorBoundary>
   </StrictMode>,
 );
+// 부팅 완료 — index.html 인라인 스플래시의 느린 연결 안내·오류 타이머를 끈다(다운로드 중 자동 새로고침 없음).
+try {
+  window.__blBootDone?.();
+} catch {
+  /* noop */
+}

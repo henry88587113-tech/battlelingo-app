@@ -285,7 +285,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   const rosterEmails = [...(room.red_emails || []), ...(room.blue_emails || [])].filter(Boolean);
   const roundSubmitted = new Set(
     (scores || [])
-      .filter((entry) => Number(entry.round_index || 1) === Number(round))
+      // 2026-12-29: 봇 라이브 투영 행(live_bot)은 제출로 세지 않는다 — 실제로 제출한 사람만 센다.
+      .filter((entry) => entry?.live_bot !== true && Number(entry.round_index || 1) === Number(round))
       .map((entry) => entry.player_email),
   ).size;
   const roundPending = rosterEmails.length > 0 && roundSubmitted < rosterEmails.length;
@@ -923,7 +924,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   // Tournament rooms start by themselves once every player is ready.
   // 2026-12-21 KHUN92: 종료(finished)·시작 이력(started_at>0)·기존 GameScore 행이 있는
   // 대회 방은 어떤 경우에도 자동으로 다시 시작하지 않는다.
-  const scoresCount = (scores || []).length;
+  // 2026-12-29: 봇 라이브 투영 행(live_bot)은 아직 저장된 실제 점수 행이 아니다 — "이미 시작한 방" 판정에 쓰지 않는다.
+  const scoresCount = (scores || []).filter((entry) => entry?.live_bot !== true).length;
   // 2026-12-23: round_index(단계 순번: QF=2·SF=3·결승=4)로 판단하던 것을 뺀다 — 8강부터는
   // 방을 열자마자 "이미 시작한 방"으로 오판되어 전원 준비돼도 자동 시작되지 않았다.
   // 실제 시작 이력(started_at·기존 점수)만 본다.

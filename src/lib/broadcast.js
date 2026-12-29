@@ -529,7 +529,8 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
   const liveByEmail = new Map(livePlayersAll.map((player) => [String(player.email || "").toLowerCase(), player]));
   const submitted = new Set(
     rows
-      .filter((row) => row.round_index === activeRoundForSubmit && (!row.game_type || row.game_type === gameId))
+      // 2026-12-29: 봇 라이브 투영 행(live_bot)은 "사람이 제출한 행"이 아니다 — 제출 카운트에서 뺀다.
+      .filter((row) => row?.live_bot !== true && row.round_index === activeRoundForSubmit && (!row.game_type || row.game_type === gameId))
       .map((row) => String(row.player_email || "").toLowerCase()),
   );
   const answeredEmails = new Set();
@@ -543,6 +544,7 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
       ownRound > 0 &&
       rows.some(
         (row) =>
+          row?.live_bot !== true &&
           String(row.player_email || "").toLowerCase() === email &&
           Number(row.round_index || 1) === ownRound &&
           (!ownGame || !row.game_type || row.game_type === ownGame),

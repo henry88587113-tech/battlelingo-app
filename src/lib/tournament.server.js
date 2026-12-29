@@ -2887,7 +2887,9 @@ function rosterFor(entries) {
 
 // 팀 대회(3:3) 참가자용 가이드: 오픈 챔피언십 단계(TOP100 등)가 아니라
 // 팀 신청 → 팀원 합류 → 예선 → 본선 대진 → 결승 순서로 안내한다.
-function buildTeamGuide({ stages, entry, matches, tournament }) {
+// 2026-12-29: skip_qualifier(예선 건너뛰기) 대회는 예선 단계가 실제로 열리지 않는다 —
+//   '4 팀 예선'·'5 본선 진출' 단계 카드를 숨겨 참가자가 없는 예선을 기다리게(잠금 카드) 두지 않는다.
+export function buildTeamGuide({ stages, entry, matches, tournament }) {
   const stageOf = (key) => stages.find((row) => row.key === key);
   const teamSize = teamSizeOfTournament(tournament);
   const teamLabel = String(entry?.team_label || "").trim();
@@ -2900,7 +2902,8 @@ function buildTeamGuide({ stages, entry, matches, tournament }) {
   const bracketKeys = ["R64", "R32", "R16", "QF", "SF", "FINAL"];
   const firstBracket = stages.find((stage) => bracketKeys.includes(stage.key)) || stageOf("FINAL");
   const qualifyTeams = Number(tournament.qualify_teams) || 0;
-  const steps = [
+  const skipQualifier = skipsQualifier(tournament);
+  const allSteps = [
     { key: "team_apply", label: "팀 신청", hint: `팀장이 팀명과 팀원 ${teamSize}명을 등록하면 팀 코드가 발급됩니다`, done: Boolean(teamLabel) },
     {
       key: "team_join",
@@ -2924,6 +2927,10 @@ function buildTeamGuide({ stages, entry, matches, tournament }) {
     },
     { key: "final", label: "3·4위전·결승", hint: "결승까지 마치면 최종 순위가 확정됩니다", done: Boolean(tournament.champion) },
   ];
+  // 예선 건너뛰기 대회: 예선·본선 진출 카드는 숨긴다(바로 '1라운드~4강' 단계부터 안내).
+  const steps = skipQualifier
+    ? allSteps.filter((step) => !["qualifier", "qualifier_result"].includes(step.key))
+    : allSteps;
   const currentIndex = steps.findIndex((step) => !step.done);
   const currentKey = currentIndex >= 0 ? steps[currentIndex].key : "";
   const stageForStep = {
