@@ -263,7 +263,8 @@ test("⑧ humanRoundProgress — 진행 중 문항 비율, 완료 라운드·다
 
 test("⑨ useRoom(참가자·중계 공용)이 봇 라이브 행을 scores 에 합치고, 중계 모델의 팀 점수에 반영된다", () => {
   const hook = src("hooks/useArenaData.js");
-  assert.match(hook, /import \{ botLiveScoreRows \} from "@\/lib\/botLiveScore"/);
+  // 2026-12-30: 종료 직후 정산 행 도착 전 깜빡임(420→370) 수리로 botSettlementBridgeRows 도 함께 쓴다.
+  assert.match(hook, /import \{ botLiveScoreRows, botSettlementBridgeRows \} from "@\/lib\/botLiveScore"/);
   assert.match(hook, /botLiveScoreRows\(\{/);
   assert.match(hook, /scores: displayScores/);
   assert.match(hook, /base44\.entities\.BracketMatch\.get/);

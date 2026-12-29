@@ -49,13 +49,25 @@ export function mergeLiveRoom(room, live) {
   const liveRound = Number(live.currentRound) || 0;
   const mergedRound = dbFinished ? dbRound || room.round_index : Math.max(dbRound, liveRound) || room.round_index;
 
+  // 2026-12-30: RTDB 만 finished 로 먼저 도착한 순간(pushRoomFinished 가 공식 최종 점수
+  // redScore/blueScore 를 싣는다 · Firestore 방 문서 갱신보다 먼저 온다)에도 방 점수가
+  // 직전 라이브 값(봇 0점 등)으로 남지 않게 RTDB 의 공식 최종 점수를 쓴다.
+  // Firestore 방 문서가 이미 finished 면 DB 공식 점수가 우선(기존 규칙).
+  const mergedScoreOf = (dbKey, liveKey) => {
+    if (mergedStatus !== "finished") return live[liveKey] ?? room[dbKey];
+    if (dbFinished && room[dbKey] != null) return room[dbKey];
+    const liveValue = live[liveKey] == null ? NaN : Number(live[liveKey]);
+    if (liveFinished && Number.isFinite(liveValue)) return liveValue;
+    return room[dbKey];
+  };
+
   return {
     ...room,
     // DB 원래 상태를 따로 남긴다 — resolveRoomStatus 가 finished 를 최우선으로 본다.
     db_status: room.status,
     status: mergedStatus,
-    red_score: mergedStatus === "finished" && room.red_score != null ? room.red_score : live.redScore ?? room.red_score,
-    blue_score: mergedStatus === "finished" && room.blue_score != null ? room.blue_score : live.blueScore ?? room.blue_score,
+    red_score: mergedScoreOf("red_score", "redScore"),
+    blue_score: mergedScoreOf("blue_score", "blueScore"),
     round_index: mergedRound,
     red_names: red.map((player) => player.name),
     red_emails: red.map((player) => player.email),

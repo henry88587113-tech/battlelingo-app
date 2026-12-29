@@ -4,7 +4,7 @@ import { rtdbGet, rtdbSubscribe } from "@/lib/firebase";
 import { mergeLiveRoom, roomPath } from "@/lib/rtdbArena";
 import { flattenLiveScoreTree, liveScoresPath, mergeScoreRows } from "@/lib/rtdbLiveScores";
 import { isBotEmail } from "@/lib/bots";
-import { botLiveScoreRows } from "@/lib/botLiveScore";
+import { botLiveScoreRows, botSettlementBridgeRows } from "@/lib/botLiveScore";
 
 // 2026-12-29: 사람 vs 봇 대회 방의 봇 실시간 점수 투영에 쓸 대진표 경기·대회 문서 캐시.
 // (한 번 읽은 대회·경기 문서는 같은 탭에서 60초 재사용 — 매 렌더 다시 읽지 않는다)
@@ -356,8 +356,19 @@ export function useRoom(code) {
     return () => clearInterval(timer);
   }, [botContext, roomFinished, mergedRoom?.id, mergedRoom?.status]);
   const botLiveRows = useMemo(() => {
-    if (!botContext || roomFinished || !mergedRoom) return [];
+    if (!botContext || !mergedRoom) return [];
     try {
+      // 2026-12-30: 방이 finished 로 바뀐 직후 정산 GameScore 행이 이 화면에 다 도착하기 전
+      // (약 1초) 봇 점수가 420→370 처럼 뒤로 떨어졌다가 돌아오던 깜빡임 — 아직 오지 않은
+      // 칸만 같은 시드의 정산 점수로 메워(공식 최종 점수와 같을 때만) 단조를 지킨다.
+      if (roomFinished) {
+        return botSettlementBridgeRows({
+          tournament: botContext.tournament,
+          match: botContext.match,
+          room: mergedRoom,
+          rows: mergedScores,
+        });
+      }
       return botLiveScoreRows({
         tournament: botContext.tournament,
         match: botContext.match,

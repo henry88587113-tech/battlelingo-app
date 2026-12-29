@@ -343,6 +343,32 @@ export function botLiveTimeline({ tournament = null, match = null, room = null, 
   return { ctx, count, games, progress, players: out };
 }
 
+// 봇 라이브 투영 행(live_bot) — GameScore 행과 같은 모양으로 중계 카드·스코어보드가 그대로 읽는다.
+function botLiveRowOf({ room, match, botTeam, email, round, gameId, playerName, correct, comboMax, elapsedMs, count, language, difficulty, answeredAt }) {
+  const totalQuestions = Math.max(1, Number(count) || 1);
+  const right = Math.max(0, Math.round(Number(correct) || 0));
+  return {
+    id: `bl_${room.id || room.code}_${email.replace(/[^a-z0-9]/g, "_")}_r${round}`,
+    room_id: room.id || "",
+    room_code: room.code || "",
+    tournament_id: room.tournament_id || match.tournament_id || "",
+    player_email: email,
+    player_name: playerName,
+    team: botTeam,
+    game_type: gameId,
+    accuracy: Math.round((right / totalQuestions) * 100),
+    combo_max: Number(comboMax) || 0,
+    elapsed_ms: Number(elapsedMs) || 0,
+    answered_at: answeredAt,
+    language,
+    difficulty,
+    mode: "tournament",
+    round_index: round,
+    score: right * POINTS_PER_QUESTION,
+    [BOT_LIVE_FLAG]: true,
+  };
+}
+
 /**
  * 경기 중인 사람 vs 봇 대회 방에 보여 줄 봇 진영 라이브 점수 행(GameScore 모양)을 만든다.
  * - 봇 진영의 진짜 행이 이미 있는 (선수, 라운드)는 건드리지 않는다.
@@ -365,7 +391,6 @@ export function botLiveScoreRows({ tournament = null, match = null, room = null,
   const language = room.language === "en" ? "en" : "ko";
   const difficulty = ["beginner", "intermediate", "advanced"].includes(room.difficulty) ? room.difficulty : "intermediate";
   const answeredAt = new Date().toISOString();
-  const totalQuestions = count;
   const out = [];
   timeline.players.forEach((player) => {
     const email = lower(player.email);
@@ -374,27 +399,94 @@ export function botLiveScoreRows({ tournament = null, match = null, room = null,
       const round = roundState.round;
       if (realKeys.has(`${email}|${round}`)) return; // 정산 행이 이미 있다
       if (roundState.score <= 0) return;
-      out.push({
-        id: `bl_${room.id || room.code}_${email.replace(/[^a-z0-9]/g, "_")}_r${round}`,
-        room_id: room.id || "",
-        room_code: room.code || "",
-        tournament_id: room.tournament_id || match.tournament_id || "",
-        player_email: email,
-        player_name: roundState.row.player_name || player.name,
-        team: botTeam,
-        game_type: roundState.gameId,
-        accuracy: totalQuestions > 0 ? Math.round((roundState.correct / totalQuestions) * 100) : 0,
-        combo_max: roundState.comboMax,
-        elapsed_ms: Number(roundState.row.elapsed_ms) || 0,
-        answered_at: answeredAt,
-        language,
-        difficulty,
-        mode: "tournament",
-        round_index: round,
-        score: roundState.score,
-        [BOT_LIVE_FLAG]: true,
-      });
+      out.push(
+        botLiveRowOf({
+          room,
+          match,
+          botTeam,
+          email,
+          round,
+          gameId: roundState.gameId,
+          playerName: roundState.row.player_name || player.name,
+          correct: roundState.correct,
+          comboMax: roundState.comboMax,
+          elapsedMs: roundState.row.elapsed_ms,
+          count,
+          language,
+          difficulty,
+          answeredAt,
+        }),
+      );
     });
+  });
+  return out;
+}
+
+/**
+ * 2026-12-30 (R16-1 종료 직전 1초 깜빡임 420→370→420 수리): 방이 finished 로 바뀐 순간
+ * 봇 진영의 정산 GameScore 행이 아직 이 화면의 scores 에 다 도착하지 않으면 중계가
+ * "실시간 투영(420)" 에서 "부분 정산 합(370)" 으로 뒤로 떨어졌다가 다시 420 으로 돌아왔다.
+ * 그 짧은 틈(≈1초)만 "정산 다리" 행으로 메워 봇 점수가 절대 뒤로 가지 않게 한다.
+ *  · 방이 finished 이고 사람 vs 봇 대회 경기이며,
+ *  · 방의 공식 최종 점수(room.red_score/blue_score — finalizeRoom 이 GameScore 전부를 읽어 확정한 값)가
+ *    같은 시드 시뮬레이션의 봇 최종 점수와 "정확히 같을 때"만(→ 정산 결과도 그 점수),
+ *  · 아직 GameScore 행이 없는 (봇 선수, 라운드) 칸만 시뮬레이션의 그 라운드 점수로 채운다.
+ *  · 이미 진짜 행이 있는 칸은 건드리지 않는다(공식 기록 우선 · 진짜 행이 오면 다리 행은 사라지고 값은 같다).
+ *  · 공식 점수가 0 이거나 시뮬레이션과 다르면(기권·수동 확정·몰수 등) 아무것도 만들지 않는다 — 공식 기록만.
+ *  · 반환 행은 botLiveScoreRows 와 같은 모양(live_bot: true) — 제출·입장 판정에서 빠지고 Firestore 쓰기 0.
+ */
+export function botSettlementBridgeRows({ tournament = null, match = null, room = null, rows = [] } = {}) {
+  if (!room || !match || !tournament) return [];
+  const status = String(room?.status || "").trim();
+  if (status !== "finished") return [];
+  const ctx = botLiveContext({ tournament, match, room });
+  if (!ctx) return [];
+  const { sim, botSide, botTeam, botEmails, roundCount } = ctx;
+  const officialBotTotal = Math.round(Number(botTeam === "red" ? room.red_score : room.blue_score) || 0);
+  const simBotTotal = Math.round(Number(botSide === "a" ? sim.teamScoreA : sim.teamScoreB) || 0);
+  if (officialBotTotal <= 0 || simBotTotal <= 0 || officialBotTotal !== simBotTotal) return [];
+  const count = Math.max(1, sim.count);
+  const realKeys = new Set(
+    (rows || [])
+      .filter((row) => row && row[BOT_LIVE_FLAG] !== true)
+      .map((row) => `${lower(row.player_email)}|${Number(row.round_index) || 1}`),
+  );
+  const language = room.language === "en" ? "en" : "ko";
+  const difficulty = ["beginner", "intermediate", "advanced"].includes(room.difficulty) ? room.difficulty : "intermediate";
+  const answeredAt = new Date().toISOString();
+  const simBotRows = (sim.rows || []).filter((row) => row.side === botSide);
+  const out = [];
+  botEmails.forEach((email) => {
+    const key = lower(email);
+    if (!key) return;
+    simBotRows
+      .filter((row) => lower(row.player_email) === key)
+      .forEach((row) => {
+        const round = Number(row.round_index) || 1;
+        if (round > roundCount) return;
+        if (realKeys.has(`${key}|${round}`)) return; // 진짜 정산 행이 이미 왔다
+        const outcomes = outcomesOfRow(row, count);
+        const correct = outcomes.filter(Boolean).length;
+        if (correct <= 0) return;
+        out.push(
+          botLiveRowOf({
+            room,
+            match,
+            botTeam,
+            email: key,
+            round,
+            gameId: row.game_type || (sim.games || [])[round - 1] || "typing",
+            playerName: row.player_name || key,
+            correct,
+            comboMax: row.combo_max ?? correct,
+            elapsedMs: row.elapsed_ms,
+            count,
+            language,
+            difficulty,
+            answeredAt,
+          }),
+        );
+      });
   });
   return out;
 }
