@@ -1,0 +1,1 @@
+import{B as e}from"./index-BVg7-YwX.js";var t=e;export{t as errorComponent};
