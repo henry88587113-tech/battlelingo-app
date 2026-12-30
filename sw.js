@@ -44,7 +44,7 @@
 //            첫 탭이 🎵 토글 버튼일 때 곧바로 🔇(음소거)로 꺼지던 버그 수리(첫 탭은 켜기만) · click·touchend 제스처 추가
 // 2026-12-28 📱 모바일 헤더 수리(360·390px) — 상단 '🔑 로그인' 버튼이 화면 밖으로 잘리던 버그: 헤더 오른쪽 묶음 모바일 간격 gap-1 ·
 //            로그인 버튼 whitespace-nowrap/shrink-0 · 앱 설치 글자 라벨은 sm 이상만(좁은 폰은 📲 아이콘) · 언어 버튼 좁은 화면에선 🌐 아이콘만
-const SW_VERSION = "2026-12-30-r16fix.2";
+const SW_VERSION = "2026-12-31-muse31.1";
 // 2026-12-30 🛠️ R16-1(4Z8XK3) 교차 검수 P0~P2 전체 수리:
 //  P0① 미전송 점수(localStorage 큐) 재전송을 앱 루트 전역 엔진(pendingScoreFlush.js)으로 이동 — 결과 화면 이동 후에도 계속 전송 ·
 //       미저장 판정에 선수 노드 roundIndex/score 불일치 확장 · finalize 불일치 경고·재시도 마킹(rescore_pending)
@@ -53,6 +53,10 @@ const SW_VERSION = "2026-12-30-r16fix.2";
 //  P1③ 국가 기본값 KR 제거(normalizeCountry("")==="") · 모든 publishJoin 에 프로필 country · 중계는 프로필 국가 우선
 //  P1④ 라운드 소요시간 = 실제 경과(rawElapsed) · 캡은 capped_elapsed_ms 분리 · timed_out "(시간 초과)" 배지
 //  P1⑤ 중계 문제 패널 보기 배지 data-no-i18n · P2⑥ 관제탑 진행중/종료(봇 자동) 배지 · P2⑦ 중계 상단 "선두(RN) 기준" 배지
+// 2026-12-31 🛠️ 뮤즈 자동검수 FAIL 31건 중 배틀링고 5건 수리 (muse31.1):
+//  · 즉시 1판 → Practice vs AI(비로그인) 버튼 무반응 → 로그인 안내 메시지 표시(quick-match-error) ·
+//  · 한국어 티키타카 생일/숙제 문항의 복수 정답 보기 교체 · 영어 초급 Fill in the Blank apple 문항의 the 보기 교체 ·
+//  · The cat is ___ the sofa.(en-beg-fb-f26) 문장에 한국어 뜻 단서 병기
 // 2026-12-31 🔧 뮤즈 재검수 FAIL 4건 수리 (r16fix.2):
 //  ① 중계 보드 좌우 잘림 0px — BoardFit/recompute: scale 내림 + 실제 크기 ≤ 컨테이너 + left/top 항상 ≥ 0 (translate(-50%,-50%) 제거) · boardFit.js
 //  ② window.__blPendingScoreFlush — index.html 조기 스텁(__stub)로 HTML 파싱 시점부터 존재 · main.jsx 맨 먼저 설치 · 스텁 요청 이어 실행

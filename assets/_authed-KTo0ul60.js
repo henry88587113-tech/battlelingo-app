@@ -1,0 +1,1 @@
+import{B as e}from"./index-DtEfK-p9.js";var t=e;export{t as errorComponent};
