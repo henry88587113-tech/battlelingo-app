@@ -46,7 +46,8 @@ cp dist/index.html dist/mypage.html
 # (전에는 404.html 폴백으로 화면은 떴지만 문서 상태가 404였다 — /faq·/english-battle·/korean-battle·/tournaments·/rankings).
 # /team-register · /login 도 <page>.html 로 응답되게 둔다(200) — 404.html 폴백으로 열리면 문서 응답이 404 라
 # 브라우저 콘솔에 404가 찍히고, 23:00 대회 직전 「팀 합류」·로그인 화면이 불안해 보인다(2026-12-29 방문자 잡기 홈 점검).
-for _page in faq english-battle korean-battle tournaments rankings spelling-bee team-register login; do cp dist/index.html "dist/${_page}.html"; done
+# 2026-12-30 R16-1 후속: 공개 중계 화면 /broadcast 도 broadcast.html 로 200 응답(404.html 폴백이면 문서 상태 404 콘솔 오류 2건).
+for _page in faq english-battle korean-battle tournaments rankings spelling-bee team-register login broadcast; do cp dist/index.html "dist/${_page}.html"; done
 # 매치룸(/english-battle/rooms · /korean-battle/rooms)도 HTTP 200으로 열리게 둔다(공개 대회 결과 페이지에서 바로 링크).
 for _dir in english-battle/rooms korean-battle/rooms; do mkdir -p "dist/${_dir}"; cp dist/index.html "dist/${_dir}/index.html"; done
 touch dist/.nojekyll
