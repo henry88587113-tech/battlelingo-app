@@ -85,6 +85,16 @@ export const DICTATION_CHUNK_WINDOW_MS = 2000;   // 단어 덩어리 누적 창(
 export const DICTATION_CHUNK_SUM_CHARS = 10;     // 그 창에서 단어 덩어리(2글자+)로만 쌓인 공백 제외 글자 합 ≥ 10 = 받아쓰기
 export const DICTATION_CHUNK_MIN_EVENTS = 2;     // 단어 덩어리 이벤트 최소 횟수
 export const DICTATION_CHUNK_MAX_FINE = 1;       // 창 안에서 한 글자씩(added 1) 진행이 이만큼 이하면 받아쓰기
+// ── 2026-12-30 (R16-1 P0②) 🎤 자모 무전이 완성형 음절 스트림 — Gboard 1글자 90ms 스트림까지 차단 ──
+// 정상 한글 자판(두벌식·천지인·Gboard·삼성·iOS)은 조합 중 반드시 자모 중간 단계(호환 자모 "ㄱ"·"ㅇ"·
+// "ㆍ" 또는 종성 이동 "온"→"오느")를 거친다. 반면 음성 받아쓰기는 완성형 음절(가~힣)만 연달아 꽂는다:
+//   · Gboard 1글자 90ms: "오"→"오늘"→"오늘 "→"오늘 날"→… (자모 단계 0, 단어 사이 공백 포함)
+//   · 800ms 단어 덩어리: "오늘"→"오늘 날씨가"→… (한 번에 3글자+ 추가)
+// 규칙(강): 자모 전이 없이 완성형 음절이 연속 4개 이상 추가 AND (공백 포함 OR 한 이벤트 3글자+ 추가) → 차단.
+// 규칙(약·섀도우): 연속 4개 이상이지만 공백도 3글자+ 덩어리도 없는 2글자 스트림 — 차단하지 않고 로그만.
+export const DICTATION_SYLLABLE_RUN_MIN = 4;     // 자모 전이 없이 연속으로 쌓인 완성형 음절 수
+export const DICTATION_SYLLABLE_CHUNK_MIN = 3;   // 한 이벤트에 3글자+ 덩어리(강한 신호)
+export const SYLLABLE_STREAM_SHADOW_CODE = "dictation_syllable_stream_shadow";
 
 // beforeinput·input 이벤트의 inputType 중 "입력 자체를 막아야 하는" 종류.
 //  - insertFromPaste · insertFromDrop · insertFromYank · insertFromDictation: 붙여넣기·끌어놓기·음성 받아쓰기
@@ -136,16 +146,85 @@ export function hasInternalWordSpace(segment) {
   return /\S\s+\S/.test(String(segment ?? ""));
 }
 
+/** 완성형 한글 음절(가–힣)인가 — 자모 낱자(ㄱ·ㅏ·ㆍ)는 아니다. */
+export function isCompleteHangulSyllable(ch) {
+  const code = String(ch ?? "").codePointAt(0) || 0;
+  return code >= 0xac00 && code <= 0xd7a3;
+}
+
+/** 호환 자모(U+3130–318F)·현대 자모(U+1100–11FF)·확장 자모 낱자인가 — 정상 한글 조합의 중간 단계. */
+export function isHangulJamoChar(ch) {
+  const code = String(ch ?? "").codePointAt(0) || 0;
+  return (
+    (code >= 0x3130 && code <= 0x318f) ||
+    (code >= 0x1100 && code <= 0x11ff) ||
+    (code >= 0xa960 && code <= 0xa97f) ||
+    (code >= 0xd7b0 && code <= 0xd7ff)
+  );
+}
+
+/** 추가된 문자열 하나를 분해: 완성형 음절 수 · 자모 낱자 수 · 공백 포함 · 기타 문자 수. */
+export function analyzeHangulSegment(segment) {
+  let syllables = 0;
+  let jamo = 0;
+  let other = 0;
+  let space = false;
+  for (const ch of String(segment ?? "")) {
+    if (/\s/.test(ch)) {
+      space = true;
+      continue;
+    }
+    if (isHangulJamoChar(ch)) jamo += 1;
+    else if (isCompleteHangulSyllable(ch)) syllables += 1;
+    else other += 1;
+  }
+  return { syllables, jamo, other, space };
+}
+
+// 섀도우 진단용 inputType 약어(로그 크기 절약 — 글자 내용은 절대 넣지 않는다).
+const TYPE_ABBR = {
+  insertCompositionText: "iComp",
+  insertComposition: "iComp",
+  insertFromComposition: "fromComp",
+  insertText: "iText",
+  insertReplacementText: "repl",
+  deleteContentBackward: "del",
+  deleteContentForward: "delF",
+  deleteByCut: "delCut",
+  insertLineBreak: "enter",
+};
+const abbrType = (type) => TYPE_ABBR[type] || (type ? String(type).slice(0, 10) : "?");
+
 /**
  * 입력 이벤트를 추적하는 순수 가드. (DOM·React 와 분리 — 유닛 테스트 대상)
- * 반환: { ok: true } | { ok: false, reason: "paste" | "drop" | "dictation" | "replacement", added? }
+ * 반환: { ok: true, shadow? } | { ok: false, reason: "paste" | "drop" | "dictation" | "replacement", added?, rule? }
+ *
+ * options.syllableStreamMode:
+ *   "block"(기본): 자모 무전이 완성형 음절 스트림(강)을 차단 — 정상 두벌식/천지인 조합 오탐 0건 시뮬레이션 통과 후 켬.
+ *   "shadow": 같은 패턴을 차단하지 않고 shadow 코드만 돌려준다(관찰용).
  */
 export function createTypingGuard(options = {}) {
   const clock = typeof options.now === "function" ? options.now : () => Date.now();
+  const syllableStreamMode = options.syllableStreamMode === "shadow" ? "shadow" : "block";
   let composing = false;
   let lastGoodValue = "";
+  // 2026-12-30 (R16-1 P0②): compositionStart 시점의 값 스냅샷 — compositionEnd 는 직전 값이 아니라
+  // 이 스냅샷과 비교해 "이번 조합 전체"에서 늘어난 글자 수를 센다(1글자씩 자라는 받아쓰기 스트림 대비).
+  let composingBaseline = null;
+  // 이번 조합에서 자모 낱자 중간 단계(ㄱ·ㅇ·ㆍ 등)가 한 번이라도 있었는지 — 정상 한글 자판의 표식.
+  let compositionHadJamo = false;
   // 최근에 들어온 "글자 덩어리" 기록 — 받아쓰기 단어 스트림 판정용(창: DICTATION_CHUNK_WINDOW_MS).
   let recent = [];
+  // 자모 무전이 완성형 음절 스트림 추적 상태. events = 이 스트림에 들어온 입력 이벤트 수.
+  let syllableRun = { count: 0, hasSpace: false, maxChunk: 0, events: 0, weakReported: false };
+  // 2026-12-30 (R16-1 P0② + 실기기 섀도우 진단): 이벤트 흐름 요약(글자 내용은 저장하지 않는다 —
+  // inputType·isComposing·늘어난 글자 수·자모/음절 여부만). 입력창에 들어온 텍스트는 절대 남기지 않는다.
+  const eventLog = [];
+  const stats = { events: 0, jamoEvents: 0, syllableEvents: 0, maxRun: 0, blocked: 0, shadow: 0 };
+  const T = (entry) => {
+    eventLog.push(entry);
+    if (eventLog.length > 24) eventLog.shift();
+  };
 
   const pruneRecent = (t) => {
     recent = recent.filter((entry) => t - entry.t <= DICTATION_CHUNK_WINDOW_MS);
@@ -153,34 +232,99 @@ export function createTypingGuard(options = {}) {
   const clearRecent = () => {
     recent = [];
   };
+  const resetSyllableRun = () => {
+    if (syllableRun.count > stats.maxRun) stats.maxRun = syllableRun.count;
+    syllableRun = { count: 0, hasSpace: false, maxChunk: 0, events: 0, weakReported: false };
+  };
+  const traceSummary = () => {
+    const seq = eventLog.length > 14
+      ? [...eventLog.slice(0, 5), "…", ...eventLog.slice(-8)].join(" > ")
+      : eventLog.join(" > ");
+    return `ev=${stats.events} jamo=${stats.jamoEvents} syl=${stats.syllableEvents} maxRun=${stats.maxRun} blk=${stats.blocked} shd=${stats.shadow} | ${seq}`.slice(0, 360);
+  };
+  // 조합 중 차단/롤백 기준: 조합이 시작되기 전 값(조합 중이 아니면 마지막 정상 값).
+  const rollbackValue = () =>
+    composing && composingBaseline != null ? composingBaseline : lastGoodValue;
 
   return {
     isComposing: () => composing,
+    syllableRun: () => ({ ...syllableRun }),
+    // 섀도우 진단용 — 이벤트 순서 요약(글자 내용 없음)과 통계.
+    traceSummary,
+    traceStats: () => ({ ...stats }),
+    resetTrace() {
+      eventLog.length = 0;
+      stats.events = 0;
+      stats.jamoEvents = 0;
+      stats.syllableEvents = 0;
+      stats.maxRun = 0;
+      stats.blocked = 0;
+      stats.shadow = 0;
+    },
 
     // 새 문제로 넘어갈 때 — 되돌릴 기준값·조합 상태를 초기화한다.
     reset(initialValue = "") {
       composing = false;
+      composingBaseline = null;
+      compositionHadJamo = false;
       lastGoodValue = String(initialValue ?? "");
       clearRecent();
+      resetSyllableRun();
+      eventLog.length = 0;
+      stats.events = 0;
+      stats.jamoEvents = 0;
+      stats.syllableEvents = 0;
+      stats.maxRun = 0;
+      stats.blocked = 0;
+      stats.shadow = 0;
     },
 
     // 어떤 키든 눌렀다(조합 확정 Enter 포함) — API 호환용.
     // 2026-12-25 IME 핫픽스: keydown 시각은 더 이상 차단 판정에 쓰지 않는다(모바일 한글 자판은 keydown 없이도 정상 입력).
     keyDown() {},
 
-    compositionStart() {
+    // value: 조합 시작 순간 입력창의 값(스냅샷). 없으면 마지막 정상 값으로 대체(테스트 호환).
+    compositionStart(value) {
       composing = true;
+      composingBaseline = value != null ? String(value ?? "") : String(lastGoodValue ?? "");
+      compositionHadJamo = false;
+      resetSyllableRun();
     },
 
-    // 조합 확정. 한 번의 확정으로 공백 제외 8글자 이상이 들어오면 사람 손(자모 하나씩)으로는 불가능한 받아쓰기 버스트.
-    // 정상 모바일 한글 자판의 음절 확정은 1~4글자 — 키 입력 유무·조합 시간과 무관하게 통과한다.
+    // 조합 확정. 2026-12-30: 직전 value(previousText)가 아니라 compositionStart 스냅샷 기준으로
+    // 늘어난 글자 수를 센다 — 1글자씩 자라는 받아쓰기 스트림은 마지막 확정에서 전체 문장이 드러난다.
     compositionEnd(previousText, finalText) {
       composing = false;
-      const added = addedTextLength(previousText, finalText);
+      const baseline = composingBaseline != null ? composingBaseline : previousText;
+      const rollback = composingBaseline != null ? composingBaseline : lastGoodValue;
+      const hadJamo = compositionHadJamo;
+      composingBaseline = null;
+      compositionHadJamo = false;
+      const fromPrev = addedTextLength(previousText, finalText);
+      const fromBaseline = addedTextLength(baseline, finalText);
+      const ana = analyzeHangulSegment(addedSegment(baseline, finalText));
+      // 2026-12-30: 받아쓰기 스트림은 이번 조합에서 자모 전이가 없고 완성형 음절만 8개+ 늘어난다 →
+      // 기준점은 compositionStart 스냅샷. 정상 한글 자판은 자모 중간 단계(hadJamo)가 있으므로
+      // 직전 값 대비 증가분으로 본다(한 조합이 문장 전체인 Gboard 한글 조합 오탐 방지).
+      // 베트남어 Telex·영어처럼 한글 완성형 음절이 아닌 조합은 이 규칙에서 빠진다(오탐 0).
+      const hangulStreamBurst =
+        !hadJamo && ana.other === 0 && ana.jamo === 0 && ana.syllables >= DICTATION_COMPOSE_CHARS;
+      const added = hadJamo ? fromPrev : Math.max(fromPrev, hangulStreamBurst ? fromBaseline : fromPrev);
+      resetSyllableRun();
+      stats.events += 1;
       if (added >= DICTATION_COMPOSE_CHARS) {
         clearRecent();
-        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+        stats.blocked += 1;
+        T(`end${hadJamo ? "j" : ""}:+${added}!comp`);
+        return {
+          ok: false,
+          reason: "dictation",
+          added,
+          rollbackTo: rollback,
+          rule: hangulStreamBurst ? "composition-baseline-burst" : "composition-final-burst",
+        };
       }
+      T(`end${hadJamo ? "j" : ""}:+${added}`);
       lastGoodValue = String(finalText ?? "");
       return { ok: true };
     },
@@ -190,14 +334,14 @@ export function createTypingGuard(options = {}) {
     checkBeforeInput(inputType) {
       const reason = blockedInputReason(inputType);
       if (!reason) return { ok: true };
-      return { ok: false, reason, rollbackTo: lastGoodValue };
+      return { ok: false, reason, rollbackTo: rollbackValue() };
     },
 
     // paste/drop 이벤트 종류 판정.
     blockedEvent(kind) {
       const value = String(kind || "");
-      if (/drop/i.test(value)) return { ok: false, reason: "drop", rollbackTo: lastGoodValue };
-      if (/paste/i.test(value)) return { ok: false, reason: "paste", rollbackTo: lastGoodValue };
+      if (/drop/i.test(value)) return { ok: false, reason: "drop", rollbackTo: rollbackValue() };
+      if (/paste/i.test(value)) return { ok: false, reason: "paste", rollbackTo: rollbackValue() };
       return { ok: true };
     },
 
@@ -207,11 +351,38 @@ export function createTypingGuard(options = {}) {
       const blockedReason = blockedInputReason(type);
       if (blockedReason) {
         clearRecent();
-        return { ok: false, reason: blockedReason, rollbackTo: lastGoodValue };
+        resetSyllableRun();
+        stats.blocked += 1;
+        T(`${abbrType(type)}:!${blockedReason}`);
+        return { ok: false, reason: blockedReason, rollbackTo: rollbackValue() };
       }
-      const segment = addedSegment(prevValue, nextValue);
+      // 2026-12-30 (R16-1 P0②): 추가분 기준값 — 직전 인자 prevValue(React 값)는 한 박자 늦을 수 있고
+      // 가드의 lastGoodValue 는 더 앞서 있을 수 있다. nextValue 의 "접두"인 쪽 중 더 긴 것을 쓴다
+      // (값 지연 때문에 이미 센 음절이 다시 세지지 않게). 예전처럼 접두가 아니면 prevValue 로 잰다.
+      const prevStr = String(prevValue ?? "");
+      const lastStr = String(lastGoodValue ?? "");
+      const nextStr = String(nextValue ?? "");
+      const prevIsPrefix = nextStr.startsWith(prevStr);
+      const lastIsPrefix = nextStr.startsWith(lastStr);
+      const baseValue = prevIsPrefix && lastIsPrefix
+        ? (prevStr.length >= lastStr.length ? prevStr : lastStr)
+        : lastIsPrefix ? lastStr : prevStr;
+      // nextValue 가 마지막으로 받아들인 값(lastGoodValue)을 이어받지 않으면(교체·되돌림 등) 스트림을 새로 센다.
+      if (lastStr && !lastIsPrefix) resetSyllableRun();
+      const segment = addedSegment(baseValue, nextValue);
       const added = segment.replace(/\s+/g, "").length;
       if (added <= 0) {
+        // 2026-12-30 (P0②): 공백만 늘어난 이벤트 — 받아쓰기 스트림의 "단어 사이 공백"을 기록한다.
+        // (삭제·교체처럼 아무것도 늘지 않은 이벤트는 스트림을 끊는다.)
+        if (segment.length === 0) {
+          resetSyllableRun();
+        } else if (/\s/.test(segment)) {
+          if (syllableRun.count > 0) {
+            syllableRun.hasSpace = true;
+            syllableRun.events += 1;
+          }
+          T(`${abbrType(type)}${isComposing ? "*" : ""}:_`);
+        }
         lastGoodValue = String(nextValue ?? "");
         return { ok: true };
       }
@@ -219,7 +390,11 @@ export function createTypingGuard(options = {}) {
       //    한 번에 6글자 이상을 추가로 바꿔 넣으면 치팅성 치환으로 차단.
       if (REPLACEMENT_TYPE.test(type) && !isComposing && added >= DICTATION_REPLACEMENT_CHARS) {
         clearRecent();
-        return { ok: false, reason: "replacement", added, rollbackTo: lastGoodValue };
+        resetSyllableRun();
+        stats.events += 1;
+        stats.blocked += 1;
+        T(`${abbrType(type)}:+${added}!repl`);
+        return { ok: false, reason: "replacement", added, rollbackTo: rollbackValue() };
       }
       // ② 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 이상이 한꺼번에 들어오면 차단.
       //    조합 중(update)·조합 확정·비조합 insertText 모두 같은 기준. keydown 유무·누적 글자 수로 막지 않는다.
@@ -228,7 +403,11 @@ export function createTypingGuard(options = {}) {
         : DICTATION_BURST_CHARS;
       if (added >= limit) {
         clearRecent();
-        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+        resetSyllableRun();
+        stats.events += 1;
+        stats.blocked += 1;
+        T(`${abbrType(type)}${isComposing ? "*" : ""}:+${added}!burst`);
+        return { ok: false, reason: "dictation", added, rollbackTo: rollbackValue(), rule: "burst" };
       }
       // ②-b (2026-12-29) 한 이벤트에 두 단어 이상(글자 사이 공백)을 꽂으면 받아쓰기.
       //    손 타자는 공백을 따로(별도 이벤트) 친다 — 비조합 insertText 받아쓰기 청크("오늘 날씨가", "I go")가 여기 걸린다.
@@ -236,7 +415,11 @@ export function createTypingGuard(options = {}) {
       const composingNow = isComposing || composing || COMPOSITION_TYPE.test(type);
       if (!composingNow && hasInternalWordSpace(segment) && added >= DICTATION_MULTIWORD_MIN_CHARS) {
         clearRecent();
-        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+        resetSyllableRun();
+        stats.events += 1;
+        stats.blocked += 1;
+        T(`${abbrType(type)}:+${added}!multi`);
+        return { ok: false, reason: "dictation", added, rollbackTo: rollbackValue(), rule: "multiword" };
       }
       // ②-c (2026-12-29) 단어 덩어리 스트림 — 짧은 창 안에 2글자+ 덩어리가 여러 번, 합계 10글자+ 쌓이는데
       //    한 글자씩(added 1) 조합 진행이 거의 없으면 받아쓰기. 정상 손 타자(한 글자씩 조합 update·keydown 타자)는 통과.
@@ -252,10 +435,73 @@ export function createTypingGuard(options = {}) {
         fineCount <= DICTATION_CHUNK_MAX_FINE
       ) {
         clearRecent();
-        return { ok: false, reason: "dictation", added, rollbackTo: lastGoodValue };
+        resetSyllableRun();
+        stats.events += 1;
+        stats.blocked += 1;
+        T(`${abbrType(type)}${isComposing ? "*" : ""}:+${added}!chunk`);
+        return { ok: false, reason: "dictation", added, rollbackTo: rollbackValue(), rule: "chunk-stream" };
+      }
+      // 2026-12-30 (R16-1 P0②) ②-d 자모 무전이 완성형 음절 스트림 — 조합 중(Board·삼성·iOS)과
+      //    비조합 insertText(iOS Safari/Chrome 받아쓰기 · compositionend 가 아예 없는 패턴) 모두에 적용한다.
+      //    정상 한글 자판은 자모 낱자(ㄱ·ㅇ·ㆍ)나 종성 이동("온"→"오느")을 거친다 → 그런 이벤트가 오면 스트림 리셋.
+      //    받아쓰기는 완성형 음절만 연달아 추가한다: 연속 4개+ AND (공백 포함 OR 한 이벤트 3글자+ 추가) → 차단.
+      //    단, 비조합 이벤트 하나만으로(단어 확정 한 번) 4개+ 가 꽂히는 경우는 12/25 IME 핫픽스 보호를 위해
+      //    차단하지 않고 섀도우로만 남긴다(이벤트가 2개 이상 쌓인 스트림부터 차단).
+      let shadow = "";
+      const ana = analyzeHangulSegment(segment);
+      if (ana.jamo > 0 && composingNow) compositionHadJamo = true;
+      stats.events += 1;
+      if (ana.jamo > 0) stats.jamoEvents += 1;
+      if (ana.syllables > 0) stats.syllableEvents += ana.syllables;
+      const tag = `${abbrType(type)}${isComposing ? "*" : ""}:+${added}${ana.jamo ? "j" : ""}${ana.space ? "_" : ""}`;
+      if (ana.jamo > 0 || ana.other > 0 || ana.syllables === 0) {
+        resetSyllableRun();
+        T(tag);
+      } else {
+        syllableRun.count += ana.syllables;
+        if (ana.space) syllableRun.hasSpace = true;
+        if (ana.syllables > syllableRun.maxChunk) syllableRun.maxChunk = ana.syllables;
+        syllableRun.events += 1;
+        const pattern =
+          syllableRun.count >= DICTATION_SYLLABLE_RUN_MIN &&
+          (syllableRun.hasSpace || syllableRun.maxChunk >= DICTATION_SYLLABLE_CHUNK_MIN);
+        // 비조합 단일 이벤트(단어 확정 한 번)는 차단하지 않는다 — 스트림(2이벤트+)부터 차단.
+        const strong = pattern && (composingNow || syllableRun.events >= 2);
+        if (strong) {
+          if (syllableStreamMode === "shadow") {
+            shadow = SYLLABLE_STREAM_SHADOW_CODE;
+            stats.shadow += 1;
+            syllableRun.weakReported = true;
+            T(`${tag}!shadow`);
+          } else {
+            clearRecent();
+            stats.blocked += 1;
+            T(`${tag}!sylstream`);
+            resetSyllableRun();
+            return {
+              ok: false,
+              reason: "dictation",
+              added,
+              rollbackTo: rollbackValue(),
+              rule: "jamo-free-syllable-stream",
+            };
+          }
+        } else if (pattern || (syllableRun.count >= DICTATION_SYLLABLE_RUN_MIN && !syllableRun.weakReported)) {
+          // 약한 모서리(비조합 단일 덩어리 · 공백·3글자+ 없는 2글자 스트림) — 차단하지 않고 섀도우 로그만.
+          if (!syllableRun.weakReported) {
+            syllableRun.weakReported = true;
+            shadow = SYLLABLE_STREAM_SHADOW_CODE;
+            stats.shadow += 1;
+            T(`${tag}!shadow`);
+          } else {
+            T(tag);
+          }
+        } else {
+          T(tag);
+        }
       }
       lastGoodValue = String(nextValue ?? "");
-      return { ok: true };
+      return shadow ? { ok: true, shadow } : { ok: true };
     },
   };
 }

@@ -66,7 +66,7 @@ test("대회 방 재입장 — 좌석 복구·하트비트·runStartRef 재설�
   const src = readFileSync(new URL("../src/components/rooms/RoomArena.jsx", import.meta.url), "utf8");
   // 좌석 동기화(joinRoom 없이 들어와도 RTDB 좌석에 등록)
   assert.match(src, /seatSyncRef\.current = key/);
-  assert.match(src, /publishJoin\(room, \{ \.\.\.user, nickname: displayName \}, mySide\)/);
+  assert.match(src, /publishJoin\(room, \{ \.\.\.user, nickname: displayName, country: myCountry\(\) \}, mySide\)/);
   // 30초 하트비트
   assert.match(src, /publishPlayer\(room\.code, user\.id, \{ lastSeen: serverNow\(\) \}\)/);
   // 라운드마다 내 풀이 시작 시각을 새로 잡는다

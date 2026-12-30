@@ -383,11 +383,25 @@ export async function startRoomRoundFor(base44, data) {
   const admin = base44.asServiceRole;
   const room = await admin.entities.MatchRoom.get(data.roomId);
   if (room.status === "finished") return room;
-  return admin.entities.MatchRoom.update(room.id, {
+  const updated = await admin.entities.MatchRoom.update(room.id, {
     status: "live",
     game_type: data.gameType || room.game_type,
     round_index: Math.max(room.round_index || 1, data.roundIndex || 1),
   });
+  // 2026-12-30 (R16-1 P2⑥): 방이 라이브로 시작되면 대진표(BracketMatch)도 진행중(live)으로 표시 —
+  // 관제탑 카드 배지가 라이브 중에도 "준비" 로 남던 문제. (종료·무효·이미 live 인 경기는 건드리지 않는다)
+  if (room.tournament_id && room.bracket_match_id) {
+    try {
+      const match = await admin.entities.BracketMatch.get(room.bracket_match_id).catch(() => null);
+      const current = String(match?.status || "");
+      if (match && !["finished", "void", "live"].includes(current)) {
+        await admin.entities.BracketMatch.update(match.id, { status: "live" });
+      }
+    } catch {
+      /* 배지 동기화 실패가 라운드 시작을 막지 않는다 */
+    }
+  }
+  return updated;
 }
 
 const emailKeyOf = (email) => String(email || "").trim().toLowerCase();
@@ -437,6 +451,8 @@ async function persistMergedScoreRows(admin, room, mergedRows, dbRows) {
         accuracy: Math.max(0, Math.round(Number(row.accuracy) || 0)),
         combo_max: Math.max(0, Math.round(Number(row.combo_max ?? row.combo) || 0)),
         elapsed_ms: Math.max(0, Math.round(Number(row.elapsed_ms) || 0)),
+        ...(Number(row.capped_elapsed_ms) > 0 ? { capped_elapsed_ms: Math.max(0, Math.round(Number(row.capped_elapsed_ms) || 0)) } : {}),
+        ...(row.timed_out === true ? { timed_out: true } : {}),
         answered_at: prev?.answered_at || new Date().toISOString(),
         ...(Number(row.submitted_at) > 0 ? { client_submitted_at: new Date(Number(row.submitted_at)).toISOString() } : {}),
         idempotency_key: `${room.id}:${emailKeyOf(row.player_email)}:${roundIndex}`,
@@ -486,39 +502,68 @@ async function rtbPlayersOf(room) {
   }
 }
 
+// 2026-12-30 (R16-1 P0①-2): RTDB 선수 노드(폰이 스스로 기록한 누적 score·roundIndex·status)와
+// GameScore 행이 어긋나는 선수를 찾는다 — "미저장" 판정을 RTDB live/scores 뿐 아니라
+// 선수 노드의 roundIndex·score 불일치까지 확장한 단일 기준(순수 함수 · 단위 테스트 대상).
+//   · submitted_without_gamescore: status "submitted" 인데 GameScore 행이 하나도 없다
+//   · missing_round_row: 선수 노드의 현재 라운드(roundIndex) 행이 아직 없다 (제출 상태이거나 roundScore>0)
+//   · score_gap: 선수 노드 누적 score 가 GameScore 합보다 크다 (라운드가 통째로 빠졌다는 신호)
+export function rtbScoreMismatchOf(rows, players) {
+  const list = rows || [];
+  const out = [];
+  for (const player of players || []) {
+    const email = emailKeyOf(player?.email);
+    if (!email) continue;
+    const mine = list.filter((row) => emailKeyOf(row?.player_email) === email);
+    const savedSum = mine.reduce((sum, row) => sum + (Number(row.score) || 0), 0);
+    const savedRounds = new Set(mine.map((row) => Number(row.round_index) || 1));
+    const nodeScore = Number(player.score) || 0;
+    const nodeRound = Number(player.roundIndex) || 0;
+    const submitted = String(player.status || "") === "submitted";
+    const reasons = [];
+    if (submitted && mine.length === 0) reasons.push("submitted_without_gamescore");
+    if (nodeRound > 0 && !savedRounds.has(nodeRound) && (submitted || Number(player.roundScore) > 0)) {
+      reasons.push("missing_round_row");
+    }
+    if (nodeScore > savedSum) reasons.push("score_gap");
+    if (!reasons.length) continue;
+    out.push({
+      player_email: email,
+      status: String(player.status || ""),
+      node_score: nodeScore,
+      saved_sum: savedSum,
+      node_round_index: nodeRound,
+      saved_rounds: savedRounds.size,
+      reasons,
+    });
+  }
+  return out;
+}
+
 // 경기를 닫기 전에: RTDB 에 "제출" 상태이거나 최근까지 풀고 있는 선수가 있는데
-// 그 라운드 GameScore 행이 아직 없으면 잠깐(최대 5초) 기다린다 — 느린 망에서 마감 직전에
-// 보낸 점수가 0점으로 굳는 일을 줄인다.
+// 그 라운드 GameScore 행이 아직 없거나, 선수 노드의 roundIndex·score 와 GameScore 가 어긋나면
+// 잠깐(최대 5초) 기다린다 — 느린 망에서 마감 직전에 보낸 점수가 0점으로 굳는 일을 줄인다.
 async function waitForRtbPendingScores(base44, room, rows) {
   const admin = base44.asServiceRole;
-  const hasRow = (list, email, roundIndex) =>
-    (list || []).some(
-      (row) =>
-        emailKeyOf(row.player_email) === emailKeyOf(email) &&
-        (!roundIndex || Number(row.round_index || 1) === Number(roundIndex)),
-    );
   let current = rows || [];
   const now = serverNow();
   const players = await rtbPlayersOf(room);
-  const pending = players.filter((player) => {
-    const email = emailKeyOf(player.email);
-    if (!email) return false;
+  // 대기 대상: 제출 상태이거나 최근(90초)까지 풀고 있던 선수
+  const watched = players.filter((player) => {
+    if (!emailKeyOf(player.email)) return false;
     const submitted = String(player.status || "") === "submitted";
     const recentlyActive =
       now - (Number(player.lastSeen) || 0) <= RTB_ACTIVE_WINDOW_MS && Number(player.roundScore) > 0;
-    if (!submitted && !recentlyActive) return false;
-    return !hasRow(current, email, Number(player.roundIndex) || 0);
+    return submitted || recentlyActive;
   });
-  if (!pending.length) return current;
+  const pendingNow = () => rtbScoreMismatchOf(current, watched);
+  if (!pendingNow().length) return current;
   const until = Date.now() + RTB_SUBMIT_WAIT_MS;
   while (Date.now() < until) {
     await new Promise((resolve) => setTimeout(resolve, 700));
     const page = await admin.entities.GameScore.filter({ room_id: room.id }, { limit: 500, force: true }).catch(() => ({ items: [] }));
     current = page.items || [];
-    const stillPending = pending.some(
-      (player) => !hasRow(current, player.email, Number(player.roundIndex) || 0),
-    );
-    if (!stillPending) break;
+    if (!pendingNow().length) break;
   }
   return current;
 }
@@ -562,6 +607,19 @@ export async function reconcileRoom(base44, roomId, actor = { email: "system" },
   if (red !== before.red_score || blue !== before.blue_score) {
     roomPatch.red_score = red;
     roomPatch.blue_score = blue;
+  }
+  // 2026-12-30 (R16-1 P0①-3): 확정 때 남긴 재시도 마킹(rescore_pending) — RTDB 선수 노드와 더 이상
+  // 불일치가 없으면 해제한다.
+  if (room.rescore_pending === true) {
+    try {
+      const rtbNow = await rtbPlayersOf(room);
+      const unresolved = rtbScoreMismatchOf(rows, rtbNow).filter(
+        (row) => row.status === "submitted" || row.reasons.includes("submitted_without_gamescore"),
+      );
+      if (!unresolved.length) roomPatch.rescore_pending = false;
+    } catch {
+      /* 점검 실패 시 마킹 유지 */
+    }
   }
   if (computedWinner && String(room.status || "") === "finished" && room.winner !== computedWinner) {
     roomPatch.winner = computedWinner;
@@ -734,6 +792,7 @@ async function submitLateScore(base44, room, user, data) {
     return { room, lateReconciled: false, lateExpired: true, red: Number(room.red_score) || 0, blue: Number(room.blue_score) || 0 };
   }
   const elapsedMs = Math.max(0, Math.round(Number(data.elapsedMs) || 0));
+  const cappedElapsedMs = Math.max(0, Math.round(Number(data.cappedElapsedMs) || 0));
   if (accepted) {
     const nextScore = Math.max(Number(existing?.score) || 0, Math.round(Number(data.score) || 0));
     const row = {
@@ -747,6 +806,8 @@ async function submitLateScore(base44, room, user, data) {
       accuracy: Math.round(Number(data.accuracy) || 0),
       combo_max: Math.round(Number(data.combo) || 0),
       elapsed_ms: elapsedMs || Number(existing?.elapsed_ms) || 0,
+      ...(cappedElapsedMs > 0 ? { capped_elapsed_ms: cappedElapsedMs } : {}),
+      ...(data.timedOut === true || existing?.timed_out === true ? { timed_out: true } : {}),
       answered_at: new Date().toISOString(),
       late_reconciled: true,
       late_received_at: new Date().toISOString(),
@@ -826,6 +887,10 @@ export async function submitRoomScore(base44, user, data) {
   const team = onRed ? "red" : "blue";
   const roundIndex = data.roundIndex || room.round_index || 1;
   const elapsedMs = Math.max(0, Math.round(Number(data.elapsedMs) || 0));
+  // 2026-12-30 (R16-1 P1④): 기록용 elapsed_ms 는 실제 경과(rawElapsed). 예전 상한 캡(+2000)은
+  //  부정 방지·검수용으로만 capped_elapsed_ms 에 함께 남기고, 라운드 시간 만료 자동 제출은 timed_out.
+  const cappedElapsedMs = Math.max(0, Math.round(Number(data.cappedElapsedMs) || 0));
+  const timedOut = data.timedOut === true;
 
   // 2026-12-25(⚡ fastscore): 여기서 publishLiveScore 로 RTDB 미러를 또 쓰지 않는다.
   // 클라이언트(RoomArena publishLiveScoreNow)가 이미 같은 경로에 먼저 썼고, 중복 쓰기는
@@ -840,6 +905,8 @@ export async function submitRoomScore(base44, user, data) {
     accuracy: Math.round(data.accuracy),
     combo_max: Math.round(data.combo),
     elapsed_ms: elapsedMs,
+    ...(cappedElapsedMs > 0 ? { capped_elapsed_ms: cappedElapsedMs } : {}),
+    ...(timedOut ? { timed_out: true } : {}),
     // 동점 ㉢(정답 제출 시각 합)·㉣(단일 최속) 판정용 제출 시각.
     answered_at: new Date().toISOString(),
     language: room.language === "en" ? "en" : "ko",
@@ -1212,6 +1279,25 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   const rowBlue = Math.round(scoreRows.filter((row) => row.team === "blue").reduce((sum, row) => sum + (Number(row.score) || 0), 0));
   const finalRed = scoreRows.length ? rowRed : Math.max(0, Math.round(Number(redScore) || 0));
   const finalBlue = scoreRows.length ? rowBlue : Math.max(0, Math.round(Number(blueScore) || 0));
+  // 2026-12-30 (R16-1 P0①-3): 확정 시점에 RTDB 선수 노드가 "submitted" 인데 GameScore 가 비어 있거나
+  // 누적 score·roundIndex 와 어긋나는 선수가 있으면 — 조용히 굳히지 않고 불일치 경고·재시도 마킹을 남긴다.
+  // (그 선수의 지연 도착 점수는 확정 후 5분 구제 창 안에 late_reconcile 로 반영·재집계된다)
+  let finalizeMismatch = null;
+  try {
+    const rtbPlayersNow = await rtbPlayersOf(room);
+    const mismatched = rtbScoreMismatchOf(scoreRows, rtbPlayersNow).filter(
+      (row) => row.status === "submitted" || row.reasons.includes("submitted_without_gamescore"),
+    );
+    if (mismatched.length) {
+      finalizeMismatch = { count: mismatched.length, players: mismatched, at: new Date().toISOString() };
+      console.warn(
+        "[finalize] RTDB 선수 노드와 GameScore 불일치 — 재시도 마킹(rescore_pending):",
+        JSON.stringify(mismatched),
+      );
+    }
+  } catch {
+    /* 불일치 점검 실패가 확정을 막지 않는다 */
+  }
   const redSubmitted = scoreRows.some((row) => row.team === "red");
   const blueSubmitted = scoreRows.some((row) => row.team === "blue");
   // C-3: 0:0·한쪽만 제출인데 동점이면 공개 추첨 금지 — 운영진 몰수 경로로만.
@@ -1247,6 +1333,8 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
     finished_at: new Date().toISOString(),
     // 2026-12-23: 확정 멱등 키 — 같은 방이 두 번 확정(중복 저장)되지 않게 하는 표식.
     finalize_idem: `${room.id}:${finalRed}:${finalBlue}:${winner}`,
+    // 2026-12-30 (R16-1 P0①-3): 미저장 의심 선수가 있으면 불일치 기록 + 재시도 마킹(이후 재집계가 해제).
+    ...(finalizeMismatch ? { finalize_mismatch: finalizeMismatch, rescore_pending: true } : {}),
   };
   // CAS(단 1회 확정): 이미 다른 호출이 finished 로 닫았으면 방·브래킷을 다시 쓰지 않고 현재 값을 돌려준다.
   let updated = null;
@@ -1274,6 +1362,16 @@ async function finalizeRoom(base44, room, { redScore, blueScore, redElapsedMs = 
   }
   // M-4: 확정 즉시 RTDB 방을 finished 로 밀어 준다(클라이언트가 더 풀지 못하게).
   if (room.code) await pushRoomFinished(room.code, { winner, winner_reason, redScore: finalRed, blueScore: finalBlue }).catch(() => null);
+  if (finalizeMismatch) {
+    // 관제탑·감사로그에 불일치 경고를 남긴다(개인정보: 기존 감사로그와 같은 선수 이메일만).
+    await logAudit(base44, { email: "system" }, {
+      action: "score.finalize_mismatch",
+      target: `${room.title || room.code || room.id}`,
+      reason: `확정 시점 RTDB 선수 노드와 GameScore 불일치 ${finalizeMismatch.count}명 — 재시도 마킹(rescore_pending) · 지연 구제(late_reconcile)로 재집계`,
+      after: finalizeMismatch,
+      tournamentId: room.tournament_id || "",
+    }).catch(() => null);
+  }
   let tournament = null;
   if (room.tournament_id && room.bracket_match_id) {
     // 경기 결과를 BracketMatch 에 기록하고 다음 라운드를 자동으로 채운다.

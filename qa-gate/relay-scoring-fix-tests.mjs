@@ -542,24 +542,43 @@ function makeGuard(start = 1000) {
 
 test("⑥-1 일반 빠른 타자·한글 자모 IME 조합은 절대 막지 않는다", () => {
   const { guard, advance } = makeGuard();
-  // 빠른 타이핑: keydown 직후 1글자씩
+  // 빠른 타이핑: keydown 직후 1글자씩 (영어·숫자·문장부호 — 한글은 IME 조합으로 들어온다)
   let text = "";
-  for (const ch of "오늘 날씨가 정말 좋네요.") {
+  for (const ch of "I go to school at 8.") {
     guard.keyDown();
     advance(15);
     const next = text + ch;
     assert.equal(guard.checkInput(text, next, { inputType: "insertText" }).ok, true);
     text = next;
   }
-  // 한글 IME 조합: compositionstart → (조합 중 큰 변화도 통과) → compositionend(사람 속도)
+  guard.reset("");
+  // 한글 빠른 타이핑: 실제 한글 IME 조합(자모 중간 단계 포함) 1글자씩 — 빠른 속도(30ms)에도 통과
+  guard.compositionStart("");
+  let ktext = "";
+  for (const next of ["ㅇ", "오", "온", "오느", "오늘", "오늘 ", "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날씨", "오늘 날씨가",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 정", "오늘 날씨가 정말", "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 조", "오늘 날씨가 정말 좋",
+    "오늘 날씨가 정말 좋ㄴ", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"]) {
+    guard.keyDown();
+    advance(30);
+    assert.equal(guard.checkInput(ktext, next, { inputType: "insertCompositionText", isComposing: true }).ok, true, `빠른 한글 조합 "${next}"`);
+    ktext = next;
+  }
+  assert.equal(guard.compositionEnd(ktext, "오늘 날씨가 정말 좋네요").ok, true);
+  guard.reset("");
+  // 한글 IME 조합: compositionstart → 자모 중간 단계를 거치는 실제 한글 조합 → compositionend(사람 속도)
+  // (2026-12-30 R16-1 P0②: 자모 단계 없이 완성형 음절 덩어리가 한 번에 꽂히면 받아쓰기로 차단한다)
   guard.keyDown();
   advance(10);
-  guard.compositionStart();
+  guard.compositionStart("");
   advance(50);
-  assert.equal(guard.checkInput("", "ㅇ", { inputType: "insertCompositionText", isComposing: true }).ok, true);
-  assert.equal(guard.checkInput("ㅇ", "안녕하세요", { inputType: "insertCompositionText", isComposing: true }).ok, true);
+  let composed = "";
+  for (const next of ["ㅇ", "아", "안", "안ㄴ", "안녀", "안녕", "안녕ㅎ", "안녕하", "안녕하ㅅ", "안녕하세", "안녕하세요"]) {
+    advance(140);
+    assert.equal(guard.checkInput(composed, next, { inputType: "insertCompositionText", isComposing: true }).ok, true, `한글 조합 "${next}"`);
+    composed = next;
+  }
   advance(1500);
-  assert.equal(guard.compositionEnd("", "안녕하세요").ok, true, "사람 속도 조합(1.5초)은 통과");
+  assert.equal(guard.compositionEnd(composed, "안녕하세요").ok, true, "사람 속도 조합(1.5초)은 통과");
   // keydown + 일반 입력이면 5글자여도 막지 않는다(붙여넣기·받아쓰기와 구분)
   guard.keyDown();
   advance(5);

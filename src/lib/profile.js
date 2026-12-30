@@ -172,9 +172,11 @@ export async function publishProfile({ email, nickname, photo, team, avatarColor
 // Only touches a player that is already in the room, never creates one.
 export async function syncRoomPlayerName(code, uid, nickname, photo, country) {
   if (!code || !uid) return null;
+  // 2026-12-30 (R16-1 P1③): 프로필 국가가 비어 있을 때("") 기존 노드의 국가를 지우지 않는다.
+  const cc = normalizeCountry(country);
   return rtdbTransaction(`${roomPath(code)}/players/${uid}`, (current) =>
     current
-      ? { ...current, name: nickname, photo: photo || "", country: normalizeCountry(country), updatedAt: Date.now() }
+      ? { ...current, name: nickname, photo: photo || "", ...(cc ? { country: cc } : {}), updatedAt: Date.now() }
       : undefined,
   );
 }

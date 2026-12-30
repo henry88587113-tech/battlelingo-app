@@ -48,6 +48,8 @@ export async function publishLiveScore({
   accuracy = 0,
   combo = 0,
   elapsedMs = 0,
+  cappedElapsedMs = 0,
+  timedOut = false,
   total = 0,
   correct = 0,
   submittedAt = 0,
@@ -67,6 +69,9 @@ export async function publishLiveScore({
   const entry = {
     score: nextScore,
     elapsedMs: Math.max(0, Math.round(Number(elapsedMs) || 0)),
+    // 2026-12-30 (R16-1 P1④): 실제 경과(elapsedMs)와 별개로 상한 캡·시간초과 표시를 함께 보존한다.
+    ...(Number(cappedElapsedMs) > 0 ? { cappedElapsedMs: Math.max(0, Math.round(Number(cappedElapsedMs) || 0)) } : {}),
+    ...(timedOut === true ? { timedOut: true } : {}),
     correct: Math.max(0, Math.round(Number(correct) || 0)),
     total: Math.max(0, Math.round(Number(total) || 0)),
     accuracy: Math.max(0, Math.round(Number(accuracy) || 0)),
@@ -114,6 +119,8 @@ export function flattenLiveScoreTree(tree, room) {
         accuracy: Math.max(0, Math.round(Number(entry.accuracy) || 0)),
         combo_max: Math.max(0, Math.round(Number(entry.combo) || 0)),
         elapsed_ms: Math.max(0, Math.round(Number(entry.elapsedMs) || 0)),
+        ...(Number(entry.cappedElapsedMs) > 0 ? { capped_elapsed_ms: Math.max(0, Math.round(Number(entry.cappedElapsedMs) || 0)) } : {}),
+        ...(entry.timedOut === true ? { timed_out: true } : {}),
         game_type: entry.gameType || "",
         submitted_at: Number(entry.submittedAt) || 0,
         idem_key: entry.idemKey || "",

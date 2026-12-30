@@ -451,7 +451,7 @@ test("⑧ ?me=1·bmn_exclude_visit=1 기기는 아무것도 보내지 않는다(
 /* ── ⑨ 배포 표시·연결 ─────────────────────────────────────────── */
 test("⑨ SW_VERSION = 2026-12-27-internal.1 (live_activity 실사용·재방문 집계 배포)", () => {
   const sw = rootFile("public/sw.js");
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-27-internal\.1|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-botlive\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-27-internal\.1|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
   assert.match(sw, /vid\(익명 방문자 ID, localStorage bl_vid\).*is_internal/s);
 });

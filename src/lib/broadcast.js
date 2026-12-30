@@ -357,14 +357,17 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
     (rows || []).filter((row) => Number(row.round_index || 1) === Number(roundIndex) && row.team === side);
   // 2026-12-25 (N1): 확정 후 지연 구제(late_reconciled)로 합산된 행 — 기록지에 "사후 반영" 배지.
   const lateOf = (list) => (list || []).some((row) => row?.late_reconciled === true);
+  // 2026-12-30 (R16-1 P1④): 라운드 제한시간 만료로 자동 제출된 행(timed_out) — 기록지에 "(시간 초과)" 배지.
+  const timedOutOf = (list) => (list || []).some((row) => row?.timed_out === true);
   const pack = (list) => {
-    if (!list.length) return { score: 0, ms: null, accuracy: null, count: 0, late: false };
+    if (!list.length) return { score: 0, ms: null, accuracy: null, count: 0, late: false, timedOut: false };
     return {
       score: list.reduce((sum, row) => sum + (Number(row.score) || 0), 0),
       ms: list.reduce((sum, row) => sum + (Number(row.elapsed_ms) || 0), 0),
       accuracy: Math.round(list.reduce((sum, row) => sum + (Number(row.accuracy) || 0), 0) / list.length),
       count: list.length,
       late: lateOf(list),
+      timedOut: timedOutOf(list),
     };
   };
   const rounds = gameList.map((gameId, index) => {
@@ -400,6 +403,7 @@ export function buildScoreSheet({ rows = [], lineup = [], redPlayers = [], blueP
         accuracy: row && row.accuracy != null ? Math.round(Number(row.accuracy) || 0) : null,
         played: Boolean(row),
         late: row?.late_reconciled === true,
+        timedOut: row?.timed_out === true,
       };
     });
   return { relay: Boolean(relay), rounds, totals: { red: sumOf("red"), blue: sumOf("blue") }, solo, hasLate: lateOf(rows) };
@@ -509,6 +513,9 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
       answer: String(picked.view.answer || "").trim(),
       questionIndex: Number(picked.view.questionIndex),
       totalQuestions: Number(picked.view.totalQuestions) || 0,
+      // 2026-12-30 (R16-1 P2⑦): 이 스냅샷이 어느 라운드(선두) 기준인지 — 중계 상단에 "선두(R{N}) 기준" 배지.
+      leaderRound: Math.max(1, Number(picked.order) || 0),
+      leaderName: String(picked.player?.name || "").trim(),
     };
   })();
   const roomSnapshot = (() => {
@@ -627,8 +634,10 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         name: nameOf(player.email || "", player.name),
         email: player.email || "",
         photo: photoOf(player.email || "", player.name),
+        // 2026-12-30 (R16-1 P1③): 프로필 디렉터리 국가가 있으면 그 값이 우선이다 —
+        // 예전 기본값 "KR" 로 굳은 RTDB 선수 노드 값이 프로필(예: NG)을 가리지 않게.
         country: normalizeCountry(
-          player.country || profiles?.byEmail?.[String(player.email || "").toLowerCase()]?.country,
+          profiles?.byEmail?.[String(player.email || "").toLowerCase()]?.country || player.country || "",
         ),
         ready: !!player.ready,
         // 2026-12-21 KHUN92: 카드 점수 = GameScore 합계 + 상한 걸린 이번 판 점수.
@@ -881,6 +890,10 @@ export function buildBroadcastModel({ room, scores, config, questions, tournamen
         ? liveQuestionNo + 1
         : displayRound,
     questionTotal: stageSource?.totalQuestions || live?.currentQuestion?.total || total,
+    // 2026-12-30 (R16-1 P2⑦): relay5 상단 문제 패널이 "한 선수(가장 앞선 라운드) 스냅샷"임을 알리는 배지 근거.
+    questionBasis: stageSnapshot && stageSnapshot.source === "player" && relay
+      ? { round: Number(stageSnapshot.leaderRound) || 0, name: stageSnapshot.leaderName || "" }
+      : null,
     timerEndsAt: live?.timerEndsAt || 0,
     countdownEndsAt: Number(live?.countdownEndsAt) || Number(source.countdown_ends_at) || 0,
     decision,

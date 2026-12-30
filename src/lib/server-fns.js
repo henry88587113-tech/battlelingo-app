@@ -370,6 +370,9 @@ export const submitScore = createServerFn({ method: "POST" })
       roomId: z.string().min(1),
       roundIndex: z.number().min(1).max(20).optional(),
       elapsedMs: z.number().min(0).max(3600000).optional(),
+      // 2026-12-30 (R16-1 P1④): elapsedMs = 실제 경과(rawElapsed). 부정 방지용 상한값은 별도 필드로 남긴다.
+      cappedElapsedMs: z.number().min(0).max(3600000).optional(),
+      timedOut: z.boolean().optional(),
       // 2026-12-23: 여기에 없으면 zod 가 말없이 지운다(모르는 키는 strip).
       //  submittedAt = 폰이 라운드를 마친 시각(대기큐에 쌓인 시각) — 지연 점수 구제 창 판정에 쓴다.
       submittedAt: z.union([z.number(), z.string()]).optional(),

@@ -22,6 +22,7 @@ import {
   unlockTimerSound,
   writeTimerSoundEnabled,
 } from "@/lib/typingGuard";
+import { reportDictationShadow, reportGuardBlockTrace, reportDictationRoundTrace } from "@/lib/dictationShadow";
 
 // 2026-12-22: 문제 수에 비례한 제한 시간 — 문제당 18초, 최소 60초.
 // 예전에는 60초 고정이라 5문제 중 2문제만 풀고 끝나는 선수가 있었다.
@@ -158,7 +159,9 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     return undefined;
   }, [timeLeft, done]);
 
-  function finish() {
+  // timedOut: 라운드 제한시간(90초 등)이 다 되어 자동 종료된 경우 true —
+  // 2026-12-30 (R16-1 P1④): 기록지에 "(시간 초과)" 배지를 띄우는 근거.
+  function finish(timedOut = false) {
     if (finished.current) return;
     finished.current = true;
     locked.current = true;
@@ -168,6 +171,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       score: stats.current.score,
       accuracy: accuracyOf(stats.current.correct, stats.current.submitted),
       combo: 0,
+      timedOut: timedOut === true,
     });
   }
 
@@ -186,7 +190,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
   }, [done, paused]);
 
   useEffect(() => {
-    if (timeLeft <= 0) finish();
+    if (timeLeft <= 0) finish(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [timeLeft]);
 
@@ -219,7 +223,10 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       inputType: native.inputType || "",
       isComposing: Boolean(native.isComposing),
     });
+    if (verdict.shadow) reportDictationShadow(verdict.shadow);
     if (!verdict.ok) {
+      // 섀도우 진단(글자 내용 없음 · inputType/개수/자모 여부만) — 페이지당 코드별 1건.
+      reportGuardBlockTrace(guardRef.current, verdict.rule || verdict.reason);
       event.preventDefault?.();
       if (verdict.rollbackTo != null) {
         // React 상태가 이미 rollbackTo 와 같으면 re-render 가 없어 입력창(DOM)이 안 돌아온다 — DOM 도 직접 되돌린다.
@@ -241,6 +248,8 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
     if (done || paused || !current || locked.current) return;
     if (normalizeTypingText(value).length === 0) return; // 빈 제출로 문제를 넘기지 못한다.
     locked.current = true;
+    // 섀도우 진단: 문항을 마칠 때 이번 문항의 입력 이벤트 흐름 요약(차단·섀도우·자모 0 흔적이 있을 때만 1건).
+    reportDictationRoundTrace(guardRef.current);
     const correct = isStrictTypingAnswer(value, target);
     const spacingOnly = !correct && isSpacingOnlyMismatch(value, [target]);
     setSpacingHint(spacingOnly);
@@ -260,7 +269,7 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
       setSpacingHint(false);
       setValue("");
       guardRef.current.reset?.("");
-      if (isLast) finish();
+      if (isLast) finish(false);
       else setIndex((i) => i + 1);
     }, spacingOnly ? 1500 : FEEDBACK_MS);
   }
@@ -404,11 +413,12 @@ export default function TypingBattle({ questions, count, language, sessionKey = 
             value={value}
             onChange={handleChange}
             onKeyDown={handleKeyDown}
-            onCompositionStart={() => guardRef.current.compositionStart()}
+            onCompositionStart={(event) => guardRef.current.compositionStart(event?.target?.value)}
             onCompositionEnd={(event) => {
               // 조합 확정 직후 받아쓰기 버스트(한 번에 8글자+ 커밋)인지 확인.
               const verdict = guardRef.current.compositionEnd(value, event.target.value);
               if (!verdict.ok) {
+                reportGuardBlockTrace(guardRef.current, verdict.rule || verdict.reason);
                 const rollback = verdict.rollbackTo != null ? verdict.rollbackTo : value;
                 if (event.target) event.target.value = rollback;
                 setValue(rollback);

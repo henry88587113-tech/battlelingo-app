@@ -100,3 +100,10 @@ export async function flushPendingScores(roomId, email, send, { isPermanent = ()
 export function pendingScoreCount(roomId, email) {
   return pendingScoresFor(roomId, email).length;
 }
+
+// 큐 전체(모든 방·모든 계정) — 앱 루트의 전역 재전송 엔진이 읽는다.
+export function readPendingScoreQueue() {
+  return readQueue();
+}
+
+export const PENDING_QUEUE_KEY = QUEUE_KEY;

@@ -440,6 +440,6 @@ test("⑩ 스포트라이트·말풍선·화살표 자리 — 화면 밖으로 �
 test("⑪ SW_VERSION = 2026-12-26-tutorial.1 이상(후속 gostop·b1b4 빌드 허용)", () => {
   const sw = rootFile("public/sw.js");
   // 2026-12-26 🃏 gostop.1 · 🛠️ b1b4.1 · 2026-12-27 📊 internal.1 은 tutorial.1 위에 이어 배포한다(tutorial.1 자체 또는 이후 빌드 허용).
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-botlive\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
 });

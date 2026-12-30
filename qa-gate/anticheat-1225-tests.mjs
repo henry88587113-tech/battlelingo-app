@@ -310,20 +310,46 @@ test("④-1 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 �
   assert.equal(guard.checkInput("", "가", { inputType: "insertText" }).ok, true);
 });
 
-test("④-2 조합(composition) 받아쓰기 — 한 번의 update·확정 8글자+ 만 차단, 키 입력 없는 정상 조합 누적은 통과", () => {
-  // 2026-12-25 IME 핫픽스: 키 입력 없는 모바일 한글 자판이 1~4글자씩 조합 update 를 보내며 5글자를 넘겨도 정상 입력 — 차단하지 않는다
+test("④-2 조합(composition) 받아쓰기 — 한 번의 update·확정 8글자+ 만 차단, 키 입력 없는 정상 한글 조합(자모 중간 단계)은 통과", () => {
+  // 2026-12-25 IME 핫픽스: 키 입력 없는 모바일 한글 자판이 1글자씩 조합 update 를 보내며 5글자를 넘겨도 정상 입력 — 차단하지 않는다
   // (예전 규칙: 누적 5글자·비조합 2글자·keydown 없음 → 받아쓰기 오판 → rollback = GTPXPC 장애)
+  // 2026-12-30 (R16-1 P0②): 자모 중간 단계 없이 완성형 음절 덩어리만 꽂히는 스트림(음성 받아쓰기)은 이제 차단한다.
   const { guard, advance } = makeGuard();
-  guard.compositionStart(); // keydown 없이 시작(모바일 한글 자판 — keydown 이벤트가 오지 않는다)
+  guard.compositionStart(""); // keydown 없이 시작(모바일 한글 자판 — keydown 이벤트가 오지 않는다)
   advance(300);
   let text = "";
-  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"]) {
-    advance(250);
+  // 실제 두벌식/Gboard 한글 조합: 자모 낱자 중간 단계(ㅇ·ㄴ·ㄱ…)를 거친다
+  for (const next of [
+    "ㅇ", "오", "온", "오느", "오늘", "오늘 ", "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날씨", "오늘 날씨가",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 정", "오늘 날씨가 정말", "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 조", "오늘 날씨가 정말 좋",
+    "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요",
+  ]) {
+    advance(120);
     const verdict = guard.checkInput(text, next, { inputType: "insertCompositionText", isComposing: true });
     assert.equal(verdict.ok, true, `정상 조합 update "${next}" 통과(누적 5글자 넘어도)`);
     text = next;
   }
-  assert.equal(guard.compositionEnd("오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요").ok, true, "정상 조합 확정 통과");
+  assert.equal(guard.compositionEnd("오늘 날씨가 정말 좋네요", "오늘 날씨가 정말 좋네요").ok, true, "정상 조합 확정 통과");
+
+  // 2026-12-30: 자모 전이 없이 완성형 음절 덩어리만 오는 조합 스트림(800ms 급 받아쓰기)은 차단
+  {
+    const { guard: wg, advance: wadv } = makeGuard();
+    wg.compositionStart("");
+    wadv(300);
+    let wt = "";
+    let blocked = null;
+    for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말"]) {
+      wadv(800);
+      const v = wg.checkInput(wt, next, { inputType: "insertCompositionText", isComposing: true });
+      if (!v.ok) {
+        blocked = v;
+        break;
+      }
+      wt = next;
+    }
+    assert.ok(blocked, "자모 무전이 음절 스트림 차단");
+    assert.equal(blocked.rule, "jamo-free-syllable-stream");
+  }
 
   // 조합이 순식간(0.06초)에 8글자 이상 통째로 커밋 → 차단
   const fast = makeGuard(5000);
@@ -464,13 +490,15 @@ test("⑥-1 안드로이드 Gboard 한글 — keydown 0회 · 조합 update → 
 });
 
 test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 단어 확정과 5글자 넘는 조합 누적도 100% 통과", () => {
-  // (a) 조합이 단어 단위로 오고 1~4글자씩 쌓여 5글자를 넘어도(keydown 없음) 통과해야 한다
+  // (a) 조합이 1글자씩 쌓여 5글자를 넘어도(keydown 없음) 통과해야 한다 — 자모 중간 단계를 거치는 정상 한글 조합
+  //     (2026-12-30 R16-1 P0②: 자모 단계 없이 완성형 음절 덩어리만 꽂히는 스트림은 받아쓰기로 차단한다)
   const h = makeMobileHarness();
   h.guard.reset("");
-  h.guard.compositionStart();
-  const wordChunks = ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"];
-  for (const next of wordChunks) {
-    h.advance(200);
+  h.guard.compositionStart("");
+  const syllableSteps = ["ㅇ", "오", "온", "오느", "오늘", "오늘 ", "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날씨", "오늘 날씨가",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 정", "오늘 날씨가 정말", "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 좋", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"];
+  for (const next of syllableSteps) {
+    h.advance(120);
     assert.equal(h.type(next, { inputType: "insertCompositionText", isComposing: true }), true, `누적 조합 "${next}" 통과`);
     h.sync();
   }
@@ -489,23 +517,34 @@ test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 
   let text = "";
   const wordStream = ["오늘", " ", "날씨가", " ", "정말", " ", "좋네요."];
   let blockedAt = -1;
-  wordStream.forEach((chunk, i) => {
+  let blockedDom = "";
+  for (let i = 0; i < wordStream.length; i += 1) {
+    const chunk = wordStream[i];
     h2.advance(220);
     const next = text + chunk;
     const ok = h2.type(next, { inputType: "insertText" });
-    if (!ok && blockedAt < 0) blockedAt = i;
-    if (ok) text = next;
+    if (!ok) {
+      blockedAt = i;
+      blockedDom = h2.state.dom;
+      break; // 차단되면 입력이 거기서 멈춘다(롤백된 값이 화면 값)
+    }
+    text = next;
     if (chunk !== " ") h2.sync();
-  });
+  }
   assert.ok(blockedAt >= 0, "단어 덩어리만 쌓는 받아쓰기 스트림은 차단된다");
   assert.equal(h2.state.warnings, 1, "경고 1회");
-  assert.equal(h2.state.dom, "오늘 날씨가 정말 ", "차단 전 직전 정상값으로 롤백");
+  // 2026-12-30 (R16-1 P0②): 자모 무전이 완성형 음절 스트림 규칙으로 2번째 단어("날씨가")에서 바로 차단 —
+  // 차단 전 직전 정상값("오늘 ")으로 롤백된다.
+  assert.equal(blockedAt, 2, "둘째 단어에서 차단");
+  assert.equal(blockedDom, "오늘 ", "차단 전 직전 정상값으로 롤백");
 
-  // (b2) 같은 단어들이라도 한 글자씩 진행(정상 손 타자)이 끼면 통과한다 — 비조합 insertText 한 글자 타자
+  // (b2) 띄어쓰기 없는 한 단어("안녕하세요")를 1글자씩 비조합 insertText 로 — 공백도 3글자+ 덩어리도 없어
+  //      자모 무전이 스트림 규칙의 "약한 모서리"(섀도우 로그만)로 남고 차단하지 않는다.
+  //      (2026-12-30 R16-1 P0②: 띄어쓰기가 끼면 차단 — (b)가 그 예)
   const hb2 = makeMobileHarness();
   hb2.guard.reset("");
   let typed = "";
-  for (const ch of GTPXPC_TARGET) {
+  for (const ch of "안녕하세요") {
     hb2.advance(60);
     const next = typed + ch;
     assert.equal(hb2.type(next, { inputType: "insertText" }), true, `한 글자 타자 "${ch}" 통과`);
@@ -513,24 +552,30 @@ test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 
     hb2.sync();
   }
   assert.equal(hb2.state.rollbacks, 0, "한 글자 타자 롤백 0회");
-  assert.equal(hb2.state.dom, GTPXPC_TARGET);
+  assert.equal(hb2.state.dom, "안녕하세요");
 
-  // (c) React 값이 한 박자(lag) 늦은 상태에서 "좋네" → "좋네요." (added 2, keydown 0회) 로 계산돼도 통과
-  //     (정상 한 글자 타자로 앞부분을 쳐 둔 상태 — 창 안에 한 글자 진행(fine)이 있어 받아쓰기 스트림이 아니다)
+  // (c) React 값이 한 박자(lag) 늦은 상태에서도 자모 중간 단계를 거치는 정상 한글 조합은 통과한다
+  //     (2026-12-30 R16-1 P0②: 추가분 기준값을 가드의 lastGoodValue 로 잡아 값 지연 오탐을 없앴다)
   const h3 = makeMobileHarness();
   h3.guard.reset("");
-  let base = "";
-  for (const ch of "오늘 날씨가 정말 좋네") {
-    h3.advance(80);
-    base += ch;
-    assert.equal(h3.type(base, { inputType: "insertText" }), true, `기본 타자 "${ch}" 통과`);
-    if (ch !== " " && !"좋네".includes(ch)) h3.sync();
-  }
-  assert.equal(h3.state.reactValue, "오늘 날씨가 정말");
-  // 이제 DOM 이 "…좋네요." 로 넘어오는데 reactValue 는 "…정말 " — added 3("좋네요."의 4글자 중 한 박자 늦음) → 통과
-  // (예전 규칙: noRecentKey && added >= 2 → 받아쓰기 오판 → rollbackTo 로 되돌림 = GTPXPC 멈춤 지점)
-  h3.advance(500);
-  assert.equal(h3.type(GTPXPC_TARGET, { inputType: "insertText" }), true, "값 지연 added 통과");
+  h3.guard.compositionStart("");
+  const lagSteps = ["ㅇ", "오", "온", "오느", "오늘", "오늘 ", "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날씨", "오늘 날씨가",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 정", "오늘 날씨가 정말", "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 조", "오늘 날씨가 정말 좋", "오늘 날씨가 정말 좋ㄴ", "오늘 날씨가 정말 좋네"];
+  lagSteps.forEach((next, i) => {
+    h3.advance(90);
+    assert.equal(h3.type(next, { inputType: "insertCompositionText", isComposing: true }), true, `지연 조합 "${next}" 통과`);
+    if (i % 2 === 1) h3.sync(); // React 값 한 박자 지연
+  });
+  h3.sync();
+  assert.equal(h3.state.reactValue, "오늘 날씨가 정말 좋네");
+  h3.advance(80);
+  // 이제 DOM 이 "…좋네요" 로 넘어오는데 reactValue 는 "…좋네" — 값 지연 상태에서도 통과
+  assert.equal(h3.type("오늘 날씨가 정말 좋네요", { inputType: "insertCompositionText", isComposing: true }), true, "값 지연 added 통과");
+  h3.sync();
+  assert.equal(h3.endComposition("오늘 날씨가 정말 좋네요"), true, "조합 확정 통과");
+  h3.sync();
+  h3.advance(60);
+  assert.equal(h3.type(GTPXPC_TARGET, { inputType: "insertText" }), true, "'요.' 확정 통과");
   assert.equal(h3.state.rollbacks, 0);
   assert.equal(h3.state.dom, GTPXPC_TARGET);
 });
@@ -612,7 +657,7 @@ test("⑥-5 SW_VERSION 이 IME 핫픽스 빌드(imefix.2) 이상을 가리킨다
   // 2026-12-25 ⚡ fastscore.1 · 2026-12-26 🎮 tutorial.1 · 🃏 gostop.1 · 🛠️ b1b4.1 · 2026-12-27 📊 internal.1 · 2026-12-28 · 2026-12-29 는 imefix.2 위에서 이어서 배포한다(imefix.2 자체 또는 이후 빌드 허용).
   assert.match(
     sw,
-    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-botlive\.\d+)";/,
+    /const SW_VERSION = "(?:2026-12-25-(?:imefix\.[2-9]|fastscore\.\d+)|2026-12-26-(?:tutorial|gostop|b1b4)\.\d+|2026-12-27-internal\.\d+|2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/,
   );
 });
 
@@ -622,8 +667,8 @@ test("⑥-6 주은 양 23:15 피드백 — 마이크 거부 뒤 스페이스 두
   const h = makeMobileHarness();
   h.guard.reset("");
   let text = "";
-  // 직접 타이핑(keydown 0회) — 1글자씩 insertText
-  for (const ch of "오늘 날씨가 정말 좋네요") {
+  // 직접 타이핑(keydown 0회) — 짧은 단어 "좋네요" 를 1글자씩 insertText (3음절 · 공백 없음 → 스트림 규칙 미적용)
+  for (const ch of "좋네요") {
     h.advance(60);
     text += ch;
     assert.equal(h.type(text, { inputType: "insertText" }), true, `타자 "${ch}" 통과`);
@@ -637,36 +682,38 @@ test("⑥-6 주은 양 23:15 피드백 — 마이크 거부 뒤 스페이스 두
 
   // (1) 스페이스 두 번 → Gboard 가 직전 스페이스를 ". " 로 치환 (insertReplacementText, 추가 1글자 ".")
   h.advance(80);
-  const periodReplaced = "오늘 날씨가 정말 좋네요. ";
+  const periodReplaced = "좋네요. ";
   assert.equal(h.guard.checkBeforeInput("insertReplacementText").ok, true, "insertReplacementText beforeinput 통과");
   assert.equal(h.type(periodReplaced, { inputType: "insertReplacementText" }), true, "더블스페이스 → '.' 치환 통과");
   h.sync();
   assert.equal(h.state.warnings, 0, "음성 입력 경고 0회");
   assert.equal(h.state.rollbacks, 0, "롤백 0회");
-  assert.equal(isStrictTypingAnswer(h.state.dom, GTPXPC_TARGET), true, "마침표가 들어가 완성 → 정답");
+  assert.equal(isStrictTypingAnswer(h.state.dom, "좋네요."), true, "마침표가 들어가 완성 → 정답");
 
   // (2) 다른 자판: 스페이스 두 번 → insertText "." 추가
   const h2 = makeMobileHarness();
   h2.guard.reset("");
   let t2 = "";
-  for (const ch of "오늘 날씨가 정말 좋네요 ") {
+  for (const ch of "좋네요 ") {
     h2.advance(70);
     t2 += ch;
     assert.equal(h2.type(t2, { inputType: "insertText" }), true);
     h2.sync();
   }
   h2.advance(70);
-  assert.equal(h2.type("오늘 날씨가 정말 좋네요.", { inputType: "insertText" }), true, "'.' insertText 추가 통과");
+  assert.equal(h2.type("좋네요.", { inputType: "insertText" }), true, "'.' insertText 추가 통과");
   assert.equal(h2.state.warnings, 0, "경고 0회");
   assert.equal(h2.state.rollbacks, 0, "롤백 0회");
-  assert.equal(h2.state.dom, GTPXPC_TARGET);
+  assert.equal(h2.state.dom, "좋네요.");
 
   // (3) 조합(composition) 중 더블스페이스 → compositionEnd 후 ". " 치환도 통과
+  //     (2026-12-30 R16-1 P0②: 자모 중간 단계를 거치는 정상 한글 조합만 통과 — 완성형 음절 덩어리 스트림은 차단)
   const h3 = makeMobileHarness();
   h3.guard.reset("");
-  h3.guard.compositionStart();
-  for (const next of ["오늘", "오늘 날씨가", "오늘 날씨가 정말", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"]) {
-    h3.advance(250);
+  h3.guard.compositionStart("");
+  for (const next of ["ㅇ", "오", "온", "오느", "오늘", "오늘 ", "오늘 ㄴ", "오늘 나", "오늘 날", "오늘 날씨", "오늘 날씨가",
+    "오늘 날씨가 ㅈ", "오늘 날씨가 정", "오늘 날씨가 정말", "오늘 날씨가 정말 ㅈ", "오늘 날씨가 정말 좋", "오늘 날씨가 정말 좋네", "오늘 날씨가 정말 좋네요"]) {
+    h3.advance(120);
     assert.equal(h3.type(next, { inputType: "insertCompositionText", isComposing: true }), true, `조합 update "${next}"`);
     h3.sync();
   }

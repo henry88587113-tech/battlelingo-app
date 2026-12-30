@@ -59,6 +59,13 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
       {lateLabel}
     </span>
   );
+  // 2026-12-30 (R16-1 P1④): 라운드 제한시간 만료 자동 제출 — 기록지 시간 옆 "(시간 초과)" 배지.
+  const timeoutLabel = en ? "(time up)" : "(시간 초과)";
+  const timeoutTag = (key) => (
+    <span data-testid={`timeout-badge-${key}`} className="ml-1 rounded bg-rose-400/20 px-1 py-0.5 font-display text-[9px] font-semibold text-rose-200">
+      {timeoutLabel}
+    </span>
+  );
   const redName = model.red?.label || "RED";
   const blueName = model.blue?.label || "BLUE";
   // 기록지의 라운드별 소요 시간 합을 우선한다.
@@ -162,6 +169,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                     </td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-amber-200">
                       {item.red?.ms ? formatSeconds(item.red.ms) : "—"}
+                      {item.red?.timedOut && timeoutTag(`red-${item.roundIndex}`)}
                     </td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-white">
                       {item.blue?.count ? num(item.blue.score).toLocaleString("en-US") : "—"}
@@ -169,6 +177,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                     </td>
                     <td className="px-4 py-2 text-right font-display tabular-nums text-amber-200">
                       {item.blue?.ms ? formatSeconds(item.blue.ms) : "—"}
+                      {item.blue?.timedOut && timeoutTag(`blue-${item.roundIndex}`)}
                     </td>
                   </tr>
                 ))}
@@ -230,6 +239,7 @@ export default function BroadcastVictoryOverlay({ model, onClose, onReplay }) {
                       </td>
                       <td className="px-3 py-2.5 text-right font-display tabular-nums text-amber-200">
                         {player.played ? formatSeconds(player.ms) : "—"}
+                        {player.timedOut && timeoutTag(`solo-${index}`)}
                       </td>
                       <td className="px-4 py-2.5 text-right font-display tabular-nums text-slate-300">
                         {accuracyText(player.accuracy)}

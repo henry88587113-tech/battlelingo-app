@@ -33,25 +33,32 @@ export const COUNTRIES = [
   { code: "NG", ko: "나이지리아", en: "Nigeria" },
 ];
 
-export const DEFAULT_COUNTRY = "KR";
+// 2026-12-30 (R16-1 P1③): 빈 값·미등록 국가에 "KR" 을 억지로 붙이지 않는다.
+// (나이지리아 선수 노드가 기본값 "KR" 로 굳어 중계에 🇰🇷 가 뜨던 버그)
+// 빈 값은 "" — 국기를 숨기고, 국가명 표시는 중립 문구를 쓴다.
+export const DEFAULT_COUNTRY = "KR"; // 호환용 상수(더 이상 빈 값의 기본값으로 쓰지 않는다)
+export const UNKNOWN_COUNTRY = { code: "", ko: "국가 미설정", en: "Not set" };
 
 const BY_CODE = new Map(COUNTRIES.map((item) => [item.code, item]));
 
 export function normalizeCountry(code) {
   const key = String(code || "").trim().toUpperCase();
-  return BY_CODE.has(key) ? key : DEFAULT_COUNTRY;
+  return BY_CODE.has(key) ? key : "";
 }
 
 export function countryOf(code) {
-  return BY_CODE.get(normalizeCountry(code)) || COUNTRIES[0];
+  return BY_CODE.get(normalizeCountry(code)) || UNKNOWN_COUNTRY;
 }
 
-// KR → 🇰🇷 (지역 표시 문자 2개)
+// KR → 🇰🇷 (지역 표시 문자 2개). 빈 값이면 "" — 국기 없음.
 export function flagEmoji(code) {
   const cc = normalizeCountry(code);
+  if (!cc) return "";
   return String.fromCodePoint(...[...cc].map((char) => 0x1f1e6 + char.charCodeAt(0) - 65));
 }
 
 export function flagUrl(code, width = 40) {
-  return `https://flagcdn.com/w${width}/${normalizeCountry(code).toLowerCase()}.png`;
+  const cc = normalizeCountry(code);
+  if (!cc) return "";
+  return `https://flagcdn.com/w${width}/${cc.toLowerCase()}.png`;
 }

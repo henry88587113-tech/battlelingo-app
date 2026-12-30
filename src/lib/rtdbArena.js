@@ -196,6 +196,9 @@ export async function publishJoin(room, user, teamOverride = "") {
       name: current.name || base.name,
       email: current.email || base.email,
       team: current.team || base.team,
+      // 2026-12-30 (R16-1 P1③): 프로필 국가가 있으면 항상 최신 프로필 값으로 맞춘다 —
+      // 예전 기본값 "KR" 로 굳은 노드도 프로필과 다르면 갱신된다. 프로필 국가가 비면 기존 값 유지.
+      country: base.country || current.country || "",
       joinedAt: current.joinedAt || base.joinedAt,
       lastSeen: serverNow(),
     };

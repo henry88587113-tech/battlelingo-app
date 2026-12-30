@@ -199,8 +199,10 @@ test("소스 가드 — localClient.updateIf 와 firebase.rtdbTransaction 이 wi
   const tx = fb.slice(fb.indexOf("export async function rtdbTransaction"), fb.indexOf("// RTDB 의 onDisconnect"));
   assert.match(tx, /withTxRetry\(/);
   assert.match(tx, /\{ maxAttempts: 2 \}/);
-  // RoomArena: 실패로 큐에 남은 점수는 화면이 살아 있는 동안 계속 다시 보낸다
+  // 2026-12-30 (R16-1 P0①): 실패로 큐에 남은 점수는 앱 루트 전역 엔진(pendingScoreFlush.js)이 계속 다시 보낸다
+  const flushEngine = readFileSync(new URL("../src/lib/pendingScoreFlush.js", import.meta.url), "utf8");
+  assert.match(flushEngine, /res\?\.left/);
+  assert.match(flushEngine, /retryTimer = setTimeout\(/);
   const arena = readFileSync(new URL("../src/components/rooms/RoomArena.jsx", import.meta.url), "utf8");
-  assert.match(arena, /res\?\.left > 0/);
-  assert.match(arena, /flushRetryRef\.current = setTimeout\(/);
+  assert.match(arena, /flushPendingScoresGlobalNow\(\)/);
 });

@@ -363,7 +363,7 @@ test("⑧-1 외부 유료 AI API 0건 — 빠른 대전 코드는 로컬 봇 방
 
 test("⑧-2 SW 버전이 새 배포(2026-12-28-quickmatch)를 가리킨다 · robots/sitemap 유지", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-botlive\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
   assert.equal(exists("public/robots.txt"), true);
   assert.equal(exists("public/sitemap.xml"), true);

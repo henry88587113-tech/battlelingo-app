@@ -15,6 +15,7 @@ import {
   isSpacingOnlyMismatch,
   isStrictTypingAnswerAny,
 } from "@/lib/typingGuard";
+import { reportDictationShadow, reportGuardBlockTrace, reportDictationRoundTrace } from "@/lib/dictationShadow";
 
 const ROUND_TIME = 18;
 
@@ -110,7 +111,10 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
       inputType: native.inputType || "",
       isComposing: Boolean(native.isComposing),
     });
+    if (verdict.shadow) reportDictationShadow(verdict.shadow);
     if (!verdict.ok) {
+      // 섀도우 진단(글자 내용 없음 · inputType/개수/자모 여부만) — 페이지당 코드별 1건.
+      reportGuardBlockTrace(guardRef.current, verdict.rule || verdict.reason);
       event.preventDefault?.();
       if (verdict.rollbackTo != null) {
         // React 상태가 이미 rollbackTo 와 같으면 re-render 가 없어 입력창(DOM)이 안 돌아온다 — DOM 도 직접 되돌린다.
@@ -179,6 +183,8 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
   function submit(force) {
     if (paused || locked.current || !current) return;
     locked.current = true;
+    // 섀도우 진단: 문항을 마칠 때 이번 문항의 입력 이벤트 흐름 요약(차단·섀도우·자모 0 흔적이 있을 때만 1건).
+    reportDictationRoundTrace(guardRef.current);
     const typed = force ? "" : value;
     // 정답 하나만 보지 않고 허용 답(accepts)도 정답으로 인정한다 — 예: ‘마실 거예요’ ↔ ‘마시겠어요·마실게요’.
     // 2026-12-23: 띄어쓰기 엄격 채점 — 앞뒤/연속 공백만 정리, 단어 사이 띄어쓰기는 원문과 정확히.
@@ -275,10 +281,11 @@ export default function VerbTyping({ questions, count, language, sessionKey = ""
             guardRef.current.keyDown();
             if (event.key === "Enter") submit(false);
           }}
-          onCompositionStart={() => guardRef.current.compositionStart()}
+          onCompositionStart={(event) => guardRef.current.compositionStart(event?.target?.value)}
           onCompositionEnd={(event) => {
             const verdict = guardRef.current.compositionEnd(value, event.target.value);
             if (!verdict.ok) {
+              reportGuardBlockTrace(guardRef.current, verdict.rule || verdict.reason);
               const rollback = verdict.rollbackTo != null ? verdict.rollbackTo : value;
               if (event.target) event.target.value = rollback;
               setValue(rollback);

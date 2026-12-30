@@ -633,9 +633,11 @@ test("④ 단일 통로 배선: 폰은 RTDB에 먼저 쓰고 · useRoom/중계�
   // 제출 시 RTDB 단일 경로에 즉시 기록 + 실패 시 localStorage 큐
   assert.match(arena, /publishLiveScoreNow\(\{ \.\.\.payload, total: questionCount \}\)/);
   assert.match(arena, /if \(!liveSaved\) enqueuePendingScore\(queuedItem\)/);
-  // 큐 재전송도 RTDB 먼저 → 실패하면 큐에 남긴다
-  assert.match(arena, /const liveSaved = await publishLiveScoreNow\(item\);/);
-  assert.match(arena, /if \(!liveSaved\) throw new Error\("rtdb-live-score-retry"\);/);
+  // 큐 재전송도 RTDB 먼저 → 실패하면 큐에 남긴다 (2026-12-30 R16-1 P0①: 앱 루트 전역 엔진 pendingScoreFlush.js 로 이동)
+  const flushEngine = src("lib/pendingScoreFlush.js");
+  assert.match(flushEngine, /const liveSaved = await publishLiveScore\(\{/);
+  assert.match(flushEngine, /if \(!liveSaved\) throw new Error\("rtdb-live-score-retry"\);/);
+  assert.match(arena, /flushPendingScoresGlobalNow\(\)/);
 
   const hook = src("hooks/useArenaData.js");
   assert.match(hook, /rtdbSubscribe\(\s*liveScoresPath\(code\)/);

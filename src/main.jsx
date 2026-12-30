@@ -17,6 +17,8 @@ import { ensureServerClock } from "./lib/serverClock";
 // 2026-12-29 🚨 무한 로딩(느린 망·옛 조각 404) 복구 — 자동 복구로 붙은 _blcb 를 지우고, 조각 로딩 실패를 잡는다.
 import { stripBootCacheBust, recoverFromStaleChunk, isChunkLoadError } from "./lib/bootRecovery";
 import { initBgm } from "./lib/bgmEngine";
+// 2026-12-30 🛠️ R16-1 P0①: 미전송 점수(localStorage 큐) 전역 재전송 엔진 — 방 화면을 떠나 결과 화면에 있어도 계속 보낸다.
+import { installPendingScoreAutoFlush } from "./lib/pendingScoreFlush";
 
 stripBootCacheBust();
 // Vite 동적 import(preload) 실패 — 새 배포 직후 옛 조각 404 일 때 캐시·SW 를 1회 비우고 다시 연다.
@@ -35,6 +37,9 @@ initBgm({ storageKey: "bl_bgm_v1", defaultMood: "bright" });
 
 // M-5: 서버 시각 오프셋 측정(기기 시계가 틀린 폰도 유예·입장 시각을 서버 기준으로)
 ensureServerClock();
+
+// 2026-12-30 🛠️ R16-1 P0①: 앱 루트 전역 재전송 — RoomArena 언마운트(결과 화면 이동) 뒤에도 큐를 다시 보낸다.
+installPendingScoreAutoFlush();
 
 // 영업사원 링크(?ref=사원코드)로 들어온 방문자는 90일간 기억한다.
 captureSalesRef();

@@ -37,7 +37,10 @@ import { translateUi, getLang } from "@/lib/utils";
 import { roomText } from "@/lib/roomText";
 import { withTimeout, withRetry, adaptiveTimeoutMs, isPermanentError } from "@/lib/asyncGuard";
 import { reportUserBlock } from "@/lib/errorReporter";
-import { enqueuePendingScore, flushPendingScores, pendingScoreCount } from "@/lib/pendingScores";
+import { enqueuePendingScore } from "@/lib/pendingScores";
+import { flushPendingScoresGlobalNow, subscribePendingScoreFlush } from "@/lib/pendingScoreFlush";
+import { normalizeCountry } from "@/lib/countries";
+import { roundElapsedOf } from "@/lib/roundElapsed";
 import { clampRoundScore, liveScoreBoard, playerCumulativeScore, rowsOfPlayer, POINTS_PER_QUESTION } from "@/lib/scoreMath";
 import { appUrl } from "@/lib/basePath";
 import { botLevelProfile, botSeatsOf, isBotEmail, isBotPracticeRoom } from "@/lib/bots";
@@ -252,6 +255,9 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   const dirRow = directory.forEmail(user?.email);
   const dirName = dirRow?.name || "";
   const displayName = dirName || myName || user?.full_name || user?.email || "선수";
+  // 2026-12-30 (R16-1 P1③): 내 프로필 국가(디렉터리 우선) — 모든 publishJoin 호출에 넘긴다.
+  // 예전에는 수동 join 한 곳만 country 를 넘겨서, 좌석 자동 입장(publishJoin)은 기본값 "KR" 로 굳었다.
+  const myCountry = () => normalizeCountry(dirRow?.country || user?.country || "");
   const [dirTick, setDirTick] = useState(0);
   const dirTickRef = useRef(0);
   const nameSyncedRef = useRef("");
@@ -600,7 +606,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         {
           ...user,
           nickname: directory.forEmail(user?.email)?.name || myName || user?.full_name,
-          country: directory.forEmail(user?.email)?.country || "",
+          country: myCountry(),
         },
         side,
       );
@@ -620,7 +626,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     const key = `${room.id}:${mySide}:seat`;
     if (seatSyncRef.current === key) return;
     seatSyncRef.current = key;
-    publishJoin(room, { ...user, nickname: displayName }, mySide).catch(() => {});
+    publishJoin(room, { ...user, nickname: displayName, country: myCountry() }, mySide).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [user?.id, mySide, me, room.id, status]);
 
@@ -641,6 +647,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     name: displayName,
     email: user?.email || "",
     team: mySide || "red",
+    country: myCountry(),
     score: Number(me?.score) || 0,
     combo: 0,
     accuracy: 0,
@@ -713,7 +720,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
       let targetCode = "";
       if (quickChallenger.kind === "invited" && quickChallenger.entry?.roomCode) {
         const updated = await joinRoom({ data: { code: quickChallenger.entry.roomCode } });
-        await publishJoin(updated, { ...user, nickname: displayName }).catch(() => {});
+        await publishJoin(updated, { ...user, nickname: displayName, country: myCountry() }).catch(() => {});
         targetCode = updated.code;
         // invited 는 상대가 이미 만든 방으로 들어가는 것 — 내 옛 항목은 지운다.
         quickKeepRef.current = true;
@@ -732,7 +739,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
           },
         });
         await publishRoom(created).catch(() => {});
-        await publishJoin(created, { ...user, nickname: displayName }).catch(() => {});
+        await publishJoin(created, { ...user, nickname: displayName, country: myCountry() }).catch(() => {});
         targetCode = created.code;
         quickKeepRef.current = true;
         const invite = createQuickEntry(user, {
@@ -767,7 +774,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     if (!user?.id || !mySide || joiningCue) return;
     setJoiningCue(true);
     try {
-      await publishJoin(room, { ...user, nickname: displayName }, mySide);
+      await publishJoin(room, { ...user, nickname: displayName, country: myCountry() }, mySide);
       await publishPlayer(room.code, user.id, { joined: true }, selfIdentity());
       onChanged?.();
     } catch {
@@ -1553,6 +1560,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
         accuracy: payload.accuracy,
         combo: payload.combo,
         elapsedMs: payload.elapsedMs || 0,
+        cappedElapsedMs: payload.cappedElapsedMs || 0,
+        timedOut: payload.timedOut === true,
         total: payload.total || 0,
         correct: Math.max(0, Math.round((Number(payload.total) || 0) * ((Number(payload.accuracy) || 0) / 100))),
         submittedAt: payload.submittedAt || Date.now(),
@@ -1566,118 +1575,22 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
   );
 
   // 저장 실패(타임아웃·오프라인)로 브라우저 큐에 쌓인 점수를 다시 보낸다.
+  // 2026-12-30 (R16-1 P0①): 재전송 루프(온라인/탭 복귀·8초 주기)는 앱 루트의 전역 엔진(pendingScoreFlush.js)이 맡는다.
+  // 예전에는 이 컴포넌트가 언마운트(결과 화면 이동)되면 타이머가 멈춰 큐가 영영 남았다.
   const flushQueueRef = useRef(null);
-  const flushRetryRef = useRef(0);
   const flushQueue = useCallback(() => {
-    if (!user?.email || !room?.id) return Promise.resolve();
-    return flushPendingScores(
-      room.id,
-      user.email,
-      async (item) => {
-        // ① 단일 통로(RTDB) 먼저 — 실패하면 큐에 남겨 재시도한다.
-        const liveSaved = await publishLiveScoreNow(item);
-        if (!liveSaved) throw new Error("rtdb-live-score-retry");
-        const saved = await withRetry(
-          () =>
-            submitScore({
-              data: {
-                roomId: item.roomId,
-                gameType: item.gameType,
-                score: item.score,
-                accuracy: item.accuracy,
-                combo: item.combo,
-                roundIndex: item.roundIndex,
-                elapsedMs: item.elapsedMs || 0,
-                submittedAt: item.submittedAt || item.at || Date.now(),
-                total: item.total || 0,
-                idemKey: item.idemKey || `${item.roomId}:${String(user?.email || "").toLowerCase()}:${Number(item.roundIndex) || 1}`,
-              },
-            }),
-          {
-            attempts: 2,
-            baseDelayMs: 900,
-            timeoutMs: adaptiveTimeoutMs(SAVE_TIMEOUT_MS, { maxMs: SAVE_TIMEOUT_MAX_MS }),
-            label: "submitScore",
-            shouldRetry: (e) => !isPermanentError(e),
-          },
-        );
-        if (saved?.lateExpired) {
-          onChanged?.();
-          return;
-        }
-        if (saved?.lateReconciled) {
-          onChanged?.();
-          return;
-        }
-        if (saved?.autoFinished || saved?.room?.status === "finished") {
-          await withTimeout(
-            publishState(saved.room, { phase: "finished", timerEndsAt: 0 }, { status: "finished" }),
-            4000,
-            "publishState",
-          ).catch(() => {});
-        }
-        onChanged?.();
-      },
-      { isPermanent: isPermanentError },
-    )
-      .then((res) => {
-        // 2026-12-23: 실패로 큐에 남으면 화면이 살아 있는 동안 계속 다시 보낸다.
-        // (예전에는 실패 직후 3.5초 뒤 한 번만 더 시도하고 다음 이벤트가 올 때까지 멈췄다.)
-        // 다음 이벤트(온라인 복귀·다음 라운드 완료·60초 마감)에서도 즉시 다시 돌린다.
-        if (res?.left > 0) {
-          if (flushRetryRef.current) clearTimeout(flushRetryRef.current);
-          flushRetryRef.current = setTimeout(() => {
-            flushRetryRef.current = 0;
-            flushQueueRef.current?.();
-          }, 4000);
-        }
-        return res;
-      })
-      .catch(() => {});
-  }, [room?.id, user?.email, onChanged, publishLiveScoreNow]);
+    if (!user?.email || !room?.id) return Promise.resolve({ sent: 0, left: 0 });
+    return flushPendingScoresGlobalNow();
+  }, [room?.id, user?.email]);
   flushQueueRef.current = flushQueue;
 
-  // 온라인 복귀·방 입장·탭 복귀 시 재시도 큐를 비우고, 방 상태를 즉시 다시 동기화한다.
-  // (2026-12-24 주은 양 피드백 #2 — 탭을 뒤로 보냤다 돌아오거나 방에 늦게 들어와도
-  //  새로고침 없이 바로 라이브 화면으로 들어간다. Firestore + RTDB 재동기화)
+  // 전역 재전송이 점수를 보내면 방·점수를 즉시 다시 읽는다.
+  useEffect(() => subscribePendingScoreFlush(() => onChanged?.()), [onChanged]);
+
+  // 방(또는 결과 화면)에 들어오는 순간에도 이 기기의 미전송 큐를 바로 보낸다.
   useEffect(() => {
     flushQueue();
-    const onOnline = () => flushQueue();
-    const onVisible = () => {
-      if (typeof document === "undefined" || document.visibilityState === "visible") {
-        flushQueue();
-        onChanged?.();
-      }
-    };
-    const onPageShow = () => {
-      flushQueue();
-      onChanged?.();
-    };
-    window.addEventListener("online", onOnline);
-    window.addEventListener("pageshow", onPageShow);
-    window.addEventListener("focus", onVisible);
-    document.addEventListener("visibilitychange", onVisible);
-    // 큐에 남은 항목이 있으면 보이는 동안 8초마다 다시 보낸다(탭을 켜 둔 느린 망 대비).
-    const timer = setInterval(() => {
-      if (pendingScoreCount(room?.id, user?.email) > 0) flushQueueRef.current?.();
-    }, 8000);
-    return () => {
-      window.removeEventListener("online", onOnline);
-      window.removeEventListener("pageshow", onPageShow);
-      window.removeEventListener("focus", onVisible);
-      document.removeEventListener("visibilitychange", onVisible);
-      clearInterval(timer);
-    };
-  }, [flushQueue, room?.id, user?.email, onChanged]);
-
-  // 화면을 떠나면 예약된 재전송 타이머를 정리한다.
-  useEffect(
-    () => () => {
-      if (flushRetryRef.current) clearTimeout(flushRetryRef.current);
-      flushRetryRef.current = 0;
-    },
-    [],
-  );
+  }, [flushQueue]);
 
   const handleComplete = (result) => {
     // 2026-12-28 ⚡: 제출 직후 늦게 도착하는 진행 표시(flushProgress · status "playing")가
@@ -1693,12 +1606,20 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
     // 이번 판 점수는 그 라운드 만점(문항 수 × 10점)으로 자른다.
     const roundScore = clampRoundScore(result.score, questionCount);
     // 2026-12-21 KHUN92: runStartRef 는 이 선수가 이 라운드를 실제로 시작한 시각이다.
-    // 상한은 1초 오차 보정용으로만 남긴다.
+    // 2026-12-30 (R16-1 P1④): elapsed_ms 는 실제 경과(rawElapsed)를 저장한다.
+    //   예전에는 roundMsOf+2000 으로 깎아서 R2·R3·R4 전원이 소수점까지 같은 값으로 찍혔다.
+    //   상한 캡은 부정 방지·검수용으로 cappedElapsedMs 에 함께 남기고, 라운드 시간 만료 자동 제출은 timedOut.
     const rawElapsed = runStartRef.current ? Math.max(1, serverNow() - runStartRef.current) : 0;
-    const elapsedMs =
-      playedGame === "tidy-speed" && Number(result.elapsedMs) > 0
-        ? Math.min(60000, Math.max(1, Math.round(Number(result.elapsedMs))))
-        : Math.min(rawElapsed, roundMsOf(playedGame || gameForStart) + 2000);
+    const roundLimitMs = roundMsOf(playedGame || gameForStart);
+    // 2026-12-30 (R16-1 P1④): 기록용 elapsedMs = 실제 경과(rawElapsed). 상한 캡은 cappedElapsedMs 로 분리,
+    // 라운드 제한시간 만료(타이핑 90초 등) 자동 제출은 timedOut → 기록지 "(시간 초과)" 배지.
+    const { elapsedMs, cappedElapsedMs, timedOut } = roundElapsedOf({
+      rawElapsed,
+      roundLimitMs,
+      gameId: playedGame || gameForStart,
+      resultElapsedMs: result.elapsedMs,
+      timedOut: result.timedOut === true,
+    });
     const existingRound = rowsOfPlayer(scores, user?.email).find(
       (row) => Number(row.round_index || 1) === Number(playedRound),
     );
@@ -1721,6 +1642,8 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
       combo: Math.round(Number(result.combo) || 0),
       roundIndex: playedRound,
       elapsedMs,
+      cappedElapsedMs,
+      timedOut,
       submittedAt: Date.now(),
       // 2026-12-28 🧹 싹 정리 스피드 — 동점 기준(남은 0.1초)·같은 시드 검수용 필드
       ...(playedGame === "tidy-speed"
@@ -1775,7 +1698,17 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
 
     // RTDB 단일 통로(경기 중 점수의 진실)에 즉시 기록 — Firestore 저장(submitScore)을 기다리지 않는다.
     // 이미 Firestore 를 묶고 있지 않으므로 느린 망에서도 점수는 수십 ms 안에 RTDB 에 도착한다.
-    const queuedItem = { ...payload, roomCode: room.code, email: user?.email || "", idemKey: `${room.id}:${String(user?.email || "").toLowerCase()}:${Number(playedRound) || 1}`, at: Date.now(), total: questionCount };
+    const queuedItem = {
+      ...payload,
+      roomCode: room.code,
+      email: user?.email || "",
+      idemKey: `${room.id}:${String(user?.email || "").toLowerCase()}:${Number(playedRound) || 1}`,
+      at: Date.now(),
+      total: questionCount,
+      // 2026-12-30 (R16-1 P0①): 앱 루트 전역 재전송도 이 값들로 RTDB 라이브·GameScore 를 다시 쓴다.
+      team: mySide || "",
+      name: displayName,
+    };
     publishLiveScoreNow({ ...payload, total: questionCount }).then((liveSaved) => {
       // RTDB 쓰기가 실패(오프라인·타임아웃)하면 localStorage 큐로 남겨 재연결 시 자동 재전송한다.
       if (!liveSaved) enqueuePendingScore(queuedItem);
@@ -1848,7 +1781,7 @@ export default function RoomArena({ room, scores, questions, user, onChanged, on
           setError(err?.message || "점수를 저장하지 못했습니다.");
         } else {
           // 타임아웃·오프라인 → 브라우저에 남기고 다음 라운드/재연결 때 자동 재전송.
-          enqueuePendingScore({ ...payload, roomCode: room.code, email: user?.email || "", at: Date.now() });
+          enqueuePendingScore({ ...queuedItem, at: Date.now() });
           setMessage(tUi("저장이 지연되어 자동으로 다시 전송합니다…"));
           // 2026-12-21 KHUN92: 모든 제출이 느린 망에서 타임아웃돼도 큐가 저절로 다시 나가게.
           setTimeout(() => flushQueue(), 3500);

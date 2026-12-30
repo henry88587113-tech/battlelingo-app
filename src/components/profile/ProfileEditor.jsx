@@ -236,6 +236,9 @@ export default function ProfileEditor({ email, userId, profile, onSaved }) {
             onChange={(event) => setForm({ ...form, country: event.target.value })}
             className="mt-1 h-9 w-full rounded-md border border-white/15 bg-white/[0.04] px-2 text-sm text-white outline-none focus:border-cyan-400/50"
           >
+            <option value="" className="bg-[#0a1130] text-white">
+              국가 선택 안 함
+            </option>
             {COUNTRIES.map((item) => (
               <option key={item.code} value={item.code} className="bg-[#0a1130] text-white">
                 {item.ko} ({item.code})

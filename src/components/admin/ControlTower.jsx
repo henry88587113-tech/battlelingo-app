@@ -36,6 +36,7 @@ import {
 import { rtdbSubscribe } from "@/lib/firebase";
 import { PRESENCE_ROOT, roomPath } from "@/lib/rtdbArena";
 import { isBotMatchOf } from "@/lib/controlBotFilter";
+import { controlMatchBadge } from "@/lib/controlBadge";
 
 const SOUND_KEY = "battlelingo.control.sound";
 const TICK_MS = 5000;
@@ -450,6 +451,8 @@ export default function ControlTower({ tournamentId, onSelect }) {
       const known = entries.some((entry) => entry.state !== "unknown");
       const present = entries.filter((entry) => entry.state === "in").length;
       const expected = expectedPlayersOf(match, room);
+      // 2026-12-30 (R16-1 P2⑥): 카드 배지 = BracketMatch.status + 방(MatchRoom).status 동기화 · 봇 자동 경기 라벨 분리.
+      const badge = controlMatchBadge({ match, room, botMatch });
       return {
         match,
         room,
@@ -463,6 +466,8 @@ export default function ControlTower({ tournamentId, onSelect }) {
         expected,
         missing: entries.filter((entry) => entry.state === "out").length,
         tone: toneOf({ match, alerts, known, present, expected }),
+        badge,
+        statusKey: badge.key,
       };
     });
   }, [board?.matches, roomByCode, presence, teamByLabel, now, graceDefault]);
@@ -510,8 +515,8 @@ export default function ControlTower({ tournamentId, onSelect }) {
 
   const summary = useMemo(() => {
     const total = cards.length;
-    const done = cards.filter((card) => ["finished", "void"].includes(card.match.status)).length;
-    const going = cards.filter((card) => ["ready", "live"].includes(card.match.status)).length;
+    const done = cards.filter((card) => card.badge?.done ?? ["finished", "void"].includes(card.match.status)).length;
+    const going = cards.filter((card) => card.badge?.live || card.badge?.key === "ready").length;
     const waiting = total - done - going;
     const problem = cards.filter((card) => card.alerts.length > 0).length;
     return { total, done, going, waiting, problem };
@@ -577,7 +582,7 @@ export default function ControlTower({ tournamentId, onSelect }) {
   }, [cards]);
 
   const activeRound = useMemo(() => {
-    const open = rounds.find((group) => group.cards.some((card) => !["finished", "void"].includes(card.match.status)));
+    const open = rounds.find((group) => group.cards.some((card) => !(card.badge?.done ?? ["finished", "void"].includes(card.match.status))));
     return open?.round ?? rounds[rounds.length - 1]?.round ?? 0;
   }, [rounds]);
 
@@ -611,16 +616,18 @@ export default function ControlTower({ tournamentId, onSelect }) {
         const at = Date.parse(card.match.scheduled_at || "");
         return Number.isFinite(at) && Date.now() - at > 60000;
       }
-      return ["ready", "live"].includes(card.match.status) && card.alerts.length > 0;
+      return (card.badge ? card.badge.live || card.badge.key === "ready" : ["ready", "live"].includes(card.match.status)) && card.alerts.length > 0;
     });
   }, [cards]);
 
   const visibleCards = useMemo(() => {
+    const isDone = (card) => card.badge?.done ?? ["finished", "void"].includes(card.match.status);
+    const isGoing = (card) => (card.badge ? card.badge.live || card.badge.key === "ready" : ["ready", "live"].includes(card.match.status));
     if (filter === "all") return cards;
     if (filter === "problem") return cards.filter((card) => card.alerts.length > 0);
-    if (filter === "going") return cards.filter((card) => ["ready", "live"].includes(card.match.status));
-    if (filter === "waiting") return cards.filter((card) => !["ready", "live", "finished", "void"].includes(card.match.status));
-    if (filter === "done") return cards.filter((card) => ["finished", "void"].includes(card.match.status));
+    if (filter === "going") return cards.filter(isGoing);
+    if (filter === "waiting") return cards.filter((card) => !isGoing(card) && !isDone(card));
+    if (filter === "done") return cards.filter(isDone);
     return cards;
   }, [cards, filter]);
 
@@ -949,7 +956,7 @@ export default function ControlTower({ tournamentId, onSelect }) {
           {visibleRounds.map((group) => {
             const closed = collapsed[group.round];
             const problems = group.cards.filter((card) => card.alerts.length > 0).length;
-            const doneCount = group.cards.filter((card) => ["finished", "void"].includes(card.match.status)).length;
+            const doneCount = group.cards.filter((card) => card.badge?.done ?? ["finished", "void"].includes(card.match.status)).length;
             return (
               <section key={group.round} className="rounded-2xl border border-white/10 bg-white/[0.015]">
                 <button
@@ -1024,9 +1031,11 @@ function PresenceDot({ state, label }) {
 
 function MatchCard({ card, compact, teamName, now, onOpen, showLive }) {
   const { match, room, sides, index, tone, alerts, present, expected, code } = card;
-  const done = ["finished", "void"].includes(match.status);
-  const live = match.status === "live";
-  const buildLabel = match.result === "BYE" ? "부전승" : STATUS_LABEL[match.status] || match.status;
+  // 2026-12-30 (R16-1 P2⑥): 방이 라이브인데 대진표 상태가 ready 로 남아 있으면 "진행중" — 봇 자동 경기는 "종료 (봇 자동)".
+  const badge = card.badge || controlMatchBadge({ match, room, botMatch: card.botMatch });
+  const done = badge.done;
+  const live = badge.live;
+  const buildLabel = match.result === "BYE" ? "부전승" : badge.label;
   const score = done && match.winner ? `${match.winner === match.team_a ? "A" : "B"} 승 · ${match.team_score_a} : ${match.team_score_b}` : "";
   const border = live ? "border-sky-400/60 ring-1 ring-sky-400/30" : TONE_CLASSES[tone] || TONE_CLASSES.idle;
 
@@ -1169,7 +1178,7 @@ function MatchDetail({ card, teamName, now, onClose, onDone }) {
               {teamName(match.team_a)} <span className="text-slate-500">vs</span> {teamName(match.team_b)}
             </p>
             <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[10px] text-slate-500">
-              <span>{STATUS_LABEL[match.status] || match.status}</span>
+              <span data-testid="control-detail-status">{card.badge?.label || STATUS_LABEL[match.status] || match.status}</span>
               <span>· {elapsedLabel(match, now)}</span>
               {match.scheduled_at && <span>· 예정 {clockOf(match.scheduled_at)}</span>}
               {card.code && <span>· 방 {card.code}</span>}

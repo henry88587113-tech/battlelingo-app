@@ -420,9 +420,17 @@ test("⑦ 늦은 입장·배경 탭 복귀 — useRoom 이 Firestore(강제)+RTD
   assert.match(hook, /window\.addEventListener\("focus", onWake\)/);
   assert.match(hook, /window\.addEventListener\("online", onWake\)/);
   assert.match(hook, /reload: resync,/);
+  // 2026-12-30 (R16-1 P0①): 재전송 루프(온라인·탭 복귀·8초 주기)는 앱 루트 전역 엔진(pendingScoreFlush.js)으로 이동 —
+  // 방 화면이 언마운트(결과 화면 이동)돼도 큐를 계속 다시 보낸다.
+  const flushEngine = src("lib/pendingScoreFlush.js");
+  assert.match(flushEngine, /window\.addEventListener\("pageshow", flush\)/);
+  assert.match(flushEngine, /window\.addEventListener\("online", flush\)/);
+  assert.match(flushEngine, /document\.addEventListener\("visibilitychange", onVisible\)/);
+  assert.match(flushEngine, /const stopInterval = engine\.start\(\{ intervalMs/);
+  assert.match(src("main.jsx"), /installPendingScoreAutoFlush\(\)/);
   const arena = src("components/rooms/RoomArena.jsx");
-  assert.match(arena, /window\.addEventListener\("pageshow", onPageShow\)/);
-  assert.match(arena, /flushQueue\(\);\s*\n\s*onChanged\?\.\(\);/);
+  assert.match(arena, /flushPendingScoresGlobalNow\(\)/);
+  assert.match(arena, /subscribePendingScoreFlush\(\(\) => onChanged\?\.\(\)\)/);
   const tour = src("routes/_authed/tournaments.$tournamentId.jsx");
   assert.match(tour, /window\.addEventListener\("pageshow", onFocus\)/);
   assert.match(tour, /document\.visibilityState !== "visible"/);

@@ -84,6 +84,16 @@ export default function BroadcastQuestion({ model }) {
                 <Headphones className="h-3 w-3" /> {en ? "Listening" : "듣기"}
               </span>
             )}
+            {/* 2026-12-30 (R16-1 P2⑦): relay5 는 선수마다 라운드가 달라 상단 문제가 "가장 앞선 선수(선두) 스냅샷"이다 —
+                아래 선수 카드 4장과 혼동하지 않도록 기준 라운드를 배지로 밝힌다. */}
+            {model.questionBasis?.round > 0 && (
+              <span
+                data-testid="question-basis-badge"
+                className="shrink-0 rounded-md border border-sky-400/40 bg-sky-400/10 px-2 py-0.5 font-display text-[11px] font-semibold text-sky-100"
+              >
+                {en ? `Leader (R${model.questionBasis.round})` : `선두(R${model.questionBasis.round}) 기준`}
+              </span>
+            )}
           </div>
           <div className="flex shrink-0 items-center gap-1.5">
             <span className="rounded-md border border-white/12 bg-black/40 px-2 py-0.5 font-display text-[10.5px] text-slate-300">
@@ -120,6 +130,7 @@ export default function BroadcastQuestion({ model }) {
                       {tokens.slice(0, 8).map((token, index) => (
                         <span
                           key={`${token}-${index}`}
+                          data-no-i18n
                           className="rounded-md border border-amber-200/30 bg-amber-200/10 px-2 py-0.5 text-[13px] font-medium text-amber-50"
                         >
                           {token}
@@ -148,7 +159,7 @@ export default function BroadcastQuestion({ model }) {
                     key={`${option}-${index}`}
                     className="flex h-[50px] items-center gap-2.5 rounded-lg border border-amber-200/22 bg-[linear-gradient(105deg,rgba(16,25,48,0.96),rgba(7,12,26,0.94))] px-3 text-slate-100 shadow-[inset_0_1px_0_rgba(255,241,196,0.07)]"
                   >
-                    <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-amber-200/40 bg-amber-200/10 font-display text-[12px] font-bold text-amber-100">
+                    <span data-no-i18n className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-amber-200/40 bg-amber-200/10 font-display text-[12px] font-bold text-amber-100">
                       {LETTERS[index]}
                     </span>
                     <span data-no-i18n className="line-clamp-1 text-[16px] font-medium">

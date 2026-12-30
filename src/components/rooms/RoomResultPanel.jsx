@@ -4,6 +4,7 @@
 //   · 승자: 큰 금색 "🏆 승리했어요!" / 우승이면 "🏆 우승!" + 초록 발광 [다음 라운드 가기 →]
 //   · 패자: 큰 "아쉽게 탈락했어요" + [관전하기] [결과 공유]
 //   · 최종 합계는 ALWAYS 화면에 보이는 라운드 행들의 합(sheet.totals)과 같다.
+import { useEffect } from "react";
 import { useNavigate, Link } from "@tanstack/react-router";
 import ProfileAvatar from "@/components/profile/ProfileAvatar";
 import { CountryFlag } from "@/components/profile/CountryFlag";
@@ -19,6 +20,7 @@ import { appUrl } from "@/lib/basePath";
 import { formatSeconds } from "@/lib/winner";
 import { roomText, roomRoundLabel } from "@/lib/roomText";
 import { getLang, translateUi } from "@/lib/utils";
+import { flushPendingScoresGlobalNow } from "@/lib/pendingScoreFlush";
 
 const num = (value) => Number(value) || 0;
 const accuracyText = (value) => (value == null ? "—" : `${Math.round(Number(value) || 0)}%`);
@@ -86,6 +88,11 @@ export default function RoomResultPanel({
 }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  // 2026-12-30 (R16-1 P0①): 결과 화면에 다시 들어오면 이 기기의 미전송(지연) 점수를 즉시 재전송한다 —
+  // 확정 뒤 도착한 점수는 서버가 late_reconcile 로 반영한다.
+  useEffect(() => {
+    flushPendingScoresGlobalNow();
+  }, [room?.id, user?.email]);
   if (!mySide) return null;
 
   const lang = getLang();
@@ -120,6 +127,8 @@ export default function RoomResultPanel({
   const { draw, won, champion, redScore, blueScore, isFinal } = outcome;
   // 2026-12-25 (N1): 확정 후 지연 구제(late_reconciled)로 합산된 라운드 표시.
   const lateLabel = lang === "en" ? "Late added" : "사후 반영";
+  // 2026-12-30 (R16-1 P1④): 라운드 제한시간 만료 자동 제출 — 시간 옆 "(시간 초과)" 배지.
+  const timeoutLabel = lang === "en" ? "(time up)" : "(시간 초과)";
 
   const redLabel = displayNameOf(room, players, "red");
   const blueLabel = displayNameOf(room, players, "blue");
@@ -341,7 +350,14 @@ export default function RoomResultPanel({
                       </span>
                     </td>
                     <td className="px-2 py-2 text-right font-display tabular-nums text-white">{player.score.toLocaleString("en-US")}{player.late && <span data-testid="late-badge-solo" className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>}</td>
-                    <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{player.played ? formatSeconds(player.ms, lang) : "—"}</td>
+                    <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">
+                      {player.played ? formatSeconds(player.ms, lang) : "—"}
+                      {player.timedOut && (
+                        <span data-testid={`timeout-badge-solo-${index}`} className="ml-1 rounded bg-rose-400/20 px-1 py-0.5 text-[8px] font-semibold text-rose-200">
+                          {timeoutLabel}
+                        </span>
+                      )}
+                    </td>
                     <td className="px-3 py-2 text-right font-display tabular-nums text-slate-300">{accuracyText(player.accuracy)}</td>
                   </tr>
                 );
@@ -381,14 +397,28 @@ export default function RoomResultPanel({
                       <span data-testid={`late-red-${item.roundIndex}`} className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>
                     )}
                   </td>
-                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.red.ms ? formatSeconds(item.red.ms, lang) : "—"}</td>
+                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">
+                    {item.red.ms ? formatSeconds(item.red.ms, lang) : "—"}
+                    {item.red.timedOut && (
+                      <span data-testid={`timeout-badge-red-${item.roundIndex}`} className="ml-1 rounded bg-rose-400/20 px-1 py-0.5 text-[8px] font-semibold text-rose-200">
+                        {timeoutLabel}
+                      </span>
+                    )}
+                  </td>
                   <td data-testid={`round-blue-${item.roundIndex}`} className="px-2 py-2 text-right font-display tabular-nums text-white">
                     {item.blue.count ? item.blue.score.toLocaleString("en-US") : "—"}
                     {item.blue.late && (
                       <span data-testid={`late-blue-${item.roundIndex}`} className="ml-1 rounded bg-amber-300/20 px-1 py-0.5 text-[8px] font-semibold text-amber-200">{lateLabel}</span>
                     )}
                   </td>
-                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">{item.blue.ms ? formatSeconds(item.blue.ms, lang) : "—"}</td>
+                  <td className="px-2 py-2 text-right font-display tabular-nums text-amber-200">
+                    {item.blue.ms ? formatSeconds(item.blue.ms, lang) : "—"}
+                    {item.blue.timedOut && (
+                      <span data-testid={`timeout-badge-blue-${item.roundIndex}`} className="ml-1 rounded bg-rose-400/20 px-1 py-0.5 text-[8px] font-semibold text-rose-200">
+                        {timeoutLabel}
+                      </span>
+                    )}
+                  </td>
                 </tr>
               ))}
               <tr className="border-t-2 border-white/25 bg-white/[0.06] font-bold">
