@@ -1292,6 +1292,7 @@ Object.assign(UI_DICT, {
     "Chơi ngay 1 ván với AI Rival!",
   ],
   "바로 AI와 연습": ["Practice vs AI now", "Latihan vs AI sekarang", "تدرّب مع AI فورًا", "すぐAIと練習", "立刻和AI练习", "AI နှင့် ယခုပင် လေ့ကျင့်ပါ", "Luyện với AI ngay"],
+  "AI 라이벌 연습은 로그인 후 바로 시작할 수 있어요. 아래 [로그인하고 빠른 대전 시작]을 눌러 주세요.": ["AI Rival practice starts right after you log in. Please press [Log in and start Quick Match] below.", "Latihan AI Rival dimulai setelah masuk. Tekan [Masuk dan mulai Quick Match] di bawah.", "يبدأ التدرّب مع منافس AI بعد تسجيل الدخول. اضغط [تسجيل الدخول وبدء المباراة السريعة] أدناه.", "AIライバルとの練習はログイン後すぐに始められます。下の[ログインしてクイックマッチ開始]を押してください。", "AI对手练习登录后即可开始。请点下方的[登录并开始快速对战]。", "AI ပြိုင်ဘက်နှင့် လေ့ကျင့်ရန် အကောင့်ဝင်ပြီး ချက်ချင်းစတင်နိုင်သည်။ အောက်ရှိ [အကောင့်ဝင်ပြီး အမြန်တိုက်ပွဲစတင်] ကို နှိပ်ပါ။", "Luyện với đối thủ AI bắt đầu ngay sau khi đăng nhập. Hãy nhấn [Đăng nhập và bắt đầu Quick Match] bên dưới."],
   "빠른 대전 시작": ["Start Quick Match", "Mulai Pertandingan Cepat", "ابدأ المباراة السريعة", "クイックマッチ開始", "开始快速对战", "အမြန်ပွဲစဉ် စတင်ရန်", "Bắt đầu trận nhanh"],
   "실제 사람이 없으면 이 난이도의 AI 라이벌이 출전해요.": [
     "If no one is waiting, an AI Rival at this level enters.",

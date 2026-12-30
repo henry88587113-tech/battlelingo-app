@@ -329,9 +329,13 @@ export default function QuickMatchLauncher({
   const startInstantAi = () => {
     const currentUser = userRef.current;
     if (!currentUser?.id) {
+      // 2026-12-31 뮤즈 FAIL: 비로그인 방문자가 [바로 AI와 연습]을 눌러도 아무 반응이 없었다
+      // (needLogin 은 이미 true 라 화면이 그대로) → 로그인해야 시작할 수 있다고 바로 알려 준다.
       setNeedLogin(true);
+      setError(t("AI 라이벌 연습은 로그인 후 바로 시작할 수 있어요. 아래 [로그인하고 빠른 대전 시작]을 눌러 주세요."));
       return;
     }
+    setError("");
     if (busy || resolvingRef.current || aiStartingRef.current) return;
     fallbackRef.current = true;
     if (myEntryRef.current?.status === "searching") {
@@ -600,7 +604,11 @@ export default function QuickMatchLauncher({
                 <span aria-hidden="true">🤖</span> {t("바로 AI와 연습")} · {t(level.ko)}
               </button>
 
-              {error && <p className="text-xs text-rose-400">{error}</p>}
+              {error && (
+                <p role="alert" data-testid="quick-match-error" className="text-xs font-semibold text-rose-300">
+                  ⚠️ {error}
+                </p>
+              )}
               <p className="text-center text-[10px] leading-relaxed text-slate-500">
                 {t("AI 라이벌은 연습 경기예요. 공식 대회·랭킹에는 반영되지 않아요.")}
               </p>

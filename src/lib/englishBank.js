@@ -112,7 +112,7 @@ const FILL_BLANK = {
     "There ___ two cats in the room.|are|is,was,be|방에 고양이 두 마리가 있어요.",
     "He ___ to school by bus.|goes|go,going,gone|그는 버스로 학교에 가요.",
     "This is ___ book.|my|me,I,mine|이것은 내 책이에요.",
-    "I have ___ apple.|an|a,the,some|나는 사과 하나를 가지고 있어요.",
+    "I have ___ apple.|an|a,many,much|나는 사과 하나를 가지고 있어요.",
     "They ___ playing soccer now.|are|is,am,be|그들은 지금 축구를 하고 있어요.",
     "We ___ dinner at seven.|eat|eats,eating,eaten|우리는 7시에 저녁을 먹어요.",
   ],

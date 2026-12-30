@@ -363,7 +363,7 @@ test("⑧-1 외부 유료 AI API 0건 — 빠른 대전 코드는 로컬 봇 방
 
 test("⑧-2 SW 버전이 새 배포(2026-12-28-quickmatch)를 가리킨다 · robots/sitemap 유지", () => {
   const sw = readFileSync(new URL("../public/sw.js", import.meta.url), "utf8");
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-28-(?:quickmatch|course|escapefocus|bgm)\.\d+|2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+|2026-12-31-muse\d+\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
   assert.equal(exists("public/robots.txt"), true);
   assert.equal(exists("public/sitemap.xml"), true);
@@ -397,6 +397,7 @@ test("⑧-3 새 UI 문구 — 8개 언어(ko 포함) 번역 키가 모두 채워
     "고수",
     "연습 경기 · 공식 랭킹·대회 기록 제외",
     "AI 라이벌 방을 만들지 못했습니다.",
+    "AI 라이벌 연습은 로그인 후 바로 시작할 수 있어요. 아래 [로그인하고 빠른 대전 시작]을 눌러 주세요.",
     "🔥 실제 도전자와 대결! 방으로 이동합니다",
     "대결 방을 만들지 못했습니다.",
   ];
