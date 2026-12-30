@@ -68,6 +68,7 @@ const VID_KEY = 'bl_vid'; // 익명 방문자 ID (브라우저에 1번 생성 ·
 const VDAYS_KEY = 'bl_vdays'; // 이 브라우저가 visit 를 보낸 KST 날짜 목록(최근 30일) — 재방문 판정용
 const INTERNAL_KEY = 'bl_internal'; // '1' 이면 이 브라우저는 운영진·검수용 (관제탑 실사용 집계에서 제외)
 const INTERNAL_OFF_SESSION_KEY = 'bl_internal_off'; // 이 탭에서만 ?internal=0 으로 해제했음
+const SRC_KEY = 'bmn_src_v1'; // 유입 경로 꼬리표(?from=/?utm_source=) — 탭(세션) 첫 진입 1회 기억
 const AUTH_SESSION_KEY = 'bl.session.v1'; // 로그인 세션(localClient.js) — role·email 확인용, 문서에는 안 쓴다
 const MAX_VISIT_DAYS = 30;
 const OWNER_EMAILS = ['henry88587113@gmail.com', 'henry7113@gmail.com'];
@@ -284,6 +285,63 @@ export function deviceOf() {
   return 'desktop';
 }
 
+/**
+ * 2026-12-30 익명 3칸 — 시간대(국가 추정) · 언어 · 유입 경로(?from=/?utm_source=)
+ *  · IP 주소·정밀 위치·쿠키 추적은 쓰지 않는다. 브라우저가 스스로 알려 주는 값만 남긴다.
+ *  · tz   : Intl 시간대 이름 (예: Africa/Lagos → 나이지리아 · Asia/Seoul → 한국) 최대 48자
+ *  · lang : navigator.language (예: en-NG · ko-KR · my-MM · vi-VN) 최대 16자
+ *  · src  : 주소의 ?from= / ?utm_source= (영문·숫자·_·- 만, 최대 32자) — 탭 첫 진입 1회 sessionStorage 기억
+ */
+export function visitorTz() {
+  try {
+    return String(Intl.DateTimeFormat().resolvedOptions().timeZone || '').replace(/[^A-Za-z0-9_+\-/]/g, '').slice(0, 48);
+  } catch (e) {
+    return '';
+  }
+}
+
+export function visitorLang() {
+  try {
+    return String(navigator.language || '').replace(/[^A-Za-z0-9_-]/g, '').slice(0, 16);
+  } catch (e) {
+    return '';
+  }
+}
+
+export function sanitizeSrc(v) {
+  return String(v == null ? '' : v).trim().toLowerCase().replace(/[^a-z0-9_-]/g, '').slice(0, 32);
+}
+
+/** 유입 경로 꼬리표 — 이 탭에서 처음 본 값을 sessionStorage 에 기억해 화면 이동 후에도 유지한다. */
+export function captureSrc() {
+  try {
+    const saved = sanitizeSrc(sessionStorage.getItem(SRC_KEY) || '');
+    if (saved) return saved;
+  } catch (e) {
+    /* 무시 */
+  }
+  let v = '';
+  try {
+    const sp = new URLSearchParams(location.search || '');
+    v = sp.get('from') || sp.get('utm_source') || '';
+    if (!v && location.hash && location.hash.indexOf('?') >= 0) {
+      const hs = new URLSearchParams(location.hash.slice(location.hash.indexOf('?') + 1));
+      v = hs.get('from') || hs.get('utm_source') || '';
+    }
+  } catch (e) {
+    v = '';
+  }
+  v = sanitizeSrc(v);
+  if (v) {
+    try {
+      sessionStorage.setItem(SRC_KEY, v);
+    } catch (e) {
+      /* 무시 */
+    }
+  }
+  return v;
+}
+
 function randomHex() {
   try {
     const buf = new Uint8Array(10);
@@ -478,7 +536,7 @@ async function getIdToken() {
  *  · 기존 8개(site·event·route·device·sid·day·siteDay·bucket)는 그대로 유지한다(관제탑 호환).
  *  · 2026-12-27 추가: vid(익명 방문자 ID) · is_internal(운영진·QA·로봇) · visit 문서에만 returning(D1+ 재방문).
  */
-export function activityFields({ site, event, route, device, sid, day, vid, internal, returning }) {
+export function activityFields({ site, event, route, device, sid, day, vid, internal, returning, tz, lang, src }) {
   const fields = {
     site,
     event,
@@ -492,6 +550,10 @@ export function activityFields({ site, event, route, device, sid, day, vid, inte
     is_internal: internal === true,
   };
   if (event === 'visit') fields.returning = returning === true;
+  // 2026-12-30 익명 3칸(선택) — 값이 있을 때만 넣는다(기존 문서·관제탑 호환)
+  if (tz) fields.tz = tz;
+  if (lang) fields.lang = lang;
+  if (src) fields.src = src;
   return fields;
 }
 
@@ -518,6 +580,9 @@ async function send(event, route) {
     vid: getVid(),
     internal: isInternalVisitor(),
     returning: event === 'visit' ? isReturningToday(day) : false,
+    tz: visitorTz(),
+    lang: visitorLang(),
+    src: captureSrc(),
   });
   const fields = {};
   Object.keys(plain).forEach((k) => {
@@ -648,6 +713,9 @@ export function installLiveActivity(opts = {}) {
     site: cfg.site,
     excluded,
     internal,
+    tz: visitorTz(),
+    lang: visitorLang(),
+    src: captureSrc(),
     route: currentRoute,
     track: (event, route) => (excluded ? Promise.resolve({ ok: false, skipped: 'excluded' }) : trackLiveActivity(event, route)),
   };
