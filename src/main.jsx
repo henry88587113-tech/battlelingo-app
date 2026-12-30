@@ -20,6 +20,15 @@ import { initBgm } from "./lib/bgmEngine";
 // 2026-12-30 🛠️ R16-1 P0①: 미전송 점수(localStorage 큐) 전역 재전송 엔진 — 방 화면을 떠나 결과 화면에 있어도 계속 보낸다.
 import { installPendingScoreAutoFlush } from "./lib/pendingScoreFlush";
 
+// 2026-12-30 🛠️ R16-1 P0①: 앱 루트 전역 재전송 — RoomArena 언마운트(결과 화면 이동) 뒤에도 큐를 다시 보낸다.
+// 2026-12-31 (뮤즈 재검수 #6): 다른 초기화(사운드·시계 등)보다 맨 먼저 설치한다 — 초기화가 중간에 멈춰도
+//   전역 핸들은 이미 진짜 핸들로 바뀌어 있고, index.html 조기 스텁도 설치 즉시 대체된다.
+try {
+  installPendingScoreAutoFlush();
+} catch {
+  /* 설치 실패는 앱 부팅을 막지 않는다 */
+}
+
 stripBootCacheBust();
 // Vite 동적 import(preload) 실패 — 새 배포 직후 옛 조각 404 일 때 캐시·SW 를 1회 비우고 다시 연다.
 if (typeof window !== "undefined") {
@@ -37,9 +46,6 @@ initBgm({ storageKey: "bl_bgm_v1", defaultMood: "bright" });
 
 // M-5: 서버 시각 오프셋 측정(기기 시계가 틀린 폰도 유예·입장 시각을 서버 기준으로)
 ensureServerClock();
-
-// 2026-12-30 🛠️ R16-1 P0①: 앱 루트 전역 재전송 — RoomArena 언마운트(결과 화면 이동) 뒤에도 큐를 다시 보낸다.
-installPendingScoreAutoFlush();
 
 // 영업사원 링크(?ref=사원코드)로 들어온 방문자는 90일간 기억한다.
 captureSalesRef();

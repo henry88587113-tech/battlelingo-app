@@ -213,7 +213,9 @@ export async function sendQueuedScore(item) {
  */
 export function installPendingScoreAutoFlush(options = {}) {
   if (typeof window === "undefined") return null;
-  if (window.__blPendingScoreFlush) return window.__blPendingScoreFlush;
+  // 2026-12-31 (뮤즈 재검수 #6): index.html 조기 스텁(__stub)은 진짜 핸들이 아니다 — 교체 대상으로 본다.
+  const prior = window.__blPendingScoreFlush;
+  if (prior && !prior.__stub) return prior;
   const engine = createPendingScoreFlushEngine({
     send: options.send || sendQueuedScore,
     isPermanent: options.isPermanent || ((error) => isPermanentError(error)),
@@ -251,6 +253,12 @@ export function installPendingScoreAutoFlush(options = {}) {
     },
   };
   window.__blPendingScoreFlush = handle;
+  // 스텁 시절에 걸려 있던 flushNow() 요청을 진짜 핸들로 이어서 실행한다.
+  try {
+    prior?.__resolveQueued?.(handle);
+  } catch {
+    /* 스텁 정리 실패는 무시 */
+  }
   return handle;
 }
 

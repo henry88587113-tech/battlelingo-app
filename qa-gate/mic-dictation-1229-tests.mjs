@@ -95,7 +95,8 @@ test("①-1 Gboard 음성 받아쓰기 — 단어 덩어리가 220ms 간격으�
   assert.equal(h.state.rollbacks, 1, "롤백 1회");
   // 2026-12-30 (R16-1 P0②): 자모 무전이 완성형 음절 스트림 규칙이 추가돼 2번째 단어("날씨가")에서 바로 차단된다.
   assert.equal(blocked.at, "날씨가", "둘째 단어에서 차단");
-  assert.equal(blocked.dom, "오늘 ", "차단 전 정상값으로 되돌림");
+  // 2026-12-31 (뮤즈 재검수 #3): 받아쓰기 스트림 차단은 스트림 시작 전 값(앵커)으로 통째로 되돌린다.
+  assert.equal(blocked.dom, "", "받아쓰기 스트림 시작 전 값으로 깔끔 롤백");
   // 같은 가드에서 다음 문제(reset)에서도 받아쓰기 스트림은 다시 차단된다
   h.guard.reset("");
   h.state.reactValue = "";

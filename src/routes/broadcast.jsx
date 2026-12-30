@@ -1,3 +1,4 @@
+import { computeBoardFit } from "@/lib/boardFit";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
@@ -57,6 +58,8 @@ import { translateUi, useLang } from "@/lib/utils";
 
 const BOARD_W = 1920;
 const BOARD_H = 1080;
+// 2026-12-31 (뮤즈 재검수 #3): 보드 맞춤 계산은 순수 함수(boardFit.js)로 — 좌우 잘림 0px 를 단위 테스트로 보장한다.
+// (아래 BOARD_W/BOARD_H 와 같은 값이며, boardFit.js 상수를 그대로 쓴다.)
 const SOUND_KEY = "bl-broadcast-sound";
 // 검증용 손잡이(?castertest=1) — 라우터가 검색어를 정리하며 지워 버려도 남도록 모듈 로드 시점에 한 번 읽는다.
 const CASTER_DEBUG =
@@ -1649,9 +1652,12 @@ function BroadcastHub({ user, data, search }) {
 }
 
 // 1920x1080 보드를 잘림·스크롤 없이 영역에 맞춰 축소한다(transform만 사용).
+// 2026-12-31 (뮤즈 재검수 #3): 가운데 정렬을 translate(-50%,-50%) 대신 계산된 left/top(항상 ≥ 0)으로 한다.
+// 컨테이너가 보드보다 좁아지면(반올림 오차 포함) 좌표가 음수로 밀려 좌측이 잘리던 여지를 없앴다 —
+// scale 은 아래로 내림, 실제 그려지는 폭은 컨테이너 이하로 자른다(computeBoardFit).
 function BoardFit({ children, fit = "contain" }) {
   const ref = useRef(null);
-  const [scale, setScale] = useState(0.5);
+  const [box, setBox] = useState({ width: 0, height: 0 });
 
   useLayoutEffect(() => {
     const node = ref.current;
@@ -1659,29 +1665,43 @@ function BoardFit({ children, fit = "contain" }) {
     const calc = () => {
       const rect = node.getBoundingClientRect();
       if (!rect.width || !rect.height) return;
-      const next = fit === "width" ? rect.width / BOARD_W : Math.min(rect.width / BOARD_W, rect.height / BOARD_H);
-      if (next > 0) setScale(next);
+      setBox((prev) => (prev.width === rect.width && prev.height === rect.height ? prev : { width: rect.width, height: rect.height }));
     };
     calc();
     const observer = new ResizeObserver(calc);
     observer.observe(node);
     window.addEventListener("resize", calc);
+    // 웹폰트가 늦게 도착해 줄바꿈·높이가 바뀌면 다시 맞춘다.
+    try {
+      document.fonts?.ready?.then(calc).catch(() => {});
+    } catch {
+      /* 폰트 API 없는 환경은 무시 */
+    }
     return () => {
       observer.disconnect();
       window.removeEventListener("resize", calc);
     };
   }, [fit]);
 
+  const fitInfo = computeBoardFit({ width: box.width, height: box.height, fit });
   return (
-    <div ref={ref} className="relative h-full w-full overflow-hidden">
+    <div ref={ref} data-testid="board-fit" className="relative h-full w-full overflow-hidden">
       <div
-        className="absolute left-1/2 top-1/2"
-        style={{
-          width: BOARD_W,
-          height: BOARD_H,
-          transform: `translate(-50%, -50%) scale(${scale})`,
-          transformOrigin: "center center",
-        }}
+        data-testid="board-fit-frame"
+        data-scale={fitInfo ? fitInfo.scale : ""}
+        className="absolute"
+        style={
+          fitInfo
+            ? {
+                left: `${fitInfo.left}px`,
+                top: `${fitInfo.top}px`,
+                width: BOARD_W,
+                height: BOARD_H,
+                transform: `scale(${fitInfo.scale})`,
+                transformOrigin: "top left",
+              }
+            : { left: 0, top: 0, width: BOARD_W, height: BOARD_H, transform: "scale(0.5)", transformOrigin: "top left", visibility: "hidden" }
+        }
       >
         {children}
       </div>
@@ -1935,7 +1955,8 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
   const [soundOn, setSoundOn] = useState(true);
   const [resultOpen, setResultOpen] = useState(false);
   const wrapRef = useRef(null);
-  const [scale, setScale] = useState(1);
+  // 2026-12-31 (뮤즈 재검수 #3): 시뮬 중계 보드도 같은 맞춤 계산(computeBoardFit)으로 — 좌우 잘림 0px.
+  const [simBox, setSimBox] = useState({ width: 0, height: 0 });
 
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -1968,7 +1989,7 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
     if (!node) return undefined;
     const fit = () => {
       const { width, height } = node.getBoundingClientRect();
-      if (width > 0 && height > 0) setScale(Math.min(width / BOARD_W, height / BOARD_H));
+      if (width > 0 && height > 0) setSimBox((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     };
     fit();
     const observer = new ResizeObserver(fit);
@@ -2078,13 +2099,14 @@ function SimBroadcastScreen({ leagueId, matchKey, questions, config }) {
           </div>
         ) : (
           <div
-            className="absolute left-1/2 top-1/2"
-            style={{
-              width: BOARD_W,
-              height: BOARD_H,
-              transform: "translate(-50%, -50%) scale(" + scale + ")",
-              transformOrigin: "center center",
-            }}
+            data-testid="board-fit-frame"
+            className="absolute"
+            style={(() => {
+              const info = computeBoardFit({ width: simBox.width, height: simBox.height, fit: "contain" });
+              return info
+                ? { left: `${info.left}px`, top: `${info.top}px`, width: BOARD_W, height: BOARD_H, transform: `scale(${info.scale})`, transformOrigin: "top left" }
+                : { left: 0, top: 0, width: BOARD_W, height: BOARD_H, transform: "scale(0.5)", transformOrigin: "top left", visibility: "hidden" };
+            })()}
           >
             <BroadcastBoundary resetKey={"sim:" + leagueId + ":" + matchKey}>
               <BroadcastStage

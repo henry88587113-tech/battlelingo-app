@@ -100,22 +100,43 @@ function SponsorPanel({ sponsors }) {
         )}
       </div>
 
-      <div className="mt-2 flex shrink-0 items-center gap-1.5 overflow-hidden">
-        {sponsors.slice(0, 5).map((item, dot) => {
-          const active = dot === index % total;
-          return (
-            <button
-              key={`${item.brand || "sponsor"}-${dot}`}
-              type="button"
-              onClick={() => setIndex(dot)}
-              className={`min-w-0 flex-1 truncate rounded-md border px-1.5 py-1 font-display text-[9.5px] uppercase tracking-[0.08em] transition ${
-                active ? "border-amber-200/60 bg-amber-200/15 text-amber-100" : "border-white/10 bg-white/[0.03] text-slate-500 hover:text-slate-300"
-              }`}
-            >
-              {item.brand || "SPONSOR"}
-            </button>
-          );
-        })}
+      {/* 2026-12-31 (뮤즈 재검수 #2): 스폰서 탭 칩 5개를 같은 폭(flex-1)으로 나누다 보니
+          "BATTLE LINGO" · "코리언클릭 국제교육원" 이 "BATTLE ..." 로 말줄임됐다(1280×937 실측 83px→63px).
+          이제 이름 대신 점(dot) 표시로 바꾸고, 지금 스폰서 이름은 폭이 충분한 한 줄에 말줄임 없이 보여 준다. */}
+      <div className="mt-2 flex shrink-0 items-center gap-1.5">
+        <div className="flex shrink-0 items-center" role="tablist" aria-label="스폰서 선택">
+          {sponsors.slice(0, 5).map((item, dot) => {
+            const active = dot === index % total;
+            const brand = item.brand || "SPONSOR";
+            return (
+              <button
+                key={`${brand}-${dot}`}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                aria-label={`${brand} 보기`}
+                title={brand}
+                data-testid={`sponsor-dot-${dot}`}
+                onClick={() => setIndex(dot)}
+                className="grid h-5 w-5 place-items-center rounded-full transition hover:bg-white/10"
+              >
+                <span
+                  className={`block rounded-full transition-all ${
+                    active ? "h-2 w-4 bg-amber-300 shadow-[0_0_10px_rgba(253,230,138,0.9)]" : "h-1.5 w-1.5 bg-white/25"
+                  }`}
+                />
+              </button>
+            );
+          })}
+        </div>
+        <span
+          data-no-i18n
+          data-testid="sponsor-active-name"
+          className="ml-auto min-w-0 text-right font-display text-[9.5px] font-semibold uppercase leading-tight tracking-[0.06em] text-amber-100/70"
+          style={{ overflowWrap: "anywhere" }}
+        >
+          {sponsor.brand || "SPONSOR"}
+        </span>
       </div>
 
       {sponsor.link && (

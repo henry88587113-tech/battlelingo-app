@@ -594,9 +594,11 @@ test("⑥-2 받아쓰기(dictation) 버스트 — 2026-12-25 IME 핫픽스: 한 
   // 2026-12-25 IME 핫픽스: 키 입력 없는 2~7글자 비조합 청크는 모바일 한글 자판의 정상 단어 확정 — 막지 않는다
   // (예전 규칙 noRecentKey && added >= 2 가 GTPXPC 참가자 "좋네" 뒤 "요." 확정을 막아 rollback 시켰다)
   assert.equal(DICTATION_BURST_CHARS, 8);
-  res = guard.checkInput("", "안녕하세요", { inputType: "insertText" });
+  // 2026-12-31 (뮤즈 재검수 #3): 방금 받아쓰기 차단이 난 가드에는 4초 '받아쓰기 스트림' 표시가 남는다 —
+  // 정상 단어 확정 보호는 새 입력(새 가드) 기준으로 확인한다.
+  res = makeGuard().guard.checkInput("", "안녕하세요", { inputType: "insertText" });
   assert.equal(res.ok, true, "5글자 정상 단어 확정 통과");
-  res = guard.checkInput("", "안녕하세", { inputType: "insertText" });
+  res = makeGuard().guard.checkInput("", "안녕하세", { inputType: "insertText" });
   assert.equal(res.ok, true, "4글자 정상 단어 확정 통과");
   // 조합이 0.1초 안에 8글자 이상 통째로 커밋돼도 받아쓰기로 차단
   const fast = makeGuard(5000);

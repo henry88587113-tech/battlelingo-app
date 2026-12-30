@@ -44,6 +44,46 @@
     <meta name="twitter:title" content="배틀링고 — 한국어·영어 배틀 이스포츠 학습 아레나" />
     <meta name="twitter:description" content="타자 배틀, 문장 배열, 듣기 등 8종 게임으로 한국어·영어 실력을 겨루는 이스포츠 학습 아레나." />
     <meta name="twitter:image" content="https://battlelingo.com/icons/icon-512.png" />
+    <script>
+      /* 🛠️ 2026-12-31 (뮤즈 재검수 #6 · R16-1 P0①): 미전송 점수 전역 재전송 핸들.
+         모듈 번들(src/main.jsx → installPendingScoreAutoFlush)이 실행되기 전, HTML 파싱 시점부터
+         window.__blPendingScoreFlush 가 항상 존재하도록 조기 스텁을 둔다. 번들이 설치되면 진짜 핸들로
+         교체(__stub=false)되고, 스텁에 걸려 있던 flushNow() 요청은 설치 직후 이어서 실행된다. */
+      (function () {
+        try {
+          if (window.__blPendingScoreFlush && !window.__blPendingScoreFlush.__stub) return;
+          var queued = [];
+          var stub = {
+            __stub: true,
+            engine: null,
+            flushNow: function () {
+              return new Promise(function (resolve) {
+                var done = false;
+                var finish = function (value) {
+                  if (done) return;
+                  done = true;
+                  resolve(value || { sent: 0, left: 0 });
+                };
+                queued.push(finish);
+                setTimeout(function () { finish({ sent: 0, left: 0 }); }, 8000); // 번들이 끝내 설치되지 않아도 약속은 끝난다
+              });
+            },
+            stop: function () {},
+          };
+          stub.__resolveQueued = function (handle) {
+            var list = queued.splice(0, queued.length);
+            list.forEach(function (finish) {
+              try {
+                Promise.resolve(handle.flushNow()).then(finish, function () { finish({ sent: 0, left: 0 }); });
+              } catch (e) {
+                finish({ sent: 0, left: 0 });
+              }
+            });
+          };
+          window.__blPendingScoreFlush = stub;
+        } catch (e) {}
+      })();
+    </script>
     <script type="application/ld+json">
       {
         "@context": "https://schema.org",

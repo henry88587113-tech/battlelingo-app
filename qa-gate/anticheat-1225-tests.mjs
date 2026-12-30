@@ -307,7 +307,9 @@ test("④-1 받아쓰기 버스트 — 한 이벤트에 공백 제외 8글자 �
   assert.equal(guard.checkInput("", "a", { inputType: "insertFromDictation" }).reason, "dictation");
   assert.equal(guard.checkInput("", "가", { inputType: "insertFromDictation" }).reason, "dictation");
   // 키 입력 없이 1글자는 통과(이벤트 누락 보호)
-  assert.equal(guard.checkInput("", "가", { inputType: "insertText" }).ok, true);
+  // 2026-12-31 (뮤즈 재검수 #3): 방금 받아쓰기 차단이 난 가드에는 4초 '받아쓰기 스트림' 표시가 남아
+  // 이어지는 자모 없는 음절을 같은 스트림으로 막는다 — 이 보호는 새 입력(새 가드) 기준으로 확인한다.
+  assert.equal(makeGuard().guard.checkInput("", "가", { inputType: "insertText" }).ok, true);
 });
 
 test("④-2 조합(composition) 받아쓰기 — 한 번의 update·확정 8글자+ 만 차단, 키 입력 없는 정상 한글 조합(자모 중간 단계)은 통과", () => {
@@ -536,7 +538,9 @@ test("⑥-2 삼성키보드·iOS 한글 — keydown 0회 · 비조합 2~5글자 
   // 2026-12-30 (R16-1 P0②): 자모 무전이 완성형 음절 스트림 규칙으로 2번째 단어("날씨가")에서 바로 차단 —
   // 차단 전 직전 정상값("오늘 ")으로 롤백된다.
   assert.equal(blockedAt, 2, "둘째 단어에서 차단");
-  assert.equal(blockedDom, "오늘 ", "차단 전 직전 정상값으로 롤백");
+  // 2026-12-31 (뮤즈 재검수 #3): 차단 시 받아쓰기 스트림 시작 전 값(앵커 = "")으로 통째로 롤백한다 —
+  // 앞 단어("오늘 ")를 남기면 뒤 덩어리가 이어 붙어 "방이 조 추워서…" 같은 찌꺼기가 생겼다.
+  assert.equal(blockedDom, "", "받아쓰기 스트림 시작 전 값으로 깔끔 롤백");
 
   // (b2) 띄어쓰기 없는 한 단어("안녕하세요")를 1글자씩 비조합 insertText 로 — 공백도 3글자+ 덩어리도 없어
   //      자모 무전이 스트림 규칙의 "약한 모서리"(섀도우 로그만)로 남고 차단하지 않는다.

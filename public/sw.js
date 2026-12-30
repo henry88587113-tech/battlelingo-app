@@ -44,7 +44,7 @@
 //            첫 탭이 🎵 토글 버튼일 때 곧바로 🔇(음소거)로 꺼지던 버그 수리(첫 탭은 켜기만) · click·touchend 제스처 추가
 // 2026-12-28 📱 모바일 헤더 수리(360·390px) — 상단 '🔑 로그인' 버튼이 화면 밖으로 잘리던 버그: 헤더 오른쪽 묶음 모바일 간격 gap-1 ·
 //            로그인 버튼 whitespace-nowrap/shrink-0 · 앱 설치 글자 라벨은 sm 이상만(좁은 폰은 📲 아이콘) · 언어 버튼 좁은 화면에선 🌐 아이콘만
-const SW_VERSION = "2026-12-30-r16fix.1";
+const SW_VERSION = "2026-12-30-r16fix.2";
 // 2026-12-30 🛠️ R16-1(4Z8XK3) 교차 검수 P0~P2 전체 수리:
 //  P0① 미전송 점수(localStorage 큐) 재전송을 앱 루트 전역 엔진(pendingScoreFlush.js)으로 이동 — 결과 화면 이동 후에도 계속 전송 ·
 //       미저장 판정에 선수 노드 roundIndex/score 불일치 확장 · finalize 불일치 경고·재시도 마킹(rescore_pending)
@@ -53,6 +53,11 @@ const SW_VERSION = "2026-12-30-r16fix.1";
 //  P1③ 국가 기본값 KR 제거(normalizeCountry("")==="") · 모든 publishJoin 에 프로필 country · 중계는 프로필 국가 우선
 //  P1④ 라운드 소요시간 = 실제 경과(rawElapsed) · 캡은 capped_elapsed_ms 분리 · timed_out "(시간 초과)" 배지
 //  P1⑤ 중계 문제 패널 보기 배지 data-no-i18n · P2⑥ 관제탑 진행중/종료(봇 자동) 배지 · P2⑦ 중계 상단 "선두(RN) 기준" 배지
+// 2026-12-31 🔧 뮤즈 재검수 FAIL 4건 수리 (r16fix.2):
+//  ① 중계 보드 좌우 잘림 0px — BoardFit/recompute: scale 내림 + 실제 크기 ≤ 컨테이너 + left/top 항상 ≥ 0 (translate(-50%,-50%) 제거) · boardFit.js
+//  ② window.__blPendingScoreFlush — index.html 조기 스텁(__stub)로 HTML 파싱 시점부터 존재 · main.jsx 맨 먼저 설치 · 스텁 요청 이어 실행
+//  ③ 받아쓰기 차단 시 통째 롤백 — 스트림 앵커(syllableRun.anchor)로 되돌려 "방이 추워서 닫아요." 찌꺼기 제거 · 차단 뒤 4초 스트림(dictation-streak) · 문장부호는 스트림을 끊지 않음
+//  ④ 중계 스폰서 탭 — flex-1 말줄임 칩 → 점(dot) + 지금 스폰서 이름(말줄임 없음)
 // 2026-12-30 🌍 live_activity 익명 3칸 — 시간대 tz(국가 추정) · 언어 lang(en-NG·ko-KR) · 유입경로 src(?from=/?utm_source= · 탭 첫 진입 1회 기억) · IP 저장 0%
 // 2026-12-30 🛠️ 중계 종료 직전 1초 봇 점수 깜빡임(420→370→420) 수리 — 방이 finished 로 바뀐 직후
 //            봇 정산 GameScore 마지막 행이 화면에 도착하기 전(≈1초) 중계가 일부 정산 합(370)을 그리던 것:
