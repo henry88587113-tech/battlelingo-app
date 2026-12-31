@@ -375,6 +375,10 @@ const DICT = {
   "대회 목록을 불러오는 중…": ["Loading tournaments…", "Memuat daftar turnamen…", "جارٍ تحميل قائمة البطولات…", "大会一覧を読み込み中…", "正在加载赛事列表…", "ပြိုင်ပွဲစာရင်း ဖွင့်နေသည်…", "Đang tải danh sách giải đấu…"],
   "아직 열린 영어 배틀 대회가 없습니다.": ["No English Battle tournaments are open yet.", "Belum ada turnamen Battle Inggris yang terbuka.", "لا بطولات إنجليزية مفتوحة حتى الآن.", "開かれている英語バトル大会はまだありません。", "暂无开放的英语对决大赛。", "ဖွင့်ထားသော အင်္ဂလိပ်တိုက်ပွဲ ပြိုင်ပွဲမရှိသေးပါ။", "Chưa có giải đấu tiếng Anh nào đang mở."],
   "관리자 모드 → 대회 관리에서 언어를 영어로 선택해 개최할 수 있습니다.": ["Open one from Admin Mode → Tournaments with the language set to English.", "Buka dari Mode Admin → Turnamen dengan bahasa Inggris dipilih.", "يمكنك إقامتها من وضع المشرف → إدارة البطولات باختيار اللغة الإنجليزية.", "管理者モード → 大会管理で言語を英語に選んで開催できます。", "可在管理员模式 → 赛事管理中选择英语语言开设。", "စီမံခန့်ခွဲသူမုဒ် → ပြိုင်ပွဲ စီမံခန့်ခွဲမှုတွင် ဘာသာစကားကို အင်္ဂလိပ်အဖြစ် ရွေးပြီး ဖွင့်နိုင်သည်။", "Có thể mở từ Chế độ quản trị → Giải đấu với ngôn ngữ là tiếng Anh."],
+  // 📞 하단 푸터 — 문의 연락처·브랜드 (모든 화면 공통 · AppShell)
+  "문의 전화": ["Contact phone", "Telepon kontak", "هاتف الاستفسار", "お問い合わせ電話", "咨询电话", "ဆက်သွယ်ရန် ဖုန်း", "Điện thoại liên hệ"],
+  "문의 메일": ["Contact email", "Email kontak", "بريد الاستفسار", "お問い合わせメール", "咨询邮箱", "ဆက်သွယ်ရန် အီးမေးလ်", "Email liên hệ"],
+  "배움누리 · 코리언클릭 국제교육원": ["BaeumNuri · KoreanClick International Education Center", "BaeumNuri · KoreanClick International Education Center", "BaeumNuri · KoreanClick International Education Center", "BaeumNuri · KoreanClick International Education Center", "BaeumNuri · KoreanClick International Education Center", "BaeumNuri · KoreanClick International Education Center", "BaeumNuri · KoreanClick International Education Center"],
 };
 
 const LANG_STORAGE_KEY = "bl_lang";

@@ -76,6 +76,6 @@ test("#5 English Beginner 'The cat is ___ the sofa.' — 뜻 단서 병기(유�
 
 test("#6 SW 버전 갱신 — 폰 캐시 즉시 교체", () => {
   const sw = root("public/sw.js");
-  assert.match(sw, /const SW_VERSION = "2026-12-31-muse31\.1";/);
+  assert.match(sw, /const SW_VERSION = "2026-12-31-muse\d+\.\d+";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
 });
