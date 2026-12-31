@@ -25,7 +25,7 @@ export const Route = createRootRoute({
       {
         name: "description",
         content:
-          "한국어 실력으로 겨루는 이스포츠 언어 아레나. 타자 배틀, 문장 배열, 듣기, 토너먼트 브래킷과 라이브 방송.",
+          "한국어 실력으로 겨루는 에듀스포츠 언어 아레나. 타자 배틀, 문장 배열, 듣기, 토너먼트 브래킷과 라이브 방송.",
       },
     ],
     // App icons and the PWA manifest (public/manifest.webmanifest) drive the home-screen install.

@@ -19,7 +19,7 @@ export const Route = createFileRoute("/_authed/")({
       { title: "BATTLE LINGO · 배틀링고 아레나" },
       {
         name: "description",
-        content: "한국어 이스포츠 언어 아레나. 타자 배틀, 문장 배열, 듣기, 자동 토너먼트, 라이브 방송.",
+        content: "한국어 에듀스포츠 언어 아레나. 타자 배틀, 문장 배열, 듣기, 자동 토너먼트, 라이브 방송.",
       },
     ],
   }),

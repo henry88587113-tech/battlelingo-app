@@ -321,6 +321,6 @@ test("#4-2 스폰서 탭 점 5개 + 지금 이름 — 기본 스폰서 5개(BATT
  * ───────────────────────────────────────────────────────────────────────── */
 test("⑤ SW_VERSION = 2026-12-30-r16fix.2 로 범프됐다", () => {
   const sw = root("public/sw.js");
-  assert.match(sw, /const SW_VERSION = "2026-12-30-r16fix\.2";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-30-r16fix\.2|2026-12-31-muse\d+\.\d+|2027-01-01-audit\d+\.\d+)";/);
   assert.match(sw, /self\.SW_VERSION = SW_VERSION;/);
 });

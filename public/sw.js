@@ -46,7 +46,9 @@
 //            로그인 버튼 whitespace-nowrap/shrink-0 · 앱 설치 글자 라벨은 sm 이상만(좁은 폰은 📲 아이콘) · 언어 버튼 좁은 화면에선 🌐 아이콘만
 // 2026-12-31 📞 사이트 공통 하단 푸터 — 문의 전화 010-3337-8858(tel:+821033378858) · 문의 메일 henry88587113@gmail.com(mailto) · 배움누리 · 코리언클릭 국제교육원 (AppShell 전 페이지 공통 · 8개 언어)
 // 2026-12-31 📧 푸터 문의 메일 교체: henry88587113@gmail.com → contact@battlelingo.com (회사 메일 개통 · AppShell 8개 언어)
-const SW_VERSION = "2026-12-31-muse31.3";
+// 2027-01-01 🔍 전수 감사 수리(D7·D10): 구 용어 → 에듀스포츠(SEO meta·manifest·head) ·
+//            영어초보 fill-blank en-beg-fb-f26 문제문 한글 괄호 누출 제거(뜻 단서는 hint/prompt_en 유지)
+const SW_VERSION = "2027-01-01-audit1.1";
 // 2026-12-30 🛠️ R16-1(4Z8XK3) 교차 검수 P0~P2 전체 수리:
 //  P0① 미전송 점수(localStorage 큐) 재전송을 앱 루트 전역 엔진(pendingScoreFlush.js)으로 이동 — 결과 화면 이동 후에도 계속 전송 ·
 //       미저장 판정에 선수 노드 roundIndex/score 불일치 확장 · finalize 불일치 경고·재시도 마킹(rescore_pending)

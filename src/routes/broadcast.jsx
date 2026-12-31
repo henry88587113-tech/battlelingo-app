@@ -109,7 +109,7 @@ export const Route = createFileRoute("/broadcast")({
       { title: "통합 중계 · BATTLE LINGO" },
       {
         name: "description",
-        content: "대회 경기·방탈출 대회·연습경기를 한 화면에서 보는 16:9 이스포츠 통합 중계 센터.",
+        content: "대회 경기·방탈출 대회·연습경기를 한 화면에서 보는 16:9 에듀스포츠 통합 중계 센터.",
       },
     ],
   }),
@@ -1141,7 +1141,7 @@ function BroadcastHub({ user, data, search }) {
     channel === "tournament" && tournamentFilter ? tournamentById.get(tournamentFilter) || null : null;
   const waitingBoard = !forceDemo && !selectedItem && Boolean(waitingTournament);
 
-  // 보드 내용 — 방탈출은 좌우 2분할(게임 화면 + 지금 푸는 문제) 대형 화면, 나머지는 기존 16:9 이스포츠 보드.
+  // 보드 내용 — 방탈출은 좌우 2분할(게임 화면 + 지금 푸는 문제) 대형 화면, 나머지는 기존 16:9 에듀스포츠 보드.
   let boardContent = null;
   let boardNote = "";
   if (selectedItem?.kind === "escape") {

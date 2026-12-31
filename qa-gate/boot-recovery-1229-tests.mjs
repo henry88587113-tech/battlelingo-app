@@ -181,7 +181,7 @@ test("⑦ stripBootCacheBust — 앱이 열리면 주소에서 _blcb 만 지운�
 });
 
 test("⑧ SW_VERSION 이 2026-12-29-matchfix.1 이상이다", () => {
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-29-(?:visitorui|spellingbee|matchfix)\.\d+|2026-12-30-(?:botlive|geo|r16fix)\.\d+|2026-12-31-muse\d+\.\d+|2027-01-01-audit\d+\.\d+)";/);
   // 2026-12-29-matchfix.1(SW 범프) 이상을 이어받아 2026-12-30-botlive.1 로 배포한다.
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-29-matchfix\.1|2026-12-30-(?:botlive|geo|r16fix)\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-29-matchfix\.1|2026-12-30-(?:botlive|geo|r16fix)\.\d+|2026-12-31-muse\d+\.\d+|2027-01-01-audit\d+\.\d+)";/);
 });
