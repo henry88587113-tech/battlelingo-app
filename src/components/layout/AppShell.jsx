@@ -554,7 +554,7 @@ export default function AppShell({ children }) {
         {/* 📞 사이트 공통 하단 푸터 — 문의 전화·메일 + 배움누리 · 코리언클릭 국제교육원
             · 오른쪽 아래 떠 있는 AI 도우미 버튼(44px)을 피해 아래 여백을 넉넉히 둔다. */}
         <footer
-          className="mx-auto w-full max-w-[1360px] px-4 pb-24 lg:px-8 lg:pb-16"
+          className="mx-auto w-full max-w-[1360px] px-4 pb-32 lg:px-8"
           data-site-footer
         >
           <div className="flex flex-col gap-1.5 border-t border-white/10 pt-5 text-[11px] leading-relaxed text-slate-400 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-x-6">
