@@ -572,10 +572,10 @@ export default function AppShell({ children }) {
               <span className="whitespace-nowrap">
                 문의 메일{" "}
                 <a
-                  href="mailto:henry88587113@gmail.com"
+                  href="mailto:contact@battlelingo.com"
                   className="font-semibold text-cyan-300 underline-offset-2 transition hover:text-cyan-200 hover:underline"
                 >
-                  henry88587113@gmail.com
+                  contact@battlelingo.com
                 </a>
               </span>
             </p>
