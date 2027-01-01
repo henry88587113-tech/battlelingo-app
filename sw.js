@@ -48,7 +48,12 @@
 // 2026-12-31 📧 푸터 문의 메일 교체: henry88587113@gmail.com → contact@battlelingo.com (회사 메일 개통 · AppShell 8개 언어)
 // 2027-01-01 🔍 전수 감사 수리(D7·D10): 구 용어 → 에듀스포츠(SEO meta·manifest·head) ·
 //            영어초보 fill-blank en-beg-fb-f26 문제문 한글 괄호 누출 제거(뜻 단서는 hint/prompt_en 유지)
-const SW_VERSION = "2027-01-01-audit1.1";
+// 2027-01-01 ⚡ 오늘의 10초 문제 + 🔁 다음 1판 바로 하기(체류시간↑·이탈↓, ₩0):
+//            · 홈(/)·로그인(/login) 맨 위에 로그인 없이 1초 안에 푸는 4지선다 1문제(오늘의 10초 문제 · 한국어/English 탭 ·
+//              10초 타이머 · 즉시 정답/오답 · 연속/오늘 점수 · [▶ 1판 더 (타이핑 배틀)] · [점수 저장·로그인])
+//            · 문항은 기존 검증 문제은행 그대로(instantQuiz.js) · 저장은 localStorage만(서버 호출 0 · AI 0)
+//            · 솔로 연습 결과 화면(8종·TOPIK·방탈출 연습·스펠링 비·예선 5종 연습)에 [▶ 다음 1판 바로 하기] 버튼 추가
+const SW_VERSION = "2027-01-01-dwell.1";
 // 2026-12-30 🛠️ R16-1(4Z8XK3) 교차 검수 P0~P2 전체 수리:
 //  P0① 미전송 점수(localStorage 큐) 재전송을 앱 루트 전역 엔진(pendingScoreFlush.js)으로 이동 — 결과 화면 이동 후에도 계속 전송 ·
 //       미저장 판정에 선수 노드 roundIndex/score 불일치 확장 · finalize 불일치 경고·재시도 마킹(rescore_pending)

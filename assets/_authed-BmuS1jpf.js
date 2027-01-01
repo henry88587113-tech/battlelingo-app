@@ -1,0 +1,1 @@
+import{B as e}from"./index-BWDL8qlp.js";var t=e;export{t as errorComponent};
