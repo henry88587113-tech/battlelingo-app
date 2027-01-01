@@ -1,0 +1,490 @@
+<!doctype html>
+<html lang="ko" translate="no" class="notranslate">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="google" content="notranslate" />
+    <meta name="theme-color" content="#0b1229" />
+    <meta name="apple-mobile-web-app-title" content="배틀링고" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta
+      name="description"
+      content="한국어 실력으로 겨루는 에듀스포츠 언어 아레나. 타자 배틀, 문장 배열, 듣기, 토너먼트 브래킷과 라이브 방송."
+    />
+    <title>배틀링고</title>
+    <!-- 🌍 글로벌 SEO (2026-12-28) — 구글·네이버·빙·야후! 재팬 검색 노출: canonical · 6개 언어 hreflang · 소셜 카드 · 구조화 데이터 -->
+    <link rel="canonical" id="seo-canonical" href="https://battlelingo.com/" />
+    <link rel="alternate" hreflang="ko" href="https://battlelingo.com/" />
+    <link rel="alternate" hreflang="en" href="https://battlelingo.com/?lang=en" />
+    <link rel="alternate" hreflang="ja" href="https://battlelingo.com/?lang=ja" />
+    <link rel="alternate" hreflang="vi" href="https://battlelingo.com/?lang=vi" />
+    <link rel="alternate" hreflang="id" href="https://battlelingo.com/?lang=id" />
+    <link rel="alternate" hreflang="ar" href="https://battlelingo.com/?lang=ar" />
+    <link rel="alternate" hreflang="x-default" href="https://battlelingo.com/" />
+    <meta
+      name="keywords"
+      content="배틀링고, BattleLingo, 한국어 배틀, 영어 배틀, 타자 배틀, 문장 배열, 듣기 게임, 한국어 학습, 영어 학습, 에듀스포츠 학습, 토너먼트 대회, バトルリンゴ, 韓国語バトル, 英語バトル, タイピングゲーム, 韓国語学習, 英語学習, trò chơi đấu tiếng Hàn, học tiếng Hàn, học tiếng Anh, game battle bahasa Korea, belajar bahasa Korea, belajar bahasa Inggris, باتل لينغو, تعلم اللغة الكورية, تعلم اللغة الإنجليزية, ألعاب تعليمية, مسابقة كتابة"
+    />
+    <meta name="robots" content="index, follow" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="배틀링고" />
+    <meta property="og:title" content="배틀링고 — 한국어·영어 배틀 에듀스포츠 학습 아레나" />
+    <meta property="og:description" content="타자 배틀, 문장 배열, 듣기 등 8종 게임으로 한국어·영어 실력을 겨루는 에듀스포츠 학습 아레나. 토너먼트 대회와 라이브 중계, 8개 언어 지원." />
+    <meta property="og:url" content="https://battlelingo.com/" />
+    <meta property="og:image" content="https://battlelingo.com/icons/icon-512.png" />
+    <meta property="og:locale" content="ko_KR" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta property="og:locale:alternate" content="ja_JP" />
+    <meta property="og:locale:alternate" content="vi_VN" />
+    <meta property="og:locale:alternate" content="id_ID" />
+    <meta property="og:locale:alternate" content="ar_SA" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="배틀링고 — 한국어·영어 배틀 에듀스포츠 학습 아레나" />
+    <meta name="twitter:description" content="타자 배틀, 문장 배열, 듣기 등 8종 게임으로 한국어·영어 실력을 겨루는 에듀스포츠 학습 아레나." />
+    <meta name="twitter:image" content="https://battlelingo.com/icons/icon-512.png" />
+    <script>
+      /* 🛠️ 2026-12-31 (뮤즈 재검수 #6 · R16-1 P0①): 미전송 점수 전역 재전송 핸들.
+         모듈 번들(src/main.jsx → installPendingScoreAutoFlush)이 실행되기 전, HTML 파싱 시점부터
+         window.__blPendingScoreFlush 가 항상 존재하도록 조기 스텁을 둔다. 번들이 설치되면 진짜 핸들로
+         교체(__stub=false)되고, 스텁에 걸려 있던 flushNow() 요청은 설치 직후 이어서 실행된다. */
+      (function () {
+        try {
+          if (window.__blPendingScoreFlush && !window.__blPendingScoreFlush.__stub) return;
+          var queued = [];
+          var stub = {
+            __stub: true,
+            engine: null,
+            flushNow: function () {
+              return new Promise(function (resolve) {
+                var done = false;
+                var finish = function (value) {
+                  if (done) return;
+                  done = true;
+                  resolve(value || { sent: 0, left: 0 });
+                };
+                queued.push(finish);
+                setTimeout(function () { finish({ sent: 0, left: 0 }); }, 8000); // 번들이 끝내 설치되지 않아도 약속은 끝난다
+              });
+            },
+            stop: function () {},
+          };
+          stub.__resolveQueued = function (handle) {
+            var list = queued.splice(0, queued.length);
+            list.forEach(function (finish) {
+              try {
+                Promise.resolve(handle.flushNow()).then(finish, function () { finish({ sent: 0, left: 0 }); });
+              } catch (e) {
+                finish({ sent: 0, left: 0 });
+              }
+            });
+          };
+          window.__blPendingScoreFlush = stub;
+        } catch (e) {}
+      })();
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "WebSite",
+            "@id": "https://battlelingo.com/#website",
+            "url": "https://battlelingo.com/",
+            "name": "배틀링고",
+            "alternateName": ["BattleLingo"],
+            "description": "한국어·영어 실력을 겨루는 에듀스포츠 언어 학습 아레나. 타자 배틀, 문장 배열, 듣기 등 8종 게임과 토너먼트 대회, 라이브 중계.",
+            "inLanguage": ["ko", "en", "ja", "vi", "id", "ar"],
+            "publisher": { "@id": "https://battlelingo.com/#organization" }
+          },
+          {
+            "@type": "WebApplication",
+            "@id": "https://battlelingo.com/#app",
+            "name": "배틀링고 (BattleLingo)",
+            "url": "https://battlelingo.com/",
+            "applicationCategory": "EducationalApplication",
+            "applicationSubCategory": "Language learning game",
+            "operatingSystem": "Web",
+            "browserRequirements": "JavaScript",
+            "inLanguage": ["ko", "en", "ja", "vi", "id", "ar"],
+            "description": "타자 배틀, 문장 배열, 동사 타이핑, 빈칸 채우기, 듣기, 받아쓰기, 이미지 클릭, 티키타카 등 8종 배틀 게임으로 한국어와 영어를 익히는 에듀스포츠 학습 아레나.",
+            "featureList": [
+              "한국어·영어 배틀 게임 8종",
+              "실시간 매치룸 대결",
+              "토너먼트 대회 브래킷과 16:9 라이브 중계",
+              "8개 언어 화면 (한국어·English·日本語·Tiếng Việt·Bahasa Indonesia·العربية·中文·မြန်မာ)",
+              "앱 설치(PWA) 지원"
+            ],
+            "publisher": { "@id": "https://battlelingo.com/#organization" }
+          },
+          {
+            "@type": "EducationalOrganization",
+            "@id": "https://battlelingo.com/#organization",
+            "name": "코리언클릭 국제교육원",
+            "alternateName": "KoreanClick International Education Institute"
+          }
+        ]
+      }
+    </script>
+    <script>
+      /* 🌍 글로벌 SEO(2026-12-28): ?lang=en·ja·vi·id·ar 주소로 들어오면 그 언어로 열리도록 언어를 저장하고(앱은 bl_lang 을 먼저 읽음),
+         그 언어판 주소를 canonical 로 가리킨다. ?lang= 이 없으면 아무 것도 하지 않는다(기존 동작 그대로). */
+      (function () {
+        try {
+          var l = String(new URLSearchParams(location.search).get("lang") || "").trim().toLowerCase().split("-")[0];
+          if (!l) return;
+          if (["ko", "en", "ja", "vi", "id", "ar", "zh", "my"].indexOf(l) < 0) return;
+          localStorage.setItem("bl_lang", l);
+          document.documentElement.setAttribute("lang", l === "zh" ? "zh-CN" : l);
+          var c = document.getElementById("seo-canonical");
+          if (c) c.setAttribute("href", l === "ko" ? "https://battlelingo.com/" : "https://battlelingo.com/?lang=" + l);
+        } catch (e) {}
+      })();
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- 2026-12-29: 폰트 CSS 는 화면을 막지 않게 비동기로 받는다 — 느린 망에서 외부 폰트 요청이
+         부팅 스크립트(타이머·안내 버튼)를 붙잡지 않게. (로드 후 media 를 all 로 되돌림) -->
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Noto+Sans+KR:wght@300;400;500;700;900&display=swap" /></noscript>
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png" />
+    <link rel="icon" type="image/png" sizes="512x512" href="/icons/icon-512.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/icons/icon-512.png" />
+    <style>html,body{color:#e2e8f0;background:#070c1c;margin:0}#boot-splash{z-index:5;text-align:center;background:radial-gradient(circle at 50% 30%,#12214a 0%,#070c1c 72%);flex-direction:column;justify-content:center;align-items:center;gap:14px;padding:24px;font-family:Noto Sans KR,system-ui,-apple-system,sans-serif;display:flex;position:fixed;inset:0}#boot-splash .boot-spin{border:3px solid #67e8f938;border-top-color:#67e8f9;border-radius:9999px;width:42px;height:42px;animation:.8s linear infinite boot-spin}#boot-splash .boot-title{letter-spacing:.14em;color:#e2e8f0;font-size:15px;font-weight:700}#boot-splash .boot-sub{color:#94a3b8;font-size:12px}#boot-splash .boot-inapp{color:#fde68a;background:#fbbf241f;border:1px solid #fbbf248c;border-radius:14px;max-width:310px;margin-top:10px;padding:12px 14px;font-size:12px;line-height:1.55;display:none}#boot-splash .boot-inapp b{color:#fff}#boot-splash .boot-inapp button{color:#04101a;cursor:pointer;background:#38bdf8;border:0;border-radius:12px;width:100%;margin-top:8px;padding:12px 16px;font-size:15px;font-weight:800;display:block}#boot-splash .boot-inapp button.copy{color:#e2e8f0;background:#ffffff1f;margin-top:6px;font-size:13px;font-weight:700}@keyframes boot-spin{to{transform:rotate(360deg)}}</style>
+    <script type="module" crossorigin src="/assets/index-BWDL8qlp.js"></script>
+    <link rel="modulepreload" crossorigin href="/assets/rolldown-runtime-BLXQ4ufn.js">
+    <link rel="stylesheet" crossorigin href="/assets/index-DoptJ_ta.css">
+  </head>
+  <body data-react-root="true">
+    <div id="root">
+      <div id="boot-splash" role="status" aria-live="polite">
+        <div class="boot-spin" aria-hidden="true"></div>
+        <div class="boot-title">배틀링고</div>
+        <div class="boot-sub" id="boot-sub">불러오는 중…</div>
+        <div class="boot-inapp" id="boot-inapp"></div>
+      </div>
+    </div>
+    <!-- M-9 + 2026-12-24 주은 양 피드백 #1(왓츠앱 인앱 브라우저) + 2026-12-29 🚨 무한 로딩(느린 망·옛 조각) 수리:
+         · 예전에는 12초마다 자동으로 location.reload() 했다 — 2G·Slow 3G 에서 2.9MB 번들을 받는 도중
+           12초에 새로고침이 걸려 다운로드를 처음부터 다시 시작 → 영원히 스피너만 돌았다
+           (12/29 23:08 나이지리아 2번째 선수 실기기 "배틀링고 불러오는 중…" 멈춤).
+         · 이제 다운로드가 진행 중이면 절대 끊지 않는다. 느리면 [계속 기다리기 / 👉 새로고침 /
+           🧹 캐시 비우고 다시 열기] 안내만 띄운다.
+         · 진짜 오류(스크립트 404 · 조각 import 실패 · vite:preloadError)일 때만 캐시·서비스워커를
+           1회 비우고 주소에 _blcb 를 붙여 HTTP 캐시까지 건너뛰며 자동으로 다시 연다(20초 쿨다운).
+         · 인앱 브라우저(WhatsApp·카카오톡·인스타·라인·텔레그램 등)는 크롬으로 열기 / 링크 복사. -->
+    <script>
+      (function () {
+        var ua = navigator.userAgent || "";
+        var isAndroid = /Android/i.test(ua);
+        var isIOS = /iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && (navigator.maxTouchPoints || 0) > 1);
+        var appMatch = ua.match(/WhatsApp|KAKAOTALK|Instagram|FBAN|FBAV|Line\/|NAVER\(|DaumApps|Telegram|MicroMessenger|TikTok|musical_ly|Snapchat|Twitter/i);
+        var appName = appMatch
+          ? /WhatsApp/i.test(appMatch[0]) ? "WhatsApp"
+            : /KAKAOTALK/i.test(appMatch[0]) ? "카카오톡"
+            : /Instagram/i.test(appMatch[0]) ? "Instagram"
+            : /Line/i.test(appMatch[0]) ? "LINE"
+            : /Telegram/i.test(appMatch[0]) ? "Telegram"
+            : /MicroMessenger/i.test(appMatch[0]) ? "WeChat"
+            : /NAVER|Daum/i.test(appMatch[0]) ? "네이버/다음"
+            : /TikTok|musical_ly/i.test(appMatch[0]) ? "TikTok"
+            : appMatch[0]
+          : "";
+        var inApp = Boolean(appMatch);
+        var RETRY_KEY = "bl_boot_autoretry_at";
+        var RETRY_COOLDOWN_MS = 20000; // 같은 세션에서 연속 자동 복구는 20초에 1회만
+        var FAILED = false;
+        var HELP_SHOWN = false;
+        var DONE = false;
+        var SLOW_REASON = "12초 동안 화면이 준비되지 않았습니다";
+        var slowTimer = 0;
+        var msg6 = 0;
+        var msg12 = 0;
+        var helpTick = 0;
+
+        // 2026-12-29: 자동 복구 뒤 주소에 붙인 _blcb(캐시 건너뛰기) 를 앱이 열리기 전에 지운다.
+        try {
+          var u0 = new URL(location.href);
+          if (u0.searchParams.has("_blcb")) {
+            u0.searchParams.delete("_blcb");
+            history.replaceState(history.state, "", u0.pathname + (u0.search || "") + u0.hash);
+          }
+        } catch (e) {}
+
+        function copyLink(btn) {
+          var url = location.href;
+          var done = function () { if (btn) btn.textContent = "✓ 링크가 복사되었습니다"; };
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(url).then(done, fallbackCopy);
+          } else fallbackCopy();
+          function fallbackCopy() {
+            try {
+              var ta = document.createElement("textarea");
+              ta.value = url; ta.style.position = "fixed"; ta.style.opacity = "0";
+              document.body.appendChild(ta); ta.select(); document.execCommand("copy"); document.body.removeChild(ta);
+              done();
+            } catch (e) { prompt("아래 주소를 복사해 크롬에 붙여넣어 주세요", url); }
+          }
+        }
+
+        function openInChrome() {
+          var url = location.href;
+          try {
+            if (isAndroid) {
+              var u = new URL(url);
+              location.href = "intent://" + u.host + u.pathname + u.search +
+                "#Intent;scheme=" + u.protocol.replace(":", "") + ";package=com.android.chrome;S.browser_fallback_url=" +
+                encodeURIComponent(url) + ";end";
+              return;
+            }
+            if (isIOS) {
+              var v = new URL(url);
+              location.href = "googlechromes://" + v.host + v.pathname + v.search;
+              return;
+            }
+            window.open(url, "_blank");
+          } catch (e) {
+            copyLink(null);
+          }
+        }
+
+        // 인앱 브라우저 안내 카드 — 처음 뜨는 로딩 화면과 실패 화면 모두에서 같은 버튼을 쓴다.
+        function inAppCardHtml() {
+          if (!inApp && !isAndroid && !isIOS) return "";
+          var dest = isAndroid ? "Chrome" : isIOS ? "Chrome 앱" : "브라우저";
+          return (
+            (inApp
+              ? "<div>지금 <b>" + appName + " 안의 브라우저</b>로 열려 있어요.<br/>앱 안 브라우저는 느리거나 멈출 수 있어요.</div>"
+              : "<div>화면이 계속 안 뜨면 다른 브라우저(" + dest + ")로 열어 보세요.</div>") +
+            "<button type=\"button\" id=\"boot-open-chrome\" style=\"display:block;width:100%;margin-top:8px;padding:12px 16px;border-radius:12px;border:0;background:#38bdf8;color:#04101a;font-size:15px;font-weight:800;cursor:pointer\">🌐 " + dest + "(으)로 열기</button>" +
+            "<button type=\"button\" class=\"copy\" id=\"boot-copy-link\" style=\"display:block;width:100%;margin-top:6px;padding:11px 14px;border-radius:12px;border:0;background:rgba(255,255,255,.12);color:#e2e8f0;font-size:13px;font-weight:700;cursor:pointer\">🔗 링크 복사</button>"
+          );
+        }
+
+        function bindCard(node) {
+          if (!node) return;
+          var a = node.querySelector("#boot-open-chrome");
+          var b = node.querySelector("#boot-copy-link");
+          if (a) a.onclick = openInChrome;
+          if (b) b.onclick = function () { copyLink(b); };
+        }
+
+        function paintSplashCard() {
+          var box = document.getElementById("boot-inapp");
+          if (!box) return;
+          var html = inAppCardHtml();
+          if (!html) return;
+          box.innerHTML = html;
+          box.style.display = "block";
+          bindCard(box);
+        }
+
+        // ── 2026-12-29: 캐시(CacheStorage) + 서비스워커 정리 + HTTP 캐시를 건너뛰는 새 주소 ──
+        function cacheBustedUrl() {
+          try {
+            var u = new URL(location.href);
+            u.searchParams.set("_blcb", String(Date.now()));
+            return u.toString();
+          } catch (e) {
+            return location.href;
+          }
+        }
+        function clearAppCaches() {
+          var jobs = [];
+          try {
+            if (window.caches && caches.keys) {
+              jobs.push(caches.keys().then(function (keys) {
+                return Promise.all(keys.map(function (k) { return caches.delete(k); }));
+              }).catch(function () {}));
+            }
+          } catch (e) {}
+          try {
+            if (navigator.serviceWorker && navigator.serviceWorker.getRegistrations) {
+              jobs.push(navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(regs.map(function (r) { return r.unregister(); }));
+              }).catch(function () {}));
+            }
+          } catch (e) {}
+          return Promise.all(jobs);
+        }
+        // [🧹 캐시 비우고 다시 열기] — 구 서비스워커·옛 조각 404 를 확실히 끊는다.
+        // keepKey=true 면 자동 복구 쿨다운 기록은 남겨 둔다(다시 열린 뒤 또 실패하면 바로 오류 화면 + 버튼).
+        function cleanReopen(keepKey) {
+          var went = false;
+          var go = function () {
+            if (went) return;
+            went = true;
+            if (!keepKey) { try { sessionStorage.removeItem(RETRY_KEY); } catch (e) {} }
+            location.replace(cacheBustedUrl());
+          };
+          try { clearAppCaches().then(go, go); } catch (e) { go(); }
+          setTimeout(go, 1500); // 저장소 정리가 멈춰도 1.5초 안에 다시 연다
+        }
+        function reloadNow() {
+          try { location.reload(); } catch (e) { location.replace(location.href); }
+        }
+
+        // ── 진짜 오류일 때만 1회 자동 복구(캐시·SW 비우고 _blcb 새 주소로 다시 열기) ──
+        function recoverOnce(reason) {
+          if (DONE || FAILED) return;
+          var last = 0;
+          try { last = Number(sessionStorage.getItem(RETRY_KEY) || 0) || 0; } catch (e) { last = 0; }
+          var now = Date.now();
+          if (last && now - last < RETRY_COOLDOWN_MS) {
+            showRetry(reason);
+            return;
+          }
+          try { sessionStorage.setItem(RETRY_KEY, String(now)); } catch (e) {}
+          var sub = document.getElementById("boot-sub");
+          if (sub) sub.textContent = "새 버전을 다시 불러오는 중…";
+          cleanReopen(true);
+        }
+        window.__blRecover = recoverOnce;
+        window.__blCleanReopen = function () { cleanReopen(false); };
+
+        function bigBtn(id, bg, color, label) {
+          return '<button type="button" id="' + id + '" style="margin-top:8px;padding:16px 30px;border-radius:16px;border:0;background:' + bg + ';color:' + color + ';font-size:19px;font-weight:900;cursor:pointer;width:100%;max-width:300px">' + label + '</button>';
+        }
+        function actionButtonsHtml() {
+          return (
+            bigBtn("boot-clean", "#fbbf24", "#1a1204", "🧹 캐시 비우고 다시 열기") +
+            bigBtn("boot-retry", "rgba(255,255,255,.14)", "#e2e8f0", "👉 새로고침")
+          );
+        }
+        function bindActionButtons(root) {
+          var retry = root.querySelector("#boot-retry");
+          var clean = root.querySelector("#boot-clean");
+          if (retry) retry.onclick = reloadNow;
+          if (clean) clean.onclick = function () { cleanReopen(false); };
+        }
+
+        // 오류 화면(복구도 실패했을 때) — 스피너를 내리고 큰 버튼 2개를 보여 준다.
+        function showRetry(reason) {
+          if (FAILED) return;
+          FAILED = true;
+          DONE = true;
+          var root = document.getElementById("root");
+          if (!root) return;
+          root.innerHTML =
+            '<div id="boot-splash" role="alert" style="position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:radial-gradient(circle at 50% 30%, #12214a 0%, #070c1c 72%);font-family:\'Noto Sans KR\',system-ui,sans-serif;padding:24px;text-align:center">' +
+            '<div style="font-size:46px">📡</div>' +
+            '<div style="font-size:20px;font-weight:800;color:#fde68a">화면을 불러오지 못했어요</div>' +
+            '<div style="font-size:14px;color:#cbd5e1;max-width:30ch;line-height:1.5">인터넷이 잠깐 끊겼거나 휴대폰이 바빴어요.<br/>아래 버튼을 눌러 다시 시도해 주세요.</div>' +
+            '<div id="boot-actions" style="display:flex;flex-direction:column;align-items:center;width:100%"></div>' +
+            (reason ? '<div style="font-size:11px;color:#64748b;margin-top:2px">' + String(reason).slice(0, 120) + '</div>' : '') +
+            (inAppCardHtml()
+              ? '<div style="max-width:310px;width:100%;margin-top:8px;padding:12px 14px;border-radius:14px;border:1px solid rgba(56,189,248,.45);background:rgba(56,189,248,.1);color:#e0f2fe;font-size:12px;line-height:1.55">' +
+                inAppCardHtml() +
+                '</div>'
+              : '');
+          var box = root.querySelector("#boot-actions");
+          if (box) box.innerHTML = actionButtonsHtml();
+          bindActionButtons(root);
+          bindCard(root);
+        }
+        window.__blShowRetry = showRetry;
+        window.__blInApp = inApp;
+        window.__blOpenInChrome = openInChrome;
+
+        // 느린 연결 안내 — 스피너·다운로드는 그대로 두고 버튼만 띄운다(자동 새로고침 없음!).
+        function showSlowHelp() {
+          if (FAILED || DONE || HELP_SHOWN) return;
+          if (!document.getElementById("boot-splash")) return;
+          HELP_SHOWN = true;
+          var box = document.getElementById("boot-inapp");
+          if (!box) return;
+          var elapsed = Math.max(1, Math.round((Date.now() - startedAt) / 1000));
+          box.innerHTML =
+            '<div style="font-weight:800;color:#fde68a">아직 불러오는 중이에요 (' + elapsed + '초 지남)</div>' +
+            '<div style="margin-top:4px">연결이 느리면 1~2분 걸릴 수 있어요. <b>계속 기다리면 곧 열립니다.</b><br/>' + SLOW_REASON + ' — 기다리지 않으려면 아래를 눌러 주세요.</div>' +
+            '<div id="boot-slow-actions" style="margin-top:8px"></div>';
+          box.style.display = "block";
+          var actions = box.querySelector("#boot-slow-actions");
+          if (actions) {
+            actions.innerHTML =
+              '<button type="button" id="boot-wait" style="display:block;width:100%;margin-top:6px;padding:13px 14px;border-radius:12px;border:0;background:#38bdf8;color:#04101a;font-size:15px;font-weight:800;cursor:pointer">⏳ 계속 기다리기</button>' +
+              '<button type="button" id="boot-clean2" style="display:block;width:100%;margin-top:6px;padding:11px 14px;border-radius:12px;border:0;background:rgba(255,255,255,.14);color:#e2e8f0;font-size:13px;font-weight:700;cursor:pointer">🧹 캐시 비우고 다시 열기</button>' +
+              '<button type="button" id="boot-retry2" style="display:block;width:100%;margin-top:6px;padding:11px 14px;border-radius:12px;border:0;background:rgba(255,255,255,.08);color:#cbd5e1;font-size:13px;font-weight:700;cursor:pointer">👉 새로고침</button>';
+          }
+          var wait = box.querySelector("#boot-wait");
+          var clean = box.querySelector("#boot-clean2");
+          var retry = box.querySelector("#boot-retry2");
+          if (wait) wait.onclick = function () { clearInterval(helpTick); box.style.display = "none"; box.innerHTML = ""; };
+          if (clean) clean.onclick = function () { cleanReopen(false); };
+          if (retry) retry.onclick = reloadNow;
+          if (helpTick) clearInterval(helpTick);
+          helpTick = setInterval(function () {
+            var head = box.querySelector("div");
+            if (!document.getElementById("boot-splash") || DONE) { clearInterval(helpTick); return; }
+            if (head) head.textContent = "아직 불러오는 중이에요 (" + Math.max(1, Math.round((Date.now() - startedAt) / 1000)) + "초 지남)";
+          }, 1000);
+        }
+
+        var startedAt = Date.now();
+        paintSplashCard();
+
+        // 앱이 그려지기 시작하면(main.jsx) 타이머를 모두 끈다.
+        window.__blBootDone = function () {
+          DONE = true;
+          clearTimeout(slowTimer);
+          clearTimeout(msg6);
+          clearTimeout(msg12);
+          clearInterval(helpTick);
+        };
+
+        // 6초·12초: 아직 번들을 내려받는 중이면 문구로 안심시킨다 — 새로고침하지 않는다.
+        msg6 = setTimeout(function () {
+          if (DONE) return;
+          var sub = document.getElementById("boot-sub");
+          if (sub && document.getElementById("boot-splash")) sub.textContent = "불러오는 중… 조금만 더 기다려 주세요";
+        }, 6000);
+        msg12 = setTimeout(function () {
+          if (DONE) return;
+          var sub = document.getElementById("boot-sub");
+          if (sub && document.getElementById("boot-splash")) sub.textContent = "느린 연결이에요 · 거의 다 됐어요";
+        }, 12000);
+
+        // 느린 연결 안내 시점 — 회선이 나쁠수록 더 오래 기다린 뒤에만 버튼을 띄운다(다운로드는 계속).
+        var conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection || {};
+        var et = String(conn.effectiveType || "").toLowerCase();
+        var slowLimit = et === "slow-2g" || et === "2g" ? 30000 : et === "3g" ? 18000 : 12000;
+        slowTimer = setTimeout(showSlowHelp, slowLimit);
+
+        window.addEventListener("online", function () {
+          if (DONE) return;
+          // 오프라인 때문에 실패 화면이 떠 있었다면, 다시 연결됐을 때 스스로 한 번 다시 연다.
+          if (FAILED) { recoverOnce("다시 연결됨"); return; }
+          var sub = document.getElementById("boot-sub");
+          if (sub && document.getElementById("boot-splash")) sub.textContent = "다시 연결됐어요 · 불러오는 중…";
+        });
+        // 진짜 오류 — 조각·스크립트를 못 받았을 때만 1회 자동 복구(캐시·SW 비우고 _blcb 새 주소)
+        window.addEventListener("unhandledrejection", function (event) {
+          var msg = String((event && event.reason && (event.reason.message || event.reason)) || "");
+          // ※ 일반 "Failed to fetch"(로고·통계·Firebase 요청 등)는 여기서 잡지 않는다 — 엉뚱한 재시작을 부른다.
+          if (/dynamically imported module|Importing a module script failed|Loading chunk|ChunkLoadError/i.test(msg)) recoverOnce(msg);
+        });
+        window.addEventListener("vite:preloadError", function (event) {
+          var msg = String((event && event.payload && event.payload.message) || "vite:preloadError");
+          if (event && event.preventDefault) event.preventDefault();
+          recoverOnce(msg);
+        });
+        window.addEventListener("error", function (event) {
+          var target = event && event.target;
+          if (target && target.tagName === "SCRIPT") {
+            recoverOnce("스크립트를 불러오지 못했습니다 (" + String(target.src || "").split("/").pop().slice(0, 60) + ")");
+            return;
+          }
+          var msg = String((event && event.message) || "");
+          if (/ChunkLoadError|Loading chunk|dynamically imported module|Importing a module script failed/i.test(msg)) recoverOnce(msg);
+        }, true);
+      })();
+    </script>
+  </body>
+</html>
