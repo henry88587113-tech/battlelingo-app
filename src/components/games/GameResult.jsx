@@ -1,10 +1,13 @@
 import { useEffect } from "react";
+import { Link, useLocation } from "@tanstack/react-router";
 import { RotateCcw, ArrowLeft, Loader2, Check, Timer, LogIn } from "lucide-react";
 import { trackLiveActivity } from "@/lib/liveActivityTracker";
 import { useSaveStatus } from "@/components/games/SaveStatus";
 import EscapeEventLink from "@/components/escape/EscapeEventLink";
 import { useAuth } from "@/lib/AuthContext";
 import { nickOfUser } from "@/lib/escapeEvent";
+import { nextSoloGame, soloLevelOf, soloRouteInfo } from "@/lib/nextGame";
+import { readLastPlay } from "@/lib/lastPlay";
 
 function formatElapsed(ms, en = false) {
   const total = Math.max(0, Math.round((Number(ms) || 0) / 1000));
@@ -27,6 +30,12 @@ export default function GameResult({
 }) {
   const { saving, matchFlow } = useSaveStatus();
   const { user, navigateToLogin } = useAuth();
+  const location = useLocation();
+  // 🔁 2027-01-01 다음 1판 바로 하기 — 솔로 연습 화면(/korean-battle/typing 등)을 끝내면
+  //    다음 종목으로 바로 이어진다. 매치룸·예선·대회(matchFlow)에서는 이 버튼을 그리지 않는다.
+  const solo = soloRouteInfo(location.pathname);
+  const nextGame = solo ? nextSoloGame(solo.lang, solo.gameId) : null;
+  const nextLevel = soloLevelOf(readLastPlay());
   // 👥 관제탑 「실제 사람 실시간 활동」 — 라운드를 끝까지 마치고 결과 화면이 뜨면 완주 1건 (화면당 세션 1번 · QA·로봇 제외)
   useEffect(() => {
     try { trackLiveActivity("game_complete"); } catch (e) { /* 무시 */ }
@@ -103,6 +112,19 @@ export default function GameResult({
         </div>
       ) : (
         <div className="mt-6 flex flex-wrap justify-center gap-2">
+          {nextGame && (
+            <Link
+              to={nextGame.to}
+              params={{ gameId: nextGame.gameId }}
+              search={{ level: nextLevel }}
+              data-testid="next-game-btn"
+              className="inline-flex min-h-[56px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-400 via-green-400 to-lime-300 px-4 text-center text-base font-black leading-tight tracking-tight text-[#04210f] shadow-[0_0_30px_-8px_rgba(52,211,153,0.9)] ring-2 ring-emerald-200/50 transition hover:brightness-105 active:scale-[0.99] sm:w-auto"
+            >
+              <span className="break-keep">
+                {en ? `▶ Next round · ${nextGame.title}` : `▶ 다음 1판 바로 하기 · ${nextGame.title}`}
+              </span>
+            </Link>
+          )}
           <button
             type="button"
             onClick={onRestart}

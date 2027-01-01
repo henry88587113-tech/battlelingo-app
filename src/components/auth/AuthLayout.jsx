@@ -4,11 +4,15 @@ import { Link } from "@tanstack/react-router";
 import { LanguageSwitcher } from "@/components/layout/AppShell";
 import { useLang } from "@/lib/utils";
 
-export function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
+export function AuthLayout({ icon: Icon, title, subtitle, footer, topSlot, children }) {
   const [lang] = useLang();
   const ko = lang === "ko";
   return (
-    <div className="relative flex min-h-screen items-center justify-center bg-background px-4 py-8 text-foreground">
+    <div
+      className={`relative flex min-h-screen items-center justify-center bg-background px-4 text-foreground ${
+        topSlot ? "pb-8 pt-16" : "py-8"
+      }`}
+    >
       {/* 로그인·가입 화면에서도 사이트로 돌아갈 길을 항상 보여 준다(2026-12-18 재검수). */}
       <Link
         to="/"
@@ -21,6 +25,8 @@ export function AuthLayout({ icon: Icon, title, subtitle, footer, children }) {
         <LanguageSwitcher theme="light" />
       </div>
       <div className="w-full max-w-md">
+        {/* topSlot — 로그인 화면 맨 위에 놓는 추가 카드(2027-01-01 오늘의 10초 문제). 없으면 아무것도 그리지 않는다. */}
+        {topSlot ? <div className="mb-6" data-testid="auth-top-slot">{topSlot}</div> : null}
         <div className="mb-8 text-center">
           <div className="mb-4 inline-flex h-14 w-14 items-center justify-center rounded-2xl bg-primary">
             <Icon className="h-7 w-7 text-primary-foreground" aria-hidden="true" />

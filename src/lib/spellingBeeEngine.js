@@ -84,6 +84,7 @@ const STR = {
     sumMissed: '📝 다시 볼 단어', sumNone: '완벽해요! 틀린 단어가 없어요 🎉',
     sumRight: '정답', sumMine: '내 답', sumNone2: '없음', sumTimeout: '시간 초과', sumTimeoutMark: ' (⏰)',
     retry: '🔁 다시 도전하기', toHome: '🏠 모드 바꾸기',
+    nextGame: '▶ 다음 1판 바로 하기 · 타이핑 배틀',
     savedNote: '이 판의 기록은 내 학습 이력에 자동으로 저장돼요.',
     levelName: { easy: '쉬움', medium: '보통', hard: '어려움' },
   },
@@ -142,6 +143,7 @@ const STR = {
     sumMissed: '📝 Words to review', sumNone: 'Perfect! No wrong words 🎉',
     sumRight: 'Answer', sumMine: 'Yours', sumNone2: 'none', sumTimeout: 'time out', sumTimeoutMark: ' (⏰)',
     retry: '🔁 Try again', toHome: '🏠 Change mode',
+    nextGame: '▶ Next round · Typing Battle',
     savedNote: 'This round is saved to your learning history automatically.',
     levelName: { easy: 'Easy', medium: 'Medium', hard: 'Hard' },
   },
@@ -542,6 +544,8 @@ export function mountSpellingBee(root, options = {}) {
         <ul ${tid('missed-list')}></ul>
       </div>
       <p class="sb-sum-note">${esc(T.savedNote)}</p>
+      <button type="button" class="sb-big-btn green" data-sb="nextgame" data-testid="sb-next-game">${esc(T.nextGame)}</button>
+      <div class="sb-sum-btn-gap"></div>
       <button type="button" class="sb-big-btn amber" data-sb="retry" ${tid('retry-btn')}>${esc(T.retry)}</button>
       <div class="sb-sum-btn-gap"></div>
       <button type="button" class="sb-big-btn ghost" data-sb="tohome" ${tid('sum-home-btn')}>${esc(T.toHome)}</button>
@@ -1256,6 +1260,8 @@ export function mountSpellingBee(root, options = {}) {
     if (act === 'next') { btn.blur(); nextQuestion(); return; }
     if (act === 'retry') { btn.blur(); startGame(); return; }
     if (act === 'tohome') { btn.blur(); goHome(); return; }
+    // 🔁 2027-01-01 다음 1판 바로 하기 — 이번 모드(한국어/English)의 타이핑 배틀 솔로 연습으로 이어진다.
+    if (act === 'nextgame') { btn.blur(); window.location.href = (S.mode === 'en' ? '/english-battle/typing' : '/korean-battle/typing') + '?level=beginner'; return; }
   }
 
   function onKey(e) {

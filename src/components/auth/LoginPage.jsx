@@ -1,6 +1,7 @@
 import { Lock, LogIn, Mail } from "lucide-react";
 import { useState } from "react";
 import { AuthLayout } from "@/components/auth/AuthLayout";
+import InstantQuiz from "@/components/quiz/InstantQuiz";
 import { AuthError, AuthLink, GoogleButton, OrDivider, SubmitButton } from "@/components/auth/parts";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -44,11 +45,14 @@ export function LoginPage() {
   // The second sign-in step (authenticator app or text message) replaces the whole page.
   if (mfaChallenge) return <MfaScreen><MfaFlow challenge={mfaChallenge} returnTo={returnTo} /></MfaScreen>;
 
+  // 2027-01-01 ⚡ 오늘의 10초 문제 — 로그인 화면 맨 위에서도 로그인 없이 1문제 먼저(topSlot).
+  //   [점수 저장·로그인 ↓] 을 누르면 아래 로그인 입력칸으로 부드럽게 내려간다(기존 로그인 그대로).
   return (
     <AuthLayout
       icon={LogIn}
       title={ko ? "다시 오신 것을 환영합니다" : "Welcome back"}
       subtitle={ko ? "계정에 로그인하세요" : "Log in to your account"}
+      topSlot={<InstantQuiz variant="login" />}
     >
       <GoogleButton returnTo={returnTo} onError={setError} />
       <OrDivider />

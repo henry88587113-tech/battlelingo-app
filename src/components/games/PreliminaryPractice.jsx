@@ -9,7 +9,7 @@ import { DIFFICULTY_MAP } from "@/lib/categories";
 const LINEUP = ["typing", "sentence-order", "fill-blank", "image-click", "listening"];
 const MIN_POOL = 3;
 
-export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count, language = "ko", tutorialAuto = true }) {
+export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP, backTo = "/korean-battle", onFinish, count, language = "ko", tutorialAuto = true, showNextGame = false }) {
   const en = language === "en";
   const [difficulty, setDifficulty] = useState("beginner");
   const [step, setStep] = useState(0);
@@ -157,6 +157,17 @@ export default function PreliminaryPractice({ questions, onExit, lineup = LINEUP
           </div>
 
           <div className="flex flex-wrap gap-2">
+            {showNextGame && (
+              <Link
+                to={en ? "/english-battle/$gameId" : "/korean-battle/$gameId"}
+                params={{ gameId: "typing" }}
+                search={{ level: difficulty }}
+                data-testid="next-game-btn"
+                className="inline-flex min-h-[54px] w-full items-center justify-center gap-2 rounded-2xl border border-emerald-200/80 bg-gradient-to-r from-emerald-400 via-green-400 to-lime-300 px-4 text-center text-base font-black text-[#04210f] shadow-[0_0_30px_-8px_rgba(52,211,153,0.9)] ring-2 ring-emerald-200/50 transition hover:brightness-105 active:scale-[0.99] sm:w-auto"
+              >
+                <span className="break-keep">{en ? "▶ Next round · Typing Battle" : "▶ 다음 1판 바로 하기 · 타자 배틀"}</span>
+              </Link>
+            )}
             <button
               type="button"
               onClick={restart}

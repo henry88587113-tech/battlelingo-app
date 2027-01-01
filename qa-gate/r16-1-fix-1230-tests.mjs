@@ -688,5 +688,5 @@ test("⑦-1 중계 모델 questionBasis — relay5 에서 상단 문제가 '가�
 
 test("⑧ SW_VERSION — 2026-12-30-r16fix.1 로 범프", () => {
   const sw = src("../public/sw.js");
-  assert.match(sw, /const SW_VERSION = "(?:2026-12-30-r16fix\.\d+|2026-12-31-muse\d+\.\d+|2027-01-01-audit\d+\.\d+)";/);
+  assert.match(sw, /const SW_VERSION = "(?:2026-12-30-r16fix\.\d+|2026-12-31-muse\d+\.\d+|2027-01-01-(?:audit|dwell)\d*\.\d+)";/);
 });

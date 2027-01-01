@@ -275,6 +275,7 @@ function EscapePractice() {
             </div>
           ) : null}
 
+          {/* 🔁 2027-01-01 다음 1판 바로 하기 — 탈출 성공 화면(resultActions)에서 새 미로로 곧장 한 판 더(이탈 0). */}
           <EscapeArena
             key={run.seed}
             map={run.map}
@@ -290,11 +291,25 @@ function EscapePractice() {
               clearPracticeRun(run.seed);
               setLastResult(payload);
             }}
+            resultActions={
+              <button
+                type="button"
+                data-testid="escape-next-round"
+                onClick={start}
+                className="min-h-[48px] rounded-xl border border-emerald-200/80 bg-gradient-to-r from-emerald-400 via-green-400 to-lime-300 px-4 py-2.5 font-display text-sm font-black text-[#04210f] shadow-[0_0_26px_-8px_rgba(52,211,153,0.9)] ring-2 ring-emerald-200/50 transition hover:brightness-105 active:scale-[0.99]"
+              >
+                {ko ? "▶ 다음 1판 바로 하기 (새 미로)" : "▶ Next round (new maze)"}
+              </button>
+            }
           />
 
           {lastResult ? (
             <p className="text-center text-[11px] text-slate-500">
               {ko ? "다음엔 더 빠르게! 새 미로로 다시 도전해 보세요." : "Faster next time — try a new maze."}{" "}
+              <button type="button" onClick={start} className="font-semibold text-emerald-300 hover:underline">
+                {ko ? "▶ 다음 1판 바로 하기" : "▶ Next round"}
+              </button>
+              {" · "}
               <Link to="/escape" className="text-cyan-300 hover:underline">
                 {ko ? "대회 방 만들기" : "Host a room"}
               </Link>

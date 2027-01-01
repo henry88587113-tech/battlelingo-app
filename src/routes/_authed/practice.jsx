@@ -35,6 +35,7 @@ function PracticePage() {
         questions={questions}
         backTo="/korean-battle"
         onExit={() => navigate({ to: "/korean-battle" })}
+        showNextGame
       />
     </div>
   );

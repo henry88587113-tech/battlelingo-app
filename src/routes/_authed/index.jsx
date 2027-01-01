@@ -12,6 +12,7 @@ import GameShowcase from "@/components/home/GameShowcase";
 import ArenaPulse from "@/components/home/ArenaPulse";
 import QuickMatchLauncher from "@/components/rooms/QuickMatchLauncher";
 import VisitorCatchHero from "@/components/home/VisitorCatchHero";
+import InstantQuiz from "@/components/quiz/InstantQuiz";
 
 export const Route = createFileRoute("/_authed/")({
   head: () => ({
@@ -34,7 +35,10 @@ export const Route = createFileRoute("/_authed/")({
 //    · 대회·매치·점수·RTDB 로직은 손대지 않는다.
 function LobbyPage() {
   return (
-    <div className="pb-16">
+    <div className="space-y-4 pb-16">
+      {/* ⚡ 2027-01-01 오늘의 10초 문제 — 첫 화면 맨 위에서 로그인 없이 1초 안에 바로 푸는 4지선다.
+          기존 1버튼+4큰카드(VisitorCatchHero)와 모든 홈 섹션은 그대로 그 아래에 둔다(삭제 0). */}
+      <InstantQuiz variant="home" />
       <VisitorCatchHero
         status={
           <>
