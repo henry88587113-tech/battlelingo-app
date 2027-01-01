@@ -238,6 +238,17 @@ test("#6 다음 1판 바로 하기 — 8종 순환 · TOPIK 뒤 타자 · 매치
   assert.equal(next.soloLevelOf({ difficulty: "intermediate" }), "intermediate");
   assert.equal(next.soloLevelOf({ difficulty: "topik2" }), "beginner");
   assert.equal(next.soloLevelOf(null), "beginner");
+
+  // 배포 스크립트가 [▶ 1판 더]·[▶ 다음 1판] 목적지(/korean-battle/typing 등)를 HTTP 200으로 연다
+  const dep = root("scripts/deploy-gh-pages.sh");
+  const m = /for _game in ([a-z -]+); do/.exec(dep);
+  assert.ok(m, "배포 스크립트 종목 복사 목록");
+  assert.deepEqual(m[1].trim().split(/\s+/), [...next.SOLO_GAME_ORDER, "preliminary"], "종목 목록 = GAMES 순서 + preliminary");
+  assert.match(dep, /cp dist\/index\.html "dist\/\$\{_lang\}\/\$\{_game\}\.html"/);
+  assert.match(dep, /dist\/korean-battle\/topik\.html/);
+  assert.match(dep, /dist\/escape\/practice\.html/);
+  assert.match(dep, /dist\/games\.html/);
+  assert.match(dep, /dist\/register\.html/);
 });
 
 test("#7 결과 화면 4곳 배선 — GameResult(8종·TOPIK) · 방탈출 연습 · 스펠링 비 · 예선 5종 연습", () => {

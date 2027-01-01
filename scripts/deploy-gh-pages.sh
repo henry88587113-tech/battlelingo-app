@@ -50,6 +50,19 @@ cp dist/index.html dist/mypage.html
 for _page in faq english-battle korean-battle tournaments rankings spelling-bee team-register login broadcast; do cp dist/index.html "dist/${_page}.html"; done
 # 매치룸(/english-battle/rooms · /korean-battle/rooms)도 HTTP 200으로 열리게 둔다(공개 대회 결과 페이지에서 바로 링크).
 for _dir in english-battle/rooms korean-battle/rooms; do mkdir -p "dist/${_dir}"; cp dist/index.html "dist/${_dir}/index.html"; done
+# 2027-01-01 ⚡ 오늘의 10초 문제 · [▶ 1판 더 (타이핑 배틀)] · [▶ 다음 1판 바로 하기] 목적지도 HTTP 200으로 연다.
+#   전에는 /korean-battle/typing 같은 주소가 404.html 폴백(HTTP 404)으로 열려 브라우저 콘솔에 404가 찍혔다.
+#   GitHub Pages 는 /korean-battle/typing 요청을 korean-battle/typing.html 로 응답한다(확장자 없는 예쁜 주소).
+for _lang in korean-battle english-battle; do
+  mkdir -p "dist/${_lang}"
+  for _game in typing sentence-order verb-typing fill-blank listening listening-dictation image-click tikkitaka preliminary; do
+    cp dist/index.html "dist/${_lang}/${_game}.html"
+  done
+done
+cp dist/index.html "dist/korean-battle/topik.html"
+mkdir -p dist/escape && cp dist/index.html dist/escape/practice.html
+cp dist/index.html dist/games.html
+cp dist/index.html dist/register.html
 touch dist/.nojekyll
 
 REMOTE_URL="$(git remote get-url "${REMOTE:-origin}")"
